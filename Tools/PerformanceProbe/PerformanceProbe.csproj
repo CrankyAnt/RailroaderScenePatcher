@@ -8,6 +8,7 @@
     <ProjectReference Include="../../Src/RailroaderScenePatcher/RailroaderScenePatcher.csproj" Private="false" ExcludeAssets="all" />
     <ProjectReference Include="../../Src/RailroaderScenePatcher.Core/RailroaderScenePatcher.Core.csproj" Private="false" ExcludeAssets="all" />
     <ProjectReference Include="../ProbeTargetCheck/ProbeTargetCheck.csproj" ReferenceOutputAssembly="false" SkipGetTargetFrameworkProperties="true" Private="false" />
+    <Reference Include="Railroader"><HintPath>$(GameManaged)/Railroader.dll</HintPath><Private>false</Private></Reference>
     <Reference Include="Railroader.Modding"><HintPath>$(GameManaged)/Railroader.Modding.dll</HintPath><Private>false</Private></Reference>
     <Reference Include="UnityEngine.CoreModule"><HintPath>$(GameManaged)/UnityEngine.CoreModule.dll</HintPath><Private>false</Private></Reference>
     <Reference Include="UnityEngine.AudioModule"><HintPath>$(GameManaged)/UnityEngine.AudioModule.dll</HintPath><Private>false</Private></Reference>

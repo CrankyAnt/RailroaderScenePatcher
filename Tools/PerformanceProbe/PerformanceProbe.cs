@@ -41,6 +41,16 @@ internal sealed class PerformanceObserver : MonoBehaviour
     static readonly string[] ProductAssemblies = ["RailroaderScenePatcher", "RailroaderScenePatcher.Core"];
     static readonly string[] ConfigFields = ["outputDirectory", "sourceCommit"];
     static readonly string[] WindowFields = ["durationSeconds", "id", "issuedUtc", "mode", "phase", "schemaVersion"];
+    static readonly string[] MeasuredWindowFields =
+    [
+        "durationSeconds",
+        "frameLimit",
+        "id",
+        "issuedUtc",
+        "mode",
+        "phase",
+        "schemaVersion",
+    ];
     static readonly string[] SamplePoints = ["update", "late"];
     static readonly Regex CommitPattern = new("\\A[a-f0-9]{40}\\z");
     static readonly Regex MarkerIdPattern = new("\\A[A-Za-z0-9_.-]{1,64}\\z");
@@ -93,6 +103,7 @@ internal sealed class PerformanceObserver : MonoBehaviour
     JArray? bindings;
     ProbeState state = ProbeState.Idle;
     object? harmony;
+    FrameMeasurement? measurement;
     int droppedFrames,
         droppedCalls,
         captureErrors;
@@ -300,7 +311,7 @@ internal sealed class PerformanceObserver : MonoBehaviour
         disabledReason ??= reason;
         try
         {
-            StopPatches();
+            StopCapture();
         }
         catch (Exception) { }
         request = null;
@@ -552,6 +563,7 @@ internal sealed class PerformanceObserver : MonoBehaviour
                         first ? 0 : product,
                         first ? 0 : ui,
                     ]);
+                    measurement?.TakeFrame();
                     previousGc = gc;
                 }
                 else
@@ -561,7 +573,7 @@ internal sealed class PerformanceObserver : MonoBehaviour
                 previous = now;
                 if (now >= deadline)
                 {
-                    StopPatches();
+                    StopCapture();
                     if (!loaded)
                         throw new InvalidOperationException("world absent at window end");
                     VerifyProduct();
@@ -582,6 +594,8 @@ internal sealed class PerformanceObserver : MonoBehaviour
             Abort(e.ToString());
         }
     }
+
+    void OnDestroy() => StopCapture();
 
     void LateUpdate()
     {
@@ -777,13 +791,16 @@ internal sealed class PerformanceObserver : MonoBehaviour
                 File.Delete(f);
                 if (files.Length != 1)
                     throw new InvalidDataException("overlapping requests");
+                bool limitOff = q.ContainsKey("frameLimit");
                 if (
                     !q.Properties()
                         .Select(x => x.Name)
                         .OrderBy(x => x, StringComparer.Ordinal)
-                        .SequenceEqual(WindowFields)
+                        .SequenceEqual(limitOff ? MeasuredWindowFields : WindowFields)
                 )
                     throw new InvalidDataException("request fields");
+                if (limitOff && (string?)q["frameLimit"] != "off")
+                    throw new InvalidDataException("frameLimit must be off, or absent to keep the game's limit");
                 int duration = (int)ProbeFiles.Required(q, "durationSeconds");
                 string? phase = (string?)q["phase"],
                     mode = (string?)q["mode"];
@@ -823,7 +840,7 @@ internal sealed class PerformanceObserver : MonoBehaviour
                 initial = null;
                 start = 0;
                 startUtc = null;
-                BeginWindow(timed, duration);
+                BeginWindow(timed, duration, limitOff);
                 return;
             }
             catch (Exception ex)
@@ -863,13 +880,24 @@ internal sealed class PerformanceObserver : MonoBehaviour
 
     static string ResultPath(string folder, string id) => Path.Combine(folder, "Performance-" + id + ".result.json");
 
-    void BeginWindow(bool timed, int durationSeconds)
+    void BeginWindow(bool timed, int durationSeconds, bool limitOff)
     {
         if (!loaded)
             throw new InvalidOperationException("world absent");
         initial = Identity();
-        if (timed)
-            InstallPatches();
+        measurement = null;
+        try
+        {
+            if (limitOff)
+                measurement = FrameMeasurement.Start(FrameLimit);
+            if (timed)
+                InstallPatches();
+        }
+        catch
+        {
+            StopCapture();
+            throw;
+        }
         start = Stopwatch.GetTimestamp();
         startUtc = ProbeFiles.Now();
         previous = 0;
@@ -916,6 +944,20 @@ internal sealed class PerformanceObserver : MonoBehaviour
         {
             StopPatches();
             throw;
+        }
+    }
+
+    void StopCapture()
+    {
+        StopPatches();
+        try
+        {
+            measurement?.Stop();
+        }
+        catch (Exception e)
+        {
+            captureErrors++;
+            errors.Add("Frame limit not restored: " + e);
         }
     }
 
@@ -1021,7 +1063,7 @@ internal sealed class PerformanceObserver : MonoBehaviour
 
     void Abort(string error)
     {
-        StopPatches();
+        StopCapture();
         if (request != null)
         {
             errors.Add(error);
@@ -1048,7 +1090,7 @@ internal sealed class PerformanceObserver : MonoBehaviour
     {
         var finished = request ?? throw new InvalidOperationException("no window is recording");
         lastEndUtc = DateTimeOffset.UtcNow;
-        StopPatches();
+        StopCapture();
         if (droppedFrames != 0 || droppedCalls != 0 || captureErrors != 0 || unpatchFailed)
             status = Outcome.Incomplete;
         var fs = new JArray();
@@ -1108,9 +1150,12 @@ internal sealed class PerformanceObserver : MonoBehaviour
             ["finalChallenge"] = final,
             ["errors"] = new JArray(errors),
         };
+        if (measurement != null)
+            result["measurement"] = measurement.ToJson();
         var id = ProbeFiles.ValidId((string?)finished["id"])
             ?? throw new InvalidDataException("the window request has no valid id");
         ProbeFiles.WriteNew(ResultPath(Folder, id), result);
+        measurement = null;
         request = null;
         state = ProbeState.Idle;
     }

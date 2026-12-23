@@ -6,15 +6,18 @@
 #
 # Measures frame times while the strategy camera flies a recorded route at its recorded speed, and for some seconds
 # before and after the flight.
-#   Request-FlightCheck.ps1 -Phase <name> -RouteCsv <path> [-Mode frames|timed] [-Drive set|input]
+#   Request-FlightCheck.ps1 -Phase <name> -RouteCsv <path> [-Mode frames|timed] [-Drive set|input] [-FrameLimit game|off]
 # The route CSV has a header row with the columns utc (HH:mm:ss.fff), x, y, z, yaw, pitch and distance, one row per
 # recorded camera view; other columns are ignored. Rows before the first and after the last move of -StillMeters or
 # more are dropped, so the route starts and ends where the camera started and stopped moving.
 # -Drive set sets the camera's view every frame. -Drive input hands the route to the game's own camera movement,
 # as holding the movement keys does. -Mode timed also times the product's methods, which itself costs frame time;
 # compare frame times between frames windows, and use timed windows to see where the time goes.
+# -FrameLimit off lifts the game's frame limit and VSync for the window. It also records main thread, render thread and
+# GPU time, and whether the game had focus. Flight-Summary.ps1 compares such flights with -Phase a, b and c.
 # The script first sets the camera to the route's start and waits -SettleSeconds. The camera then holds the start for
-# -LeadSeconds, flies the route, and stays at its end for the rest of the window (-TailSeconds).
+# -LeadSeconds, flies the route, and stays at its end for the rest of the window (-TailSeconds, by default 8 or what
+# the 30 s window leaves).
 # The probe folder holds FlightCheck-<id>.json: frame times per phase and per second, the slowest frames with the
 # timed calls in them, and the timed methods. Seconds count from the start of the flight.
 param(
@@ -22,6 +25,7 @@ param(
     [Parameter(Mandatory)][string]$RouteCsv,
     [ValidateSet('frames', 'timed')][string]$Mode = 'frames',
     [ValidateSet('set', 'input')][string]$Drive = 'input',
+    [ValidateSet('game', 'off')][string]$FrameLimit = 'game',
     [ValidateRange(0.5, 10)][double]$LeadSeconds = 2,
     [ValidateRange(0, 20)][double]$TailSeconds = 8,
     [ValidateRange(0, 60)][double]$SettleSeconds = 5,
@@ -55,7 +59,8 @@ for ($i = 1; $i -lt $flight.Count; $i++) { $dx = $flight[$i][1] - $flight[$i - 1
 $points = @(, @(0.0, $flight[0][1], $flight[0][2], $flight[0][3], $flight[0][4], $flight[0][5], $flight[0][6]))
 foreach ($p in $flight) { $points += , @(($p[0] - $flight[0][0] + $LeadSeconds), $p[1], $p[2], $p[3], $p[4], $p[5], $p[6]) }
 $routeSeconds = $LeadSeconds + $flightSeconds
-$windowSeconds = [int][Math]::Ceiling(0.5 + $routeSeconds + $TailSeconds)
+if (!$PSBoundParameters.ContainsKey('TailSeconds')) { $TailSeconds = [Math]::Clamp(29.5 - $routeSeconds, 0.0, $TailSeconds) }
+$windowSeconds = [int][Math]::Ceiling([Math]::Round(0.5 + $routeSeconds + $TailSeconds, 6))
 if ($windowSeconds -gt 30) { throw "Lead, flight ($([Math]::Round($flightSeconds, 1)) s) and tail need a $windowSeconds s window, above the probe's 30 s limit. Use a shorter -TailSeconds or -LeadSeconds, or a shorter route." }
 
 . (Join-Path $PSScriptRoot '../GameTestRuns/Resolve-GameTestRunsRoot.ps1')
@@ -91,7 +96,9 @@ if ($SettleSeconds -gt 0) { Start-Sleep -Milliseconds ([int]($SettleSeconds * 10
 $windowId = [guid]::NewGuid().ToString('N')
 $windowRequestPath = Join-Path $probeDir "Performance-$windowId.request.json"
 $windowResultPath = Join-Path $probeDir "Performance-$windowId.result.json"
-Send $probeDir 'Performance' ([ordered]@{ schemaVersion = 1; id = $windowId; issuedUtc = [DateTime]::UtcNow.ToString('o'); phase = $Phase; mode = $Mode; durationSeconds = $windowSeconds })
+$windowRequest = [ordered]@{ schemaVersion = 1; id = $windowId; issuedUtc = [DateTime]::UtcNow.ToString('o'); phase = $Phase; mode = $Mode; durationSeconds = $windowSeconds }
+if ($FrameLimit -ceq 'off') { $windowRequest.frameLimit = 'off' }
+Send $probeDir 'Performance' $windowRequest
 $until = [DateTime]::UtcNow.AddSeconds(30)
 while ((Test-Path -LiteralPath $windowRequestPath) -and [DateTime]::UtcNow -lt $until) { Start-Sleep -Milliseconds 50 }
 if (Test-Path -LiteralPath $windowRequestPath) { Remove-Item -LiteralPath $windowRequestPath -ErrorAction SilentlyContinue; throw 'The probe did not take the window request within 30 s (world loaded? probe disabled? see the Player log)' }
@@ -121,6 +128,7 @@ function Stats($list) {
         seconds = Round3 ($sum / 1000)
         framesPerSecond = Round3 ($ms.Count * 1000 / $sum)
         p50Ms = Round3 (& $pick 0.5); p95Ms = Round3 (& $pick 0.95); p99Ms = Round3 (& $pick 0.99); maxMs = Round3 $ms[-1]
+        over16Ms = @($ms | Where-Object { $_ -gt 16.7 }).Count
         over33Ms = @($ms | Where-Object { $_ -gt 33 }).Count
         over50Ms = @($ms | Where-Object { $_ -gt 50 }).Count
         over100Ms = @($ms | Where-Object { $_ -gt 100 }).Count
@@ -140,7 +148,8 @@ $status = if ($win.status -ceq 'complete' -and $cam.status -ceq 'ok') { 'complet
 $timed = $Mode -ceq 'timed'
 $frames = @()
 $phases = [ordered]@{}; $buckets = @(); $slow = @(); $methods = @()
-$flightFrom = $null
+$flightFrom = $null; $flightFrames = @(); $counters = [ordered]@{}; $cut = ''
+$measured = $win.measurement
 if ($cam.startUtc -and @($win.frames).Count -ge 2) {
     $windowStart = [DateTime]::Parse($win.startUtc, $inv, [Globalization.DateTimeStyles]::RoundtripKind).ToUniversalTime()
     $routeStart = [DateTime]::Parse($cam.startUtc, $inv, [Globalization.DateTimeStyles]::RoundtripKind).ToUniversalTime()
@@ -155,11 +164,30 @@ if ($cam.startUtc -and @($win.frames).Count -ge 2) {
             ui = $(if ($withParts) { [double]$_[5] * 1000.0 / $frequency } else { $null })
         }
     })
+    if ($frames[-1].t -lt $flightSeconds) { $status = 'incomplete'; $cut = ', and the window ended before the flight did' }
     $half = $flightSeconds / 2
     $phases.lead = Stats @($frames | Where-Object { $_.t -lt 0 -and $_.t -ge (-$LeadSeconds) })
     $phases.flightFirstHalf = Stats @($frames | Where-Object { $_.t -ge 0 -and $_.t -lt $half })
     $phases.flightSecondHalf = Stats @($frames | Where-Object { $_.t -ge $half -and $_.t -lt $flightSeconds })
     $phases.flight = Stats @($frames | Where-Object { $_.t -ge 0 -and $_.t -lt $flightSeconds })
+    if ($measured) {
+        # One measured row per recorded frame, in the same order; the first recorded frame has no duration.
+        $rows = @($measured.frames)
+        $toMs = { param($ns) if ($null -eq $ns) { $null } else { [Math]::Round([double]$ns / 1e6, 4) } }
+        for ($i = 0; $i -lt $frames.Count; $i++) {
+            if ($frames[$i].t -lt 0 -or $frames[$i].t -ge $flightSeconds) { continue }
+            $row = $rows[$i + 1]
+            $flightFrames += , @([Math]::Round($frames[$i].ms, 4), (& $toMs $row[2]), (& $toMs $row[3]), (& $toMs $row[4]))
+        }
+        foreach ($column in 1..3) {
+            $values = @($flightFrames | ForEach-Object { $_[$column] } | Where-Object { $null -ne $_ } | Sort-Object)
+            $middle = if ($values.Count) { $values[[int][Math]::Ceiling(0.5 * $values.Count) - 1] } else { $null }
+            # The game's own graphics overlay calls GPU time unreliable by this rule.
+            $unreliable = $column -eq 3 -and $middle -gt 1.5 * $phases.flight.p50Ms
+            if ($unreliable) { foreach ($row in $flightFrames) { $row[$column] = $null } }
+            $counters[('main', 'render', 'gpu')[$column - 1]] = if (!$values.Count) { 'missing' } elseif ($unreliable) { 'unreliable' } else { 'ok' }
+        }
+    }
     $phases.tail = Stats @($frames | Where-Object { $_.t -ge $flightSeconds })
     foreach ($group in $frames | Group-Object { [int][Math]::Floor($_.t) } | Sort-Object { [int]$_.Name }) {
         $s = Stats @($group.Group); $s.Insert(0, 'second', [int]$group.Name); $buckets += $s
@@ -194,9 +222,10 @@ $out = Join-Path $probeDir "FlightCheck-$id.json"
 $result = [ordered]@{
     schemaVersion = 1; kind = 'flight-check'; status = $status; id = $id; phase = $Phase; utc = [DateTime]::UtcNow.ToString('o')
     run = $runDir; baseline = $isBaseline; product = $(if ($win.initialChallenge) { $win.initialChallenge.product } else { $null })
-    parameters = [ordered]@{ routeCsv = (Resolve-Path -LiteralPath $RouteCsv).ProviderPath; mode = $Mode; drive = $Drive; leadSeconds = $LeadSeconds; tailSeconds = $TailSeconds; settleSeconds = $SettleSeconds; stillMeters = $StillMeters; windowSeconds = $windowSeconds }
+    parameters = [ordered]@{ routeCsv = (Resolve-Path -LiteralPath $RouteCsv).ProviderPath; routeSha256 = (Get-FileHash -LiteralPath $RouteCsv).Hash; mode = $Mode; drive = $Drive; frameLimit = $FrameLimit; leadSeconds = $LeadSeconds; tailSeconds = $TailSeconds; settleSeconds = $SettleSeconds; stillMeters = $StillMeters; windowSeconds = $windowSeconds }
     route = [ordered]@{ rows = $flight.Count; flightSeconds = Round3 $flightSeconds; meters = Round3 $meters; start = $startLine; result = $routeResultPath; status = $cam.status; error = $cam.error; startUtc = $cam.startUtc; endUtc = $cam.endUtc; durationSeconds = $cam.durationSeconds; frames = $cam.frames; maxErrorMeters = $cam.maxErrorMeters; meanErrorMeters = $cam.meanErrorMeters; end = $cam.line; adjusted = $cam.adjusted }
     window = [ordered]@{ result = $windowResultPath; status = $win.status; startUtc = $win.startUtc; flightStartsAtSecond = Round3 $flightFrom; frames = @($win.frames).Count; droppedFrames = $win.droppedFrames; omittedCallRecords = $win.omittedCallRecords; errors = $win.errors }
+    measurement = $(if ($measured) { [ordered]@{ limitOff = $measured.limitOff; focused = $measured.focused; before = $measured.before; after = $measured.after; counters = $counters; columns = @('frameMs', 'mainMs', 'renderMs', 'gpuMs'); flightFrames = $flightFrames } } else { $null })
     phases = $phases; seconds = $buckets; slowestFrames = $slow; methods = $methods
     identity = [ordered]@{ initial = $win.initialChallenge; final = $win.finalChallenge }
 }
@@ -205,6 +234,9 @@ $result = [ordered]@{
 function F($v) { if ($null -eq $v) { '-' } else { ([double]$v).ToString('0.0', $inv) } }
 '{0} {1}: {2} window, drive {3}; flight {4} s, {5} m, {6} route frames, max {7} m and mean {8} m from the route; ends at {9}' -f `
     $Phase, $status, $Mode, $Drive, (F $flightSeconds), (F $meters), $cam.frames, (F $cam.maxErrorMeters), (F $cam.meanErrorMeters), $cam.line
+if ($measured) {
+    '  frame limit off for the whole window: {0}; game had focus: {1}; counters: {2}' -f $measured.limitOff, $measured.focused, (@($counters.Keys | ForEach-Object { "$_ $($counters[$_])" }) -join ', ')
+}
 foreach ($name in $phases.Keys) {
     $s = $phases[$name]
     if (!$s.frames) { "  {0,-17} no frames" -f $name; continue }
@@ -222,4 +254,4 @@ if ($methods.Count) {
     foreach ($m in $methods | Select-Object -First 15) { '    {0}: {1} calls, total {2} ms, max {3} ms at second {4}' -f $m.method, $m.calls, (F $m.totalMs), (F $m.maxMs), (F $m.maxSecond) }
 }
 $out
-if ($status -cne 'complete') { throw "Flight check incomplete: window $($win.status) $(@($win.errors) -join ' | '), camera route $($cam.status) $($cam.error) ($out)" }
+if ($status -cne 'complete') { throw "Flight check incomplete: window $($win.status) $(@($win.errors) -join ' | '), camera route $($cam.status) $($cam.error)$cut ($out)" }

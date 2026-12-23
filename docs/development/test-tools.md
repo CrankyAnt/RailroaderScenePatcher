@@ -20,8 +20,12 @@ Testing and profiling helpers under `Tools/`; keys in parentheses toggle a windo
   - Wait for `Terrain updated` on **Changes**; only built tiles sample.
 - **VisualPartsViewer** (`Ctrl+F7`, Map Editor) lists renderers below a path, bounds in map coordinates.
 - **PerformanceProbe** measures frame, latency, geometry, audio and UI metrics via `Request-*.ps1`.
-  - Requests that read results with `ConvertFrom-Json -DateKind` need PowerShell 7.5+ (`Request-Camera`, `-Geometry`, `-Handlers`, `-FlightCheck`, `-LagCheck`, `-MilePost`, `-PassengerStops`, `-TrackMarker`, `-UiStyle`); the others need 7.2+.
+  - Requests that read results with `ConvertFrom-Json -DateKind` need PowerShell 7.5+ (`Request-Camera`, `-Geometry`, `-Handlers`, `-FlightCheck`, `-LagCheck`, `-MilePost`, `-PassengerStops`, `-TrackMarker`, `-UiStyle`), as does `Flight-Summary.ps1`; the others need 7.2+.
   - p50 and p95 are nearest rank over the sorted samples: the value at index `ceiling(q × count) − 1`.
+  - `Request-FlightCheck.ps1 -FrameLimit off` lifts the frame limit and VSync for one window. It also records main thread, render thread and GPU time per frame, and focus.
+    - These counters lag a few frames behind the frame times: compare them over a flight, not frame by frame. A missing value is `null`, and so is GPU time whose median exceeds 1.5 times the frame time, the limit of the game's own overlay.
+  - `Flight-Summary.ps1` compares such flights over several game starts; `-Phase` names the condition: `a` without the patcher, `b` with its window closed, `c` with **Select in world** on.
+  - `Bryson-Route.csv` is the 1 km route for that comparison.
 - **AudioCapture** records game audio via `Request-AudioCapture.ps1`.
 - **CameraHelper** (`F8`) and its MCP server **CameraMcp** set exact camera views; see [its README](../../Tools/CameraHelper/README.md).
 
