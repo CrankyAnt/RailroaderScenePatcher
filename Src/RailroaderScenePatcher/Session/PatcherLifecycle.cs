@@ -46,7 +46,7 @@ internal sealed class PatcherLifecycle
         MapEditorEditingHooks.Install();
         NativeSaveClick.Install();
         MapEditorReload.Install();
-        TrackMarkerRepairHooks.Install(BeforeMarkerCheck);
+        TrackMarkerRepairHooks.Install(RepairBeforeMarkerCheck, AwaitsModification);
         DeferredRestores.Install(ConstructionSegmentNative.DefersRestore, SceneHierarchy.PathOf);
         NewGameStartHook.Install(BeforeNewGameStart);
         ClickedTooltips.Install();
@@ -111,11 +111,18 @@ internal sealed class PatcherLifecycle
         {
             try
             {
-                DeferredRestores.HandBack();
+                RunDeferredMarkerChecks();
             }
             finally
             {
-                LoadAttempt.End();
+                try
+                {
+                    DeferredRestores.HandBack();
+                }
+                finally
+                {
+                    LoadAttempt.End();
+                }
             }
         }
     }
@@ -222,25 +229,25 @@ internal sealed class PatcherLifecycle
         state.ReportWorld(message);
     }
 
-    MarkerCheckWatch BeforeMarkerCheck(Track.TrackMarker marker)
+    void RepairBeforeMarkerCheck(Track.TrackMarker marker)
     {
-        try
-        {
-            var binding = Binding();
-            var state = binding.Prepare(MapContext());
-            if (state == null)
-                return MarkerCheckWatch.Because(
-                    "The patcher couldn't prepare to apply changes before the world finished loading: " + binding.Error
-                );
-            return state.BeforeMarkerCheck(marker);
-        }
-        catch (Exception e)
-        {
-            return MarkerCheckWatch.Because(
-                "The patcher couldn't prepare to apply changes before the world finished loading: "
-                    + PatcherLog.Reason(e, useBaseException: true)
-            );
-        }
+        var state = Binding().Prepare(MapContext());
+        if (state != null)
+            state.RepairBeforeMarkerCheck(marker);
+    }
+
+    bool AwaitsModification(Track.TrackMarker marker)
+    {
+        var state = Binding().Prepare(MapContext());
+        return state != null && state.AwaitsModification(marker);
+    }
+
+    void RunDeferredMarkerChecks()
+    {
+        var state = world?.State;
+        if (state != null)
+            state.FinishLoadPass();
+        TrackMarkerRepairHooks.RunDeferredChecks(marker => state != null && state.SettledByModification(marker));
     }
 
     void BeforeNewGameStart()

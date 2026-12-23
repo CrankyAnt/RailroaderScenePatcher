@@ -151,8 +151,7 @@ static class StarterTrackLocationTests
         CutsAreJudgedWithTheScenePatchFilesOtherStarterPlacements();
         ARefusedMoveKeepsItsPlaceOccupied();
         AMoveWaitsForNoPlaceThatARefusedModificationKeeps();
-        AnInvalidModificationIsNotRepairedEarly();
-        ARepairAppliesBeforeTheGameChecksTheMarker();
+        AReplacementIdWaitsForTheLoadOnlyWithAnActivityChange();
         DuplicateIdsAndNativeFailures();
         ConvergenceRollbackAndCleanupBlock();
         EditingHistoryRemovalAndSave();
@@ -494,50 +493,33 @@ static class StarterTrackLocationTests
         }
     }
 
-    static void ARepairAppliesBeforeTheGameChecksTheMarker()
+    static void AReplacementIdWaitsForTheLoadOnlyWithAnActivityChange()
     {
         foreach (var activity in new[] { "", ",\"active\":false", ",\"active\":true" })
         {
             var (world, _, _, hopper, scene) = Setup();
             world.UnregisterOwn(hopper);
             hopper.Segment = "Sgone";
+            var id = hopper.Id;
             var engine = new PatchEngine(scene);
-            var json = Doc(Starter("repair", HopperPath, At("S2", "a", 80), extra: activity));
+            var json = Doc(
+                Starter("repair", HopperPath, At("S2", "a", 80), extra: ",\"markerId\":\"Mnew\"" + activity)
+            );
             var early = RuntimeRuns.Early(engine, json, "fixture", Hopper, hopper);
             Check(
-                early?.Outcomes.TryGetValue("repair", out var repair) == true
-                    && repair.Applied
+                early?.Outcomes.ContainsKey("repair") == (activity == "")
                     && hopper.Active
-                    && Entry(world, hopper) == "S2|a|80",
-                "The track is repaired before the check and the marker stays as it is"
-                    + activity
-                    + ": "
-                    + early?.EarlyRouteUnavailable
+                    && hopper.Id == (activity == "" ? "Mnew" : id)
+                    && hopper.Segment == (activity == "" ? "S2" : "Sgone"),
+                "The ID and track change together, before the check or in the load" + activity
             );
             var loaded = engine.Apply(json, "fixture").Outcomes["repair"];
             Check(
-                loaded.Applied && hopper.Segment == "S2" && hopper.Active != activity.Contains("false"),
+                loaded.Applied
+                    && hopper.Id == "Mnew"
+                    && hopper.Segment == "S2"
+                    && hopper.Active != activity.Contains("false"),
                 "The normal load sets the activity" + activity + ": " + loaded.Error
-            );
-        }
-    }
-
-    static void AnInvalidModificationIsNotRepairedEarly()
-    {
-        foreach (var extra in new[] { ",\"active\":\"false\"", ",\"active\":null", ",\"active\":0" })
-        {
-            var (world, _, _, hopper, scene) = Setup();
-            world.UnregisterOwn(hopper);
-            hopper.Segment = "Sgone";
-            var engine = new PatchEngine(scene);
-            var json = Doc(Starter("repair", HopperPath, At("S2", "a", 80), extra: extra));
-            var early = RuntimeRuns.Early(engine, json, "fixture", Hopper, hopper);
-            Check(
-                early?.Outcomes.ContainsKey("repair") != true
-                    && hopper.Segment == "Sgone"
-                    && !engine.Apply(json, "fixture").Outcomes["repair"].Applied
-                    && hopper.Segment == "Sgone",
-                "An invalid modification changes nothing at either moment" + extra
             );
         }
     }

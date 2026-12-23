@@ -8,7 +8,7 @@ using RailroaderScenePatcher.Core.Runtime;
 
 namespace RailroaderScenePatcher.Railroader;
 
-internal class NativeCurrentWarnings : ICurrentWarnings
+internal sealed class NativeCurrentWarnings : ICurrentWarnings
 {
     public IEnumerable<CurrentWarning> Current =>
         MessageCollector.Shared == null
@@ -32,7 +32,7 @@ internal class NativeCurrentWarnings : ICurrentWarnings
     }
 }
 
-internal sealed class NativePatchDiagnostics : NativeCurrentWarnings, IPatchDiagnostics
+internal sealed class NativePatchDiagnostics : IPatchDiagnostics
 {
     readonly Action<string, string, string> report;
 

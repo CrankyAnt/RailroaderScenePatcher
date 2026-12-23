@@ -39,7 +39,8 @@ static class DiagnosticTests
         EarlyCheckUsesCompleteScenePatchFileProtection();
         EarlyRepairAppliesRenameBeforeBindingWithoutRepeating();
         EarlyRepairIgnoresOnlyAnInvalidOverlappingDefinition();
-        ExactFallbackRequiresVerifiedRepair();
+        OnlyASettledMarkerSkipsTheNativeCheck();
+        OnlyTheUnchangedRestoredWarningIsRemoved();
         ScenePatchFileAndOperationDiagnosticsAreDistinct();
         UnavailableEarlyPrerequisiteDefersWithoutFailingTheLoad();
         GroupActivityRefusalKeepsAccurateDiagnostics();
@@ -52,7 +53,7 @@ static class DiagnosticTests
         RuntimeEarlyCheckReadsTheModsOncePerLoad();
         UndeliveredFailureRowIsDeliveredOnRetry();
         Console.WriteLine(
-            "PASS: runtime diagnostics, early repair, exact fallback attribution and within-load deduplication"
+            "PASS: runtime diagnostics, early marker IDs, deferred marker checks and within-load deduplication"
         );
     }
 
@@ -246,9 +247,10 @@ static class DiagnosticTests
         const string json =
             "{\"formatVersion\":1,\"sourceMap\":{\"mapId\":\"map\"},\"modifications\":{\"repair\":{\"target\":{\"scene\":\"scene\",\"path\":\"sign\",\"component\":\"Track.TrackMarker\",\"structure\":\"track-marker-v1\"},\"dependsOn\":[],\"relationships\":{\"trackMarker\":{\"segment\":\"replacement\",\"end\":\"a\",\"distance\":58.69453}}}}}";
         Check(
-            RuntimeRuns.Early(engine, json, "fixture", SignTarget, marker)?.Outcomes["repair"].Applied == true
+            RuntimeRuns.Early(engine, json, "fixture", SignTarget, marker) == null
+                && world.Native._location.segmentId == "Shuo"
                 && engine.Apply(json, "fixture").Outcomes["repair"].Applied,
-            "Early repair and load apply"
+            "The load repairs the link and the early route leaves it alone"
         );
         var mapEditor = new NativeMapEditor();
         var session = new PatchEditingSession(engine, mapEditor, new Store { Patch = json });
@@ -336,7 +338,7 @@ static class DiagnosticTests
         var engine = new PatchEngine(new TrackMarkerScene(world, Capability.Checked));
         var runtime = new PatchRuntime(engine, messages, "0.5.0", "game-build");
         const string json =
-            "{\"formatVersion\":1,\"sourceMap\":{\"mapId\":\"map\"},\"modifications\":{\"repair\":{\"target\":{\"scene\":\"scene\",\"path\":\"sign\",\"component\":\"Track.TrackMarker\",\"structure\":\"track-marker-v1\"},\"dependsOn\":[],\"relationships\":{\"trackMarker\":{\"segment\":\"late-track\",\"end\":\"a\",\"distance\":10}}}}}";
+            "{\"formatVersion\":1,\"sourceMap\":{\"mapId\":\"map\"},\"modifications\":{\"repair\":{\"target\":{\"scene\":\"scene\",\"path\":\"sign\",\"component\":\"Track.TrackMarker\",\"structure\":\"track-marker-v1\"},\"dependsOn\":[],\"relationships\":{\"trackMarker\":{\"segment\":\"late-track\",\"end\":\"a\",\"distance\":10}},\"markerId\":\"NEW1\"}}}";
         var early = NotNull(RuntimeRuns.Early(engine, json, ModSource.Identifier, SignTarget, marker, messages));
         Check(
             early.Outcomes.Count == 0
@@ -365,47 +367,115 @@ static class DiagnosticTests
         Check(messages.Rows.Count == 2, "Whole-file failure and 'document' operation failure are distinct");
     }
 
-    static void ExactFallbackRequiresVerifiedRepair()
+    static void OnlyTheUnchangedRestoredWarningIsRemoved()
     {
-        var scene = new Scene();
-        var box = new Box();
-        scene.Objects["sign"] = new List<object> { box };
-        var runtime = new PatchRuntime(new PatchEngine(scene), new TestDiagnostics(), "0.5.0", "game-build");
-        var warnings = new Warnings();
         var row = new CurrentWarning(new object(), "System", "marker-id", "Sign", "Original invalid binding");
         var other = new CurrentWarning(new object(), "System", "other-id", "Other sign", "Unrelated warning");
-        warnings.Rows.Add(row);
-        warnings.Rows.Add(other);
-        var attribution = new WarningAttribution(row, box, "Graph unavailable");
-        Check(!runtime.Reconcile(ModSource, "move", attribution, warnings, () => true), "Requires applied operation");
-        RuntimeRuns.Load(runtime, ScenePatchFile, ModSource);
-        Check(
-            !runtime.Reconcile(ModSource, "move", attribution, warnings, () => false)
-                && !runtime.Reconcile(ModSource, "move", new WarningAttribution(row, box, ""), warnings, () => true),
-            "Requires verified repair and unavailable early route"
+        var changed = new CurrentWarning(row.Token, row.Source, row.Key, row.Originator, "Changed warning");
+        var twin = new CurrentWarning(new object(), row.Source, row.Key, row.Originator, row.Description);
+        foreach (
+            var (name, rows, removed) in new[]
+            {
+                ("unchanged", new[] { row, other }, true),
+                ("changed", new[] { changed, other }, false),
+                ("ambiguous", new[] { row, twin, other }, false),
+            }
+        )
+        {
+            var warnings = new Warnings();
+            warnings.Rows.AddRange(rows);
+            Check(
+                row.RemoveUnchanged(warnings) == removed
+                    && warnings.Rows.SequenceEqual(removed ? new[] { other } : rows),
+                "A repaired marker's warning that is " + name
+            );
+        }
+    }
+
+    static void OnlyASettledMarkerSkipsTheNativeCheck()
+    {
+        const string markers = "World/Markers",
+            m1 = "World/Markers/M1";
+        static string Marker(string path, string content, string? id = null) =>
+            "\"a\":{"
+            + (id == null ? EarlyTarget(path) : EarlyTarget(path)[..^1] + ",\"markerId\":\"" + id + "\"}")
+            + ",\"dependsOn\":[],"
+            + content
+            + "}";
+        const string Twin = "#twin",
+            disable = "\"active\":false",
+            detach = "\"relationships\":{\"trackMarker\":{\"detach\":true}}",
+            broken = "\"relationships\":{\"trackMarker\":{\"segment\":\"gone\",\"end\":\"a\",\"distance\":1}}";
+        var rows = new (string Name, string Path, string Content, bool Active, bool Waits, bool Settled)[]
+        {
+            ("a disable of another marker with its path", m1 + Twin, disable, false, true, false),
+            ("a detached link of another marker with its path", m1 + Twin, detach, true, true, false),
+            ("a disable of another object with its parent's path", markers + Twin, disable, false, true, false),
+            ("a disable of the marker", m1, disable, false, true, true),
+            ("a disable of its parent", markers, disable, false, true, true),
+            ("a disable that something else undid", m1, disable, true, true, false),
+            ("a detached link", m1, detach, true, true, true),
+            ("a detached link of its parent", markers, detach, true, true, false),
+            ("a refused link", m1, broken, true, true, false),
+            ("a refused link on a marker the game turned off", m1, broken, false, true, false),
+            ("a refused disable", m1, disable + "," + broken, false, true, false),
+            (
+                "a fixed position only",
+                m1,
+                "\"placement\":{\"mode\":\"fixed\",\"position\":[1,2,3],\"rotation\":[0,0,0,1]}",
+                true,
+                true,
+                false
+            ),
+            ("a disable of its child", m1 + "/Child", disable, false, false, false),
+            ("a disable of a sibling with a longer name", m1 + "0", disable, false, false, false),
+        };
+        foreach (var row in rows)
+        {
+            var world = new EarlyWorld();
+            foreach (var path in new[] { markers, m1, m1 + "/Child", m1 + "0" })
+                world.Objects[path] = new[] { path, path + Twin }
+                    .Select(id => id == m1 ? world.M1 : new FakeMarker { Id = id, Segment = "missing" })
+                    .ToList<object>();
+            world.Unregister(world.M1);
+            world.M1.Id = m1;
+            world.M1.Segment = "missing";
+            var capabilities = new SceneCapabilities(() => world.MapIds)
+            {
+                Keys = target => new TargetKey(((FakeMarker)target).Id, new double[2]),
+            };
+            capabilities.Add(new TrackMarkerScene(world, Capability.Checked));
+            var runtime = new PatchRuntime(new PatchEngine(capabilities), new TestDiagnostics(), "0.5.0", "game");
+            var mods = new[] { EarlyMod("a/mod", Marker(row.Path.Replace(Twin, ""), row.Content, row.Path)) };
+            var parents = new[] { world.Objects[markers][0] };
+            var waits = runtime.Modifies(() => mods, EarlyM1);
+            var before = runtime.SettlesOffTrack(world.M1, parents, row.Active);
+            var applied = runtime.ApplyLoaded(mods, null).Single().Result?.Outcomes["a"];
+            var settled = runtime.SettlesOffTrack(world.M1, parents, row.Active);
+            Check(
+                waits == row.Waits && !before && settled == row.Settled,
+                row.Name + ": waits " + waits + ", settled " + settled + ", error " + applied?.Error
+            );
+            Check(
+                applied?.Applied == !row.Name.StartsWith("a refused", StringComparison.Ordinal),
+                row.Name + ": " + applied?.Error
+            );
+        }
+        var other = new LoadedMod(
+            new PatchSource("a/mod", "a/mod", "1.0"),
+            Doc(Marker(m1, disable)).Replace("\"mapId\":\"map\"", "\"mapId\":\"other\""),
+            PatcherDependency
         );
-        warnings.Rows[0] = new CurrentWarning(row.Token, "System", "marker-id", "Sign", "Changed warning");
-        Check(!runtime.Reconcile(ModSource, "move", attribution, warnings, () => true), "Updated warning remains");
-        warnings.Rows[0] = row;
-        warnings.Rows.Add(new CurrentWarning(new object(), row.Source, row.Key, row.Originator, row.Description));
-        Check(!runtime.Reconcile(ModSource, "move", attribution, warnings, () => true), "Ambiguous warning remains");
-        warnings.Rows.RemoveAt(2);
-        Check(
-            runtime.Reconcile(ModSource, "move", attribution, warnings, () => !box.Active)
-                && warnings.Rows.Count == 1
-                && ReferenceEquals(warnings.Rows[0], other),
-            "Exact verified warning reconciles preserving unrelated row"
+        var undeclared = new LoadedMod(
+            new PatchSource("a/mod", "a/mod", "1.0"),
+            Doc(Marker(m1, disable)),
+            Array.Empty<string>()
         );
-        Check(
-            !runtime.Reconcile(ModSource, "move", attribution, warnings, () => true),
-            "Repeated callback removes nothing else"
-        );
-        warnings.Rows.Insert(0, row);
-        RuntimeRuns.Load(runtime, "{broken", ModSource);
-        Check(
-            !runtime.Reconcile(ModSource, "move", attribution, warnings, () => true),
-            "Rejected file invalidates prior repair permission"
-        );
+        foreach (var mod in new[] { other, undeclared })
+            Check(
+                !new EarlyWorld().Runtime().Modifies(() => new[] { mod }, EarlyM1),
+                "A file that doesn't apply never puts off the native check"
+            );
     }
 
     static void InvalidDefinitionsAndEditingRecovery()
@@ -447,7 +517,7 @@ static class DiagnosticTests
         world.Load(peer);
         var engine = new PatchEngine(new TrackMarkerScene(world, Capability.Checked));
         const string json =
-            @"{""formatVersion"":1,""sourceMap"":{""mapId"":""map""},""modifications"":{""bind"":{""target"":{""scene"":""scene"",""path"":""sign"",""component"":""Track.TrackMarker""},""dependsOn"":[""rename""],""relationships"":{""trackMarker"":{""segment"":""Nnew"",""end"":""a"",""distance"":10}}},""rename"":{""target"":{""scene"":""scene"",""path"":""yard"",""component"":""Track.TrackMarker""},""dependsOn"":[],""markerId"":""yard""}}}";
+            @"{""formatVersion"":1,""sourceMap"":{""mapId"":""map""},""modifications"":{""bind"":{""target"":{""scene"":""scene"",""path"":""sign"",""component"":""Track.TrackMarker""},""dependsOn"":[""rename""],""relationships"":{""trackMarker"":{""segment"":""Nnew"",""end"":""a"",""distance"":10}},""markerId"":""NEW1""},""rename"":{""target"":{""scene"":""scene"",""path"":""yard"",""component"":""Track.TrackMarker""},""dependsOn"":[],""markerId"":""yard""}}}";
         world.Segments.Remove("Nnew");
         var deferred = NotNull(RuntimeRuns.Early(engine, json, "fixture", SignTarget, sign));
         Check(
@@ -497,7 +567,7 @@ static class DiagnosticTests
                 + activity
                 + @"},""repair"":{""target"":"
                 + targetJson
-                + @",""dependsOn"":[],""relationships"":{""trackMarker"":{""segment"":""Nnew"",""end"":""a"",""distance"":10}}}}}";
+                + @",""dependsOn"":[],""relationships"":{""trackMarker"":{""segment"":""Nnew"",""end"":""a"",""distance"":10}},""markerId"":""NEW1""}}}";
             var early = RuntimeRuns.Early(engine, json, "fixture", SignTarget, sign);
             Check(
                 (early != null && early.Outcomes.TryGetValue("repair", out var repair) && repair.Applied)
@@ -526,7 +596,7 @@ static class DiagnosticTests
         var engine = new PatchEngine(new TrackMarkerScene(world, Capability.Checked));
         var runtime = new PatchRuntime(engine, messages, "0.5.0", "game-build");
         const string json =
-            "{\"formatVersion\":1,\"sourceMap\":{\"mapId\":\"map\"},\"modifications\":{\"repair\":{\"target\":{\"scene\":\"scene\",\"path\":\"sign\",\"component\":\"Track.TrackMarker\",\"structure\":\"track-marker-v1\"},\"dependsOn\":[],\"relationships\":{\"trackMarker\":{\"segment\":\"replacement\",\"end\":\"a\",\"distance\":10}}}}}";
+            "{\"formatVersion\":1,\"sourceMap\":{\"mapId\":\"map\"},\"modifications\":{\"repair\":{\"target\":{\"scene\":\"scene\",\"path\":\"sign\",\"component\":\"Track.TrackMarker\",\"structure\":\"track-marker-v1\"},\"dependsOn\":[],\"relationships\":{\"trackMarker\":{\"segment\":\"replacement\",\"end\":\"a\",\"distance\":10}},\"markerId\":\"NEW1\"}}}";
         RuntimeRuns.Early(
             engine,
             string.Concat(json.AsSpan(0, json.Length - 2), ",\"\":{}}}"),
@@ -608,7 +678,7 @@ static class DiagnosticTests
         + id
         + "\":{"
         + EarlyTarget("World/Markers/M1")
-        + ",\"relationships\":{\"trackMarker\":{\"segment\":\"S2\",\"end\":\"a\",\"distance\":15}},\"dependsOn\":"
+        + ",\"relationships\":{\"trackMarker\":{\"segment\":\"S2\",\"end\":\"a\",\"distance\":15}},\"markerId\":\"NEW9\",\"dependsOn\":"
         + deps
         + "}";
 

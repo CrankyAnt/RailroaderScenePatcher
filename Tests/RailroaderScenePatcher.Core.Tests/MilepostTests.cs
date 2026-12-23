@@ -157,7 +157,7 @@ static class MilepostTests
             post,
             new PatchEngine(scene),
             new TargetIdentity("BushnellWhittier", T47, MilepostScene.Component, MilepostScene.Structure),
-            Doc(Item("move-post", Place(1090) + Bind(At("Stvw", "a", 13.82)), T47))
+            Doc(Item("move-post", Place(1090) + Bind(At("Stvw", "a", 13.82)) + ",\"markerId\":\"NEW1\"", T47))
         );
     }
 

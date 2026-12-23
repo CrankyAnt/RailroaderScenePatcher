@@ -95,7 +95,6 @@ internal sealed class FamilyRegistrationContext
     internal Action<string, string>? Report { get; set; }
     internal Action<string>? SetStatus { get; set; }
     internal LocationSigns? LocationSigns { get; set; }
-    internal TrackMarkerFamily? MarkerWorld { get; set; }
     internal TrackMarkerScene? MarkerScene { get; set; }
     internal GroupWorld? GroupWorld { get; set; }
     internal PartHolds? GroupHolds { get; set; }

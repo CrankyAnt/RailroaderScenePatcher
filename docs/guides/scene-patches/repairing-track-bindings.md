@@ -101,9 +101,9 @@ Replace the `trackMarker` value with `{ "detach": true }` to detach the marker. 
 
 If Scene Patcher refuses a binding edit, check the feedback beside the binding controls. Refresh the inventory and inspect the marker again before retrying, especially after **Undo**, **Redo**, or a native edit. The editor protects unknown or changed definitions.
 
-A game warning can appear before Scene Patcher applies a repair. For a Generic track marker with a modification that only sets the relationship and has no dependencies, the patcher attempts the repair before the original `TrackMarker.OnEnable` check if the marker has a valid scene and the track graph is ready. The game's check still runs.
+When the map loads, the game checks every track marker and warns in its **Log** window about a marker that isn't on the track. If an applicable scene patch file changes a marker with a broken binding, or an object above it in the hierarchy, Scene Patcher puts off that check until it has applied all scene patch files. This holds for every object with a track marker, such as signs, mileposts, crossing pads, and starter placement markers.
 
-If the repair runs later, Scene Patcher can remove the exact current warning row from that check after it verifies the binding and dependent state. It leaves historical log entries and unknown, changed, ambiguous, or unrelated warnings in place. If it can't establish ownership of a warning window, it leaves it open for you to close.
+The game doesn't warn about a marker that is then on the track, that a modification detached, or that a modification disabled directly or through an object above it. For any other marker, for example because the patcher refused the modification, the game's check runs and its warning appears. Scene Patcher doesn't put off the check of a marker that no scene patch file changes.
 
 Use the native Map Editor to recover files with unknown content or format problems. Players can report these problems without creating or editing JSON.
 

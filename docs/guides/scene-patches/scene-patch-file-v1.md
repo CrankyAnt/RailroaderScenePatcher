@@ -711,7 +711,7 @@ These settings never change the milepost's model, mile value (`mileage`), prefix
 
 After a change, the adapter verifies the track-marker rules and checks that the prefix, origin flag, mile value, displayed text, model, and origin cache entry match their values before the change. It checks rendered texts only if the milepost was active before the change, because text that has never been awake fills in when the milepost first becomes active. A difference fails the modification and restores the captured location, registration, subscription, placement, and activity. If the restored milepost state still differs from the captured state, the patcher reports incomplete cleanup and blocks further operations on that milepost for the load.
 
-If a game build does more than call an empty `UpdateMileage` when the marker's location changes, the patcher can't safely apply the milepost capability. When prerequisites are ready, the patcher repairs a broken milepost binding before the game's marker check. A repair that must wait for world load can leave the game's earlier warning in the log. See [Reposition or rebind a milepost](repositioning-mileposts.md) for editing instructions and duplicate marker ID limits.
+If a game build does more than call an empty `UpdateMileage` when the marker's location changes, the patcher can't safely apply the milepost capability. The game checks a milepost with a broken binding after the patcher applies its modifications, so a repaired milepost causes no warning. See [Reposition or rebind a milepost](repositioning-mileposts.md) for editing instructions and duplicate marker ID limits.
 
 ### Crossing
 

@@ -2,9 +2,7 @@
 // SPDX-License-Identifier: MIT
 using System;
 using System.Collections.Generic;
-using System.Globalization;
 using System.Linq;
-using Game.Diagnostics;
 using HarmonyLib;
 using RailroaderScenePatcher.Core.Runtime;
 using Track;
@@ -12,36 +10,21 @@ using UnityEngine;
 
 namespace RailroaderScenePatcher.Railroader;
 
-internal sealed class MarkerCheckWatch
-{
-    MarkerCheckWatch(bool watched, string reason)
-    {
-        Watched = watched;
-        Reason = reason;
-    }
-
-    internal static readonly MarkerCheckWatch None = new MarkerCheckWatch(false, "");
-
-    internal static MarkerCheckWatch Because(string reason) => new MarkerCheckWatch(true, reason);
-
-    internal bool Watched { get; }
-    internal string Reason { get; }
-}
-
 internal static class TrackMarkerRepairHooks
 {
     const string Id = "crankyant.scene-patcher.diagnostics";
     static HarmonyScope? harmony;
-    static Func<TrackMarker, MarkerCheckWatch>? beforeCheck;
+    static Action<TrackMarker>? repairEarly;
+    static Func<TrackMarker, bool>? awaitsModification;
     static object? graph;
     static object? restoredMarker;
     static bool applying;
     static readonly HashSet<Component> checkedMarkers = new HashSet<Component>();
-    static readonly List<WarningAttribution> warnings = new List<WarningAttribution>();
+    static readonly HashSet<TrackMarker> deferred = new HashSet<TrackMarker>();
+    static readonly HashSet<TrackRelativePosition> deferredObservers = new HashSet<TrackRelativePosition>();
 
     internal static bool HasChecked(Component marker) => checkedMarkers.Contains(marker);
 
-    internal static IEnumerable<WarningAttribution> Warnings => warnings.ToArray();
     internal static HookInstall Installation { get; private set; } = HookInstall.NotInstalled;
 
     internal static void CheckRestoredBinding(object marker, Action nativeCheck)
@@ -58,40 +41,66 @@ internal static class TrackMarkerRepairHooks
         }
     }
 
-    internal sealed class CheckState
+    internal static void RunDeferredChecks(Func<TrackMarker, bool> settled)
     {
-        internal readonly TrackMarker Marker;
-        internal readonly string Reason,
-            Expected;
-        internal readonly MessageCollector Collector;
-        internal readonly Action<DiagnosticMessage> Observe;
-        internal readonly List<CurrentWarning> Emitted = new List<CurrentWarning>();
-
-        internal CheckState(TrackMarker marker, string reason, string expected, MessageCollector collector)
+        var markers = deferred.ToArray();
+        deferred.Clear();
+        foreach (var marker in markers)
         {
-            Marker = marker;
-            Reason = reason;
-            Expected = expected;
-            Collector = collector;
-            Observe = Seen;
+            if (marker == null)
+                continue;
+            try
+            {
+                if (OnTrack(marker) || settled(marker))
+                    continue;
+            }
+            catch (Exception e)
+            {
+                PatcherLog.Debug("Couldn't check a track marker after the load: " + PatcherLog.Reason(e));
+            }
+            try
+            {
+                CheckRestoredBinding(marker, () => TrackMarkerAccess.InvokeOnEnable(marker));
+            }
+            catch (Exception e)
+            {
+                PatcherLog.Warning(
+                    "The game's check of track marker "
+                        + marker.id
+                        + " failed: "
+                        + PatcherLog.Reason(e, useBaseException: true)
+                );
+            }
         }
+        RunDeferredObservers();
+    }
 
-        void Seen(DiagnosticMessage message)
+    static void RunDeferredObservers()
+    {
+        var observers = deferredObservers.ToArray();
+        deferredObservers.Clear();
+        foreach (var observer in observers)
         {
-            if (
-                message.Severity == MessageSeverity.Warning
-                && message.Source == "System"
-                && message.DeduplicationKey == Marker.id
-                && message.Originator == Marker.name
-                && message.Description == Expected
-            )
-                Emitted.Add(NativeCurrentWarnings.Snapshot(message));
+            try
+            {
+                if (observer != null && !TrackMarkerAccess.Observing(observer))
+                    TrackMarkerAccess.ObserveGroup(observer);
+            }
+            catch (Exception e)
+            {
+                PatcherLog.Warning(
+                    "The game's check of a marker's track group failed: " + PatcherLog.Reason(e, useBaseException: true)
+                );
+            }
         }
     }
 
-    internal static void Install(Func<TrackMarker, MarkerCheckWatch> beforeMarkerCheck)
+    static bool OnTrack(TrackMarker marker) => marker.Location is { IsValid: true };
+
+    internal static void Install(Action<TrackMarker> repairBeforeCheck, Func<TrackMarker, bool> awaitsModificationOf)
     {
-        beforeCheck = beforeMarkerCheck;
+        repairEarly = repairBeforeCheck;
+        awaitsModification = awaitsModificationOf;
         try
         {
             harmony = HarmonyHost.Install(Id, patcher =>
@@ -102,8 +111,7 @@ internal static class TrackMarkerRepairHooks
                 patcher.Patch(
                     method,
                     prefix: new HarmonyMethod(typeof(TrackMarkerRepairHooks), nameof(Before)),
-                    postfix: new HarmonyMethod(typeof(TrackMarkerRepairHooks), nameof(After)),
-                    finalizer: new HarmonyMethod(typeof(TrackMarkerRepairHooks), nameof(Finish))
+                    postfix: new HarmonyMethod(typeof(TrackMarkerRepairHooks), nameof(After))
                 );
             });
             Installation = HookInstall.Installed;
@@ -120,15 +128,14 @@ internal static class TrackMarkerRepairHooks
             return;
         try
         {
-            var method = HarmonyHost.FindMethod(typeof(TrackRelativePosition), "ObserveTrackGroup");
-            if (method?.ReturnType != typeof(void) || !TrackMarkerAccess.HasRelativeMarker)
-                throw new MissingMemberException("TrackRelativePosition.ObserveTrackGroup or _marker");
+            TrackMarkerAccess.RequireTrackMarkerMembers();
+            var method = HarmonyHost.Method(typeof(TrackRelativePosition), "ObserveTrackGroup");
             harmony.Patch(method, prefix: new HarmonyMethod(typeof(TrackMarkerRepairHooks), nameof(BeforeObserver)));
         }
         catch (Exception e)
         {
             PatcherLog.Warning(
-                "The patcher couldn't set up early track marker repairs for track group checks: "
+                "The patcher couldn't put off the game's track group checks: "
                     + PatcherLog.Reason(e, useBaseException: true)
             );
         }
@@ -136,7 +143,8 @@ internal static class TrackMarkerRepairHooks
 
     internal static void Reset()
     {
-        warnings.Clear();
+        deferred.Clear();
+        deferredObservers.Clear();
         checkedMarkers.Clear();
         graph = null;
     }
@@ -145,26 +153,37 @@ internal static class TrackMarkerRepairHooks
     {
         harmony?.Dispose();
         harmony = null;
-        beforeCheck = null;
+        repairEarly = null;
+        awaitsModification = null;
         Reset();
         Installation = Installation.Removed();
     }
 
-    static MarkerCheckWatch TryEarly(TrackMarker? marker)
+    static bool EnterGraph()
     {
-        if (applying || marker == null || !marker.gameObject.scene.IsValid() || ReferenceEquals(restoredMarker, marker))
-            return MarkerCheckWatch.None;
-        if (!ReferenceEquals(graph, Graph.Shared))
+        var current = Graph.Shared;
+        if (current == null || !current.HasPopulatedCollections)
+            return false;
+        if (!ReferenceEquals(graph, current))
         {
             Reset();
-            graph = Graph.Shared;
+            graph = current;
         }
-        if (Graph.Shared == null || !Graph.Shared.HasPopulatedCollections)
-            return MarkerCheckWatch.None;
+        return true;
+    }
+
+    static void TryEarly(TrackMarker marker)
+    {
+        if (applying)
+            return;
         applying = true;
         try
         {
-            return beforeCheck?.Invoke(marker) ?? MarkerCheckWatch.None;
+            repairEarly?.Invoke(marker);
+        }
+        catch (Exception e)
+        {
+            PatcherLog.Debug("Couldn't change a track marker before the game's check: " + PatcherLog.Reason(e));
         }
         finally
         {
@@ -172,88 +191,52 @@ internal static class TrackMarkerRepairHooks
         }
     }
 
-    static void BeforeObserver(TrackRelativePosition __instance)
+    static bool AwaitsRepair(TrackMarker marker) => !OnTrack(marker) && awaitsModification?.Invoke(marker) == true;
+
+    static bool BeforeObserver(TrackRelativePosition __instance)
     {
         try
         {
-            if (Application.isPlaying && !applying)
-                TryEarly(TrackMarkerAccess.RelativeMarker(__instance));
+            var marker = TrackMarkerAccess.RelativeMarker(__instance);
+            if (marker == null || !marker.gameObject.scene.IsValid() || !EnterGraph() || !AwaitsRepair(marker))
+                return true;
+            deferredObservers.Add(__instance);
+            return false;
         }
         catch (Exception e)
         {
-            PatcherLog.Debug("Early track group observation deferred: " + PatcherLog.Reason(e));
+            PatcherLog.Debug("Couldn't put off the game's track group check: " + PatcherLog.Reason(e));
+            return true;
         }
     }
 
-    static void Before(TrackMarker __instance, out CheckState? __state)
+    static bool Before(TrackMarker __instance)
     {
-        __state = null;
         if (ReferenceEquals(restoredMarker, __instance))
-            return;
+            return true;
         try
         {
-            var marker = __instance;
-            if (marker == null || !marker.gameObject.scene.IsValid())
-                return;
-            var watch = TryEarly(marker);
-            if (!watch.Watched)
-                return;
-            var location = marker.Location;
-            if (location.HasValue && location.Value.IsValid)
-                return;
-            if (
-                String.IsNullOrEmpty(marker.id)
-                || Resources
-                    .FindObjectsOfTypeAll<TrackMarker>()
-                    .Count(m => m != null && m.gameObject.scene.IsValid() && m.id == marker.id) != 1
-            )
-                return;
-            var serialized = TrackMarkerAccess.SerializedLocation(marker);
-            var segment = serialized.segmentId;
-            var distance = serialized.distance;
-            var expected =
-                "Track marker "
-                + marker.id
-                + " is not on the track at "
-                + segment
-                + " + "
-                + distance.ToString("F1", CultureInfo.CurrentCulture)
-                + "m and will have no effect.";
-            var collector = MessageCollector.Shared;
-            if (collector == null)
-                return;
-            var state = new CheckState(marker, watch.Reason, expected, collector);
-            collector.OnMessageAdded += state.Observe;
-            collector.OnMessageUpdated += state.Observe;
-            __state = state;
+            if (__instance == null || !__instance.gameObject.scene.IsValid() || !EnterGraph())
+                return true;
+            TryEarly(__instance);
+            if (!AwaitsRepair(__instance))
+                return true;
+            deferred.Add(__instance);
+            return false;
         }
-        catch { }
+        catch (Exception e)
+        {
+            PatcherLog.Debug("Couldn't put off the game's track marker check: " + PatcherLog.Reason(e));
+            return true;
+        }
     }
 
-    static void After(TrackMarker __instance, CheckState? __state, bool __runOriginal)
+    static void After(TrackMarker __instance, bool __runOriginal)
     {
-        if (__runOriginal && __instance != null && Graph.Shared != null && ReferenceEquals(graph, Graph.Shared))
+        if (!__runOriginal || __instance == null)
+            return;
+        deferred.Remove(__instance);
+        if (Graph.Shared != null && ReferenceEquals(graph, Graph.Shared))
             checkedMarkers.Add(__instance);
-        if (__state == null)
-            return;
-        Detach(__state);
-        if (!__runOriginal || __state.Marker == null || __state.Emitted.Count != 1)
-            return;
-        warnings.RemoveAll(w => ReferenceEquals(w.Warning.Token, __state.Emitted[0].Token));
-        warnings.Add(new WarningAttribution(__state.Emitted[0], __state.Marker.gameObject, __state.Reason));
-    }
-
-    static void Detach(CheckState? state)
-    {
-        if (state == null || state.Collector == null)
-            return;
-        state.Collector.OnMessageAdded -= state.Observe;
-        state.Collector.OnMessageUpdated -= state.Observe;
-    }
-
-    static Exception? Finish(Exception? __exception, CheckState? __state)
-    {
-        Detach(__state);
-        return __exception;
     }
 }

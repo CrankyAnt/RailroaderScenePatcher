@@ -56,7 +56,6 @@ internal sealed class PatcherBehaviour : MonoBehaviour, IDisposable
         NativeInventory native,
         SceneCapabilities capabilities,
         NativePatchDiagnostics diagnostics,
-        TrackMarkerFamily? markerWorld,
         TrackMarkerScene? markerScene,
         ModObjectWorld modObjects
     )
@@ -65,7 +64,6 @@ internal sealed class PatcherBehaviour : MonoBehaviour, IDisposable
         internal NativeInventory Native { get; } = native;
         internal SceneCapabilities Capabilities { get; } = capabilities;
         internal NativePatchDiagnostics Diagnostics { get; } = diagnostics;
-        internal TrackMarkerFamily? MarkerWorld { get; } = markerWorld;
         internal TrackMarkerScene? MarkerScene { get; } = markerScene;
         internal PatchRuntime Runtime { get; private set; } =
             new PatchRuntime(engine, diagnostics, Version, Application.version);
@@ -92,7 +90,8 @@ internal sealed class PatcherBehaviour : MonoBehaviour, IDisposable
     GroundMaskWorld? groundMaskWorld;
     LogWindowMessages? logWindow;
     LogWindowMessages LogWindow => logWindow ?? (logWindow = new LogWindowMessages(new LogWindowOutput(() => loadId)));
-    bool markerChecksFinished;
+    bool earlyRepairsFinished,
+        loadPassFinished;
     PointerInputRouter? inputRouter;
     OverlayCanvas? worldOverlay;
     WorldMapIcon? inspectedIcon;
@@ -917,39 +916,46 @@ internal sealed class PatcherBehaviour : MonoBehaviour, IDisposable
             native,
             capabilities,
             new NativePatchDiagnostics(Report),
-            early.MarkerWorld,
             early.MarkerScene,
             modObjects
         );
     }
 
-    internal MarkerCheckWatch BeforeMarkerCheck(Track.TrackMarker marker)
-    {
-        var parts = PrepareRuntime();
-        if (markerChecksFinished)
-            return MarkerCheckWatch.None;
-        if (parts.MarkerWorld == null)
-            return MarkerCheckWatch.Because(
-                "The patcher couldn't prepare track marker changes before the game's marker check"
-            );
-        var component =
-            SceneHierarchy.Get(marker.gameObject, TrackMarkerFamily.Milepost) == null
-                ? TrackMarkerFamily.MarkerType
-                : MilepostScene.Component;
-        var identity = new TargetIdentity(
+    static TargetIdentity IdentityOf(Track.TrackMarker marker) =>
+        new TargetIdentity(
             marker.gameObject.scene.name,
             SceneHierarchy.PathOf(marker.transform),
-            component
+            SceneHierarchy.Get(marker.gameObject, TrackMarkerFamily.Milepost) == null
+                ? TrackMarkerFamily.MarkerType
+                : MilepostScene.Component
         );
-        return TrackMarkerFamily.DuringEnable(marker.gameObject, () =>
-        {
-            var result = parts.Runtime.BeforeNativeCheck(ModScenePatchFiles.Discover, identity, marker.gameObject);
-            if (result?.EarlyRouteUnavailable != null)
-                PatcherLog.Debug(() => identity.Label + ". " + result.EarlyRouteUnavailable);
-            return result == null
-                ? MarkerCheckWatch.Because("No applicable early marker modification")
-                : MarkerCheckWatch.None;
-        });
+
+    internal void RepairBeforeMarkerCheck(Track.TrackMarker marker)
+    {
+        var parts = PrepareRuntime();
+        if (earlyRepairsFinished)
+            return;
+        var identity = IdentityOf(marker);
+        var result = TrackMarkerFamily.DuringEnable(marker.gameObject, () =>
+            parts.Runtime.BeforeNativeCheck(ModScenePatchFiles.Discover, identity, marker.gameObject)
+        );
+        if (result?.EarlyRouteUnavailable != null)
+            PatcherLog.Debug(() => identity.Label + ". " + result.EarlyRouteUnavailable);
+    }
+
+    internal bool AwaitsModification(Track.TrackMarker marker) =>
+        !loadPassFinished && PrepareRuntime().Runtime.Modifies(ModScenePatchFiles.Discover, IdentityOf(marker));
+
+    internal void FinishLoadPass() => loadPassFinished = true;
+
+    internal bool SettledByModification(Track.TrackMarker marker) =>
+        prepared is { } parts
+        && parts.Runtime.SettlesOffTrack(marker.gameObject, ParentsOf(marker.transform), marker.isActiveAndEnabled);
+
+    static IEnumerable<object> ParentsOf(Transform transform)
+    {
+        for (var parent = transform.parent; parent != null; parent = parent.parent)
+            yield return parent.gameObject;
     }
 
     internal int BeforeNewGameStart()
@@ -983,7 +989,7 @@ internal sealed class PatcherBehaviour : MonoBehaviour, IDisposable
     {
         if (prepared is not { } parts)
             return;
-        markerChecksFinished = true;
+        earlyRepairsFinished = true;
         if (terrainWorld != null)
         {
             try
@@ -1057,14 +1063,12 @@ internal sealed class PatcherBehaviour : MonoBehaviour, IDisposable
                 }
                 foreach (var item in result.Outcomes)
                 {
-                    if (!item.Value.Applied)
-                    {
-                        var error = Describe(mod, item.Key + ": " + item.Value.Error);
-                        if (item.Value.MapEditorOnly)
-                            EditedScenePatchFileDiagnostic(mod, error, result.EntryOf(item.Key));
-                    }
-                    else
-                        ReconcileMarkerWarning(parts, mod, item.Key, item.Value);
+                    if (!item.Value.Applied && item.Value.MapEditorOnly)
+                        EditedScenePatchFileDiagnostic(
+                            mod,
+                            Describe(mod, item.Key + ": " + item.Value.Error),
+                            result.EntryOf(item.Key)
+                        );
                 }
             }
             catch (Exception e)
@@ -1072,7 +1076,7 @@ internal sealed class PatcherBehaviour : MonoBehaviour, IDisposable
                 PatcherLog.Warning(
                     Describe(
                         mod,
-                        "The patcher couldn't finish checking the game's warnings for this scene patch file: "
+                        "The patcher couldn't finish reporting the problems in this scene patch file: "
                             + PatcherLog.Reason(e, useBaseException: true),
                         toMaintainer: true
                     )
@@ -1080,55 +1084,6 @@ internal sealed class PatcherBehaviour : MonoBehaviour, IDisposable
             }
         }
         status = "Scene patch files processed. " + (scene?.Status ?? "");
-    }
-
-    static void ReconcileMarkerWarning(PreparedRuntime parts, LoadedMod mod, string operation, Outcome outcome)
-    {
-        if (
-            parts.MarkerWorld is not { } markerWorld
-            || !mod.Applicable
-            || !(outcome.ResolvedTarget is GameObject target)
-            || target == null
-            || outcome.Target is not { } identity
-        )
-            return;
-        var scenePatchFile = JObject.Parse(mod.Json);
-        var entry =
-            scenePatchFile["modifications"]?[operation] as JObject
-            ?? throw new InvalidOperationException("The scene patch file has no modification " + operation);
-        if (
-            entry["relationships"]?["trackMarker"] is not JObject bindingToken
-            || bindingToken["segment"]?.Type != JTokenType.String
-        )
-            return;
-        foreach (var attribution in TrackMarkerRepairHooks.Warnings.Where(w => ReferenceEquals(w.Target, target)))
-        {
-            if (parts.Runtime.Reconcile(mod.Source, operation, attribution, parts.Diagnostics, () =>
-                {
-                    if (target == null)
-                        return false;
-                    var matches = parts.Capabilities.Resolve(identity);
-                    if (matches.Count != 1 || !ReferenceEquals(matches[0], target))
-                        return false;
-                    parts.Capabilities.Preflight(target);
-                    var actual = markerWorld.Location(target);
-                    var mapId = (string?)scenePatchFile["sourceMap"]?["mapId"];
-                    return mapId != null
-                        && ModScenePatchFiles.MapIds().Contains(mapId, StringComparer.Ordinal)
-                        && actual != null
-                        && actual.Segment == (string?)bindingToken["segment"]
-                        && actual.End == (string?)bindingToken["end"]
-                        && bindingToken["distance"] is { } distance
-                        && Math.Abs(actual.Distance - (double)distance) <= 0.001
-                        && markerWorld.DependentProblem(target) == null;
-                }))
-                PatcherLog.Debug(
-                    "Removed the verified track marker warning for "
-                        + identity.Path
-                        + "; early repair unavailable: "
-                        + attribution.EarlyRouteUnavailable
-                );
-        }
     }
 
     static string Describe(LoadedMod loaded, string message, bool toMaintainer = false) =>
@@ -2374,7 +2329,8 @@ internal sealed class PatcherBehaviour : MonoBehaviour, IDisposable
         if (prepared is not { } parts)
             return;
         EndAttempt();
-        markerChecksFinished = false;
+        earlyRepairsFinished = false;
+        loadPassFinished = false;
         var reentry = parts.Reenter();
         overlapNotices = null;
         logWindow?.Abandon();

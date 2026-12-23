@@ -810,9 +810,6 @@ public sealed class PatchEngine
                 markerConflicts = OtherMarkerIdClaims(scenePatchFileKey)
                     .ToDictionary(c => c.Key, c => MarkerIdClaims.OtherFile(c.Key, c.Value), StringComparer.Ordinal);
             var entries = Entries(scenePatchFile.Modifications);
-            if (marker != null)
-                foreach (var id in entries.Keys.ToArray())
-                    entries[id] = StarterTrackOnly(entries[id]);
             var run = new RunContext(entries, outcomes)
             {
                 FileKey = scenePatchFileKey,
@@ -986,19 +983,6 @@ public sealed class PatchEngine
 
     internal void Unplan() => scene.Plan(null);
 
-    static JObject StarterTrackOnly(JObject entry)
-    {
-        if (
-            entry["active"]?.Type != JTokenType.Boolean
-            || entry["starterPlacement"] is not JObject starter
-            || starter["track"] == null
-        )
-            return entry;
-        var withoutActivity = (JObject)entry.DeepClone();
-        withoutActivity.Remove("active");
-        return withoutActivity;
-    }
-
     static bool RelatedMarkerPath(string? a, string? b)
     {
         if (a == null || b == null)
@@ -1028,7 +1012,7 @@ public sealed class PatchEngine
                 && (string?)target["component"] == marker.Component
             )
             .ToArray();
-        if (roots.Length == 0)
+        if (roots.All(item => item.Value["markerId"] == null))
             return null;
 
         var visiting = new HashSet<string>(StringComparer.Ordinal);
@@ -1110,11 +1094,8 @@ public sealed class PatchEngine
                 || state.Segments != null
                 || state.Following != null
                 || state.Placement?.SeparatePart != null
-                || (
-                    root
-                        ? state.Marker?.Location == null && state.Starter?.Track?.Location == null && !renameOnly
-                        : !renameOnly
-                )
+                || (root ? state.MarkerId == null : !renameOnly)
+                || state.Marker?.IsDetached == true
             )
                 throw new InvalidOperationException("Apply this modification after the world loads.");
             if (run.MarkerConflicts != null && MarkerIdClaims.Declarations(entry).Any(run.MarkerConflicts.ContainsKey))

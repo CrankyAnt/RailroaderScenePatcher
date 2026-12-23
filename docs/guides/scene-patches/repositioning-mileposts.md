@@ -59,6 +59,6 @@ Omit `placement` or `relationships.trackMarker` to keep that setting from the lo
 
 Automated tests use a controlled track graph. They check placement, binding, detach, explicit disable of a group-driven post, and refusal of missing and ambiguous mileposts and replacement tracks. They also check a scene target map that is not the loaded map, order-independent dependencies, repetition, the origin cache entry, preflight refusal, failure after a change with restoration or guarded retry, Undo, Redo, clear, removal, Save, and reload.
 
-When the target and track are ready, the patcher can repair a milepost binding before the game checks it. Some edits, such as a binding change combined with following placement, have to wait for normal world-load application. In that case, the game's "not on the track" warning can appear before the repair. See [repair feedback](repairing-track-bindings.md#repair-feedback-in-the-native-map-editor).
+When the map loads, the game's "not on the track" warning doesn't appear for a milepost whose binding the patcher repairs. See [repair feedback](repairing-track-bindings.md#repair-feedback-in-the-native-map-editor).
 
 In Railroader 0.6.2, a trial changed T-46's binding from `Stvw` to T-47's location on `Stky0cg9c`, changed it again, and restored it. With the T prefix cache populated, the cache still held T-46 and T-47 still used it as its origin. The displayed `47` and both mile values stayed the same. A cache entry from before the trial, other prefixes, changes to track groups, reload, and persistence still need testing.

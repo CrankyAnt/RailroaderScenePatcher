@@ -160,20 +160,20 @@ public sealed class CurrentWarning
     public string Key { get; }
     public string Originator { get; }
     public string Description { get; }
-}
 
-public sealed class WarningAttribution
-{
-    public WarningAttribution(CurrentWarning warning, object target, string earlyRouteUnavailable)
+    public bool RemoveUnchanged(ICurrentWarnings warnings)
     {
-        Warning = warning;
-        Target = target;
-        EarlyRouteUnavailable = earlyRouteUnavailable;
+        var matches = warnings.Current.Where(r => r.Source == Source && r.Key == Key).ToArray();
+        if (
+            matches.Length != 1
+            || !ReferenceEquals(matches[0].Token, Token)
+            || matches[0].Originator != Originator
+            || matches[0].Description != Description
+        )
+            return false;
+        warnings.Remove(matches[0]);
+        return true;
     }
-
-    public CurrentWarning Warning { get; }
-    public object Target { get; }
-    public string EarlyRouteUnavailable { get; }
 }
 
 public interface ICurrentWarnings
@@ -202,10 +202,8 @@ internal sealed class NativeMarkerWarnings
         }
         if (!restored.TryGetValue(target, out var original))
             return;
-        if (PatchRuntime.Exact(warnings, original) is not CurrentWarning current)
-            return;
-        warnings.Remove(current);
-        restored.Remove(target);
+        if (original.RemoveUnchanged(warnings))
+            restored.Remove(target);
     }
 }
 
@@ -218,6 +216,18 @@ public sealed class PatchRuntime
         internal readonly List<LoadedMod> Mods = new();
     }
 
+    sealed class EarlyTargetIndex(
+        (LoadedMod Mod, string Scene, string Path)[] targets,
+        Dictionary<string, string> markerConflicts
+    )
+    {
+        internal readonly (LoadedMod Mod, string Scene, string Path)[] Targets = targets;
+        internal readonly Dictionary<string, string> MarkerConflicts = markerConflicts;
+        internal readonly Dictionary<(string Scene, string Path), List<LoadedMod>> Files = targets
+            .GroupBy(item => (item.Scene, item.Path))
+            .ToDictionary(group => group.Key, group => group.Select(item => item.Mod).Distinct().ToList());
+    }
+
     readonly PatchEngine engine;
     readonly IPatchDiagnostics diagnostics;
     readonly string patcherVersion,
@@ -225,11 +235,10 @@ public sealed class PatchRuntime
     readonly HashSet<string> reported = new(StringComparer.Ordinal),
         reportedMarkerConflicts = new(StringComparer.Ordinal),
         noticed = new(StringComparer.Ordinal);
-    readonly Dictionary<string, Outcome> latest = new(StringComparer.Ordinal);
     readonly Dictionary<object, Contribution> contributions = new(ByIdentity.Instance);
-    Dictionary<(string Scene, string Path), List<LoadedMod>>? earlyMarkerFiles;
-    (LoadedMod Mod, string Scene, string Path)[]? earlyTargets;
-    Dictionary<string, string>? earlyMarkerConflicts;
+    EarlyTargetIndex? earlyTargets;
+    readonly HashSet<object> disabled = new(ByIdentity.Instance),
+        detached = new(ByIdentity.Instance);
 
     public PatchRuntime(PatchEngine engine, IPatchDiagnostics diagnostics, string patcherVersion, string gameVersion)
     {
@@ -292,11 +301,11 @@ public sealed class PatchRuntime
                 scenePatchFile.Skipped = "The mod does not declare a dependency on " + LoadedMod.PatcherId;
                 continue;
             }
-            ClearSource(mod.Source);
             scenePatchFile.Result =
                 mod.EditTarget && markerConflicts.Count == 0
                     ? engine.Apply(mod.Json, mod.Source.Identifier)
                     : engine.ApplyLoaded(mod.Json, mod.Source.Identifier, markerConflicts);
+            ObserveOffTrack(scenePatchFile.Result);
             try
             {
                 ReportResult(scenePatchFile.Result, mod.Source);
@@ -328,6 +337,40 @@ public sealed class PatchRuntime
             }
         }
         return scenePatchFiles;
+    }
+
+    void ObserveOffTrack(ScenePatchFileResult result)
+    {
+        foreach (var item in result.Outcomes)
+        {
+            if (!item.Value.Applied || item.Value.ResolvedTarget is not { } target)
+                continue;
+            if (result.Modifications?[item.Key] is not JObject entry)
+                continue;
+            if (IsBoolean(entry["active"], false))
+                disabled.Add(target);
+            if (entry["relationships"]?["trackMarker"] is JObject binding && IsBoolean(binding["detach"], true))
+                detached.Add(target);
+        }
+    }
+
+    static bool IsBoolean(JToken? token, bool value) => token?.Type == JTokenType.Boolean && (bool)token == value;
+
+    public bool SettlesOffTrack(object marker, IEnumerable<object> parents, bool active) =>
+        detached.Contains(marker) || (!active && (disabled.Contains(marker) || parents.Any(disabled.Contains)));
+
+    static IEnumerable<(string Scene, string Path)> PlacesAbove(TargetIdentity marker)
+    {
+        var path = ModObjects.Canonical(marker.Path);
+        yield return (marker.Scene, path);
+        for (var end = path.LastIndexOf('/'); end > 0; end = path.LastIndexOf('/', end - 1))
+            yield return (marker.Scene, path.Substring(0, end));
+    }
+
+    public bool Modifies(Func<IReadOnlyList<LoadedMod>> discover, TargetIdentity marker)
+    {
+        var files = EarlyTargets(discover).Files;
+        return PlacesAbove(marker).Any(files.ContainsKey);
     }
 
     void ObserveOverlap(LoadedMod mod, ScenePatchFileResult result, IOverlapNotices? notices)
@@ -365,10 +408,42 @@ public sealed class PatchRuntime
     public ScenePatchFileResult BeforeNewGameStart(string json, PatchSource source)
     {
         var result = engine.BeforeNewGameStart(json, source.Identifier);
-        if (result.Error != null)
-            ClearSource(source);
         ReportResult(result, source);
         return result;
+    }
+
+    EarlyTargetIndex EarlyTargets(Func<IReadOnlyList<LoadedMod>> discover)
+    {
+        if (earlyTargets != null)
+            return earlyTargets;
+        var mods = discover();
+        var targets = new List<(LoadedMod Mod, string Scene, string Path)>();
+        foreach (var mod in mods)
+        {
+            if (mod == null || !mod.Applicable)
+                continue;
+            if (
+                ScenePatchFile.Load(mod.Json) is not ScenePatchFile file
+                || SceneTargetMapCheck.Check(engine.Scene, file.MapId).Status != SceneTargetMapStatus.Valid
+            )
+                continue;
+            foreach (var entry in file.Modifications.Properties())
+            {
+                var identity = (entry.Value as JObject)?["target"] as JObject;
+                if (
+                    identity?["scene"]?.Type != JTokenType.String
+                    || (string?)identity["scene"] is not string scene
+                    || identity["path"]?.Type != JTokenType.String
+                    || (string?)identity["path"] is not string path
+                )
+                    continue;
+                targets.Add((mod, scene, ModObjects.Canonical(path)));
+            }
+        }
+        return earlyTargets = new EarlyTargetIndex(
+            targets.ToArray(),
+            ConflictMap(engine.AdditionalMarkerClaimSources?.Invoke() ?? mods, logOnce: false)
+        );
     }
 
     public ScenePatchFileResult? BeforeNativeCheck(
@@ -377,39 +452,8 @@ public sealed class PatchRuntime
         object? nativeTarget
     )
     {
-        if (earlyMarkerFiles == null || earlyTargets == null)
-        {
-            var mods = discover();
-            var targets = new List<(LoadedMod Mod, string Scene, string Path)>();
-            foreach (var mod in mods)
-            {
-                if (mod == null || !mod.Applicable)
-                    continue;
-                if (
-                    ScenePatchFile.Load(mod.Json) is not ScenePatchFile file
-                    || SceneTargetMapCheck.Check(engine.Scene, file.MapId).Status != SceneTargetMapStatus.Valid
-                )
-                    continue;
-                foreach (var entry in file.Modifications.Properties())
-                {
-                    var identity = (entry.Value as JObject)?["target"] as JObject;
-                    if (
-                        identity?["scene"]?.Type != JTokenType.String
-                        || (string?)identity["scene"] is not string scene
-                        || identity["path"]?.Type != JTokenType.String
-                        || (string?)identity["path"] is not string path
-                    )
-                        continue;
-                    targets.Add((mod, scene, ModObjects.Canonical(path)));
-                }
-            }
-            earlyMarkerConflicts = ConflictMap(engine.AdditionalMarkerClaimSources?.Invoke() ?? mods, logOnce: false);
-            earlyTargets = targets.ToArray();
-            earlyMarkerFiles = targets
-                .GroupBy(item => (item.Scene, item.Path))
-                .ToDictionary(group => group.Key, group => group.Select(item => item.Mod).Distinct().ToList());
-        }
-        if (!earlyMarkerFiles.TryGetValue((target.Scene, ModObjects.Canonical(target.Path)), out var candidates))
+        var early = EarlyTargets(discover);
+        if (!early.Files.TryGetValue((target.Scene, ModObjects.Canonical(target.Path)), out var candidates))
             return null;
         foreach (var mod in candidates)
         {
@@ -420,8 +464,8 @@ public sealed class PatchRuntime
                 mod.Source.Identifier,
                 target,
                 nativeTarget,
-                earlyMarkerConflicts,
-                earlyTargets.Where(item => !ReferenceEquals(item.Mod, mod)).Select(item => (item.Scene, item.Path))
+                early.MarkerConflicts,
+                early.Targets.Where(item => !ReferenceEquals(item.Mod, mod)).Select(item => (item.Scene, item.Path))
             );
             ReportResult(result, mod.Source);
             if (result.Outcomes.Count > 0 || result.EarlyRouteUnavailable != null)
@@ -430,16 +474,8 @@ public sealed class PatchRuntime
         return null;
     }
 
-    void ClearSource(PatchSource source)
-    {
-        foreach (var key in latest.Keys.Where(k => k.StartsWith(Key(source, ""), StringComparison.Ordinal)).ToArray())
-            latest.Remove(key);
-    }
-
     void ReportResult(ScenePatchFileResult result, PatchSource source)
     {
-        foreach (var item in result.Outcomes)
-            latest[Key(source, item.Key)] = item.Value;
         Exception? fault = null;
         void Deliver(Action report)
         {
@@ -468,56 +504,6 @@ public sealed class PatchRuntime
                 );
         if (fault != null)
             throw fault;
-    }
-
-    public bool Reconcile(
-        PatchSource source,
-        string operation,
-        WarningAttribution? attribution,
-        ICurrentWarnings warnings,
-        Func<bool> verifyRepair
-    )
-    {
-        if (
-            attribution?.Warning == null
-            || attribution.Target == null
-            || String.IsNullOrWhiteSpace(attribution.EarlyRouteUnavailable)
-            || !latest.TryGetValue(Key(source, operation), out var outcome)
-            || !outcome.Applied
-            || !ReferenceEquals(outcome.ResolvedTarget, attribution.Target)
-        )
-            return false;
-        if (Exact(warnings, attribution.Warning) == null)
-            return false;
-        try
-        {
-            if (!verifyRepair())
-                return false;
-        }
-        catch
-        {
-            return false;
-        }
-        if (!latest.TryGetValue(Key(source, operation), out var current) || !ReferenceEquals(outcome, current))
-            return false;
-        if (Exact(warnings, attribution.Warning) is not CurrentWarning row)
-            return false;
-        warnings.Remove(row);
-        return true;
-    }
-
-    internal static CurrentWarning? Exact(ICurrentWarnings warnings, CurrentWarning original)
-    {
-        var matches = warnings.Current.Where(r => r.Source == original.Source && r.Key == original.Key).ToArray();
-        if (matches.Length != 1)
-            return null;
-        var row = matches[0];
-        return
-            ReferenceEquals(row.Token, original.Token)
-            && row.Originator == original.Originator
-            && row.Description == original.Description
-            ? row
-            : null;
     }
 
     static string? WithRemaining(Outcome outcome) =>

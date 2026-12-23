@@ -67,7 +67,6 @@ internal class TrackMarkerFamily : ModFamily, ITrackMarkerWorld
     {
         var world = new TrackMarkerFamily { KnownReferrers = context.KnownReferrers };
         var handler = new TrackMarkerScene(world, Capability.Unchecked, context.GroundMasks, context.TrackPlaced);
-        context.MarkerWorld = world;
         context.MarkerScene = handler;
         return handler;
     }

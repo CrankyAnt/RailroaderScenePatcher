@@ -37,7 +37,6 @@ internal static class TrackMarkerAccess
     static readonly bool hasMapLoaderGraph = MemberCheck.Field<MapLoader>("_graph", typeof(Graph));
 
     internal static bool HasMarkerLocation => hasMarkerLocation;
-    internal static bool HasRelativeMarker => hasRelativeMarker;
     internal static bool HasMapLoaderGraph => hasMapLoaderGraph;
 
     internal static void RequireTrackMarkerMembers()

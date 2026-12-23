@@ -20,6 +20,7 @@ Applies to Railroader 0.6.3.
 ## Track and crossings
 
 - `TrackMarker.OnEnable` registers only a resolved location, replacing that ID's segment entry.
+- For an unresolved location, `TrackMarker.OnEnable` only adds a warning to the **Log** window. `MessageLogWindow` opens on the next frame even if the warning is removed by then, so the check itself has to wait for the repair.
 - `TryGetLocationFromGamePoint` skips segments in disabled track groups.
 - Only the Map Editor's `TrackAnchorReposer` reapplies `TrackRelativePosition` after node changes.
 - Track edits never clear the `TrackSpan.Length` points cache.
