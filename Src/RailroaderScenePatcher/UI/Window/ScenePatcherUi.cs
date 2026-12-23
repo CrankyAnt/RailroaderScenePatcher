@@ -143,6 +143,7 @@ internal sealed class ScenePatcherUi
             _ => label,
         };
 
+    static readonly Regex AxisValue = new Regex(@"\b[XYZ] [^\s<>]+(?: \((?:m|deg)\))?");
     static readonly Regex PathToken = new Regex(@"(?<!<)[^\s<>""']*[\\/][^\s<>""']+");
     static Sprite? lampSprite;
 
@@ -225,7 +226,11 @@ internal sealed class ScenePatcherUi
         return act;
     }
 
-    internal static string Literal(string? value) => (value ?? "").Replace("<", "<noparse><</noparse>");
+    internal static string Literal(string? value)
+    {
+        var markup = (value ?? "").Replace("<", "<noparse><</noparse>");
+        return markup.Contains("  ") ? AxisValue.Replace(markup, "<nobr>$0</nobr>") : markup;
+    }
 
     internal static string Tint(string color, string value) => "<color=" + color + ">" + Literal(value) + "</color>";
 
@@ -274,8 +279,7 @@ internal sealed class ScenePatcherUi
         return button;
     }
 
-    internal static void PlainLabel(UIPanelBuilder builder, string value) =>
-        builder.AddLabel(value, text => text.richText = false);
+    internal static void PlainLabel(UIPanelBuilder builder, string value) => builder.AddLabel(Literal(value));
 
     internal static RectTransform FieldLabel(UIPanelBuilder builder, string label) =>
         builder.AddLabel("<style=FieldLabel>" + Literal(label) + "</style>");

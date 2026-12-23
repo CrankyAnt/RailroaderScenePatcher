@@ -194,29 +194,32 @@ internal sealed class ReplacementMarkerIdPanel(
     void DrawSharers(UIPanelBuilder builder, string id, IReadOnlyList<MarkerIdUser> sharers)
     {
         var entries = sharers.Select(sharer => SharerEntry(sharer, id)).ToArray();
-        string Shown(int at, int levels) =>
-            !sharers[at].IsMarker
-                ? sharers[at].Name
-                : (
-                    entries[at] is { } named
-                        ? InventoryPresentationState.Name(named)
-                        : ModObjects.NameOf(sharers[at].Name)
-                )
-                    + " at "
-                    + String.Join(", ", sharers[at].Name.Split('/').Reverse().Skip(1).Take(levels));
+        string Shown(int at, int extra)
+        {
+            var path = sharers[at].Name;
+            if (!sharers[at].IsMarker)
+                return path;
+            var (listed, place) = entries[at] is { } entry
+                ? OutlinerGrouping.ListedName(inventory()?.Entries, entry)
+                : (ModObjects.NameOf(path), null);
+            var name = extra == 0 && entries[at] is { } plain ? InventoryPresentationState.Name(plain) : listed;
+            var above = path.Split('/').Reverse().Skip(1);
+            var places = place == null ? above.Take(Math.Max(1, extra)) : above.Take(extra - 1).Prepend(place);
+            return name + " at " + String.Join(", ", places);
+        }
         for (var at = 0; at < sharers.Count; at++)
         {
             var sharer = sharers[at];
             var entry = entries[at];
-            var levels = 1;
+            var extra = 0;
             while (
-                levels < sharer.Name.Split('/').Length - 1
+                extra < sharer.Name.Split('/').Length
                 && Enumerable
                     .Range(0, sharers.Count)
-                    .Any(other => other != at && Shown(other, levels) == Shown(at, levels))
+                    .Any(other => other != at && Shown(other, extra) == Shown(at, extra))
             )
-                levels++;
-            var shown = Shown(at, levels);
+                extra++;
+            var shown = Shown(at, extra);
             var full =
                 entry != null ? ReferenceReadout.SceneObject(entry.Identity, ReferenceStatus.Observed)
                 : sharer.IsMarker ? ReferenceReadout.SceneObjectPath(sharer.Name, ReferenceStatus.Unverified)
