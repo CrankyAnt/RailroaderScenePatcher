@@ -137,7 +137,7 @@ A **relationship** from a **scene object** to another object or track whose mean
 _Avoid_: Placement
 
 **Broken binding**:
-A **logical binding** whose stored reference names something missing from the loaded map, such as a missing segment. It is distinct from a valid but incorrect **logical binding**.
+A **logical binding** whose stored reference isn't in the loaded map, such as a missing segment or a distance beyond the end of its segment. It is distinct from a valid but incorrect **logical binding**.
 
 **Following placement**:
 **Physical placement** defined relative to a **follow anchor**, so that the **scene object** moves with it.
@@ -199,7 +199,7 @@ A **scene object** as the map holds it before any **scene patch** applies, with 
 _Avoid_: Unpatched traits, original state
 
 **Informational overlap notice**:
-A notice that applicable **scene patch files** from different **supplying mods** attempt to modify the same resolved **existing target**. It indicates possible incompatibility, not a proven conflict.
+A notice during play that a **mod value** of an **existing target** isn't used, because a **supplying mod** that loads later, and that doesn't require the first one, sets it differently. It indicates possible incompatibility, not a proven conflict.
 
 **Format version**:
 The version that identifies the meaning of the data in a **scene patch file**. It is separate from the release versions of the patcher and **supplying mod**.
@@ -495,7 +495,7 @@ _Avoid_: Inspection only category
 The **outliner** filter that limits the list to **scene objects** with a detected **problem**.
 
 **Problem**:
-A defect of one **scene object** that the modder can repair with the patcher for that object, such as a **duplicate marker ID** or a **broken binding**.
+A defect of one **scene object**, or of the edited **mod**'s **modification** of it, that the modder can repair with the patcher for that object, such as a **duplicate marker ID**, a **broken binding** or a **modification** that isn't applied.
 
 **Recheck**:
 The explicit action that compares an inspected **scene object** with the **scene patch file** again, applies the file's state where they differ, and lifts the block of an **incomplete cleanup** once they agree. A refresh of the **inventory** alone applies nothing.
