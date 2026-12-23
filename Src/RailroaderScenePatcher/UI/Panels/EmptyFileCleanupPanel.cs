@@ -221,15 +221,16 @@ internal sealed class EmptyFileCleanupPanel(
         if (current.ModificationCount > 0)
         {
             const string tip =
-                "Remove every modification in the edited mod's scene patch file. Choose what to do with the empty file before removing anything.";
+                "Remove every modification in the edited mod's scene patch file. If that leaves an empty file, choose what to do with it first.";
             ui.Button(builder, RemoveAllModifications, () =>
                     Review(
                         RecoveryPlace,
                         RemoveAllModifications,
                         "Removing all modifications leaves the scene patch file empty.",
-                        editor => editor.Session.ModificationCount > 0 ? editor.Session.CleanupUnknownContent : null,
+                        editor => editor.Session.CleanupForRemoveAll(),
                         () => ui.LivePresentation.DetailsOpen,
-                        (_, choice, shownVersion, validate) => RemoveAllWithCleanup(choice, shownVersion, validate)
+                        (_, choice, shownVersion, validate) => RemoveAllWithCleanup(choice, shownVersion, validate),
+                        () => RemoveAllWithCleanup(null, current.ObservedVersion, null)
                     )
                 )
                 .Disable(blocked != null)
@@ -254,7 +255,7 @@ internal sealed class EmptyFileCleanupPanel(
         }
     }
 
-    void RemoveAllWithCleanup(EmptyFileChoice choice, string? shownVersion, Action validateReview)
+    void RemoveAllWithCleanup(EmptyFileChoice? choice, string? shownVersion, Action? validateReview)
     {
         session.BeginEdit();
         session.Queue(RecoveryPlace, RemoveAllModifications, _ =>
@@ -273,7 +274,7 @@ internal sealed class EmptyFileCleanupPanel(
             }
             try
             {
-                validateReview();
+                validateReview?.Invoke();
                 if (attachment() is not { } editor)
                     throw new InvalidOperationException(NoEditing);
                 var drafts = session.ReadDrafts();

@@ -692,6 +692,26 @@ public sealed class PatchEditingSession : IPlacementEditor, IModificationReadout
     public bool HasPendingEmptyFileCleanup => cleanup.HasPending(ModificationCount);
     public IReadOnlyList<string> CleanupUnknownContent => EmptyFileCleanupCoordinator.UnknownContent(scenePatchFile);
 
+    bool NothingToCleanUp()
+    {
+        if (!CanChooseCleanup || diskText != null || cleanup.RestoreDeletedFile(ModificationCount))
+            return false;
+        try
+        {
+            return storage.ReadScenePatchFile() == null
+                && DependencyMetadata.Remove(storage.ReadModInfo(), patcherId, out _) == null;
+        }
+        catch (Exception e)
+        {
+            PatcherLog.Debug(() => "Checking for an empty scene patch file: " + PatcherLog.Reason(e));
+            return false;
+        }
+    }
+
+    IReadOnlyList<string>? CleanupQuestion() => NothingToCleanUp() ? null : CleanupUnknownContent;
+
+    public IReadOnlyList<string>? CleanupForRemoveAll() => ModificationCount == 0 ? null : CleanupQuestion();
+
     public IReadOnlyList<string>? CleanupForRemoval(TargetIdentity? target)
     {
         if (!CanChooseCleanup || target == null || ModificationCount == 0 || scenePatchFile == null)
@@ -700,9 +720,9 @@ public sealed class PatchEditingSession : IPlacementEditor, IModificationReadout
             return
                 ModObjectOperations.ModObjectChildKeys(scenePatchFile, modObject.Key, modObject.Path).Count + 1
                 == ModificationCount
-                ? CleanupUnknownContent
+                ? CleanupQuestion()
                 : null;
-        return ModificationCount == 1 && IsChanged(target) ? CleanupUnknownContent : null;
+        return ModificationCount == 1 && IsChanged(target) ? CleanupQuestion() : null;
     }
 
     public IReadOnlyList<string>? CleanupForRemoval(IReadOnlyList<TargetIdentity>? targets)
@@ -717,7 +737,7 @@ public sealed class PatchEditingSession : IPlacementEditor, IModificationReadout
             || targets.Any(target => ModObjectOperations.ModObjectKey(scenePatchFile, target) != null)
         )
             return null;
-        return targets.Count(IsChanged) == ModificationCount ? CleanupUnknownContent : null;
+        return targets.Count(IsChanged) == ModificationCount ? CleanupQuestion() : null;
     }
 
     public Outcome Remove(TargetIdentity target, InspectedTarget? inspected, EmptyFileChoice? choice)
@@ -794,21 +814,24 @@ public sealed class PatchEditingSession : IPlacementEditor, IModificationReadout
         );
     }
 
-    public Outcome RemoveAll(EmptyFileChoice choice, string? shownVersion)
+    public Outcome RemoveAll(EmptyFileChoice? choice, string? shownVersion)
     {
         if (choice == EmptyFileChoice.Cancel)
             return new Outcome();
         if (ChangedSinceShown(shownVersion) || !CanChooseCleanup || ModificationCount == 0)
             return new Outcome { Error = CleanupReviewChanged };
         var priorSteps = imports.SnapshotStepKeys();
-        return cleanup.ApplyRemoval(
-            choice,
-            RemoveAllName,
-            RemoveAllEntries,
-            () => versionRecovery.VersionGeneration,
-            RegisterPatchBatch,
-            () => imports.RestoreStepKeys(priorSteps)
-        );
+        void RestoreSteps() => imports.RestoreStepKeys(priorSteps);
+        return choice is { } chosen
+            ? cleanup.ApplyRemoval(
+                chosen,
+                RemoveAllName,
+                RemoveAllEntries,
+                () => versionRecovery.VersionGeneration,
+                RegisterPatchBatch,
+                RestoreSteps
+            )
+            : cleanup.RunBatch(RemoveAllName, RemoveAllEntries, RegisterPatchBatch, RestoreSteps);
     }
 
     Outcome RemoveAllEntries()

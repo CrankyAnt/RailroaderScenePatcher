@@ -54,19 +54,20 @@ static class CanonicalSaveTests
         public Box Other = new Box { Position = new[] { -50.0, 0.0, 0.0 }, Rotation = new[] { 0.0, 0.0, 0.0, 1.0 } };
         public Box Third = new Box { Position = new[] { -20.0, 0.0, 0.0 }, Rotation = new[] { 0.0, 0.0, 0.0, 1.0 } };
         public Store Store = new Store();
-        public NativeMapEditor MapEditor = new NativeMapEditor();
+        public NativeMapEditor MapEditor;
         public PatchEditingSession Session;
         ScenePatchFileResult? applied;
         public ScenePatchFileResult Applied =>
             applied ?? throw new MissingValueException("No scene patch file was applied");
 
-        public World(string? patch)
+        public World(string? patch, bool? dependency = null, NativeMapEditor? editor = null)
         {
+            MapEditor = editor ?? new NativeMapEditor();
             Scene.Objects["p"] = new List<object> { Box };
             Scene.Objects["q"] = new List<object> { Other };
             Scene.Objects["r"] = new List<object> { Third };
             Store.Patch = patch;
-            if (patch != null)
+            if (dependency ?? patch != null)
                 Store.Info = Store.Info.Replace(
                     "\"rr/game >=0.6.3\"",
                     "\"rr/game >=0.6.3\",\"crankyant/scene-patcher >=0.5.0\""
@@ -99,6 +100,7 @@ static class CanonicalSaveTests
         OutsideChangesProtectEachFile();
         CleanupChecksDocumentAgainOnSave();
         CleanupReportsPartialSaveAndCanRetry();
+        CleanupIsOnlyForWhatIsOnDisk();
         DependenciesCompareAsSortedLists();
         EqualContentOfTexts();
         SurrogatePairsSortByTheirCodeUnits();
@@ -1001,6 +1003,72 @@ static class CanonicalSaveTests
             JObject.Parse(NotNull(w.Store.Patch)).Properties().Select(p => p.Name).SequenceEqual(SortedRootMembers),
             "Unknown members sort by UTF-16 ordinal order"
         );
+    }
+
+    static World OnDisk(bool file, bool dependency) =>
+        new World(file ? Doc("") : null, dependency, new ActionMapEditor());
+
+    static string Unsaved(World w) => String.Join(", ", w.Session.Outstanding(false));
+
+    static void CleanupIsOnlyForWhatIsOnDisk()
+    {
+        const string removal = "Remove modification",
+            together = "Remove together",
+            all = "Remove all";
+        foreach (var file in new[] { true, false })
+        foreach (var dependency in new[] { true, false })
+        foreach (var way in new[] { removal, together, all })
+        foreach (var choice in new[] { EmptyFileChoice.Remove, EmptyFileChoice.Keep })
+        {
+            var w = OnDisk(file, dependency);
+            var line = way + ", file " + file + ", dependency " + dependency + ", " + choice;
+            var (patch, info) = (w.Store.Patch, w.Store.Info);
+            var targets = way == removal ? new[] { P } : new[] { P, Q };
+            Assert(Unsaved(w).Length == 0, line + ": saved before the first change");
+            foreach (var target in targets)
+                Assert(w.Session.Edit(target, PlacementAt(112), null).Applied, line + ": edit");
+            var asks = (way == all ? w.Session.CleanupForRemoveAll() : w.Session.CleanupForRemoval(targets)) != null;
+            Assert(asks == (file || dependency), line + ": asks " + asks);
+            EmptyFileChoice? answer = asks ? choice : null;
+            var removed =
+                way == removal ? w.Session.Remove(P, null, answer)
+                : way == together ? w.Session.RemoveTogether(targets, null, answer)
+                : w.Session.RemoveAll(answer, ShownFile.Version(w.Session));
+            Assert(removed.Applied && w.Session.ModificationCount == 0, line + ": " + removed.Error);
+            var expected =
+                !asks ? ""
+                : choice == EmptyFileChoice.Keep ? (file ? "" : PatchEditingSession.PatchData)
+                : (file ? PatchEditingSession.PatchData + ", " : "") + PatchEditingSession.Metadata;
+            Assert(Unsaved(w) == expected, line + ": unsaved " + Unsaved(w));
+            w.MapEditor.Undo();
+            Assert(w.Session.ModificationCount == targets.Length && Unsaved(w).Length != 0, line + ": Undo");
+            w.MapEditor.Redo();
+            Assert(w.Session.ModificationCount == 0 && Unsaved(w) == expected, line + ": Redo " + Unsaved(w));
+            Assert(w.MapEditor.Save() == null && Unsaved(w).Length == 0, line + ": Save");
+            var kept = asks && choice == EmptyFileChoice.Keep;
+            Assert(
+                (w.Store.Patch != null) == kept
+                    && w.Store.Info.Contains("crankyant/scene-patcher") == (kept && dependency),
+                line + ": files after Save"
+            );
+            Assert(
+                asks
+                    || w.Store.PatchWrites == 0
+                        && w.Store.InfoWrites == 0
+                        && w.Store.Patch == patch
+                        && w.Store.Info == info,
+                line + ": Save writes neither file"
+            );
+            if (asks)
+                continue;
+            w.MapEditor.Undo();
+            Assert(w.MapEditor.Save() == null && w.Store.Patch != null, line + ": Undo after Save writes the file");
+            w.MapEditor.Redo();
+            Assert(
+                Unsaved(w) == PatchEditingSession.PatchData && !w.Session.HasPendingEmptyFileCleanup,
+                line + ": Redo with a file on disk only empties it"
+            );
+        }
     }
 
     static void DependenciesCompareAsSortedLists()
