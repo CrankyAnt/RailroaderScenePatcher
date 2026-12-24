@@ -745,7 +745,7 @@ internal sealed class PatcherBehaviour : MonoBehaviour, IDisposable
     [MemberNotNullWhen(true, nameof(Selected))]
     internal bool IsPad => Selected != null && Selected.Identity.Structure == CrossingPadScene.Structure;
 
-    bool IsManaged => Selected != null && attachment?.Session.Managed(Selected) != null;
+    bool IsManaged => Selected != null && attachment?.Session.IsManaged(Selected) == true;
 
     [MemberNotNullWhen(true, nameof(Selected))]
     bool Editable =>

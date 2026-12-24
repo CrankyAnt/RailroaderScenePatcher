@@ -2525,6 +2525,8 @@ public sealed class PatchEditingSession : IPlacementEditor, IModificationReadout
             )
             : null;
 
+    public bool IsManaged(SceneObservation entry) => ManagingEdit(entry.Identity, entry.Handle) != null;
+
     public bool IsManaged(TargetIdentity target) =>
         engine.EditorTools != null && ManagingEdit(target, Resolve(target)) != null;
 
