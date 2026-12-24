@@ -1489,7 +1489,7 @@ public sealed class PatchEditingSession : IPlacementEditor, IModificationReadout
         this.patcherId = patcherId;
         this.scenePatchFileKey = scenePatchFileKey ?? "";
         scene = engine.Scene;
-        engine.EditedMod = (this.scenePatchFileKey, AppliedOverEdits);
+        engine.UseEdited(new EditedModifications(this.scenePatchFileKey, AppliedOverEdits));
         versionRecovery = new PatchFileVersionAndRecovery(engine, storage, this.scenePatchFileKey);
         imports = new PatchImportCoordinator(engine, this.scenePatchFileKey, versionRecovery);
         cleanup = new EmptyFileCleanupCoordinator(storage, patcherId);
@@ -2530,7 +2530,7 @@ public sealed class PatchEditingSession : IPlacementEditor, IModificationReadout
 
     EditorToolsEdit? ManagingEdit(TargetIdentity identity, object? target) =>
         target != null
-        && engine.PlacingEdit(target, scenePatchFileKey) is { } edit
+        && engine.PlacedBy(target).Edit is { } edit
         && (edit.Overrides(scenePatchFileKey) || !EntriesAt(identity).Any(item => PlacesInstead(item, identity)))
             ? edit
             : null;
@@ -3998,7 +3998,7 @@ public sealed class PatchEditingSession : IPlacementEditor, IModificationReadout
     }
 
     EditorToolsEdit? OverriddenEditOf(object target) =>
-        engine.EditorTools?.Of(target) is { } edit && !edit.Overrides(scenePatchFileKey) ? edit : null;
+        engine.EditOf(target) is { } edit && !edit.Overrides(scenePatchFileKey) ? edit : null;
 
     static JObject? WithOverriddenEdit(JObject? existing, JObject? value, EditorToolsEdit? edit)
     {

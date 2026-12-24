@@ -81,6 +81,12 @@ internal sealed class OverriddenEdit(Placement placement, bool? active)
         && PatchEditingSession.SameRotation(placement.Rotation, edit.Placement.Rotation);
 }
 
+internal sealed class EditedModifications(string mod, Func<IEnumerable<JObject>> inUse)
+{
+    internal bool Remember(EditorToolsEdit edit, Func<JObject, bool> isOfItsObject) =>
+        edit.Overrides(mod) && inUse().Any(item => OverriddenEdit.IsIn(item, edit) && isOfItsObject(item));
+}
+
 public sealed class EditorToolsSection(IReadOnlyList<EditorToolsEntry>? entries, bool? supported = null)
 {
     public IReadOnlyList<EditorToolsEntry>? Entries { get; } = entries;
@@ -197,13 +203,11 @@ public sealed class EditorToolsEdits
         this.warn = warn ?? throw new ArgumentNullException(nameof(warn));
     }
 
-    internal Func<object, EditorToolsEdit, bool>? IsOldCopy { get; set; }
-
-    public EditorToolsEdit? Of(object target)
+    internal EditorToolsEdit? Of(object target)
     {
         foreach (var kind in edits)
             if (source.IdOf(kind.Key, target) is { } id && kind.Value.TryGetValue(id, out var edit))
-                return IsOldCopy?.Invoke(target, edit) == true ? edit.AsOldCopy() : edit;
+                return edit;
         return null;
     }
 
@@ -211,8 +215,7 @@ public sealed class EditorToolsEdits
 
     internal Action Remove(EditorToolsEdit edit) => source.Remove(edit.Kind, edit.Id);
 
-    internal EditorToolsEdit? PlacedOver(object target, string mod) =>
-        placed.Count != 0 && Of(target) is { } edit && placed.Contains(edit.Kind) && edit.Overrides(mod) ? edit : null;
+    internal IReadOnlyCollection<EditorToolsKind> KindsActedOn => placed;
 
     public IEnumerable<object> Placed(EditorToolsKind kind) => source.Objects(kind).Select(item => item.Value);
 

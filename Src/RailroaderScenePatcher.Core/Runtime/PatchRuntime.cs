@@ -340,7 +340,7 @@ public sealed class PatchRuntime
             if (mod.Source.Underlying || engine.EditorTools != null && !mod.EditTarget)
                 engine.AddUnderlying(mod.Source, scenePatchFile.Result);
             if (mod.EditTarget)
-                engine.EditedMod = (mod.Source.Identifier, () => Applied(scenePatchFile.Result));
+                engine.UseEdited(new EditedModifications(mod.Source.Identifier, () => Applied(scenePatchFile.Result)));
             ObserveOffTrack(scenePatchFile.Result);
             try
             {
