@@ -204,6 +204,7 @@ static class EditorToolsTests
         RemovingAModificationReturnsToTheUnderlyingEdit();
         SavingKeepsThePlaceInTheFile();
         AnotherFileVersionLeavesTheObjectWhereTheEditPutIt();
+        AnotherFileVersionPlacesAnObjectWithAnOldCopy();
         AnOverriddenPlaceGivesNoOverlapNotice();
         ACopiedEditStaysWithItsMod();
         OnlyANewEditInTheRailroadWinsOverEveryMod();
@@ -370,6 +371,24 @@ static class EditorToolsTests
         Assert(map.Session.OpenImport().Applied, "The import opens");
         var imported = map.Session.ApplyImport();
         Assert(imported.Applied && box.X == 10 && !box.Active, "Import: " + imported.Error + " " + box.X);
+    }
+
+    static void AnotherFileVersionPlacesAnObjectWithAnOldCopy()
+    {
+        var (scene, box) = UnderlyingModTests.BoxScene();
+        var tools = new FakeEditorTools(LayeredMap.Edited);
+        tools.Finds("sign", box);
+        tools.Files[LayeredMap.Underlying] = FakeEditorTools.Edits(FakeEditorTools.At("sign", 20));
+        tools.Files[LayeredMap.Edited] = FakeEditorTools.Edits(FakeEditorTools.At("sign", 10));
+        var map = new LayeredMap(scene, null, Patch(Over(30, 10)), editorTools: tools);
+        Opened(map, tools);
+        map.Store.Patch = Patch(Over(40, 10));
+        map.Session.CheckFileVersion();
+        var used = map.Session.UseFileVersion(map.Session.ObservedVersion);
+        Assert(
+            used.Applied && box.X == 40 && !map.Session.IsManaged(Target),
+            "Use file version: " + used.Error + " " + box.X
+        );
     }
 
     static void ACopiedEditStaysWithItsMod()

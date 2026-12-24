@@ -1409,7 +1409,8 @@ public sealed class PatchEngine
                 outcome.Applied = true;
                 return run.Outcomes[id] = outcome;
             }
-            state = state.Under(EditorTools?.PlacedOver(resolved, run.FileKey));
+            var edit = EditorTools?.PlacedOver(resolved, run.FileKey);
+            state = state.Under(edit != null && parsed.OverriddenEdit?.Is(edit) == true ? null : edit);
             Observe("capture", run.FileKey, id, identity.Path);
             Unpatched(resolved);
             Record(resolved).Placed |= state.HasPlacement;
