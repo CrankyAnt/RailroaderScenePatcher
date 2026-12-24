@@ -147,6 +147,10 @@ _Avoid_: Track-following placement, track following, object following
 The **track location** or track node that a **following placement** is defined relative to. A follow anchor is part of **physical placement** and is distinct from a **logical binding**.
 _Avoid_: Target, follow target, binding, parent, host
 
+**Last place**:
+The map position and rotation, stored with a **following placement**, at which the **scene object** stands while its **follow anchor** isn't on the track. It is distinct from a **place**, which the game names.
+_Avoid_: Fallback position, cached place
+
 **Existing target**:
 A supported **scene object** that already exists in the **map context** and is identified for a **scene patch**.
 
