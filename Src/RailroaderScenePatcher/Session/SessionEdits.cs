@@ -99,6 +99,9 @@ internal static class SessionEdits
     internal static SessionEdit StopFollowing(TargetIdentity target) =>
         (session, inspection) => session.StopFollowing(target, inspection);
 
+    internal static SessionEdit TakeOver(TargetIdentity target) =>
+        (session, inspection) => session.TakeOver(target, inspection);
+
     internal static SessionEdit RemoveModification(TargetIdentity target, EmptyFileChoice? choice) =>
         (session, inspection) => session.Remove(target, inspection, choice);
 

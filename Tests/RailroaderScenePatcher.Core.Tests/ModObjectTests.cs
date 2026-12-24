@@ -547,6 +547,15 @@ static class ModObjectTests
             !session.Remove(Id(Made)).Applied && ReferenceEquals(world.ModObject, added),
             "A managed added object isn't removed"
         );
+        tools.Registers = editor.Register;
+        tools.Acted = kind => session.EditorToolsActed(kind);
+        var taken = session.TakeOver(Id(Made));
+        Assert(
+            taken.Applied && Near(world.At(added), edited) && !session.IsManaged(Id(Made)),
+            "A managed added object is taken over: " + taken.Error
+        );
+        editor.Undo();
+        Assert(session.IsManaged(Id(Made)), "Undo of taking over");
         Acts(moved, "returns after the restore of its own edit");
         editor.Undo();
         Acts(AtBryson, "shows its first place after Undo", other);

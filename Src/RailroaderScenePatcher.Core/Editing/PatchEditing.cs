@@ -30,6 +30,7 @@ public interface INativeHistory
     IReadOnlyList<object> UndoGroups { get; }
     IReadOnlyList<object> RedoGroups { get; }
     void Register(Action inverse, string name);
+    void Group(string name, Action edit);
 }
 
 public sealed class CoveragePreview
@@ -1488,6 +1489,7 @@ public sealed class PatchEditingSession : IPlacementEditor, IModificationReadout
         this.patcherId = patcherId;
         this.scenePatchFileKey = scenePatchFileKey ?? "";
         scene = engine.Scene;
+        engine.EditedMod = (this.scenePatchFileKey, AppliedOverEdits);
         versionRecovery = new PatchFileVersionAndRecovery(engine, storage, this.scenePatchFileKey);
         imports = new PatchImportCoordinator(engine, this.scenePatchFileKey, versionRecovery);
         cleanup = new EmptyFileCleanupCoordinator(storage, patcherId);
@@ -1605,6 +1607,8 @@ public sealed class PatchEditingSession : IPlacementEditor, IModificationReadout
                     || targetObj?[TargetIdentity.MapPositionMember] != null
                 )
                     minimum = Max(minimum, TargetKeys.RequiredVersion);
+                if ((item["placement"] as JObject)?[OverriddenEdit.Member] != null)
+                    minimum = Max(minimum, OverriddenEdit.RequiredVersion);
                 if (RecordsFollowingPlacement(item))
                     minimum = Max(minimum, FollowingPlacementVersion);
                 if (rels != null)
@@ -2513,7 +2517,12 @@ public sealed class PatchEditingSession : IPlacementEditor, IModificationReadout
 
     public ManagedObject? Managed(SceneObservation entry) =>
         ManagingEdit(entry.Identity, entry.Handle) is { } edit
-            ? new ManagedObject(edit, entry.Active, engine.EditorTools?.ListedName(edit.Kind, entry.Handle))
+            ? new ManagedObject(
+                edit,
+                entry.Active,
+                engine.EditorTools?.ListedName(edit.Kind, entry.Handle),
+                TakeOverBlock(edit)
+            )
             : null;
 
     public bool IsManaged(TargetIdentity target) =>
@@ -2525,6 +2534,133 @@ public sealed class PatchEditingSession : IPlacementEditor, IModificationReadout
         && (edit.Overrides(scenePatchFileKey) || !EntriesAt(identity).Any(item => PlacesInstead(item, identity)))
             ? edit
             : null;
+
+    IEnumerable<JObject> AppliedOverEdits() =>
+        scenePatchFile?.Items.Where(item =>
+            (item["placement"] as JObject)?[OverriddenEdit.Member] != null
+            && NotAppliedOf(ScenePatchFile.Key(item)) == null
+        )
+        ?? Enumerable.Empty<JObject>();
+
+    string? TakeOverBlock(EditorToolsEdit edit) =>
+        engine.EditorTools is not { } tools ? ManagedObject.NotManaged
+        : tools.HasPreview ? ManagedObject.OpenPreview
+        : !edit.Underlying && !tools.CanRemove(edit) ? ManagedObject.UnknownStore
+        : null;
+
+    public Outcome TakeOver(TargetIdentity target, InspectedTarget? inspected = null)
+    {
+        var outcome = new Outcome();
+        try
+        {
+            _ = Editable;
+            var resolved = engine.ResolveUnique(target);
+            var edit = ManagingEdit(target, resolved);
+            if ((edit == null ? ManagedObject.NotManaged : TakeOverBlock(edit)) is { } block)
+                throw new InvalidOperationException(block);
+            if (edit != null)
+                history.Group(ManagedObject.TakeOverStep, () => TakeOver(outcome, target, resolved, inspected, edit));
+            outcome.Reverted = outcome.Unchanged = false;
+            outcome.Applied = true;
+        }
+        catch (Exception e)
+        {
+            Fail(outcome, e);
+        }
+        return outcome;
+    }
+
+    void TakeOver(
+        Outcome outcome,
+        TargetIdentity target,
+        object resolved,
+        InspectedTarget? inspected,
+        EditorToolsEdit edit
+    )
+    {
+        var committed = CommitChange(
+            outcome,
+            target,
+            inspected,
+            existing => WithPlacement(target, existing, FixedJson(Recorded(target, edit.Placement)), edit.Active),
+            null,
+            "place-",
+            null,
+            takingOver: true
+        );
+        Action? putBack = null;
+        try
+        {
+            if (!edit.Underlying)
+                putBack = engine.EditorTools?.Remove(edit);
+#if SCENE_PATCHER_FAULTS
+            FaultInjection.TripAfterTakingOver();
+#endif
+            CheckTakenOver(target, resolved);
+        }
+        catch (Exception e)
+        {
+            PatcherLog.Unexpected("taking over " + target.Path, e);
+            ReverseTakeOver(target, resolved, committed, putBack);
+            throw new AttemptFailure(
+                FailureKind.Restored,
+                "The edit failed. The object is back as it was. Reason: ",
+                e.GetBaseException()
+            );
+        }
+        if (committed is { } change)
+            RecordChange(ManagedObject.TakeOverStep, target, change);
+    }
+
+    void CheckTakenOver(TargetIdentity target, object resolved)
+    {
+        if (
+            ManagingEdit(target, resolved) != null
+            || EntriesAt(target).Any(item => PlacesInstead(item, target))
+                && !ObjectState.Same(
+                    scene.Read(resolved),
+                    engine.Desired(Editable.Modifications, resolved, scenePatchFileKey)
+                )
+        )
+            throw new InvalidOperationException("RR Editor Tools still places the object");
+    }
+
+    void ReverseTakeOver(
+        TargetIdentity target,
+        object resolved,
+        (string Slot, JObject? Existing, BeforeCommit Before)? committed,
+        Action? putBack
+    )
+    {
+        try
+        {
+            putBack?.Invoke();
+            if (committed is { } change)
+                Commit(
+                    target,
+                    resolved,
+                    null,
+                    change.Slot,
+                    Editable.Modifications[change.Slot] as JObject,
+                    change.Existing,
+                    before: change.Before
+                );
+        }
+        catch (Exception e)
+        {
+            uncertain = true;
+            IncompleteOperation =
+                "Taking over an object couldn't be reversed: "
+                + ScenePatchFile.WithoutFinalPeriod(PatcherLog.Reason(e, useBaseException: true) ?? "")
+                + ". The scene patch file keeps the state shown. "
+                + WindowGuidance.SaveStillAvailable;
+            throw new AttemptFailure(
+                FailureKind.IncompleteCleanup,
+                "The edit failed. Cleanup couldn't be verified. Reason: ",
+                e
+            );
+        }
+    }
 
     string? KeptNotice(IReadOnlyCollection<TargetIdentity> kept) =>
         ManagedObject.KeptNotice(
@@ -3709,13 +3845,7 @@ public sealed class PatchEditingSession : IPlacementEditor, IModificationReadout
                 CommitChange(outcome, target, inspected, next, validateBeforeMutation, prefix, replacementId) is
                 { } committed
             )
-                RecordStep(
-                    name,
-                    committed.Slot,
-                    (g, kg) => Replay(name, committed.Slot, target, committed.Existing, committed.Before, g, kg),
-                    (step, g, kg) =>
-                        ReplayEffect(step, committed.Slot, committed.Existing, committed.Before.Dependents, g, kg)
-                );
+                RecordChange(name, target, committed);
             outcome.Applied = true;
         }
         catch (Exception e)
@@ -3727,6 +3857,18 @@ public sealed class PatchEditingSession : IPlacementEditor, IModificationReadout
         return outcome;
     }
 
+    void RecordChange(
+        string name,
+        TargetIdentity target,
+        (string Slot, JObject? Existing, BeforeCommit Before) change
+    ) =>
+        RecordStep(
+            name,
+            change.Slot,
+            (g, kg) => Replay(name, change.Slot, target, change.Existing, change.Before, g, kg),
+            (step, g, kg) => ReplayEffect(step, change.Slot, change.Existing, change.Before.Dependents, g, kg)
+        );
+
     (string Slot, JObject? Existing, BeforeCommit Before)? CommitChange(
         Outcome outcome,
         TargetIdentity target,
@@ -3734,14 +3876,16 @@ public sealed class PatchEditingSession : IPlacementEditor, IModificationReadout
         Func<JObject?, JObject?> next,
         Action? validateBeforeMutation,
         string prefix,
-        string? replacementId
+        string? replacementId,
+        bool takingOver = false
     )
     {
         var file = Editable;
         var resolved = engine.ResolveUnique(target);
         inspected?.Validate(scene, target, resolved);
         outcome.ResolvedTarget = resolved;
-        RefuseManaged(target, resolved);
+        if (!takingOver)
+            RefuseManaged(target, resolved);
         if (engine.IsUnsafe(resolved))
             throw engine.Guarded(
                 resolved,
@@ -3799,10 +3943,13 @@ public sealed class PatchEditingSession : IPlacementEditor, IModificationReadout
                 }
             }
         }
+        var overridden =
+            engine.EditorTools?.Of(resolved) is { } edit && !edit.Overrides(scenePatchFileKey) ? edit : null;
+        value = WithOverriddenEdit(existing, value, overridden);
         var under = engine.UnderlyingInGame(resolved);
         if (under?.Placement?.Frame != null && scene.MarkerGroup(resolved) != null)
             under = under.At(scene.Recorded(resolved, under.Placement));
-        var normal = Normalised(existing, value, under, engine.UnderlyingSettings(resolved));
+        var normal = Normalised(existing, value, under, engine.UnderlyingSettings(resolved), overridden);
         outcome.Reverted =
             !ReferenceEquals(normal, value)
             || (value != null && normal != null && !PreservingJson.SameModification(normal, value));
@@ -3840,6 +3987,25 @@ public sealed class PatchEditingSession : IPlacementEditor, IModificationReadout
             PreservingJson.KeepLiterals(existing, value);
         }
         return (slot, existing, Commit(target, resolved, inspected, slot, existing, value, validateBeforeMutation));
+    }
+
+    static JObject? WithOverriddenEdit(JObject? existing, JObject? value, EditorToolsEdit? edit)
+    {
+        var before = existing?["placement"] as JObject;
+        var known = before?[OverriddenEdit.Member];
+        if (value?["placement"] is not JObject || edit == null && known == null)
+            return value;
+        var result = PreservingJson.Copy(value);
+        PreservingJson.KeepStoredPrecision(existing, result);
+        if (result["placement"] is not JObject placement)
+            return value;
+        placement.Remove(OverriddenEdit.Member);
+        var unchanged = before == null ? null : PreservingJson.Copy(before);
+        unchanged?.Remove(OverriddenEdit.Member);
+        var record = edit == null || PreservingJson.SameValue(unchanged, placement) ? known : OverriddenEdit.Json(edit);
+        if (record != null)
+            placement[OverriddenEdit.Member] = record.DeepClone();
+        return result;
     }
 
     readonly HashSet<object> staleCaches = new HashSet<object>(ByIdentity.Instance);
@@ -4076,7 +4242,13 @@ public sealed class PatchEditingSession : IPlacementEditor, IModificationReadout
         return outcome;
     }
 
-    static JObject? Normalised(JObject? existing, JObject? value, ObjectState? under, ObjectState? underlyingMods)
+    static JObject? Normalised(
+        JObject? existing,
+        JObject? value,
+        ObjectState? under,
+        ObjectState? underlyingMods,
+        EditorToolsEdit? overridden = null
+    )
     {
         if (value == null || under == null)
             return value;
@@ -4091,7 +4263,12 @@ public sealed class PatchEditingSession : IPlacementEditor, IModificationReadout
         }
         var result = (JObject)value.DeepClone();
         bool Changed(JToken? was, JToken? now) => now != null && !PreservingJson.SameValue(was, now);
-        if (Changed(existing?["active"], value["active"]) && state.Active.HasValue && under.Active == state.Active)
+        if (
+            overridden?.Active == null
+            && Changed(existing?["active"], value["active"])
+            && state.Active.HasValue
+            && under.Active == state.Active
+        )
             result.Remove("active");
         if (
             Changed(existing?[ReplacementMarkerIds.Member], value[ReplacementMarkerIds.Member])
@@ -4100,7 +4277,8 @@ public sealed class PatchEditingSession : IPlacementEditor, IModificationReadout
         )
             result.Remove(ReplacementMarkerIds.Member);
         if (
-            value[ModObjects.SourceMember] == null
+            overridden == null
+            && value[ModObjects.SourceMember] == null
             && Changed(existing?["placement"], value["placement"])
             && (
                 under.Placement?.Following is { } followed

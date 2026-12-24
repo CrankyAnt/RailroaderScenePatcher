@@ -66,6 +66,7 @@ Applies to Railroader 0.6.3.
 - While its gizmo is open, `PoleGizmoEditor` moves the object itself. The place becomes an edit only when the modder applies it.
 - The `Map.json` of a mod on top holds only what differs from the layers below, so a section there can lack `Version`.
 - It edits the composed list of a kind. So a restore in the edited mod also removes an edit that comes from an underlying mod, and leaves that mod's own file as it is.
+- The private `ReplaceAndRegister` of its three stores writes and applies a list and registers the reverse, also inside an open Undo group. It checks neither the list before nor an open preview, and puts its list back when it fails. `Commit` opens a group of its own.
 - In the world it selects only an active object. A building can also be selected from the list on its **Structures** page.
 - **Restore hidden poles** shows every pole that it hides, not only the selected one.
 - `StructureCatalog.StablePath` adds the scene's root objects with the same name once for every earlier sibling with another name.

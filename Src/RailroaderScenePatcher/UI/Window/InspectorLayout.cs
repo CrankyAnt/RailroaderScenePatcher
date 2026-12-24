@@ -585,12 +585,43 @@ internal sealed class InspectorLayout(
                         )
                 );
         });
-        if (World.Pending == null && World.SelectionProblem == null && feedback.Messages.Count == 0)
-            return;
-        DrawMessages(builder, messageHeight);
-        if (World.Pending != null)
-            ui.ActionRow(builder, FooterActs(), Save.WindowLock.Reason);
+        if (World.Pending != null || World.SelectionProblem != null || feedback.Messages.Count != 0)
+            DrawMessages(builder, messageHeight);
+        ui.ActionRow(
+            builder,
+            World.Pending != null ? FooterActs() : new[] { TakeOverAct(managed) },
+            Save.WindowLock.Reason
+        );
     }
+
+    UiAct TakeOverAct(ManagedObject managed) =>
+        ScenePatcherUi.Slot(
+            ManagedObject.TakeOverButton,
+            ManagedObject.TakeOverTip,
+            Save.FooterEditBlock ?? managed.TakeOverBlock,
+            () =>
+            {
+                if (Inspected.Selected is { } inspected)
+                    ConfirmTakeOver(inspected, managed);
+            }
+        );
+
+    void ConfirmTakeOver(SceneObservation inspected, ManagedObject managed) =>
+        ConfirmDialog.Show(ManagedObject.TakeOverQuestion, managed.TakeOverExplanation, 600, (buttons, dismiss) =>
+        {
+            buttons.AddButtonMedium("Cancel", dismiss);
+            buttons.AddButtonMedium("Take over", () =>
+            {
+                dismiss();
+                if (ReferenceEquals(inspected, act.Selected()))
+                    act.Edit(
+                        PatcherBehaviour.ModificationPlace,
+                        "Taking over",
+                        SessionEdits.TakeOver(inspected.Identity),
+                        result: ManagedObject.TakeOverResult
+                    );
+            });
+        });
 
     void FitTabStrip(global::UI.TabView.TabView tabView)
     {

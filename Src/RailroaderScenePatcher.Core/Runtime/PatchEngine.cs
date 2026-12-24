@@ -609,6 +609,7 @@ public sealed class PatchEngine
         internal string? TeleportName;
         internal string[] PartMarkerIds = Array.Empty<string>();
         internal TrackLocation[]? PartTrackLocations;
+        internal OverriddenEdit? OverriddenEdit;
     }
 
     internal sealed class UnderlyingModification(PatchSource supplier, Modification modification, JObject entry)
@@ -654,7 +655,18 @@ public sealed class PatchEngine
 
     internal SceneTargetHandler Scene => scene;
     public Func<IEnumerable<LoadedMod>>? AdditionalMarkerClaimSources { get; set; }
-    public EditorToolsEdits? EditorTools { get; set; }
+    EditorToolsEdits? editorTools;
+    public EditorToolsEdits? EditorTools
+    {
+        get => editorTools;
+        set
+        {
+            editorTools = value;
+            if (value != null)
+                value.IsOldCopy = IsOldCopy;
+        }
+    }
+    internal (string Mod, Func<IEnumerable<JObject>> Applied)? EditedMod { get; set; }
     internal Func<TargetIdentity, object>? ResolveOverride;
 
     TargetRecord Record(object target)
@@ -1831,6 +1843,7 @@ public sealed class PatchEngine
         underlyingMarkerIds = MarkerIdClaims.Loaded(scene, supplying);
         underlyingTrackUsers = null;
         lostFollowers.Clear();
+        EditedMod = null;
         EditorTools?.BeginLoad();
         foreach (var record in targetRecords.Values)
         {
@@ -2075,6 +2088,42 @@ public sealed class PatchEngine
         return state.Following is { } following && Placing(record) is { } placing
             ? state.At(PlaceOf(placing, following))
             : state;
+    }
+
+    bool IsOldCopy(object target, EditorToolsEdit edit) =>
+        TryRecord(target, out var record)
+            && record.Underlying.Any(modification =>
+                modification.Modification.OverriddenEdit?.Is(edit) == true
+                && edit.Overrides(modification.Supplier.Identifier)
+            )
+        || EditedMod is { } edited
+            && edit.Overrides(edited.Mod)
+            && edited.Applied().Any(item => PlacesOver(item, edit) && Resolves(item, target));
+
+    static bool PlacesOver(JObject item, EditorToolsEdit edit)
+    {
+        try
+        {
+            return item["placement"] is JObject placement
+                && placement[OverriddenEdit.Member] is { } overridden
+                && OverriddenEdit.Parse(overridden).Is(edit);
+        }
+        catch (InvalidOperationException)
+        {
+            return false;
+        }
+    }
+
+    bool Resolves(JObject item, object target)
+    {
+        try
+        {
+            return ReferenceEquals(ResolveUnique(ParseTarget(item["target"] as JObject)), target);
+        }
+        catch (InvalidOperationException)
+        {
+            return false;
+        }
     }
 
     EditorToolsEdit? EditOver(object target, string mod) =>
@@ -2916,7 +2965,7 @@ public sealed class PatchEngine
         RefusalKind kind = RefusalKind.Other
     ) => new(message, code, problem, kind: kind);
 
-    static InvalidPatchDefinitionException Unsupported(string message) =>
+    internal static InvalidPatchDefinitionException Unsupported(string message) =>
         new(message, problem: PatchDefinitionProblem.UnsupportedContent);
 
     static InvalidPatchDefinitionException InvalidTarget() =>
@@ -2933,7 +2982,7 @@ public sealed class PatchEngine
 
     static bool RequiredString(JObject obj, string name) => RequiredText(obj, name) != null;
 
-    static bool RequireBool(JToken token, string error) =>
+    internal static bool RequireBool(JToken token, string error) =>
         token.Type == JTokenType.Boolean ? (bool)token : throw Invalid(error);
 
     static void RequireSchema(JObject obj, IReadOnlyList<string> allowed, string unsupportedMessage)
@@ -2942,7 +2991,7 @@ public sealed class PatchEngine
             throw Unsupported(unsupportedMessage);
     }
 
-    static double[] Numbers(JToken? token, int count, Func<InvalidPatchDefinitionException>? onError = null) =>
+    internal static double[] Numbers(JToken? token, int count, Func<InvalidPatchDefinitionException>? onError = null) =>
         token is JArray a && a.Count == count && a.All(IsNumber)
             ? a.Select(x => (double)x).ToArray()
             : throw onError?.Invoke() ?? Invalid("Invalid placement coordinates");
@@ -3106,6 +3155,7 @@ public sealed class PatchEngine
         }
         Placement? checkedPlacement = null;
         FollowingPlacement? following = null;
+        OverriddenEdit? overriddenEdit = null;
         if (item["placement"] is JToken placementToken)
         {
             var placement = placementToken as JObject;
@@ -3130,6 +3180,8 @@ public sealed class PatchEngine
                 following = ParseFollowing(placement);
             else
                 throw Unsupported("Unsupported placement");
+            if (placement[OverriddenEdit.Member] is JToken overridden)
+                overriddenEdit = OverriddenEdit.Parse(overridden);
             if (source != null)
                 copy = new ModObjectSource(source, build);
         }
@@ -3237,6 +3289,7 @@ public sealed class PatchEngine
             TeleportName = teleportName,
             PartMarkerIds = partMarkerIds,
             PartTrackLocations = partTrackLocations,
+            OverriddenEdit = overriddenEdit,
         };
     }
 

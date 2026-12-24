@@ -11,25 +11,45 @@ public sealed class ManagedObject
 {
     internal const string Title = "Edited with RR Editor Tools";
     internal const string Refusal =
-        "RR Editor Tools edited this object. To edit it with Scene Patcher, restore it in RR Editor Tools first";
+        "RR Editor Tools edited this object. Let Scene Patcher take over, or restore the object in RR Editor Tools first";
+    internal const string TakeOverButton = "Let Scene Patcher take over",
+        TakeOverStep = "Take over from RR Editor Tools",
+        TakeOverTip =
+            "Replace the RR Editor Tools edit with a modification of the edited mod, so that you can edit the object here.",
+        TakeOverQuestion = TakeOverButton + "?",
+        TakeOverResult = "Scene Patcher took over this object. Check the object and the ground around it.",
+        NotManaged = "RR Editor Tools doesn't place this object",
+        OpenPreview = "Apply or cancel the open edit in RR Editor Tools first",
+        UnknownStore = "Scene Patcher can't safely change the edits of this version of RR Editor Tools";
 
     readonly bool active;
     readonly string? listedName;
 
-    internal ManagedObject(EditorToolsEdit edit, bool active, string? listedName)
+    internal ManagedObject(EditorToolsEdit edit, bool active, string? listedName, string? takeOverBlock)
     {
+        TakeOverBlock = takeOverBlock;
         Edit = edit;
         this.active = active;
         this.listedName = listedName;
     }
 
     public EditorToolsEdit Edit { get; }
+    public string? TakeOverBlock { get; }
+
+    internal string TakeOverExplanation =>
+        "Scene Patcher rebuilds this edit at the same place"
+        + (
+            !Edit.Underlying ? " and removes it from RR Editor Tools."
+            : String.IsNullOrEmpty(Edit.ModName) ? " in the edited mod."
+            : " in the edited mod. The edit in the mod " + Edit.ModName + " stays as it is."
+        )
+        + " Check the result afterward, including the ground around the object.";
 
     internal string Explanation
     {
         get
         {
-            var text = "RR Editor Tools edited this object, so edit it there.";
+            var text = "RR Editor Tools edited this object.";
             return Edit.Underlying && !String.IsNullOrEmpty(Edit.ModName)
                 ? text + " The edit is in the mod " + Edit.ModName + "."
                 : text;
@@ -38,8 +58,8 @@ public sealed class ManagedObject
 
     internal string Instruction =>
         RestoreSteps.Count == 0
-            ? "RR Editor Tools can't select this object while it's disabled, so you can't restore it there."
-            : "To edit this object with Scene Patcher, restore it in RR Editor Tools first:";
+            ? "RR Editor Tools can't select this object while it's disabled. To edit it, let Scene Patcher take over."
+            : "To edit this object with Scene Patcher, let Scene Patcher take over, or restore the object in RR Editor Tools:";
 
     internal IReadOnlyList<IReadOnlyList<(string Text, bool Bold)>> RestoreSteps
     {

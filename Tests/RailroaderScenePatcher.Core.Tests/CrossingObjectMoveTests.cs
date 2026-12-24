@@ -940,6 +940,19 @@ static class CrossingObjectMoveTests
             Stands(place, "after Redo of the edit");
             editor.Undo();
             Stands(place, "after Undo of another move");
+            tools.Registers = editor.Register;
+            tools.Acted = kind => session.EditorToolsActed(kind);
+            var takenOver = session.TakeOver(CrossbuckId(AlarkaPath, Nw));
+            Assert(takenOver.Applied, "The crossbuck is taken over: " + takenOver.Error);
+            Stands(place, "after taking over");
+            var before = Fixture.Where(f.Alarka);
+            var further = Plus(before, new[] { 5.0, 0, 0 });
+            Assert(session.Edit(CrossingId(), new Placement(further, Identity), null).Applied, "The crossing moves");
+            Stands(Plus(place, new[] { 5.0, 0, 0 }), "moves with its crossing after taking over");
+            editor.Undo();
+            editor.Undo();
+            Stands(place, "after Undo of taking over");
+            Assert(session.IsManaged(CrossbuckId(AlarkaPath, Nw)), "The crossbuck is managed again");
 
             var saved = session.ScenePatchFileText;
             (f, var reopened) = CrossbucksInEditorTools();

@@ -67,7 +67,7 @@ sealed class LayeredMap
     (IReadOnlyList<LoadedScenePatchFile>, NativeMapEditor, PatchEditingSession) Load()
     {
         var loaded = Runtime.ApplyLoaded(Selected(), null);
-        var mapEditor = new NativeMapEditor();
+        var mapEditor = new ActionMapEditor();
         var session = new PatchEditingSession(Engine, mapEditor, Store, scenePatchFileKey: Edited);
         mapEditor.Session = session;
         return (loaded, mapEditor, session);

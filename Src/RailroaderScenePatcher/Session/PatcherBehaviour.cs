@@ -2284,6 +2284,7 @@ internal sealed class PatcherBehaviour : MonoBehaviour, IDisposable
             attachment?.Session.ModificationCount,
             attachment?.Session.HasPendingEmptyFileCleanup,
             attachment?.Session.CanOfferEmptyFileCleanup,
+            editorToolsEdits?.HasPreview,
             Requests.Busy
         );
     }

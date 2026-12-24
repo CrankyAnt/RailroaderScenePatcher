@@ -45,6 +45,7 @@ sealed class FakeEditorTools(string? editedMod) : IEditorTools
         editedMod ?? LayeredMap.Edited,
         "c/last",
     };
+    string Edited => editedMod ?? LayeredMap.Edited;
     readonly List<Known> known = new List<Known>();
     internal readonly Dictionary<string, EditorToolsSection> Files = new Dictionary<string, EditorToolsSection>();
     internal EditorToolsSection? Railroad { get; set; }
@@ -102,6 +103,41 @@ sealed class FakeEditorTools(string? editedMod) : IEditorTools
             : null;
 
     public string? ListedName(EditorToolsKind kind, object target) => null;
+
+    internal Action<Action, string>? Registers { get; set; }
+    internal Action<EditorToolsKind>? Acted { get; set; }
+    internal bool Unknown,
+        FailsToRemove,
+        LosesTheObject;
+
+    public bool CanRemove(EditorToolsKind kind) => !Unknown;
+
+    public Action Remove(EditorToolsKind kind, string id)
+    {
+        var before = Files[Edited];
+        var after = new EditorToolsSection(NotNull(before.Entries).Where(entry => entry.Id != id).ToArray());
+        Replace(before, after);
+        if (LosesTheObject)
+            NotNull(known.Single(item => item.Id == id)).Write(At(id, 77).Placement, null);
+        return () => Replace(after, before);
+    }
+
+    void Replace(EditorToolsSection before, EditorToolsSection after)
+    {
+        void Applies(EditorToolsSection section)
+        {
+            Files[Edited] = section;
+            PlaceAll();
+            NotNull(Acted)(Kind);
+        }
+        Applies(after);
+        if (FailsToRemove)
+        {
+            Applies(before);
+            throw new InvalidOperationException("the edits couldn't be applied");
+        }
+        NotNull(Registers)(() => Replace(after, before), "Edit signs");
+    }
 
     public void Place(object target, Placement placement) =>
         known.First(item => ReferenceEquals(item.Target, target)).Write(placement, null);
@@ -192,6 +228,14 @@ static class EditorToolsTests
         ARemovalOfSeveralModificationsKeepsTheManagedOne();
         OnlyTheObjectsOfAChangedEditAreReported();
         TheOutlinerTakesOverOnlyThePlacesOfRREditorTools();
+        TakingOverMovesOneEditIntoTheScenePatchFile();
+        TakingOverAnUnderlyingEditChangesOnlyTheScenePatchFile();
+        AFailedTakeOverChangesNothing();
+        TakingOverIsRefusedWithItsReason();
+        AnOldCopyStaysACopy();
+        AnOldCopyStaysACopyBeforeTheMapEditorOpens();
+        EveryPlaceOverAnUnderlyingEditRemembersIt();
+        AMalformedOverriddenEditIsRefused();
         Console.WriteLine("PASS: scene patches beside RR Editor Tools edits");
     }
 
@@ -201,6 +245,8 @@ static class EditorToolsTests
         tools.PlaceAll();
         map.Runtime.EditorToolsActed(tools.Kind);
         tools.PlaceAll();
+        tools.Registers = map.MapEditor.Register;
+        tools.Acted = kind => map.Session.EditorToolsActed(kind);
         map.Session.EditorToolsActed(tools.Kind);
     }
 
@@ -522,6 +568,17 @@ static class EditorToolsTests
                 what + " is removed from the file only when its modification places it"
             );
             Assert(Near(Now().Position, At(1800)), what + " after Remove modification: " + Vec(Now().Position));
+            Assert(map.Session.IsManaged(target), what + " is managed");
+            var taken = map.Session.TakeOver(target);
+            Assert(taken.Applied && !map.Session.IsManaged(target), what + " is taken over: " + taken.Error);
+            Assert(Near(Now().Position, At(1800)), what + " after taking over: " + Vec(Now().Position));
+            Assert(map.Session.Edit(target, new Placement(At(1850), turn), null).Applied, what + " is editable");
+            map.MapEditor.Undo();
+            map.MapEditor.Undo();
+            Assert(
+                map.Session.IsManaged(target) && Near(Now().Position, At(1800)),
+                what + " after Undo of taking over: " + Vec(Now().Position)
+            );
         }
     }
 
@@ -971,6 +1028,352 @@ static class EditorToolsTests
             Assert(ReferenceEquals(inventory.Entries[0], now) == takes, what + ": the outliner's sign");
             inventory.CheckFreshness();
             Assert(inventory.IsStale == stale, what + ": " + inventory.StaleReason);
+        }
+    }
+
+    sealed class TakenOver
+    {
+        internal readonly Box Box;
+        internal readonly FakeEditorTools Tools = new FakeEditorTools(LayeredMap.Edited);
+        internal readonly LayeredMap Map;
+
+        internal TakenOver(
+            string? file,
+            EditorToolsEntry edit,
+            string mod = LayeredMap.Edited,
+            EditorToolsKind kind = EditorToolsKind.Sign,
+            bool enabled = true
+        )
+        {
+            (var scene, Box) = UnderlyingModTests.BoxScene();
+            Box.Active = enabled;
+            Tools.Kind = kind;
+            Tools.Finds("sign", Box);
+            Tools.Finds("other", scene.Objects["q"][0], () => FakeEditorTools.At("other", 0), (_, _) => { });
+            Tools.Files[mod] = FakeEditorTools.Edits(FakeEditorTools.At("other", 5), edit);
+            Map = new LayeredMap(scene, null, file, editorTools: Tools);
+            Opened(Map, Tools);
+        }
+
+        internal string Stores =>
+            String.Join(
+                "; ",
+                Tools.Files.Select(file =>
+                    file.Key + ": " + String.Join(", ", NotNull(file.Value.Entries).Select(entry => entry.Id))
+                )
+            );
+
+        internal void Stands(double x, bool active, bool managed, string stores, string when)
+        {
+            Assert(Box.X == x && Box.Active == active, when + ": " + Box.X + " " + Box.Active);
+            Assert(Map.Session.IsManaged(Target) == managed, when + ": managed is " + !managed);
+            Assert(Stores == stores, when + ": " + Stores);
+        }
+    }
+
+    static void TakingOverMovesOneEditIntoTheScenePatchFile()
+    {
+        const string both = LayeredMap.Edited + ": other, sign",
+            rest = LayeredMap.Edited + ": other";
+        const string off = ",\"active\":false";
+        foreach (
+            var (kind, file, shown, enabled, active) in new (EditorToolsKind, string?, bool?, bool, bool?)[]
+            {
+                (EditorToolsKind.Sign, null, null, true, null),
+                (EditorToolsKind.Sign, null, null, false, null),
+                (EditorToolsKind.Sign, Fixed(30) + off, null, true, false),
+                (EditorToolsKind.Structure, Following + off, null, true, false),
+                (EditorToolsKind.LightPole, null, true, true, null),
+                (EditorToolsKind.LightPole, null, false, true, false),
+                (EditorToolsKind.LightPole, Following + off, true, true, null),
+                (EditorToolsKind.LightPole, Fixed(30) + ",\"active\":true", false, true, false),
+            }
+        )
+        {
+            var what = kind + " " + file + (shown == false ? " hidden: " : ": ");
+            var world = new TakenOver(
+                file == null ? null : Patch(file),
+                FakeEditorTools.At("sign", 10, shown),
+                kind: kind,
+                enabled: enabled
+            );
+            var (map, session) = (world.Map, world.Map.Session);
+            var (before, visible) = (session.ScenePatchFileText, world.Box.Active);
+            var after = active ?? enabled;
+            world.Stands(10, visible, true, both, what + "before");
+            var outcome = session.TakeOver(Target);
+            Assert(outcome.Applied && !outcome.Reverted, what + outcome.Error);
+            world.Stands(10, after, false, rest, what + "after taking over");
+            var entry = NotNull(map.Entry(Target));
+            Assert(
+                (string?)entry["placement"]?["mode"] == "fixed" && (double?)entry["placement"]?["position"]?[0] == 10,
+                what + "the file holds the place: " + entry
+            );
+            Assert((bool?)entry["active"] == active, what + "the file's activity: " + entry);
+            Assert(entry["placement"]?["rrEditorToolsEdit"] == null, what + "no underlying edit to remember");
+            Assert(
+                map.MapEditor.UndoGroups.Count == 1
+                    && session
+                        .Outstanding(false)
+                        .Take(2)
+                        .SequenceEqual(new[] { PatchEditingSession.NativeData, PatchEditingSession.PatchData }),
+                what + "one step changes both stores: " + String.Join(", ", session.Outstanding(false))
+            );
+            map.MapEditor.Undo();
+            world.Stands(10, visible, true, both, what + "Undo");
+            Assert(
+                session.ScenePatchFileText == before && session.Outstanding(false).Count == 0,
+                what + "Undo restores both stores: " + String.Join(", ", session.Outstanding(false))
+            );
+            map.MapEditor.Redo();
+            world.Stands(10, after, false, rest, what + "Redo");
+            Assert(map.MapEditor.Save() == null, what + "Save");
+            map.Repeat();
+            Opened(map, world.Tools);
+            world.Stands(10, after, false, rest, what + "reopening");
+            Assert(
+                map.Session.Edit(Target, To(40), null).Applied && world.Box.X == 40,
+                what + "the object is editable"
+            );
+        }
+        var unpatched = new TakenOver(Patch("\"active\":false"), FakeEditorTools.At("sign", 1));
+        Assert(unpatched.Map.Session.TakeOver(Target).Applied, "An edit at the unpatched place is taken over");
+        unpatched.Stands(1, false, false, rest, "an edit at the unpatched place");
+        Assert(unpatched.Map.Entry(Target)?["placement"] == null, "Nothing else is stored");
+    }
+
+    static void TakingOverAnUnderlyingEditChangesOnlyTheScenePatchFile()
+    {
+        const string stores = LayeredMap.Underlying + ": other, sign";
+        foreach (var shown in new bool?[] { null, true, false })
+        {
+            var world = new TakenOver(
+                null,
+                FakeEditorTools.At("sign", 10, shown),
+                LayeredMap.Underlying,
+                shown == null ? EditorToolsKind.Sign : EditorToolsKind.LightPole
+            );
+            world.Tools.Unknown = true;
+            var (map, session, visible) = (world.Map, world.Map.Session, shown != false);
+            Assert(session.TakeOver(Target).Applied, "An underlying edit is taken over");
+            world.Stands(10, visible, false, stores, "after taking over");
+            var entry = NotNull(map.Entry(Target));
+            Assert(
+                (double?)entry["placement"]?["position"]?[0] == 10
+                    && (double?)entry["placement"]?["rrEditorToolsEdit"]?["position"]?[0] == 10
+                    && (bool?)entry["placement"]?["rrEditorToolsEdit"]?["active"] == shown
+                    && (bool?)entry["active"] == shown,
+                "The place is stored although it equals the underlying state: " + entry
+            );
+            Assert(!session.Outstanding(false).Contains(PatchEditingSession.NativeData), "The map data hasn't changed");
+            map.MapEditor.Undo();
+            world.Stands(10, visible, true, stores, "Undo");
+            map.MapEditor.Redo();
+            world.Stands(10, visible, false, stores, "Redo");
+            Assert(session.Edit(Target, To(40), null).Applied, "The object is editable");
+            Assert(session.Remove(Target).Applied, "Its modification can be removed");
+            world.Stands(10, visible, true, stores, "Remove modification");
+            Assert(map.Entry(Target) == null, "Nothing is left in the file");
+        }
+    }
+
+    static void AFailedTakeOverChangesNothing()
+    {
+        foreach (var file in new[] { null, Patch(Fixed(30) + ",\"active\":false") })
+        foreach (var lost in new[] { false, true })
+            FailedTakeOver(
+                file,
+                tools => (tools.FailsToRemove, tools.LosesTheObject) = (!lost, lost),
+                (lost ? "The object is lost" : "The removal fails") + ": "
+            );
+    }
+
+    internal static void FailedTakeOver(string? file, Action<FakeEditorTools> fail, string what)
+    {
+        const string stores = LayeredMap.Edited + ": other, sign";
+        var world = new TakenOver(file, FakeEditorTools.At("sign", 10));
+        var (map, session) = (world.Map, world.Map.Session);
+        map.MapEditor.NativeEdit(1);
+        map.MapEditor.Undo();
+        var (before, visible, history) = (session.ScenePatchFileText, world.Box.Active, session.HistoryState);
+        fail(world.Tools);
+        var outcome = session.TakeOver(Target);
+        Assert(!outcome.Applied && outcome.Failure == FailureKind.Restored, what + outcome.Failure);
+        Assert(!String.IsNullOrEmpty(outcome.Reason), what + "the reason");
+        world.Stands(10, visible, true, stores, what);
+        Assert(session.ScenePatchFileText == before, what + "the file: " + session.ScenePatchFileText);
+        Assert(
+            session.HistoryState == history && map.MapEditor.RedoGroups.Count == 1 && !map.MapEditor.IsDirty,
+            what + "the history and the unsaved status"
+        );
+    }
+
+    static void TakingOverIsRefusedWithItsReason()
+    {
+        foreach (
+            var (what, mod, prepare) in new (string, string, Action<TakenOver>)[]
+            {
+                ("open edit", LayeredMap.Edited, world => world.Tools.Previewed = new object()),
+                ("open edit", LayeredMap.Underlying, world => world.Tools.Previewed = new object()),
+                ("version", LayeredMap.Edited, world => world.Tools.Unknown = true),
+            }
+        )
+        {
+            var world = new TakenOver(null, FakeEditorTools.At("sign", 10), mod);
+            prepare(world);
+            var (stores, block) = (world.Stores, world.Map.Session.Managed(Observed(world.Box))?.TakeOverBlock);
+            var outcome = world.Map.Session.TakeOver(Target);
+            Assert(!outcome.Applied && outcome.Error == block && block?.Contains(what) == true, what + ": " + block);
+            world.Stands(10, true, true, stores, what);
+        }
+        var file = "{\"formatVersion\":99}";
+        var locked = new TakenOver(file, FakeEditorTools.At("sign", 10));
+        Assert(
+            !locked.Map.Session.TakeOver(Target).Applied && locked.Map.Session.Blocked != null,
+            "A protected file is left alone"
+        );
+        Assert(locked.Stores == LayeredMap.Edited + ": other, sign", "The edit stays: " + locked.Stores);
+        var free = new TakenOver(null, FakeEditorTools.At("third", 10));
+        Assert(!free.Map.Session.TakeOver(Target).Applied, "An object without an edit can't be taken over");
+    }
+
+    static string Over(double place, double edit) =>
+        Fixed(place).TrimEnd('}') + ",\"rrEditorToolsEdit\":{\"position\":[" + edit + ",0,0],\"rotation\":[0,0,0,1]}}";
+
+    static EditorToolsEntry Turned(double x) =>
+        new EditorToolsEntry("sign", new Placement(new[] { x, 0, 0 }, new[] { 0.0, 1, 0, 0 }));
+
+    static void AnOldCopyStaysACopyBeforeTheMapEditorOpens()
+    {
+        var (scene, box) = UnderlyingModTests.BoxScene();
+        var tools = new FakeEditorTools(LayeredMap.Edited);
+        tools.Finds("sign", box);
+        tools.Files[LayeredMap.Underlying] = FakeEditorTools.Edits(FakeEditorTools.At("sign", 20));
+        tools.Files[LayeredMap.Edited] = FakeEditorTools.Edits(FakeEditorTools.At("sign", 10));
+        var runtime = new PatchRuntime(
+            new PatchEngine(scene) { EditorTools = new EditorToolsEdits(tools, (_, _) => { }) },
+            new TestDiagnostics(),
+            "0.6.0",
+            "game"
+        );
+        var info = LayeredMap.Info("Edited map", LayeredMap.Patcher);
+        _ = runtime.ApplyLoaded(
+            new[] { LoadedMod.Read(LayeredMap.Edited, info, Patch(Over(30, 10)), editTarget: true) },
+            null
+        );
+        tools.LoadWorld();
+        tools.PlaceAll();
+        runtime.EditorToolsActed(tools.Kind);
+        Assert(box.X == 30, "The object before the Map Editor opens: " + box.X);
+    }
+
+    static void AnOldCopyStaysACopy()
+    {
+        var copy = FakeEditorTools.At("sign", 10);
+        var changed = FakeEditorTools.At("sign", 20);
+        var other = FakeEditorTools.At("other", 5);
+        foreach (
+            var (what, under, own, value, place) in new (
+                string,
+                EditorToolsEntry[],
+                EditorToolsEntry[]?,
+                string,
+                double
+            )[]
+            {
+                ("the underlying edit changed", [changed], null, Over(30, 10), 30),
+                ("the underlying edit is gone", [other], null, Over(30, 10), 30),
+                ("an old copy, changed below", [changed], [copy, other], Over(30, 10), 30),
+                ("an old copy, gone below", [other], [copy, other], Over(30, 10), 30),
+                ("an old copy at the same place", [changed], [copy], Over(10, 10), 10),
+                ("a new edit", [changed], [FakeEditorTools.At("sign", 12)], Over(30, 10), 12),
+                ("a new edit that only turns it", [changed], [Turned(10)], Over(30, 10), 10),
+                ("a new edit that only hides it", [changed], [FakeEditorTools.At("sign", 10, false)], Over(30, 10), 10),
+                ("a file without the record", [changed], [copy], Fixed(30), 10),
+            }
+        )
+        {
+            var (scene, box) = UnderlyingModTests.BoxScene();
+            var tools = new FakeEditorTools(LayeredMap.Edited);
+            tools.Finds("sign", box);
+            tools.Files[LayeredMap.Underlying] = FakeEditorTools.Edits(under);
+            if (own != null)
+                tools.Files[LayeredMap.Edited] = FakeEditorTools.Edits(own);
+            var map = new LayeredMap(scene, null, Patch(value), editorTools: tools);
+            Opened(map, tools);
+            Assert(box.X == place, "In the edited mod, " + what + ": " + box.X);
+            var managed = place != 30 && what != "an old copy at the same place";
+            Assert(map.Session.IsManaged(Target) == managed, "In the edited mod, " + what + " is managed: " + !managed);
+            if (managed)
+                continue;
+            Assert(map.Session.Edit(Target, To(40), null).Applied && box.X == 40, what + ": an edit: " + box.X);
+            map.MapEditor.Undo();
+            Acts(map, tools, own ?? under);
+            Assert(box.X == place, what + ": after an RR Editor Tools edit: " + box.X);
+
+            (scene, box) = UnderlyingModTests.BoxScene();
+            tools = new FakeEditorTools(null);
+            tools.Finds("sign", box);
+            tools.Files[LayeredMap.Underlying] = FakeEditorTools.Edits(under);
+            if (own != null)
+                tools.Railroad = FakeEditorTools.Edits(own);
+            _ = Played(scene, tools, (LayeredMap.Edited, Patch(value)));
+            Assert(box.X == place, "In the railroad, " + what + ": " + box.X);
+        }
+        var (stacked, sign) = UnderlyingModTests.BoxScene();
+        var above = new FakeEditorTools(LayeredMap.Edited);
+        above.Finds("sign", sign);
+        above.Files[LayeredMap.Underlying] = FakeEditorTools.Edits(changed);
+        above.Files[LayeredMap.Edited] = FakeEditorTools.Edits(copy);
+        Opened(new LayeredMap(stacked, null, null, overriding: Patch(Over(30, 10)), editorTools: above), above);
+        Assert(sign.X == 30, "An old copy in a map on top of the mod that took the object over: " + sign.X);
+    }
+
+    static void EveryPlaceOverAnUnderlyingEditRemembersIt()
+    {
+        var (box, _, tools, map) = OpenedMap(LayeredMap.Underlying, Patch(Fixed(30)));
+        double? Remembered() => (double?)map.Entry(Target)?["placement"]?["rrEditorToolsEdit"]?["position"]?[0];
+        Assert(
+            map.Session.Edit(Target, null, false).Applied && Remembered() == null,
+            "An unchanged place stays as it is"
+        );
+        Assert(map.Session.Edit(Target, To(40), null).Applied && Remembered() == 10, "A move remembers the edit");
+        Assert(map.Session.Edit(Target, null, true).Applied && Remembered() == 10, "Another edit keeps it");
+        Assert(map.Session.Follow(Target, FollowAnchor.Endpoint("N1")).Applied && Remembered() == 10, "So does Follow");
+        Assert(map.Session.StopFollowing(Target).Applied && Remembered() == 10, "So does Stop following");
+        Assert(
+            map.Session.Edit(Target, To(10), null).Applied && Remembered() == 10 && !map.Session.IsManaged(Target),
+            "A place equal to the underlying edit is stored: " + box.X
+        );
+        Assert(map.MapEditor.Save() == null, "Save");
+        tools.Files[LayeredMap.Underlying] = FakeEditorTools.Edits();
+        map.Repeat();
+        Opened(map, tools);
+        Assert(map.Session.Edit(Target, To(50), null).Applied && Remembered() == 10, "It stays when the edit is gone");
+    }
+
+    static void AMalformedOverriddenEditIsRefused()
+    {
+        foreach (
+            var edit in new[]
+            {
+                "true",
+                "{}",
+                "{\"position\":[1,2],\"rotation\":[0,0,0,1]}",
+                "{\"position\":[1,2,3],\"rotation\":[0,0,0,0]}",
+                "{\"position\":[1,2,3],\"rotation\":[0,0,0,1],\"active\":1}",
+                "{\"position\":[1,2,3],\"rotation\":[0,0,0,1],\"mod\":\"a/b\"}",
+            }
+        )
+        foreach (var placement in new[] { Fixed(30), Following })
+        {
+            var (scene, box) = UnderlyingModTests.BoxScene();
+            var value = placement.TrimEnd('}') + ",\"rrEditorToolsEdit\":" + edit + "}";
+            var map = new LayeredMap(scene, null, Patch(value));
+            Assert(
+                map.Loaded.Single().Result?.Outcomes["m"].Applied == false && box.X == 1,
+                "Refused: " + value + " " + box.X
+            );
         }
     }
 

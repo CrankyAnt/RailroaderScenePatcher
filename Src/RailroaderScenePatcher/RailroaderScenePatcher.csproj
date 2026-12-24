@@ -58,6 +58,7 @@
     <Publicize Include="Railroader:UI.Map.MapBuilder.TrackGroupIdFor" />
     <Publicize Include="Core:Core.UndoManager._undoStack" />
     <Publicize Include="Core:Core.UndoManager._redoStack" />
+    <Publicize Include="Core:Core.UndoManager._currentGroup" />
     <Publicize Include="Core:Core.UndoManager+UndoGroup" />
     <Publicize Include="Railroader:Helpers.WorldTransformer.Shared" />
     <Publicize Include="Railroader:Game.MapEditor.MapEditor._cleanChangeCount" />

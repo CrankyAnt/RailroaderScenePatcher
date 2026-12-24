@@ -339,6 +339,8 @@ public sealed class PatchRuntime
                     : engine.ApplyLoaded(mod.Json, mod.Source.Identifier, markerConflicts);
             if (mod.Source.Underlying || engine.EditorTools != null && !mod.EditTarget)
                 engine.AddUnderlying(mod.Source, scenePatchFile.Result);
+            if (mod.EditTarget)
+                engine.EditedMod = (mod.Source.Identifier, () => Applied(scenePatchFile.Result));
             ObserveOffTrack(scenePatchFile.Result);
             try
             {
@@ -380,6 +382,12 @@ public sealed class PatchRuntime
             effective[target].Where(own => result.Outcomes.TryGetValue(own.Id, out var o) && o.Applied).ToArray()
         );
     }
+
+    static IEnumerable<JObject> Applied(ScenePatchFileResult result) =>
+        result
+            .Outcomes.Where(outcome => outcome.Value.Applied)
+            .Select(outcome => result.Modifications?[outcome.Key])
+            .OfType<JObject>();
 
     void ObserveOffTrack(ScenePatchFileResult result)
     {

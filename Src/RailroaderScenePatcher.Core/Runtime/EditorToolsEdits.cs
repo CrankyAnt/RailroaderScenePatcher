@@ -3,7 +3,9 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using Newtonsoft.Json.Linq;
 using RailroaderScenePatcher.Core.Editing;
+using RailroaderScenePatcher.Core.PatchFiles;
 
 namespace RailroaderScenePatcher.Core.Runtime;
 
@@ -24,6 +26,45 @@ public sealed class EditorToolsEntry(string id, Placement placement, bool? activ
         Active == other.Active
         && Placement.Position.SequenceEqual(other.Placement.Position)
         && Placement.Rotation.SequenceEqual(other.Placement.Rotation);
+}
+
+internal sealed class OverriddenEdit(Placement placement, bool? active)
+{
+    internal const string Member = "rrEditorToolsEdit";
+    internal const string RequiredVersion = VersionRequirement.Delivery;
+
+    internal static OverriddenEdit Parse(JToken token)
+    {
+        if (token is not JObject edit || !ScenePatchSchema.Only(edit, ScenePatchSchema.OverriddenEdit))
+            throw PatchEngine.Unsupported("Unsupported placement");
+        return new OverriddenEdit(
+            PatchEngine.CheckPlacement(
+                PatchEngine.Numbers(edit["position"], 3),
+                PatchEngine.Numbers(edit["rotation"], 4)
+            ),
+            edit["active"] is JToken visible
+                ? PatchEngine.RequireBool(visible, "active in " + Member + " must be true or false")
+                : null
+        );
+    }
+
+    internal static JObject Json(EditorToolsEdit edit)
+    {
+        var at = edit.Placement;
+        var json = new JObject
+        {
+            ["position"] = new JArray(at.Position.Cast<object>().ToArray()),
+            ["rotation"] = new JArray(at.Rotation.Cast<object>().ToArray()),
+        };
+        if (edit.Active is { } visible)
+            json["active"] = visible;
+        return json;
+    }
+
+    internal bool Is(EditorToolsEdit edit) =>
+        active == edit.Active
+        && PatchEditingSession.SamePosition(placement.Position, edit.Placement.Position)
+        && PatchEditingSession.SameRotation(placement.Rotation, edit.Placement.Rotation);
 }
 
 public sealed class EditorToolsSection(IReadOnlyList<EditorToolsEntry>? entries, bool? supported = null)
@@ -67,29 +108,39 @@ public interface IEditorTools
     EditorToolsEntry? Original(EditorToolsKind kind, object target);
     string? ListedName(EditorToolsKind kind, object target);
     void Place(object target, Placement placement);
+    bool CanRemove(EditorToolsKind kind);
+    Action Remove(EditorToolsKind kind, string id);
 }
 
 public sealed class EditorToolsEdit
 {
+    static readonly EditorToolsLayer UnknownMod = new("", new Dictionary<EditorToolsKind, EditorToolsSection>());
+
     readonly EditorToolsEntry entry;
-    readonly IReadOnlyList<string> loadOrder;
+    readonly EditorToolsLayer? layer;
+    readonly EditorToolsData data;
+    readonly EditorToolsEdit? replaced;
 
     internal EditorToolsEdit(
         EditorToolsKind kind,
         EditorToolsEntry entry,
         EditorToolsLayer? layer,
-        EditorToolsData data
+        EditorToolsData data,
+        EditorToolsEdit? replaced
     )
     {
         Kind = kind;
         this.entry = entry;
+        this.layer = layer;
+        this.data = data;
+        this.replaced = replaced;
         Mod = layer?.Mod;
         ModName = String.IsNullOrWhiteSpace(layer?.ModName) ? Mod : layer?.ModName;
-        loadOrder = data.LoadOrder;
         Underlying = Mod != null && Mod != data.EditedMod;
     }
 
     public EditorToolsKind Kind { get; }
+    internal string Id => entry.Id;
     public string? Mod { get; }
     public string? ModName { get; }
     public bool Underlying { get; }
@@ -101,13 +152,16 @@ public sealed class EditorToolsEdit
 
     int Rank(string mod)
     {
-        for (var i = 0; i < loadOrder.Count; i++)
-            if (loadOrder[i] == mod)
+        for (var i = 0; i < data.LoadOrder.Count; i++)
+            if (data.LoadOrder[i] == mod)
                 return i;
         return -1;
     }
 
     internal bool Repeats(EditorToolsEntry other) => entry.Same(other);
+
+    internal EditorToolsEdit AsOldCopy() =>
+        new(Kind, entry, replaced == null ? UnknownMod : replaced.layer, data, null);
 
     internal bool Same(EditorToolsEdit other) => Mod == other.Mod && entry.Same(other.entry);
 }
@@ -128,13 +182,19 @@ public sealed class EditorToolsEdits
         this.warn = warn ?? throw new ArgumentNullException(nameof(warn));
     }
 
+    internal Func<object, EditorToolsEdit, bool>? IsOldCopy { get; set; }
+
     public EditorToolsEdit? Of(object target)
     {
         foreach (var kind in edits)
             if (source.IdOf(kind.Key, target) is { } id && kind.Value.TryGetValue(id, out var edit))
-                return edit;
+                return IsOldCopy?.Invoke(target, edit) == true ? edit.AsOldCopy() : edit;
         return null;
     }
+
+    internal bool CanRemove(EditorToolsEdit edit) => source.CanRemove(edit.Kind);
+
+    internal Action Remove(EditorToolsEdit edit) => source.Remove(edit.Kind, edit.Id);
 
     internal EditorToolsEdit? PlacedOver(object target, string mod) =>
         placed.Count != 0 && Of(target) is { } edit && placed.Contains(edit.Kind) && edit.Overrides(mod) ? edit : null;
@@ -143,7 +203,7 @@ public sealed class EditorToolsEdits
 
     internal string? ListedName(EditorToolsKind kind, object target) => source.ListedName(kind, target);
 
-    internal bool HasPreview => source.Previewed != null;
+    public bool HasPreview => source.Previewed != null;
 
     internal bool Previews(object target) =>
         source.Previewed is { } previewed
@@ -269,7 +329,7 @@ public sealed class EditorToolsEdits
             composed[entry.Id] =
                 below.TryGetValue(entry.Id, out var known) && known.Repeats(entry)
                     ? known
-                    : new EditorToolsEdit(kind, entry, layer, data);
+                    : new EditorToolsEdit(kind, entry, layer, data, known);
     }
 
     void WarnOnce(string key, string message)

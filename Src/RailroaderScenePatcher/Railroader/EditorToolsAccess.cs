@@ -32,13 +32,14 @@ internal sealed class EditorToolsAccess : IEditorTools
     const double RotationTolerance = 0.005;
     const string ManagedSignName = "Sign ";
 
-    static readonly (EditorToolsKind Kind, string Section, string Tool)[] Kinds =
+    static readonly (EditorToolsKind Kind, string Section, string Tool, string Store)[] Kinds =
     {
-        (EditorToolsKind.Sign, SectionPrefix + "signs-v", AssemblyName + ".SignTools"),
-        (EditorToolsKind.Structure, SectionPrefix + "structures-v", AssemblyName + ".StructureTools"),
-        (EditorToolsKind.LightPole, SectionPrefix + "lights-v", AssemblyName + ".LightingTools"),
+        (EditorToolsKind.Sign, "signs-v", ".SignTools", ".EditorSignStore"),
+        (EditorToolsKind.Structure, "structures-v", ".StructureTools", ".EditorStructureStore"),
+        (EditorToolsKind.LightPole, "lights-v", ".LightingTools", ".EditorLightingStore"),
     };
     static readonly Dictionary<EditorToolsKind, Records> recorded = new();
+    static readonly Dictionary<EditorToolsKind, Store> stores = new();
     static readonly bool hasExtraSections = MemberCheck.Field<MapDTO>(
         "_extraSections",
         typeof(IDictionary<string, JToken>)
@@ -108,6 +109,25 @@ internal sealed class EditorToolsAccess : IEditorTools
         internal string? ListedName(object record) => (string?)listedName?.GetValue(record);
     }
 
+    sealed class Store(FieldInfo applies, Action<MapEditor, JToken, JToken> replaceAndRegister)
+    {
+        internal static Store? Of(Type? type) =>
+            Field(type, "_applyMapState", typeof(Action<string>)) is { IsStatic: true } applies
+            && HarmonyHost.FindMethod(type, "ReplaceAndRegister", typeof(MapEditor), typeof(JToken), typeof(JToken))
+                is { IsStatic: true } method
+            && method.ReturnType == typeof(void)
+                ? new Store(
+                    applies,
+                    (Action<MapEditor, JToken, JToken>)method.CreateDelegate(typeof(Action<MapEditor, JToken, JToken>))
+                )
+                : null;
+
+        internal bool Ready => applies.GetValue(null) != null;
+
+        internal void Replace(MapEditor editor, JToken before, JToken after) =>
+            replaceAndRegister(editor, before, after);
+    }
+
     sealed class PlaceInParent(string id, Vector3 position, Quaternion rotation, bool? active)
     {
         internal readonly string Id = id;
@@ -129,10 +149,14 @@ internal sealed class EditorToolsAccess : IEditorTools
                 Id,
                 patcher =>
                 {
-                    foreach (var (kind, _, tool) in Kinds)
+                    foreach (var (kind, _, tool, store) in Kinds)
                     {
                         if (
-                            HarmonyHost.FindMethod(assembly.GetType(tool), "ApplySerialized", typeof(string))
+                            HarmonyHost.FindMethod(
+                                assembly.GetType(AssemblyName + tool),
+                                "ApplySerialized",
+                                typeof(string)
+                            )
                             is not { } method
                         )
                             continue;
@@ -140,9 +164,11 @@ internal sealed class EditorToolsAccess : IEditorTools
                             continue;
                         patcher.Patch(method, postfix: new HarmonyMethod(typeof(EditorToolsAccess), nameof(Acted)));
                         recorded.Add(kind, records);
+                        if (Store.Of(assembly.GetType(AssemblyName + store)) is { } found)
+                            stores.Add(kind, found);
                     }
                 },
-                recorded.Clear
+                Forget
             );
             var gizmo = assembly.GetType(AssemblyName + ".PoleGizmoEditor");
             preview = Field(gizmo, "_current", typeof(UnityEngine.Object)) is { IsStatic: true } current
@@ -158,7 +184,7 @@ internal sealed class EditorToolsAccess : IEditorTools
         }
         catch (Exception e)
         {
-            recorded.Clear();
+            Forget();
             PatcherLog.Debug(
                 "The patcher couldn't follow the edits of RR Editor Tools: "
                     + PatcherLog.Reason(e, useBaseException: true)
@@ -172,6 +198,12 @@ internal sealed class EditorToolsAccess : IEditorTools
         acted = null;
         harmony?.Dispose();
         harmony = null;
+    }
+
+    static void Forget()
+    {
+        recorded.Clear();
+        stores.Clear();
     }
 
     static FieldInfo? Field(Type? type, string name, Type expected) =>
@@ -193,8 +225,8 @@ internal sealed class EditorToolsAccess : IEditorTools
     {
         try
         {
-            foreach (var (kind, _, tool) in Kinds)
-                if (__originalMethod.DeclaringType?.FullName == tool)
+            foreach (var (kind, _, tool, _) in Kinds)
+                if (__originalMethod.DeclaringType?.FullName == AssemblyName + tool)
                     acted?.Invoke(kind);
         }
         catch (Exception e)
@@ -280,14 +312,13 @@ internal sealed class EditorToolsAccess : IEditorTools
 
     static Dictionary<EditorToolsKind, EditorToolsSection>? LiveSections()
     {
-        var controller = MapEditorController.Shared;
-        if (controller == null || controller.MapEditor is not { BaseMapData: { } map })
+        if (EditedMap() is not { BaseMapData: { } map })
             return null;
         MemberCheck.Require(hasExtraSections, typeof(MapDTO), "_extraSections");
         var sections = new Dictionary<EditorToolsKind, EditorToolsSection>();
         foreach (var section in ExtraSections(map) ?? Enumerable.Empty<KeyValuePair<string, JToken>>())
             Add(sections, section.Key, section.Value);
-        foreach (var (kind, _, _) in Kinds)
+        foreach (var (kind, _, _, _) in Kinds)
             if (!sections.ContainsKey(kind))
                 sections.Add(kind, new EditorToolsSection(Array.Empty<EditorToolsEntry>(), recorded.ContainsKey(kind)));
         return sections;
@@ -310,9 +341,9 @@ internal sealed class EditorToolsAccess : IEditorTools
 
     static (EditorToolsKind Kind, string Version)? KindOf(string key)
     {
-        foreach (var (kind, section, _) in Kinds)
-            if (key.StartsWith(section, StringComparison.Ordinal))
-                return (kind, key.Substring(section.Length));
+        foreach (var (kind, section, _, _) in Kinds)
+            if (key.StartsWith(SectionPrefix + section, StringComparison.Ordinal))
+                return (kind, key.Substring(SectionPrefix.Length + section.Length));
         return null;
     }
 
@@ -485,6 +516,47 @@ internal sealed class EditorToolsAccess : IEditorTools
             if (culler.isActiveAndEnabled)
                 culler.RequestUpdateCullingPosition();
         refreshStructure?.Invoke(null, new object[] { go });
+    }
+
+    public bool CanRemove(EditorToolsKind kind) =>
+        stores.TryGetValue(kind, out var store)
+        && store.Ready
+        && EditedMap() is { } editor
+        && Section(editor, kind) != null;
+
+    public Action Remove(EditorToolsKind kind, string id)
+    {
+        if (!CanRemove(kind) || EditedMap() is not { } editor || Section(editor, kind) is not { } section)
+            throw new InvalidOperationException("The edits of RR Editor Tools aren't available");
+        var store = stores[kind];
+        var before = section.DeepClone();
+        var after = section.DeepClone();
+        var removed = (after["Edits"]?.Children<JObject>() ?? Enumerable.Empty<JObject>())
+            .Where(edit => (string?)edit["Id"] == id)
+            .ToArray();
+        if (removed.Length != 1)
+            throw new InvalidOperationException("The edit isn't in the edited mod");
+        removed[0].Remove();
+        store.Replace(editor, before, after);
+        return () => store.Replace(editor, after, before);
+    }
+
+    static MapEditor? EditedMap()
+    {
+        var controller = MapEditorController.Shared;
+        return controller == null || controller.MapEditor is not { BaseMapData: not null } editor ? null : editor;
+    }
+
+    static JToken? Section(MapEditor editor, EditorToolsKind kind)
+    {
+        if (!hasExtraSections)
+            return null;
+        var name = Kinds.First(known => known.Kind == kind).Section;
+        return
+            ExtraSections(editor.BaseMapData) is { } sections
+            && sections.TryGetValue(SectionPrefix + name + KnownVersion, out var section)
+            ? section
+            : null;
     }
 
     static IEnumerable<Transform> Upward(Transform transform)
