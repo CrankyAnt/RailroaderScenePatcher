@@ -2,8 +2,6 @@
 
 Railroader Scene Patcher is a DLL mod for Railroader. Use it in Railroader's native map editor to edit scene objects that map data doesn't cover, or install it when a mod you play with requires it.
 
-Author: CrankyAnt
-
 ## Download
 
 Download the latest release package from [GitHub Releases](https://github.com/CrankyAnt/RailroaderScenePatcher/releases). Download the mod release package rather than a repository source archive; Railroader needs the built mod folder containing `Info.json` and `RailroaderScenePatcher.dll`.
