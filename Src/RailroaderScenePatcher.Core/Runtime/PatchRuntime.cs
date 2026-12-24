@@ -20,7 +20,7 @@ public enum FailureCause
 public sealed class PatchSource
 {
     internal const string UnderlyingFailure =
-        "This applies to the native map editor, where the scripts and map patches of this mod don't run.";
+        "This happened in the native map editor, where this mod's scripts and map patches don't run.";
 
     public PatchSource(
         string identifier,

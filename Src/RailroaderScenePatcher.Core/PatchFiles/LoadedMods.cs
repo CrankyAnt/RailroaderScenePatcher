@@ -5,6 +5,7 @@ using System.Collections.Generic;
 using System.Diagnostics.CodeAnalysis;
 using System.Linq;
 using Newtonsoft.Json.Linq;
+using RailroaderScenePatcher.Core.Families.Crossings;
 using RailroaderScenePatcher.Core.Runtime;
 
 namespace RailroaderScenePatcher.Core.PatchFiles;
@@ -258,16 +259,31 @@ public interface IOverlapNotices
     void Notice(OverlapNotice notice);
 }
 
+public enum ModValue
+{
+    Activity,
+    Placement,
+    TrackBinding,
+    PadLength,
+    BellSound,
+    ConstructionSegments,
+    StarterTrackLocation,
+    StartDerailed,
+    DetectionCircuit,
+}
+
 public sealed class ModValueOverlap
 {
-    internal ModValueOverlap(string value, PatchSource unused, PatchSource used)
+    internal ModValueOverlap(ModValue value, CircuitKey? circuit, PatchSource unused, PatchSource used)
     {
         Value = value;
+        Circuit = circuit;
         Unused = unused;
         Used = used;
     }
 
-    public string Value { get; }
+    public ModValue Value { get; }
+    public CircuitKey? Circuit { get; }
     public PatchSource Unused { get; }
     public PatchSource Used { get; }
 }
@@ -290,13 +306,27 @@ public sealed class OverlapNotice
                     + " and "
                     + Name(overlap.Used)
                     + " both set its "
-                    + overlap.Value
-                    + ". The patcher uses the value of "
+                    + Name(overlap.Value, overlap.Circuit)
+                    + ". The patcher uses the value from "
                     + Name(overlap.Used)
                     + "."
                 )
             );
     }
+
+    static string Name(ModValue value, CircuitKey? circuit) =>
+        value switch
+        {
+            ModValue.Activity => "activity",
+            ModValue.Placement => "placement",
+            ModValue.TrackBinding => "track binding",
+            ModValue.PadLength => "pad length",
+            ModValue.BellSound => "bell sound",
+            ModValue.ConstructionSegments => "construction segments",
+            ModValue.StarterTrackLocation => "track location",
+            ModValue.StartDerailed => "Start derailed setting",
+            _ => "detection circuit " + circuit?.Id,
+        };
 
     static string Name(PatchSource source) => (source.Name ?? source.Identifier) + " [" + source.Identifier + "]";
 

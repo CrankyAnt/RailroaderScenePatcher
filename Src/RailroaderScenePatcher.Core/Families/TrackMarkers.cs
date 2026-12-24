@@ -208,6 +208,7 @@ public sealed class TrackMarkerScene : MarkerTargetHandler
 
     public override void Release(object target)
     {
+        base.Release(target);
         grouping?.World.SetPartMembership(target, null);
         grouping?.Holds.Set(target, null);
         placed?.Set(target, World, false);

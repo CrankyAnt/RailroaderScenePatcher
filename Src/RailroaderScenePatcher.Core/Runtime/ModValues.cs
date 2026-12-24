@@ -12,42 +12,19 @@ namespace RailroaderScenePatcher.Core.Runtime;
 
 internal static class ModValues
 {
-    static readonly (string Name, Func<ObjectState, object?> Read, Func<object, object, bool> Same)[] Single =
-    {
-        ("activity", state => state.Active, Equals),
-        (
-            "placement",
-            state => state.Following ?? (object?)state.Placement,
-            (a, b) =>
-                a is FollowingPlacement following
-                    ? b is FollowingPlacement other && SameFollowing(following, other)
-                    : a is Placement at && b is Placement to && SamePlacement(at, to)
-        ),
-        ("track binding", state => state.Marker, (a, b) => MarkerBinding.Same((MarkerBinding)a, (MarkerBinding)b)),
-        ("pad length", state => state.PadLength, Equals),
-        ("bell sound", state => state.CrossingBell, Equals),
-        (
-            "construction segments",
-            state => state.Segments,
-            (a, b) => ConstructionSegments.Same((ConstructionSegments)a, (ConstructionSegments)b)
-        ),
-        (
-            "track location",
-            state => state.Starter?.Track,
-            (a, b) => MarkerBinding.Same((MarkerBinding)a, (MarkerBinding)b)
-        ),
-        ("Start derailed setting", state => state.Starter?.Wreck, Equals),
-    };
-
     static bool SameFollowing(FollowingPlacement a, FollowingPlacement b) =>
         FollowAnchor.Same(a.Anchor, b.Anchor)
         && PatchEditingSession.SamePosition(a.Offset, b.Offset)
         && PatchEditingSession.SameRotation(a.Rotation, b.Rotation);
 
-    static bool SamePlacement(Placement a, Placement b) =>
-        a.SeparatePart == b.SeparatePart
-        && PatchEditingSession.SamePosition(a.Position, b.Position)
-        && PatchEditingSession.SameRotation(a.Rotation, b.Rotation);
+    static bool SamePlacement(ObjectState a, ObjectState b) =>
+        a.Following is { } following
+            ? b.Following is { } other && SameFollowing(following, other)
+            : a.Placement is { } at
+                && b.Placement is { } to
+                && at.SeparatePart == to.SeparatePart
+                && PatchEditingSession.SamePosition(at.Position, to.Position)
+                && PatchEditingSession.SameRotation(at.Rotation, to.Rotation);
 
     internal static IReadOnlyList<ModValueOverlap> Overlaps(
         IReadOnlyList<(PatchSource Mod, ObjectState State)> mods,
@@ -55,8 +32,14 @@ internal static class ModValues
     )
     {
         var found = new List<ModValueOverlap>();
-        foreach (var (name, read, same) in Single)
-            Compare(name, read, same);
+        Compare(ModValue.Activity, state => state.Active, (a, b) => a == b);
+        Compare(ModValue.Placement, state => state.HasPlacement ? state : null, SamePlacement);
+        Compare(ModValue.TrackBinding, state => state.Marker, MarkerBinding.Same);
+        Compare(ModValue.PadLength, state => state.PadLength, (a, b) => a == b);
+        Compare(ModValue.BellSound, state => state.CrossingBell, (a, b) => a == b);
+        Compare(ModValue.ConstructionSegments, state => state.Segments, ConstructionSegments.Same);
+        Compare(ModValue.StarterTrackLocation, state => state.Starter?.Track, MarkerBinding.Same);
+        Compare(ModValue.StartDerailed, state => state.Starter?.Wreck, (a, b) => a == b);
         foreach (
             var circuit in mods.SelectMany(mod =>
                     mod.State.Coverage?.Circuits ?? Enumerable.Empty<KeyValuePair<CircuitKey, CircuitCoverage>>()
@@ -64,14 +47,10 @@ internal static class ModValues
                 .Select(circuit => circuit.Key)
                 .Distinct()
         )
-            Compare(
-                "detection circuit " + circuit.Id,
-                state => state.Coverage?[circuit],
-                (a, b) => CircuitCoverage.Same((CircuitCoverage)a, (CircuitCoverage)b)
-            );
+            Compare(ModValue.DetectionCircuit, state => state.Coverage?[circuit], CircuitCoverage.Same, circuit);
         return found;
 
-        void Compare(string name, Func<ObjectState, object?> read, Func<object, object, bool> same)
+        void Compare<T>(ModValue name, Func<ObjectState, T?> read, Func<T, T, bool> same, CircuitKey? circuit = null)
         {
             var set = mods.Select(mod => (mod.Mod, Value: read(mod.State))).Where(mod => mod.Value != null).ToArray();
             if (set.Length < 2)
@@ -88,7 +67,7 @@ internal static class ModValues
                     || set.Skip(i + 1).Any(later => requires(later.Mod.Identifier, mod.Identifier))
                 )
                     continue;
-                found.Add(new ModValueOverlap(name, mod, used.Mod));
+                found.Add(new ModValueOverlap(name, circuit, mod, used.Mod));
             }
         }
     }

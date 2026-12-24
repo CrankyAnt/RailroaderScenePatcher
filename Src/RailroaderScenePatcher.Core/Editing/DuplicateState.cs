@@ -122,7 +122,7 @@ internal sealed class DuplicateState
         "The new mod object would reuse the original track markers' IDs. The game registers each ID only once, so the new markers would replace the originals on the track.";
 
     internal static string AddedByUnderlying(PatchSource supplier) =>
-        supplier.DisplayName + " adds this object, so you can't remove it from this mod.";
+        supplier.DisplayName + " adds this object, so you can't remove it in this mod.";
 
     internal static string NoCopyForm(FamilyId family) =>
         "Scene Patcher can't save or apply a mod object made from a " + Lower(family) + ".";

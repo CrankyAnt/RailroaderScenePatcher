@@ -161,6 +161,7 @@ static class ModObjectCrossingTests
             world.Pads.Made.Add(pad);
             world.Pads.Load(pad);
             world.Pads.Relative(pad);
+            world.Pads.ClearGeometry(pad);
             return pad;
         }
 
@@ -238,7 +239,7 @@ static class ModObjectCrossingTests
                     PlacedPadPosition(from, sources[i].Value, placement),
                     location
                 );
-                if (location != null)
+                if (location != null && world.Pads.OnTrack(pad))
                     world.Pads.Generate(pad);
                 pads.Add(new KeyValuePair<string, FakeMarker>(sources[i].Key, pad));
             }
@@ -453,6 +454,8 @@ static class ModObjectCrossingTests
         TheSuppliedDefinitionOfACopiedCrossingMatchesItsCopy();
         ACopyHoldsAGameStateIdOfItsOwn();
         ACopiedPadIsKeptUpWithItsTrack();
+        ACrossingCopyKeepsItsPlaceWithoutItsTrack();
+        ACopyWithOnlyPadsKeepsItsPlaceWithoutItsTrack();
         Console.WriteLine("PASS: mod object crossings");
     }
 
@@ -1888,6 +1891,12 @@ static class ModObjectCrossingTests
             {
                 Reconcile();
                 ListedProblemTests.Lists(map, id, InspectionProblemKind.PadGeometry, when + ", " + step, supplier);
+                var mutations = world.Pads.Mutations;
+                Reconcile();
+                Assert(
+                    !world.Pads.Geometry(pad).Generated && world.Pads.Mutations == mutations,
+                    when + ", " + step + ": no road surface, and no retry"
+                );
             }
             void Stands(string segment, double distance, string step)
             {
@@ -1913,6 +1922,7 @@ static class ModObjectCrossingTests
                 map.MapEditor.Undo();
                 Off("Undo");
                 map.MapEditor.Redo();
+                ListedProblemTests.Lists(map, id, null, when + ", Redo, before the next track check");
                 Stands("Nnew", 60, "Redo");
                 Assert(map.MapEditor.Save() == null, when + " saves");
                 map.MapEditor.Undo();
@@ -1920,6 +1930,25 @@ static class ModObjectCrossingTests
             }
             world.Pads.Segments["S9sc"] = new List<double> { 300 };
             Stands("S9sc", 20, "the track is back");
+            world = new World();
+            apply(world.Pads.Segments);
+            map = new LayeredMap(
+                world.Scene,
+                underlying ? store.Patch : null,
+                underlying ? Doc() : NotNull(store.Patch)
+            );
+            pad = NotNull(world.Pad(path));
+            Off("off the track after a reload");
+            if (repair)
+            {
+                world.Pads.Segments["S9sc"] = new List<double> { 300 };
+                var other = map.Session.Bind(id, MarkerBinding.At(new TrackLocation("Nnew", "a", 60)));
+                Assert(other.Applied, when + ", bound elsewhere before the track check: " + other.Error);
+                Stands("Nnew", 60, "bound elsewhere after a reload");
+                map.MapEditor.Undo();
+            }
+            world.Pads.Segments["S9sc"] = new List<double> { 300 };
+            Stands("S9sc", 20, "the track is back after a reload");
             if (repair && !underlying && !separate)
             {
                 Assert(map.Session.Edit(id, null, false).Applied, when + " is disabled");
@@ -1927,6 +1956,148 @@ static class ModObjectCrossingTests
                 Reconcile();
                 ListedProblemTests.Lists(map, id, null, when + ", removed");
             }
+        }
+    }
+
+    static World Reloaded(string? patch, Action<World> lose, string when)
+    {
+        var world = new World();
+        lose(world);
+        for (var load = 0; load < 2; load++)
+        {
+            if (load == 1)
+                world.Engine.Reenter();
+            foreach (var outcome in world.Engine.Apply(NotNull(patch), "author/pack").Outcomes)
+                Assert(
+                    outcome.Value.Applied,
+                    when + ", load " + load + ", " + outcome.Key + ": " + outcome.Value.Error
+                );
+        }
+        return world;
+    }
+
+    static void ACrossingCopyKeepsItsPlaceWithoutItsTrack()
+    {
+        foreach (var (edit, apply) in PadTrackEdits)
+        foreach (var connected in new[] { false, true })
+        {
+            var when = edit + (connected ? "" : ", detection route broken");
+            var maker = new World();
+            var making = maker.Session(out var store, out var editor);
+            var id = NotNull(Place(maker, making).Target);
+            Assert(
+                making.AddDetection(id, "siding", NewTrack("Snew")).Applied
+                    && making.AddDetection(id, "spur", NewTrack("Sspur")).Applied
+                    && making.AddDetection(id, "main", NewTrack("Sold")).Applied
+                    && editor.Save() == null,
+                when + " is saved"
+            );
+            void Lose(World world)
+            {
+                apply(world.Pads.Segments);
+                foreach (var segment in new[] { "Snew", "Sspur" })
+                    if (connected)
+                        world.Crossings.Segments.Remove(segment);
+                    else
+                        world.Crossings.Disconnected.Add(segment);
+            }
+            var world = Reloaded(store.Patch, Lose, when);
+            var copy = NotNull(world.Copy(id));
+            var lost = NotNull(world.Pad(id.Path + "/" + PadNames[0]));
+            Assert(
+                copy.Position.SequenceEqual(AtNewSiding)
+                    && world.Builder.BuiltFrom.Count == 1
+                    && copy.Circuits.Count == 3
+                    && world.Triggers(copy, "Sold", 300)
+                    && !world.Triggers(copy, "Snew", 300)
+                    && !world.Triggers(copy, "Sspur", 300)
+                    && world.Triggers(world.Source, "Sold", 300),
+                when + ": the copy stands with the detection that has track"
+            );
+            Assert(
+                world.Own(lost) == "none"
+                    && lost.Segment == "S9sc"
+                    && !world.Pads.Geometry(lost).Generated
+                    && world.Own(NotNull(world.Pad(id.Path + "/" + PadNames[1]))) == "Nnew|a|40"
+                    && world.Pads.Geometry(NotNull(world.Pad(id.Path + "/" + PadNames[1]))).Generated,
+                when + ": only the pad without track is missing"
+            );
+            var history = new NativeMapEditor();
+            var next = new Store { Patch = store.Patch, Info = store.Info };
+            var session = new PatchEditingSession(world.Engine, history, next, LoadedMod.PatcherId, "author/pack");
+            history.Session = session;
+            Assert(session.Remove(id).Applied && world.Copy(id) == null, when + " is removed");
+            history.Undo();
+            copy = NotNull(world.Copy(id));
+            lost = NotNull(world.Pad(id.Path + "/" + PadNames[0]));
+            Assert(
+                copy.Circuits.Count == 3 && session.IncompleteOperation == null,
+                when + ", Undo of the removal: " + session.IncompleteOperation
+            );
+            _ = session.ReconcileFollowingAndPads();
+            Assert(
+                session.Problems(ListedProblemTests.Seen(PadId(id.Path + "/" + PadNames[0]), true)).Count == 1,
+                when + ": the pad is listed"
+            );
+            var bound = session.Bind(
+                PadId(id.Path + "/" + PadNames[0]),
+                MarkerBinding.At(new TrackLocation("Nnew", "a", 60))
+            );
+            Assert(
+                bound.Applied && world.Own(lost) == "Nnew|a|60" && world.Pads.Geometry(lost).Generated,
+                when + ": other track gives the pad back: " + bound.Error
+            );
+            var covered = session.AddDetection(id, "siding", NewTrack("Sother2"));
+            Assert(covered.Applied && world.Triggers(copy, "Sother2", 300), when + ": siding " + covered.Error);
+            var deleted = session.DeleteDetection(id, "spur");
+            Assert(deleted.Applied && copy.Circuits.Count == 2, when + ": spur " + deleted.Error);
+            Assert(history.Save() == null, when + " is saved again");
+            var again = Reloaded(next.Patch, Lose, when + ", repaired");
+            Assert(
+                again.Own(NotNull(again.Pad(id.Path + "/" + PadNames[0]))) == "Nnew|a|60"
+                    && again.Triggers(NotNull(again.Copy(id)), "Sother2", 300),
+                when + ": the repair stays"
+            );
+        }
+    }
+
+    static void ACopyWithOnlyPadsKeepsItsPlaceWithoutItsTrack()
+    {
+        foreach (var (edit, apply) in PadTrackEdits)
+        {
+            var when = edit + ", crossing without signals";
+            var maker = new World();
+            var making = maker.Session(out var store, out var editor);
+            var placed = making.PlaceModObject(
+                CrossingObjectScene.Identity(Scene, AlarkaPath),
+                new Placement(AtNewSiding, Upright),
+                null,
+                null,
+                Draws()
+            );
+            var id = NotNull(placed.Target);
+            Assert(placed.Applied && editor.Save() == null, when + " is saved: " + placed.Error);
+            var world = Reloaded(store.Patch, w => apply(w.Pads.Segments), when);
+            var pad = NotNull(world.Pad(id.Path + "/Crossing Pad"));
+            Assert(
+                NotNull(world.Group(id)).Position.SequenceEqual(AtNewSiding)
+                    && pad.Segment == "S9sc"
+                    && world.Own(pad) == "none"
+                    && !world.Pads.Geometry(pad).Generated,
+                when + " stands without its pad"
+            );
+            var history = new NativeMapEditor();
+            var next = new Store { Patch = store.Patch, Info = store.Info };
+            var session = new PatchEditingSession(world.Engine, history, next, LoadedMod.PatcherId, "author/pack");
+            history.Session = session;
+            var bound = session.Bind(
+                PadId(id.Path + "/Crossing Pad"),
+                MarkerBinding.At(new TrackLocation("Nnew", "a", 60))
+            );
+            Assert(
+                bound.Applied && world.Own(pad) == "Nnew|a|60" && world.Pads.Geometry(pad).Generated,
+                when + " gets its pad back: " + bound.Error
+            );
         }
     }
 }

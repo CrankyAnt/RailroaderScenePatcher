@@ -280,6 +280,7 @@ static class ModObjectMarkerTests
             APlacedMarkerTakesAGeneratedIdWithTheSpPrefix(milepost);
             APlacedMarkerBindsToTheTrackTheGameFinds(milepost);
             AMarkerWithoutATrackStaysUnbound(milepost);
+            ACopyKeepsItsPlaceWithoutItsTrack(milepost);
             DetachRemovesTheBindingOfACopy(milepost);
             ClearBindingOnAnUnderlyingCopyReturnsToThatModsBinding(milepost);
             SetReplacementMarkerIdChangesTheModObjectsId(milepost);
@@ -425,14 +426,98 @@ static class ModObjectMarkerTests
         );
     }
 
-    static InspectionProblem? BindingProblem(FakeMarker marker) =>
-        BindingRules.MarkerProblem(
-            BindingRules.Need("Generic", false, false),
-            true,
-            new TrackLocation(marker.Segment ?? "", marker.End ?? "a", marker.Distance),
-            Array.Empty<double>(),
-            false
-        );
+    static void ACopyKeepsItsPlaceWithoutItsTrack(bool milepost)
+    {
+        var repairs = new (string Name, bool Follows, Func<PatchEditingSession, TargetIdentity, Outcome> Repair)[]
+        {
+            ("other track", false, (s, id) => s.Bind(id, MarkerBinding.At(new TrackLocation("Nnew", "a", 40)))),
+            ("Detach", false, (s, id) => s.Bind(id, MarkerBinding.Detached)),
+            ("Follow other track", true, (s, id) => s.Follow(id, FollowAnchor.At(new TrackLocation("Nnew", "a", 40)))),
+            ("Stop", true, (s, id) => s.StopFollowing(id)),
+            ("other track while following", true, (s, id) =>
+                s.Bind(id, MarkerBinding.At(new TrackLocation("Nnew", "a", 40)))
+            ),
+            ("Detach while following", true, (s, id) => s.Bind(id, MarkerBinding.Detached)),
+        };
+        foreach (var length in new double?[] { null, 10 })
+        foreach (var (name, follows, repair) in repairs)
+        {
+            var when = Kind(milepost) + (length == null ? ", track gone, " : ", track too short, ") + name;
+            var maker = new World(milepost);
+            maker.LayTrack();
+            maker.Lookup.DefaultPose = new TrackPose(new double[] { 5, 0, 5 }, Upright);
+            var making = maker.Session(out var store, out var editor);
+            var id = NotNull(
+                making
+                    .PlaceModObject(
+                        maker.Id(maker.Path),
+                        new Placement(maker.BesideTrack, Upright),
+                        null,
+                        null,
+                        Draws()
+                    )
+                    .Target
+            );
+            if (follows)
+                Assert(making.Follow(id, FollowAnchor.At(new TrackLocation("S9sc", "a", 20))).Applied, when);
+            Assert(editor.Save() == null, when + " saves");
+
+            var world = new World(milepost);
+            world.Lookup.DefaultPose = maker.Lookup.DefaultPose;
+            world.Lookup.Lengths = world.Markers.SegmentLengths;
+            world.Markers.Segments["S9sc"] = length == null ? new List<double>() : new List<double> { length.Value };
+            var lost = world.Markers.Segments["S9sc"];
+            for (var load = 0; load < 3; load++)
+            {
+                if (load != 0)
+                    world.Engine.Reenter();
+                var outcome = world.Engine.Apply(NotNull(store.Patch), "author/pack").Outcomes.Values.Single();
+                Assert(outcome.Applied, when + ", load " + load + ": " + outcome.Error);
+                if (load != 1)
+                    continue;
+                var waiting = world.Session(out _, out _);
+                world.Markers.Segments["S9sc"] = new List<double> { 300 };
+                Assert(waiting.HasTrackUpdates, when + ": the copy waits for its track after a reload");
+                _ = waiting.ReconcileFollowingAndPads();
+                var own = world.Own(NotNull(world.Copy(id)));
+                Assert(own == "S9sc|a|20", when + ", the track is back after a reload: " + own);
+                world.Markers.Segments["S9sc"] = lost;
+            }
+            var copy = NotNull(world.Copy(id));
+            void Stands(string step, string segment, string own) =>
+                Assert(
+                    ReferenceEquals(world.Copy(id), copy)
+                        && world.Markers.Position(copy).SequenceEqual(maker.BesideTrack)
+                        && (copy.Segment ?? "") == segment
+                        && world.Own(copy) == own,
+                    when + ", " + step + ": " + copy.Segment + ", " + world.Own(copy)
+                );
+            Stands("loaded", "S9sc", "none");
+            Assert(world.Builder.BuiltFrom.Count == 1, when + " is built once");
+            var next = new Store { Patch = store.Patch, Info = store.Info };
+            var history = new NativeMapEditor();
+            var session = new PatchEditingSession(world.Engine, history, next, LoadedMod.PatcherId, "author/pack");
+            history.Session = session;
+            var repaired = repair(session, id);
+            Assert(repaired.Applied, when + ": " + repaired.Error);
+            var bound = name.StartsWith("other track", StringComparison.Ordinal);
+            var detached = name.StartsWith("Detach", StringComparison.Ordinal);
+            Stands(
+                "repaired",
+                bound ? "Nnew"
+                    : detached ? ""
+                    : "S9sc",
+                bound ? "Nnew|a|40" : "none"
+            );
+            history.Undo();
+            Stands("Undo", "S9sc", "none");
+            Assert(session.Remove(id).Applied && world.Copy(id) == null, when + " is removed");
+            history.Undo();
+            copy = NotNull(world.Copy(id));
+            Stands("Undo of the removal", "S9sc", "none");
+            Assert(session.IncompleteOperation == null, when + ", Undo: " + session.IncompleteOperation);
+        }
+    }
 
     static void DetachRemovesTheBindingOfACopy(bool milepost)
     {
@@ -455,9 +540,8 @@ static class ModObjectMarkerTests
             detached.Applied
                 && copy.Segment == null
                 && world.Own(copy) == "none"
-                && BindingProblem(copy) == null
                 && session.ClearBindingRefusal(made) != null,
-            Kind(milepost) + " copy without a binding isn't a problem: " + detached.Error
+            Kind(milepost) + " copy loses its binding: " + detached.Error
         );
         session.BeginSave();
         session.CompleteNativeSave();
@@ -466,7 +550,7 @@ static class ModObjectMarkerTests
         var outcome = next.Engine.Apply(NotNull(store.Patch), "author/pack").Outcomes.Values.Single();
         copy = NotNull(next.Copy(made));
         Assert(
-            outcome.Applied && copy.Segment == null && BindingProblem(copy) == null,
+            outcome.Applied && copy.Segment == null,
             Kind(milepost) + " copy stays detached after a reload: " + outcome.Error
         );
         Assert(session.Bind(world.Id(world.Path), MarkerBinding.Detached).Applied, "Detach the original");

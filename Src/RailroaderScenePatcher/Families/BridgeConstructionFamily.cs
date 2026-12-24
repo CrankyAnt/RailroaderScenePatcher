@@ -54,8 +54,14 @@ internal static class ConstructionSegmentNative
 
     internal static int Matches(string id)
     {
+        var segment = Segment(id);
+        return segment != null ? 1 : 0;
+    }
+
+    static TrackSegment? Segment(string id)
+    {
         var shared = Graph.Shared ?? throw new InvalidOperationException("The track graph is unavailable.");
-        return shared.GetSegment(id) != null ? 1 : 0;
+        return shared.GetSegment(id);
     }
 
     internal static bool DefersRestore(Component controller, RestoreTargets loaded)
@@ -86,10 +92,9 @@ internal static class ConstructionSegmentNative
             throw new InvalidOperationException("The construction controller no longer exists.");
         NativeOf(c);
         c.segmentIds = values.ToArray();
-        var refresh = c.isActiveAndEnabled && values.All(id => Matches(id) == 1);
         try
         {
-            SceneryAccess.ResetAndRefreshConstruction(c, refresh);
+            Refresh(c, Existing(values));
         }
         catch (Exception e)
         {
@@ -100,6 +105,33 @@ internal static class ConstructionSegmentNative
             );
         }
     }
+
+    internal static void ReconcileSegments()
+    {
+        if (native.Count == 0 || Graph.Shared == null)
+            return;
+        foreach (var c in native.Keys.Where(c => c != null && c.segmentIds != null).ToList())
+            try
+            {
+                var existing = Existing(c.segmentIds);
+                if (!SceneryAccess.UsesConstructionSegments(c, existing))
+                    Refresh(c, existing);
+            }
+            catch (Exception e)
+            {
+                PatcherLog.Debug("Updating the construction segments of a bridge failed: " + PatcherLog.Reason(e));
+            }
+    }
+
+    static List<TrackSegment> Existing(IEnumerable<string> ids) =>
+        ids.Select(Segment).OfType<TrackSegment>().Where(segment => segment != null).ToList();
+
+    static void Refresh(TrackConstructionScenery c, List<TrackSegment> existing) =>
+        SceneryAccess.SetConstructionSegments(
+            c,
+            existing,
+            c.isActiveAndEnabled && existing.Count == c.segmentIds.Length
+        );
 }
 
 internal sealed class BridgeConstructionFamily : UnityTargetWorld<ObjectState>, IConstructionSegmentWorld

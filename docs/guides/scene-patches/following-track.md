@@ -23,7 +23,7 @@ While the object follows the track:
 - To keep the object at its current map position, click **Stop**. If you have confirmed a new segment or node, click **Cancel** to clear that choice and show **Stop** again.
 - To return the object to the state it has without this mod's edit, click **Remove modification**.
 
-When the world loads, Scene Patcher places the object relative to the track's current position and rotation. If the segment or node is missing or the distance lies outside the segment, Scene Patcher reports the failure and leaves the object where the map placed it.
+When the world loads, Scene Patcher places the object relative to the track's current position and rotation. If the segment or node is missing or the distance lies outside the segment, the object stands at the last place stored in the scene patch file, and **Problems** lists it. Scene Patcher stores that place when you click **Start**, change the offset, or save, so it's where the object stood at the last Save, also if only the track moved. For a following placement without a stored place, Scene Patcher reports the failure and leaves the object where the map placed it.
 
 If a move fails, Scene Patcher attempts to restore the object's previous state. If it can't verify the restoration, edits and following stop until **Recheck** succeeds or you reload.
 

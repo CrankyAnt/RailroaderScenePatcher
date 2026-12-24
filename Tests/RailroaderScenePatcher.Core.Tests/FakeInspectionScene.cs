@@ -57,6 +57,8 @@ class FakeTrackPoses : ITrackPoseScene, IContinuousTrack
     public TrackPose? DefaultPose;
     public Func<double[], TrackLocation?>? Lookup;
 
+    public bool HasTrackGraph => true;
+
     public FakeTrackPoses() { }
 
     public FakeTrackPoses(TrackPose defaultPose)
@@ -69,7 +71,9 @@ class FakeTrackPoses : ITrackPoseScene, IContinuousTrack
         Lookup = lookup;
     }
 
-    public IReadOnlyList<double> SegmentLengths(string segment) => new[] { 1000.0 };
+    public Func<string, IReadOnlyList<double>>? Lengths;
+
+    public IReadOnlyList<double> SegmentLengths(string segment) => Lengths?.Invoke(segment) ?? new[] { 1000.0 };
 
     public bool HasNode(string node) => true;
 

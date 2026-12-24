@@ -672,14 +672,14 @@ static class BindingTests
     static void UnresolvedTargetsChangeNothing()
     {
         foreach (
-            var marker in new[]
+            var (marker, lost) in new[]
             {
-                At("Smissing", "a", 1),
-                At("Sdup", "a", 1),
-                At("Nnew", "a", 500),
-                At("Nnew", "c", 1),
-                At("Nnew", "a", -1),
-                "{\"segment\":\"\",\"end\":\"a\",\"distance\":1}",
+                (At("Smissing", "a", 1), "Smissing"),
+                (At("Sdup", "a", 1), "Sdup"),
+                (At("Nnew", "a", 500), "Nnew"),
+                (At("Nnew", "c", 1), null),
+                (At("Nnew", "a", -1), null),
+                ("{\"segment\":\"\",\"end\":\"a\",\"distance\":1}", null),
             }
         )
         {
@@ -689,15 +689,18 @@ static class BindingTests
                 Doc(Binding("rebind", marker) + "," + Binding("keep", At("Nnew", "a", 9), OtherPath))
             );
             Assert(
-                !result.Outcomes["rebind"].Applied
-                    && result.Outcomes["rebind"].Failure == FailureKind.Refused
-                    && sign.Segment == "S9sc"
-                    && sign.Distance == 225.6681
-                    && Entry(world, sign) == "S9sc|a|225.6681"
+                (
+                    lost != null
+                        ? result.Outcomes["rebind"].Applied && sign.Segment == lost && Entry(world, sign) == "0 entries"
+                        : result.Outcomes["rebind"].Failure == FailureKind.Refused
+                            && sign.Segment == "S9sc"
+                            && sign.Distance == 225.6681
+                            && Entry(world, sign) == "S9sc|a|225.6681"
+                )
                     && sign.Position[0] == 20
                     && result.Outcomes["keep"].Applied
                     && Entry(world, other) == "Nnew|a|9",
-                "unresolved target refused and isolated: " + marker
+                "only a malformed target is refused, and it is isolated: " + marker
             );
         }
     }
@@ -776,7 +779,7 @@ static class BindingTests
     {
         var (world, sign, other, scene) = Setup();
         var failed = new PatchEngine(scene).Apply(
-            Doc(Binding("dependent", Detach, OtherPath, "[\"base\"]") + "," + Binding("base", At("Smissing", "a", 1)))
+            Doc(Binding("dependent", Detach, OtherPath, "[\"base\"]") + "," + Binding("base", At("Smissing", "c", 1)))
         );
         Assert(
             !failed.Outcomes["dependent"].Applied
@@ -1463,8 +1466,8 @@ static class BindingTests
 
     static void RefusedFileBindingKeepsHistoryComplete()
     {
-        var (world, sign, _, session, mapEditor, store) = Session();
-        store.Patch = Doc(Binding("bad", At("Sgone", "a", 1)));
+        var (world, sign, other, session, mapEditor, store) = Session();
+        store.Patch = Doc(Binding("bad", At("Nnew", "a", 1), extra: ",\"markerId\":\"Mkwd\""));
         session.CheckFileVersion();
         Assert(session.UseFileVersion(session.ObservedVersion).Applied, "file version used");
         var outcome = NotNull(session.LastVersionApplication).Outcomes["bad"];
@@ -1484,35 +1487,38 @@ static class BindingTests
                 && session.Refusal(Sign) != null,
             "Undo restores refused binding without incomplete step"
         );
-        world.Segments["Sgone"] = new List<double> { 10 };
+        world.Unregister(other);
+        other.Id = "Mfree";
+        world.Load(other);
         mapEditor.Redo();
         mapEditor.Undo();
         Assert(
             session.IncompleteOperation == null
-                && Entry(world, sign) == "Sgone|a|1"
+                && Entry(world, sign) == "Nnew|a|1"
                 && session.Refusal(Sign) == null
                 && session.NotApplied(Sign) == null,
-            "Undo applies binding once segment exists"
+            "Undo applies the binding once its marker ID is free"
         );
     }
 
     static void UndoOfAnEditThatFixedARefusedBindingStaysIncomplete()
     {
         var (world, sign, _, session, mapEditor, store) = Session();
-        store.Patch = Doc(Binding("bad", At("Sgone", "a", 1)));
+        store.Patch = Doc(Binding("bad", At("Nnew", "a", 1), extra: ",\"markerId\":\"Mkwd\""));
         session.CheckFileVersion();
         Assert(
             session.UseFileVersion(session.ObservedVersion).Applied
                 && session.Refusal(Sign) != null
-                && session.Bind(Sign, MarkerBinding.At(new TrackLocation("Sjdl", "a", 3))).Applied
-                && Entry(world, sign) == "Sjdl|a|3",
+                && session.SetMarkerId(Sign, "Mnew", null).Applied
+                && sign.Id == "Mnew"
+                && Entry(world, sign) == "Nnew|a|1",
             "fixed refused binding"
         );
         mapEditor.Undo();
         Assert(
             session.IncompleteOperation != null
-                && Entry(world, sign) == "Sjdl|a|3"
-                && (string?)NotNull(NotNull(Only(session)["relationships"])["trackMarker"])["segment"] == "Sjdl",
+                && Entry(world, sign) == "Nnew|a|1"
+                && (string?)Only(session)["markerId"] == "Mnew",
             "Undo to refused binding keeps step incomplete"
         );
     }

@@ -158,33 +158,28 @@ public static class CircuitSpanProblems
     public static InspectionProblem NoDetectionProblem() =>
         new InspectionProblem(NoDetection, InspectionProblemKind.CrossingDetection);
 
-    internal static string? UnresolvedFault(
-        string title,
-        string role,
-        string lower,
-        string upper,
-        ISet<string>? segments
-    )
-    {
-        var name = Sentence(SpanName(title, role));
-        if (String.IsNullOrWhiteSpace(lower) || String.IsNullOrWhiteSpace(upper))
-            return name + " has an end with no track segment assigned.";
-        if (segments == null)
-            return null;
-        var missing = new[] { lower, upper }
-            .Where(id => !segments.Contains(id))
+    internal static string[] MissingTrack(string lower, string upper, ISet<string>? segments) =>
+        new[] { lower, upper }
+            .Where(id => String.IsNullOrWhiteSpace(id) || segments?.Contains(id) == false)
             .Distinct(StringComparer.Ordinal)
+            .Select(id => String.IsNullOrWhiteSpace(id) ? "a span end has no segment" : "segment " + id + " is missing")
             .ToArray();
-        return missing.Length == 0
-            ? null
-            : name
-                + " refers to track that no longer exists. "
-                + String.Join(
-                    ", ",
-                    missing.Select(id => ReferenceReadout.Id(ReferenceKind.Segment, id, ReferenceStatus.Missing))
-                )
-                + ".";
-    }
+
+    internal static string ShortTrack(string segment, double length) =>
+        "segment " + segment + " is too short (" + ReferenceReadout.Metres(length) + ")";
+
+    internal static string LostTrack(string title, IReadOnlyList<string> roles, IEnumerable<string> causes) =>
+        title
+        + " can't detect trains on its "
+        + DisplayText.List(roles.Select(role => Lower(CircuitCoverage.RoleCaption(role))))
+        + (roles.Count == 1 ? " span" : " spans")
+        + " because "
+        + DisplayText.List(causes)
+        + ".";
+
+    internal static string NoRoute(string title, string role) =>
+        Sentence(SpanName(title, role))
+        + " has no connected track between its ends. The game treats this span as zero length, so it can't detect trains.";
 
     public static string MissingSpan(CircuitKey? circuit, string? name, int index, string role) =>
         Title(circuit, name, index) + " has no " + Lower(CircuitCoverage.RoleCaption(role)) + " span.";
@@ -862,7 +857,16 @@ public sealed class CrossingCoverageScene : SceneTargetHandler, IDisposable
         Validate(target, BaselineOf(target), state.Coverage, state.Coverage.Complete);
     }
 
-    void Validate(object target, Baseline baseline, CrossingCoverage coverage, bool allowNative)
+    internal override void CheckLoadedCoverage(object target, CrossingCoverage coverage) =>
+        Validate(target, BaselineOf(target), coverage, coverage.Complete, LostRanges(coverage));
+
+    void Validate(
+        object target,
+        Baseline baseline,
+        CrossingCoverage coverage,
+        bool allowNative,
+        IReadOnlyList<SpanRange>? lostTrack = null
+    )
     {
         foreach (var circuit in coverage.Circuits)
         {
@@ -889,7 +893,7 @@ public sealed class CrossingCoverageScene : SceneTargetHandler, IDisposable
                 continue;
             for (var i = 0; i < 3; i++)
             {
-                if (!baseline.Placed(ranges[i]))
+                if (!baseline.Placed(ranges[i]) && lostTrack?.Any(range => SpanRange.Same(range, ranges[i])) != true)
                     RequireTrack(circuit.Key, i, ranges[i]);
             }
         }
@@ -898,7 +902,7 @@ public sealed class CrossingCoverageScene : SceneTargetHandler, IDisposable
             throw new InvalidOperationException(
                 "Detaching every circuit would leave the crossing without detection. Keep or select coverage for at least one circuit."
             );
-        if (allowNative)
+        if (allowNative || lostTrack is { Count: > 0 })
             return;
         var observed = Observed(target, baseline);
         if (
@@ -942,6 +946,33 @@ public sealed class CrossingCoverageScene : SceneTargetHandler, IDisposable
         }
     }
 
+    internal override void KeepLostCircuits(object target, CrossingCoverage coverage)
+    {
+        var baseline = BaselineOf(target);
+        foreach (var range in LostRanges(coverage))
+            baseline.Place(range);
+    }
+
+    internal override bool LostCircuits(object target, CrossingCoverage coverage)
+    {
+        var baseline = BaselineOf(target);
+        return coverage.Circuits.Any(circuit =>
+                circuit.Value.Kind != CircuitKind.Detached && !HasTrack(baseline, circuit.Key, circuit.Value)
+            )
+            || baseline.Circuits.Any(circuit =>
+                coverage[circuit.Key] == null
+                && !HasTrack(baseline, circuit.Key, CircuitCoverage.Native(NativeIds(circuit)))
+            );
+    }
+
+    SpanRange[] LostRanges(CrossingCoverage coverage) =>
+        coverage
+            .Circuits.SelectMany(circuit => circuit.Value.Ranges ?? Array.Empty<SpanRange>())
+            .Where(range =>
+                OffTrack(range) != null || !TrackLocation.Same(range.From, range.To) && !world.Connected(range)
+            )
+            .ToArray();
+
     void RequireTrack(CircuitKey circuit, int role, SpanRange range)
     {
         var problem = Unresolved(range);
@@ -951,15 +982,12 @@ public sealed class CrossingCoverageScene : SceneTargetHandler, IDisposable
             );
     }
 
-    string? Unresolved(SpanRange range)
-    {
-        foreach (var location in new[] { range.From, range.To })
-            if (TrackLocationRule.Problem(location, world.SegmentLengths(location.Segment)) is { } problem)
-                return problem;
-        if (TrackLocation.Same(range.From, range.To))
-            return "The selected track has no length";
-        return null;
-    }
+    string? OffTrack(SpanRange range) =>
+        TrackLocationRule.Problem(range.From, world.SegmentLengths(range.From.Segment))
+        ?? TrackLocationRule.Problem(range.To, world.SegmentLengths(range.To.Segment));
+
+    string? Unresolved(SpanRange range) =>
+        OffTrack(range) ?? (TrackLocation.Same(range.From, range.To) ? "The span has zero length" : null);
 
     internal override IReadOnlyList<double>? SegmentLengths(object target, string segment) =>
         world.SegmentLengths(segment);

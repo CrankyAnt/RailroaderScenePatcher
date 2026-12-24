@@ -226,6 +226,12 @@ public sealed class SceneCapabilities : SceneTargetHandler, IInspectionScene, ID
     internal override void CheckNewCoverage(object target, CircuitKey circuit, CircuitCoverage? coverage) =>
         Owner(target).CheckNewCoverage(target, circuit, coverage);
 
+    internal override void CheckLoadedCoverage(object target, CrossingCoverage coverage) =>
+        Owner(target).CheckLoadedCoverage(target, coverage);
+
+    internal override void KeepLostCircuits(object target, CrossingCoverage coverage) =>
+        Owner(target).KeepLostCircuits(target, coverage);
+
     internal override void CheckEarlyRelationships(
         object target,
         ObjectState state,
@@ -245,8 +251,30 @@ public sealed class SceneCapabilities : SceneTargetHandler, IInspectionScene, ID
     public override TrackLocation StoredBinding(object target, TrackLocation location) =>
         Owner(target).StoredBinding(target, location);
 
-    internal override TrackLocation? UnregisteredBinding(object target) =>
-        TryOwner(target, out var owner) ? owner.UnregisteredBinding(target) : null;
+    internal override IReadOnlyCollection<object> WaitingForTrack =>
+        capabilities.SelectMany(capability => capability.WaitingForTrack).ToArray();
+
+    internal override TrackLocation? AwaitedTrack(object target) => Owner(target).AwaitedTrack(target);
+
+    internal override void NoteTrack(object target) => Owner(target).NoteTrack(target);
+
+    internal override void CheckMarkerId(object target, ObjectState state) =>
+        Owner(target).CheckMarkerId(target, state);
+
+    internal override bool LostSegments(object target, ConstructionSegments segments) =>
+        Owner(target).LostSegments(target, segments);
+
+    internal override bool LostCircuits(object target, CrossingCoverage coverage) =>
+        Owner(target).LostCircuits(target, coverage);
+
+    internal override void StopWaiting(object target)
+    {
+        if (TryOwner(target, out var owner))
+            owner.StopWaiting(target);
+    }
+
+    internal override string? StarterCutProblem(object target, TrackLocation location) =>
+        Owner(target).StarterCutProblem(target, location);
 
     internal override IReadOnlyList<double>? SegmentLengths(object target, string segment) =>
         Owner(target).SegmentLengths(target, segment);

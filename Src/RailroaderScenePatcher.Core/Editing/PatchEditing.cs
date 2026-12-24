@@ -1097,8 +1097,13 @@ public sealed class PatchEditingSession : IPlacementEditor, IModificationReadout
                 throw new InvalidOperationException(ModObjects.Taken);
             scene.Preflight(resolved);
             engine.Underlying(resolved);
-            var desired = engine.Desired(file.Modifications, resolved, scenePatchFileKey);
-            engine.CheckRelationships(resolved, parsed.State);
+            engine.KeepLostCircuits(resolved, engine.CheckedState(resolved, parsed));
+            var desired = engine.Desired(
+                file.Modifications,
+                resolved,
+                scenePatchFileKey,
+                scene.Read(resolved).Placement
+            );
             ApplyAndVerify(scene, resolved, desired);
             Reapplied(key);
             return resolved;
@@ -1165,6 +1170,7 @@ public sealed class PatchEditingSession : IPlacementEditor, IModificationReadout
         var withdrawn = new HashSet<string>(inside, StringComparer.Ordinal) { key };
         if (RemovalRefusal(withdrawn) is { } refusal)
             throw new InvalidOperationException(refusal);
+        StoreLastPlaces(withdrawn);
         var resolved = Resolve(identity);
         if (resolved != null)
             engine.RemoveModObject(scenePatchFileKey, key, resolved);
@@ -1778,7 +1784,7 @@ public sealed class PatchEditingSession : IPlacementEditor, IModificationReadout
         if (existing != null)
             PatchEngine.Parse(existing);
         var following = existing == null ? null : PatchEngine.Parse(existing).State.Following;
-        if (placement != null && FollowingUnder(target, existing) is { } under && engine.TrackProblem(under) == null)
+        if (placement != null && FollowingUnder(target, existing) is { } under && engine.FollowProblem(under) == null)
             following = under;
         var nextPlacement =
             placement != null
@@ -1787,7 +1793,7 @@ public sealed class PatchEditingSession : IPlacementEditor, IModificationReadout
                         ? PlacementJson(
                             FollowingPlacement.Relative(
                                 following.Anchor,
-                                TrackPose(following.Anchor),
+                                engine.TrackPose(following.Anchor),
                                 placement.Position,
                                 placement.Rotation
                             )
@@ -1830,7 +1836,7 @@ public sealed class PatchEditingSession : IPlacementEditor, IModificationReadout
                 PatchEngine.CheckPlacement(current.Position, current.Rotation);
                 var following = FollowingPlacement.Relative(
                     anchor,
-                    TrackPose(anchor),
+                    engine.TrackPose(anchor),
                     current.Position,
                     current.Rotation
                 );
@@ -1917,7 +1923,7 @@ public sealed class PatchEditingSession : IPlacementEditor, IModificationReadout
         engine.UnderlyingTrackUsers.Count != 0
         || engine.UnderlyingFollowers.Any()
         || padFaults.Length != 0
-        || unregistered.Count != 0
+        || scene.WaitingForTrack.Count != 0
         || scenePatchFile != null
             && Blocked == null
             && scenePatchFile.Items.Any(m =>
@@ -1977,14 +1983,6 @@ public sealed class PatchEditingSession : IPlacementEditor, IModificationReadout
         return value;
     }
 
-    TrackPose TrackPose(FollowAnchor anchor)
-    {
-        var tracks = scene as ITrackPoseScene ?? (scene as SceneCapabilities)?.Tracks;
-        if (tracks == null)
-            throw new InvalidOperationException("Following placement is unavailable in this scene");
-        return TrackLocationRule.Pose(tracks, anchor);
-    }
-
     internal static JObject FixedJson(Placement placement) =>
         FixedJson(placement.Position, placement.Rotation, placement.SeparatePart);
 
@@ -2014,14 +2012,24 @@ public sealed class PatchEditingSession : IPlacementEditor, IModificationReadout
         }
         else
             json["node"] = anchor.Node;
-        return new JObject
+        var value = new JObject
         {
             ["mode"] = PatchEngine.FollowingPlacementMode,
             ["anchor"] = json,
             ["offset"] = new JArray(following.Offset.Cast<object>().ToArray()),
             ["rotation"] = new JArray(following.Rotation.Cast<object>().ToArray()),
         };
+        if (following.LastPlace is { } place)
+            value[FollowingPlacement.LastPlaceMember] = LastPlaceJson(place);
+        return value;
     }
+
+    static JObject LastPlaceJson(Placement place) =>
+        new JObject
+        {
+            ["position"] = new JArray(place.Position.Cast<object>().ToArray()),
+            ["rotation"] = new JArray(place.Rotation.Cast<object>().ToArray()),
+        };
 
     readonly Dictionary<string, KeyValuePair<object, int>> reconciled = new Dictionary<
         string,
@@ -2232,7 +2240,7 @@ public sealed class PatchEditingSession : IPlacementEditor, IModificationReadout
                 !scene.IsCrossingPad(target)
                 || results.Any(result => !result.Value.Applied && ReferenceEquals(result.Value.ResolvedTarget, target))
                 || scene.Read(target).Marker is not { Location: { } location } binding
-                || TrackLocationRule.Problem(location, scene.SegmentLengths(target, location.Segment)) is not { } gone
+                || scene.Reading(target, location).Problem is not { } gone
                 || engine.MissingUnderlyingTrack(target, binding) != null
             )
                 continue;
@@ -2274,10 +2282,7 @@ public sealed class PatchEditingSession : IPlacementEditor, IModificationReadout
             var state = scene.Read(pad);
             if (scene.DerivedProblem(pad, state) == null)
             {
-                if (
-                    state.Marker?.Location is not { } location
-                    || TrackLocationRule.Problem(location, scene.SegmentLengths(pad, location.Segment)) is not { } gone
-                )
+                if (state.Marker?.Location is not { } location || scene.Reading(pad, location).Problem is not { } gone)
                     return null;
                 Fail(outcome, new InvalidOperationException(gone));
                 return outcome;
@@ -2328,11 +2333,15 @@ public sealed class PatchEditingSession : IPlacementEditor, IModificationReadout
                     own = AppliedAt(parsed.Identity, target, ref edited);
                     if (own.Any(modification => modification.State.HasPlacement))
                         continue;
+                    if (engine.FollowProblem(following) is { } lost)
+                    {
+                        Fail(outcome, new InvalidPatchDefinitionException(lost, RefusalCode.FollowAnchor));
+                        results.Add(new KeyValuePair<string, Outcome>(id, outcome));
+                        continue;
+                    }
                     desired = engine.Desired(own, target);
                 }
-                if (following != null && engine.TrackProblem(following) is { } missing)
-                    Fail(outcome, missing);
-                else if (
+                if (
                     following == null && UpdatesOwnPad(target)
                     || ObjectState.Same(prior, desired) && scene.DerivedProblem(target, desired) == null
                 )
@@ -2372,36 +2381,23 @@ public sealed class PatchEditingSession : IPlacementEditor, IModificationReadout
         }
     }
 
-    readonly HashSet<object> unregistered = new HashSet<object>(ByIdentity.Instance);
-
-    void NoteUnregistered(object target)
-    {
-        if (scene.UnregisteredBinding(target) == null)
-            unregistered.Remove(target);
-        else
-            unregistered.Add(target);
-    }
-
     void RegisterReturnedMarkers(List<KeyValuePair<string, Outcome>> results)
     {
-        foreach (var target in unregistered.ToList())
+        foreach (var target in scene.WaitingForTrack.ToList())
             try
             {
-                if (scene.UnregisteredBinding(target) is not { } bound)
+                if (scene.AwaitedTrack(target) is not { } bound)
                 {
-                    unregistered.Remove(target);
+                    scene.StopWaiting(target);
                     continue;
                 }
-                if (
-                    engine.IsUnsafe(target)
-                    || TrackLocationRule.Fault(bound, scene.SegmentLengths(target, bound.Segment), TrackMargin.Game)
-                        != TrackLocationFault.None
-                )
+                if (engine.IsUnsafe(target) || scene.Reading(target, bound, TrackMargin.Game).OffTrack)
                     continue;
-                unregistered.Remove(target);
                 scene.Preflight(target);
                 var state = scene.Read(target);
                 ApplyTrackUpdate(target, state, state, false);
+                if (scene.AwaitedTrack(target) != null)
+                    continue;
                 var identity = engine.BuiltAs(target);
                 results.Add(
                     new KeyValuePair<string, Outcome>(
@@ -2418,8 +2414,8 @@ public sealed class PatchEditingSession : IPlacementEditor, IModificationReadout
             }
             catch (Exception e)
             {
-                unregistered.Remove(target);
-                PatcherLog.Unexpected("registering a marker whose track is back", e);
+                scene.StopWaiting(target);
+                PatcherLog.Debug("Registering a marker whose track is back failed: " + PatcherLog.Reason(e));
             }
     }
 
@@ -2468,7 +2464,7 @@ public sealed class PatchEditingSession : IPlacementEditor, IModificationReadout
             .ToList();
 
     bool TrackIsBack(PatchEngine.Modification modification) =>
-        modification.State.Following is { } following && engine.TrackProblem(following) == null;
+        modification.State.Following is { } following && engine.FollowProblem(following) == null;
 
     bool AppliesAsAWhole(
         object target,
@@ -3131,11 +3127,15 @@ public sealed class PatchEditingSession : IPlacementEditor, IModificationReadout
 
     public Refusal? ClearBindingRefusal(TargetIdentity target) =>
         Editing.Refusal.Of(
-            !HasTrackBinding(target) ? RefusalCode.NoBindingToClear
-            : !AnyEntryFor(target, item => item[ModObjects.SourceMember] != null, matchStructure: true)
-                ? RefusalCode.None
-            : target.Structure == CrossingPadScene.Structure ? RefusalCode.AddedPadBinding
-            : RefusalCode.AddedMarkerBinding
+            !HasTrackBinding(target)
+                ? target.Structure == CrossingPadScene.Structure && ModObjects.MadeBy(target.Path, ModId)
+                    ? RefusalCode.AddedPadBinding
+                    : RefusalCode.NoBindingToClear
+                : !AnyEntryFor(target, item => item[ModObjects.SourceMember] != null, matchStructure: true)
+                    ? RefusalCode.None
+                    : target.Structure == CrossingPadScene.Structure
+                        ? RefusalCode.AddedPadBinding
+                        : RefusalCode.AddedMarkerBinding
         );
 
     public bool SetsTrackLocation(object target) =>
@@ -4292,6 +4292,7 @@ public sealed class PatchEditingSession : IPlacementEditor, IModificationReadout
         var inFiles = ProblemsAt(entry.Identity);
         if (group != null)
             inFiles.AddRange(ProblemsAt(group));
+        inFiles.RemoveAll(problem => !entry.Enabled && !problem.ReadsWhenDisabled);
         if (inFiles.Count == 0)
             return entry.ProblemDetails;
         var offTrack = entry.ProblemDetails.Any(problem =>
@@ -4346,13 +4347,13 @@ public sealed class PatchEditingSession : IPlacementEditor, IModificationReadout
     {
         var found = new List<InspectionProblem>();
         void Add(InspectionProblemKind kind, string text, PatchSource? supplier = null) =>
-            found.Add(new InspectionProblem(text, kind, readsWhenDisabled: true) { Supplier = supplier });
-        string? Lost(FollowingPlacement? following) =>
-            following != null
-            && engine.TrackProblem(following)
-                is InvalidPatchDefinitionException { RefusalCode: RefusalCode.FollowAnchor } problem
-                ? PatcherLog.Reason(problem)
-                : null;
+            found.Add(
+                new InspectionProblem(text, kind, readsWhenDisabled: kind != InspectionProblemKind.PadGeometry)
+                {
+                    Supplier = supplier,
+                }
+            );
+        string? Lost(FollowingPlacement? following) => following == null ? null : engine.FollowProblem(following);
         var own = Blocked == null ? items : Array.Empty<JObject>();
         foreach (var item in own)
         {
@@ -4386,7 +4387,7 @@ public sealed class PatchEditingSession : IPlacementEditor, IModificationReadout
             )
                 Add(
                     InspectionProblemKind.FollowAnchor,
-                    "The placement of " + follower.Supplier.DisplayName + " can't follow its track: " + reason,
+                    "The placement from " + follower.Supplier.DisplayName + " can't follow its track: " + reason,
                     follower.Supplier
                 );
         }
@@ -4565,13 +4566,13 @@ public sealed class PatchEditingSession : IPlacementEditor, IModificationReadout
         try
         {
             var restored = value != null && IsOffTrack(target, key, value) ? before?.OffTrack : null;
-            var desired = restored ?? engine.Desired(file.Modifications, target, scenePatchFileKey);
+            var desired = restored ?? engine.Desired(file.Modifications, target, scenePatchFileKey, prior.Placement);
             if (value != null)
             {
                 var modification = PatchEngine.Parse(value, scenePatchFileKey, key);
                 engine.CheckModificationPlacement(target, modification);
                 if (restored == null)
-                    CheckPlannedRelationships(target, modification);
+                    CheckPlannedRelationships(target, engine.WithoutLostTrack(target, modification.State, prior));
             }
             CheckEffectiveCoverage(engine, target, desired.Coverage);
             contentChecked = true;
@@ -4645,21 +4646,26 @@ public sealed class PatchEditingSession : IPlacementEditor, IModificationReadout
                 e
             );
         }
-        finally
-        {
-            if (mutating)
-                NoteUnregistered(target);
-        }
         Reapplied(key);
+        padFaults = padFaults.Where(fault => !ReferenceEquals(fault.ResolvedTarget, target)).ToArray();
         return new BeforeCommit(priorDependents, offTrack);
     }
 
-    void CheckPlannedRelationships(object target, PatchEngine.Modification modification)
+    void CheckPlannedRelationships(object target, ObjectState state)
+    {
+        Planned(() =>
+        {
+            engine.CheckRelationships(target, state);
+            return true;
+        });
+    }
+
+    T Planned<T>(Func<T> read)
     {
         engine.Plan(Editable.Modifications, scenePatchFileKey);
         try
         {
-            engine.CheckRelationships(target, modification.State);
+            return read();
         }
         finally
         {
@@ -4678,25 +4684,7 @@ public sealed class PatchEditingSession : IPlacementEditor, IModificationReadout
         {
             return false;
         }
-        var state = modification.State;
-        if (state.Following is { } following && engine.TrackProblem(following) != null)
-            return true;
-        if (
-            state.Marker?.Location is { } bound
-            && TrackLocationRule.Problem(bound, scene.SegmentLengths(target, bound.Segment)) != null
-        )
-            return true;
-        if (state.Starter?.Track == null)
-            return false;
-        try
-        {
-            CheckPlannedRelationships(target, modification);
-            return false;
-        }
-        catch (InvalidPatchDefinitionException)
-        {
-            return true;
-        }
+        return Planned(() => engine.LostSettings(target, modification.State)) != PatchEngine.TrackSettings.None;
     }
 
     public Outcome Recheck(TargetIdentity target, InspectedTarget? inspected = null)
@@ -4731,7 +4719,7 @@ public sealed class PatchEditingSession : IPlacementEditor, IModificationReadout
             var effective = engine.EffectiveFor(file.Modifications, resolved, scenePatchFileKey);
             var desired = engine.Desired(effective, resolved);
             foreach (var own in effective)
-                engine.CheckRelationships(resolved, engine.Evaluate(own.State.LeavingActivity()));
+                engine.CheckLoaded(resolved, engine.Evaluate(own.State.LeavingActivity()));
             if (!ObjectState.Same(scene.Read(resolved), desired))
             {
                 engine.GuardMutation(target, resolved, mapContext, inspected);
@@ -5121,6 +5109,7 @@ public sealed class PatchEditingSession : IPlacementEditor, IModificationReadout
             return;
         }
         cleanup.CancelIfModificationsPresent(ModificationCount);
+        StoreLastPlaces();
         if (cleanup.RestoreDeletedFile(ModificationCount) && cleanup.RemovedDependency is { } removed)
         {
             var restored = cleanup.RestoreDependency(removed);
@@ -5170,6 +5159,40 @@ public sealed class PatchEditingSession : IPlacementEditor, IModificationReadout
             throw new InvalidOperationException("The scene patch file was not written: " + e.Message, e);
         }
         CheckFileVersion();
+    }
+
+    void StoreLastPlaces(HashSet<string>? keys = null)
+    {
+        if (scenePatchFile is not { } file || Blocked != null)
+            return;
+        foreach (var item in file.Items.Where(RecordsFollowingPlacement).ToList())
+            try
+            {
+                var key = ScenePatchFile.Key(item);
+                if (keys?.Contains(key) == false)
+                    continue;
+                var parsed = PatchEngine.Parse(item, scenePatchFileKey, key);
+                if (parsed.State.Following is not { } following || NotAppliedOf(key) != null || Replaced(parsed))
+                    continue;
+                var place =
+                    engine.FollowProblem(following) == null
+                        ? engine.Evaluate(following)
+                        : CurrentInMap(parsed.Identity);
+                if (
+                    following.LastPlace is { } stored
+                    && SamePosition(place.Position, stored.Position)
+                    && SameRotation(place.Rotation, stored.Rotation)
+                )
+                    continue;
+                var kept = PreservingJson.Copy(item);
+                if (kept["placement"] is JObject placement)
+                    placement[FollowingPlacement.LastPlaceMember] = LastPlaceJson(place);
+                file.Replace(key, kept);
+            }
+            catch (InvalidOperationException e)
+            {
+                PatcherLog.Debug("Storing the last place of a following object failed: " + PatcherLog.Reason(e));
+            }
     }
 
     void SaveEmptyFileCleanup()

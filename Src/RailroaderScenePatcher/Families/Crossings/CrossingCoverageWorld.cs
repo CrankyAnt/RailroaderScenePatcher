@@ -214,11 +214,7 @@ internal sealed class CrossingCoverageWorld : ModFamily, ICrossingCoverageWorld
         return covered > 0 && !Single.IsNaN(covered) && !Single.IsInfinity(covered);
     }
 
-    public IReadOnlyList<double> SegmentLengths(string id)
-    {
-        var found = Graph().GetSegment(id);
-        return found == null ? Array.Empty<double>() : new double[] { found.GetLength() };
-    }
+    public IReadOnlyList<double> SegmentLengths(string id) => NativeTrackPoses.LengthsIn(Graph(), id);
 
     static SerializableLocation Serializable(TrackLocation value)
     {

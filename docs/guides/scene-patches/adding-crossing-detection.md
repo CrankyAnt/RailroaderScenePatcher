@@ -119,7 +119,7 @@ The patcher's automated tests and the Railroader 0.6.3 code cover this behavior.
 ## Limits
 
 - An addition ID may appear in one modification of the scene patch file. If two modifications use the same ID, both fail and the other modifications still apply.
-- Each segment ID must match one segment. Each endpoint must be on its segment, and each span must have length. The patcher checks these before changing detection.
+- Each segment ID must match one segment. Each endpoint must be on its segment, and each span must have length. The patcher checks these before changing detection. An addition in the file whose track is gone when the world loads is an exception. It stays without detecting trains, and **Problems** lists it.
 - Clear trains from the affected spans before making an edit. Scene Patcher applies the edit even when a train is on a span.
 - In the Map Editor, the three spans come from one circuit route and meet at the island span. For spans you write by hand, check that the spans meet at the island span. Scene Patcher checks each span on its own for valid track, registration, and length.
 - If another source changed a crossing's circuits, reload the world before editing it.

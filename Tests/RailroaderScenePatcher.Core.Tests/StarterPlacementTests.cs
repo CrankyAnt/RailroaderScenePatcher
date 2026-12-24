@@ -66,11 +66,13 @@ static class StarterPlacementTests
                     reading.Need,
                     enabled,
                     "Marker",
-                    new TrackLocation(segment, "b", 45),
-                    resolves == null ? null
-                        : resolves.Value ? SegmentLength
-                        : Array.Empty<double>(),
-                    false
+                    new TrackReading(
+                        new TrackLocation(segment, "b", 45),
+                        resolves == null ? null
+                            : resolves.Value ? SegmentLength
+                            : Array.Empty<double>(),
+                        TrackMargin.Game
+                    )
                 );
                 var defects = problem == null ? Array.Empty<string>() : new[] { problem };
                 yield return new SceneObservation(

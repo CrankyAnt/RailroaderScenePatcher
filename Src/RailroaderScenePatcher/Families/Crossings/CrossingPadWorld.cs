@@ -352,7 +352,8 @@ internal sealed class CrossingPadWorld : TrackMarkerFamily, ICrossingPadWorld
             CullingAligned(builder),
             record?.Curves,
             record?.CurveToken,
-            record?.Length
+            record?.Length,
+            CrossingAccess.Renderers(builder) == null
         );
     }
 
@@ -539,6 +540,17 @@ internal sealed class CrossingPadWorld : TrackMarkerFamily, ICrossingPadWorld
                 }
             );
         QueueCulling(builder);
+    }
+
+    public void ClearGeometry(object target) => ClearMesh(Builder(target));
+
+    internal static void ClearMesh(TrackCurveMeshBuilder builder)
+    {
+        var container = CrossingAccess.MeshContainer(builder);
+        if (container != null)
+            for (var child = container.childCount - 1; child >= 0; child--)
+                UnityEngine.Object.DestroyImmediate(container.GetChild(child).gameObject);
+        CrossingAccess.KeepWithoutMesh(builder);
     }
 
     static void QueueCulling(TrackCurveMeshBuilder builder) =>

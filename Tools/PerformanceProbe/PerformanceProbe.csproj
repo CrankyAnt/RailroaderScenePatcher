@@ -2,6 +2,7 @@
   <PropertyGroup>
     <TargetFramework>net472</TargetFramework>
     <DebugType>none</DebugType>
+    <WindowSecondsLimit>130</WindowSecondsLimit>
   </PropertyGroup>
   <ItemGroup>
     <PackageReference Include="Lib.Harmony" Version="2.4.2" />
@@ -17,6 +18,9 @@
     <Reference Include="UnityEngine.TextRenderingModule"><HintPath>$(GameManaged)/UnityEngine.TextRenderingModule.dll</HintPath><Private>false</Private></Reference>
     <Reference Include="Unity.TextMeshPro"><HintPath>$(GameManaged)/Unity.TextMeshPro.dll</HintPath><Private>false</Private></Reference>
     <Reference Include="Newtonsoft.Json"><HintPath>$(GameManaged)/Newtonsoft.Json.dll</HintPath><Private>false</Private></Reference>
+  </ItemGroup>
+  <ItemGroup>
+    <AssemblyMetadata Include="WindowSecondsLimit" Value="$(WindowSecondsLimit)" />
   </ItemGroup>
   <ItemGroup>
     <None Update="Info.json;Info.baseline.json" CopyToOutputDirectory="PreserveNewest" />

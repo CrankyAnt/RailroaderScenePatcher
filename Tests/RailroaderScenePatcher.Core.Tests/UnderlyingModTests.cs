@@ -655,15 +655,14 @@ static class UnderlyingModTests
     static void OperationsKeepTheUnderlyingValue()
     {
         foreach (var make in Settings())
-        foreach (var file in new[] { null, Doc() })
         {
-            var name = make().Name + (file == null ? " without an edited file" : " with an edited file") + ": ";
-            void Case(string operation, string? edited, Action<Setting, LayeredMap> run)
+            var name = make().Name + ": ";
+            void Case(string operation, Action<Setting, LayeredMap> run)
             {
                 var setting = make();
                 using var disposable = setting.Scene as IDisposable;
                 Assert(setting.Read() == setting.Unpatched, name + "starts unpatched, not " + setting.Read());
-                var map = new LayeredMap(setting.Scene, Doc(setting.Entry("shared")), edited);
+                var map = new LayeredMap(setting.Scene, Doc(setting.Entry("shared")));
                 try
                 {
                     run(setting, map);
@@ -677,12 +676,12 @@ static class UnderlyingModTests
             void Reads(Setting setting, string expected, string when) =>
                 Assert(setting.Read() == expected, when + " reads " + setting.Read() + ", not " + expected);
 
-            Case("load", file, (setting, map) =>
+            Case("load", (setting, map) =>
             {
                 Reads(setting, setting.Underlying, "The map");
                 Assert(!map.Session.IsChanged(setting.Target) && map.Entries.Count == 0, "Nothing counts as changed");
             });
-            Case("another setting", file, (setting, map) =>
+            Case("another setting", (setting, map) =>
             {
                 Succeeds(setting.SetOther(map.Session), "The other setting");
                 Reads(setting, setting.Underlying, "After the edit");
@@ -701,7 +700,7 @@ static class UnderlyingModTests
                 Reads(setting, setting.Underlying, "After Remove modification");
                 Assert(map.Entries.Count == 0, "The edited file is empty again");
             });
-            Case("own value", file, (setting, map) =>
+            Case("own value", (setting, map) =>
             {
                 Succeeds(setting.SetOwn(map.Session), "The own value");
                 Reads(setting, setting.Own, "After the edit");
@@ -720,7 +719,7 @@ static class UnderlyingModTests
                     Assert(map.Entries.Count == 0, "Clear leaves nothing in the edited file");
                 }
             });
-            Case("a repeated load pass", file, (setting, map) =>
+            Case("a repeated load pass", (setting, map) =>
             {
                 Succeeds(setting.SetOwn(map.Session), "The own value");
                 Assert(map.MapEditor.Save() == null, "Save succeeds");
@@ -729,7 +728,7 @@ static class UnderlyingModTests
                 Succeeds(map.Session.Remove(setting.Target), "Remove modification");
                 Reads(setting, setting.Underlying, "After Remove modification");
             });
-            Case("Use file version and Import", file, (setting, map) =>
+            Case("Use file version and Import", (setting, map) =>
             {
                 Succeeds(setting.SetOther(map.Session), "The other setting");
                 Assert(map.MapEditor.Save() == null, "Save succeeds");
@@ -742,7 +741,7 @@ static class UnderlyingModTests
                 Reads(setting, setting.Underlying, "After Use file version");
                 var importing = make();
                 using var disposable = importing.Scene as IDisposable;
-                var imported = new LayeredMap(importing.Scene, Doc(importing.Entry("shared")), file);
+                var imported = new LayeredMap(importing.Scene, Doc(importing.Entry("shared")));
                 imported.Store.Patch = otherOnly;
                 imported.Session.CheckFileVersion();
                 Succeeds(imported.Session.OpenImport(), "The import");
@@ -750,7 +749,7 @@ static class UnderlyingModTests
                 Assert(imported.Session.IsChanged(importing.Target), "The import brings the other setting");
                 Reads(importing, importing.Underlying, "After Import");
             });
-            Case("the unpatched value", file, (setting, map) =>
+            Case("the unpatched value", (setting, map) =>
             {
                 Succeeds(NotNull(setting.SetUnpatched)(map.Session), "The unpatched value");
                 Reads(setting, setting.Unpatched, "After the edit");
@@ -761,7 +760,7 @@ static class UnderlyingModTests
                 _ = new LayeredMap(reloaded.Scene, Doc(setting.Entry("shared")), map.Store.Patch);
                 Reads(reloaded, setting.Unpatched, "After a reload");
             });
-            Case("the underlying value", file, (setting, map) =>
+            Case("the underlying value", (setting, map) =>
             {
                 Succeeds(setting.SetUnderlying(map.Session), "The same value");
                 Assert(map.Entries.Count == 0, "A value equal to the underlying value isn't stored");

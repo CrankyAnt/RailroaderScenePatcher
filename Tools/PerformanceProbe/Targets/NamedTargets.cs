@@ -1096,7 +1096,8 @@ internal static class NamedTargets
                 $"{CoreType}Runtime.ObjectState",
                 "[Newtonsoft.Json]Newtonsoft.Json.Linq.JObject",
                 "System.Object",
-                "System.String"
+                "System.String",
+                $"{CoreType}Runtime.Placement"
             )
         ),
         NamedTarget.Core(

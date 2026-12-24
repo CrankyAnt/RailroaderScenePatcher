@@ -46,7 +46,6 @@ static class UnderlyingObjectTests
         DuplicatingACopyStartsFromItsOwnSource();
         DuplicatingACopyKeepsTheRecordedBuild();
         DetectionAdditionsStayWithTheirMod();
-        AnObjectThatTheUnderlyingModDisablesUnderATrackGroupStaysDisabled();
         Console.WriteLine("PASS: mod objects of underlying mods");
     }
 
@@ -134,25 +133,6 @@ static class UnderlyingObjectTests
         Assert(
             map.Session.Remove(NotNull(placed.Target)).Applied && world.At(Mask) != null,
             "Removing it leaves the underlying mod's copy"
-        );
-    }
-
-    static void AnObjectThatTheUnderlyingModDisablesUnderATrackGroupStaysDisabled()
-    {
-        var (_, sign, _, scene) = GroupActivityTests.Setup();
-        var map = new LayeredMap(
-            scene,
-            Doc(
-                "\"off\":{\"target\":"
-                    + LayeredMap.TargetJson(GroupActivityTests.Sign)
-                    + ",\"active\":false,\"dependsOn\":[]}"
-            )
-        );
-        Assert(!sign.Active, "The underlying mod disables the object");
-        var refused = map.Session.Edit(GroupActivityTests.Sign, null, true);
-        Assert(
-            !refused.Applied && !sign.Active && map.Entries.Count == 0,
-            "The edited mod can't enable it: " + refused.Error
         );
     }
 

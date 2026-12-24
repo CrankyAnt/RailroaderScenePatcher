@@ -348,31 +348,39 @@ static class CrossingPadTests
     static void UnresolvedInputsChangeNothing()
     {
         foreach (
-            var marker in new[]
+            var (marker, lost) in new[]
             {
-                At("Smissing", "a", 1),
-                At("Sdup", "a", 1),
-                At("Sj7c", "a", 500),
-                At("Sj7c", "c", 1),
-                At("Sj7c", "a", -1),
-                "{\"segment\":\"\",\"end\":\"a\",\"distance\":1}",
-                "{\"segment\":\"Sj7c\",\"end\":\"a\",\"distance\":1,\"offset\":2}",
+                (At("Smissing", "a", 1), "Smissing"),
+                (At("Sdup", "a", 1), "Sdup"),
+                (At("Sj7c", "a", 500), "Sj7c"),
+                (At("Sj7c", "c", 1), null),
+                (At("Sj7c", "a", -1), null),
+                ("{\"segment\":\"\",\"end\":\"a\",\"distance\":1}", null),
+                ("{\"segment\":\"Sj7c\",\"end\":\"a\",\"distance\":1,\"offset\":2}", null),
             }
         )
+        foreach (var built in new[] { true, false })
         {
             var (world, pad, rear, scene) = Setup();
+            if (!built)
+                world.Unbuilt(pad);
             world.Segments["Sdup"] = new List<double> { 50, 50 };
             var result = new PatchEngine(scene).Apply(
                 Doc(Binding("rebind", marker) + "," + Binding("keep", At("Sj7c", "a", 211), RearPath))
             );
             var outcome = result.Outcomes["rebind"];
             Assert(
-                !outcome.Applied
-                    && outcome.Failure == FailureKind.Refused
-                    && Entry(world, pad) == "Sj7c|a|185.9477"
-                    && Mesh(world, pad) == Baseline
-                    && world.Geometry(pad).Source == null,
-                "Invalid marker refused: " + marker
+                lost != null
+                    ? outcome.Applied
+                        && pad.Segment == lost
+                        && Entry(world, pad) == "0 entries"
+                        && Mesh(world, pad) == "none"
+                        && !world.Geometry(pad).AwaitsBuild
+                    : outcome.Failure == FailureKind.Refused
+                        && Entry(world, pad) == "Sj7c|a|185.9477"
+                        && Mesh(world, pad) == (built ? Baseline : "none")
+                        && world.Geometry(pad).Source == null,
+                "Only a malformed marker is refused, and the game never builds a lost pad: " + marker + ", " + built
             );
             Assert(
                 result.Outcomes["keep"].Applied && Mesh(world, rear) == "Sj7c|a|211@1045",
@@ -410,7 +418,7 @@ static class CrossingPadTests
             Doc(
                 Binding("dependent", At("Sj7c", "a", 212), RearPath, "[\"base\"]")
                     + ","
-                    + Binding("base", At("Smissing", "a", 1))
+                    + Binding("base", At("Smissing", "c", 1))
             )
         );
         Assert(

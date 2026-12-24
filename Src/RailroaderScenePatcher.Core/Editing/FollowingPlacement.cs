@@ -57,16 +57,21 @@ public sealed class FollowingPlacement
             ? SelectionIdentity.Graph(SelectionKind.TrackSegment, location.Segment)
         : null;
 
-    public FollowingPlacement(FollowAnchor anchor, double[] offset, double[] rotation)
+    internal const string LastPlaceMember = "lastPlace";
+
+    public FollowingPlacement(FollowAnchor anchor, double[] offset, double[] rotation, Placement? lastPlace = null)
     {
         Anchor = anchor ?? throw new ArgumentNullException(nameof(anchor));
         Offset = offset;
         Rotation = rotation;
+        if (lastPlace != null)
+            LastPlace = new Placement(lastPlace.Position, lastPlace.Rotation) { Following = this };
     }
 
     public FollowAnchor Anchor { get; }
     public double[] Offset { get; }
     public double[] Rotation { get; }
+    public Placement? LastPlace { get; }
 
     public Placement Evaluate(TrackPose track)
     {
@@ -114,7 +119,8 @@ public sealed class FollowingPlacement
         return new FollowingPlacement(
             anchor,
             offset,
-            QuaternionMath.Normalize(QuaternionMath.Multiply(inverse, rotation))
+            QuaternionMath.Normalize(QuaternionMath.Multiply(inverse, rotation)),
+            new Placement(position, rotation)
         );
     }
 
@@ -129,6 +135,7 @@ public sealed class FollowingPlacement
 
 public interface ITrackPoseScene
 {
+    bool HasTrackGraph { get; }
     IReadOnlyList<double> SegmentLengths(string segment);
     bool HasNode(string node);
     TrackPose TrackPose(FollowAnchor anchor);

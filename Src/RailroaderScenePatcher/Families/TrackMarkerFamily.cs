@@ -466,11 +466,7 @@ internal class TrackMarkerFamily : ModFamily, ITrackMarkerWorld
 
     static TrackSegment? Segment(string id) => Graph().GetSegment(id);
 
-    public IReadOnlyList<double> SegmentLengths(string id)
-    {
-        var found = Segment(id);
-        return found == null ? Array.Empty<double>() : new double[] { found.GetLength() };
-    }
+    public IReadOnlyList<double> SegmentLengths(string id) => NativeTrackPoses.LengthsIn(Graph(), id);
 
     public IReadOnlyList<MarkerRegistration> Registrations(object target) => RegistrationsOf(MarkerOf(target));
 

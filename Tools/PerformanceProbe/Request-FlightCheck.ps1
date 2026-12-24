@@ -22,7 +22,7 @@
 # -Phase is a free name for the flight.
 # The script first sets the camera to the route's start and waits -SettleSeconds. The camera then holds the start for
 # -LeadSeconds, flies the route, and stays at its end for the rest of the window (-TailSeconds, by default 8 or what
-# the 130 s window leaves).
+# the longest window leaves).
 # The probe folder holds FlightCheck-<id>.json: frame times per phase and per second, the slowest frames with the
 # timed calls in them, and the timed methods. Seconds count from the start of the flight. Its window.result names the
 # file with the raw numbers: every frame, the counters per frame, and per method the calls and time per second.
@@ -74,9 +74,10 @@ for ($i = 1; $i -lt $flight.Count; $i++) { $dx = $flight[$i][1] - $flight[$i - 1
 $point = { param($Seconds, $Values) '[' + ((@($Seconds) + $Values[1..($Values.Count - 1)] | ForEach-Object { $_.ToString('R', $inv) }) -join ',') + ']' }
 $points = '[' + ((@(& $point 0.0 $flight[0]) + @(foreach ($p in $flight) { & $point ($p[0] - $flight[0][0] + $LeadSeconds) $p })) -join ',') + ']'
 $routeSeconds = $LeadSeconds + $flightSeconds
-if (!$PSBoundParameters.ContainsKey('TailSeconds')) { $TailSeconds = [Math]::Clamp(129.5 - $routeSeconds, 0.0, $TailSeconds) }
+. (Join-Path $PSScriptRoot 'WindowSecondsLimit.ps1')
+if (!$PSBoundParameters.ContainsKey('TailSeconds')) { $TailSeconds = [Math]::Clamp($WindowSecondsLimit - 0.5 - $routeSeconds, 0.0, $TailSeconds) }
 $windowSeconds = [int][Math]::Ceiling([Math]::Round(0.5 + $routeSeconds + $TailSeconds, 6))
-if ($windowSeconds -gt 130) { throw "Lead, flight ($([Math]::Round($flightSeconds, 1)) s) and tail need a $windowSeconds s window, above the probe's 130 s limit. Use a shorter -TailSeconds or -LeadSeconds, or a shorter route." }
+if ($windowSeconds -gt $WindowSecondsLimit) { throw "Lead, flight ($([Math]::Round($flightSeconds, 1)) s) and tail need a $windowSeconds s window, above the probe's $WindowSecondsLimit s limit. Use a shorter -TailSeconds or -LeadSeconds, or a shorter route." }
 
 . (Join-Path $PSScriptRoot '../GameTestRuns/Resolve-GameTestRunsRoot.ps1')
 $current = Get-Content -LiteralPath (Join-Path $RunsRoot 'current.json') -Raw | ConvertFrom-Json

@@ -20,6 +20,8 @@ sealed class FakeTrackScene : Scene, ITrackPoseScene
     public FollowAnchor? LastAnchor;
     public int PoseQueries;
 
+    public bool HasTrackGraph => true;
+
     public IReadOnlyList<double> SegmentLengths(string segment) =>
         Lengths.TryGetValue(segment, out var lengths) ? lengths
         : Poses.Keys.Any(key => key.StartsWith(segment + "|", StringComparison.Ordinal)) ? new[] { 1000.0 }

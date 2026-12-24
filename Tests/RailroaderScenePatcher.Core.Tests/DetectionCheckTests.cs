@@ -78,7 +78,7 @@ static class DetectionCheckTests
     public static void Run()
     {
         FindingsSortEachFaultIntoProblemsInformationAndNotes();
-        MissingSegmentIsLeftToTheExistingCheck();
+        SpansOffTheirTrackAreOneProblemPerCircuit();
         ValidCrossingListsNothingAndInspectionIsRepeatable();
         OnlyTheControllerItselfIsJudgedWithItsOwnRefusal();
         RouteCacheSearchesEachSpanOnceUntilCleared();
@@ -101,8 +101,8 @@ static class DetectionCheckTests
     static void FindingsSortEachFaultIntoProblemsInformationAndNotes()
     {
         const string reason = "Missing script on the crossing object";
-        DetectionSpan?[] Island(double lower, double upper) =>
-            With(Valid(), 1, new DetectionSpan("PI", At("S2", "a", lower), At("S2", "a", upper)));
+        DetectionSpan?[] Island(double lower, double upper, TrackMargin margin = TrackMargin.Game) =>
+            With(Valid(), 1, new DetectionSpan("PI", At("S2", "a", lower), At("S2", "a", upper), margin));
         var bryson = new FakeDetectionTrack()
             .Segment("S9xx", 149.9)
             .Segment("Sz8t", 54.3)
@@ -175,6 +175,30 @@ static class DetectionCheckTests
                 new[] { Found(CircuitRole.Island, DetectionFaultKind.LowerEndOutsideSegment, "PI", 200) }
             ),
             (
+                "upper end within the tolerance of a file",
+                () => Track(),
+                Island(0, 200.0005, TrackMargin.File),
+                CircuitKey.Native("PI"),
+                null,
+                0,
+                0,
+                0,
+                0,
+                Array.Empty<Fault>()
+            ),
+            (
+                "upper end past the tolerance of a file",
+                () => Track(),
+                Island(0, 200.002, TrackMargin.File),
+                CircuitKey.Native("PI"),
+                null,
+                0,
+                1,
+                0,
+                0,
+                new[] { Found(CircuitRole.Island, DetectionFaultKind.UpperEndOutsideSegment, "PI", 200) }
+            ),
+            (
                 "end not a number",
                 () => Track(),
                 Island(Double.NaN, 70),
@@ -234,7 +258,7 @@ static class DetectionCheckTests
                 reason,
                 0,
                 0,
-                3,
+                2,
                 0,
                 new[]
                 {
@@ -405,7 +429,7 @@ static class DetectionCheckTests
         }
     }
 
-    static void MissingSegmentIsLeftToTheExistingCheck()
+    static void SpansOffTheirTrackAreOneProblemPerCircuit()
     {
         var track = Track();
         var spans = Valid();
@@ -413,7 +437,7 @@ static class DetectionCheckTests
         spans[2] = new DetectionSpan("PB", At("S2", "a", 70), At("S3", "a", 150));
         var findings = Check(track, spans);
         Assert(
-            findings.Problems.Count == 2
+            findings.Problems.Count == 1
                 && FaultsOf(findings)
                     .SequenceEqual(
                         new[]
@@ -424,7 +448,7 @@ static class DetectionCheckTests
                     )
                 && findings.Information.Count == 0
                 && findings.Notes.Count == 0,
-            "Missing segment reported once alongside other valid-segment faults"
+            "A circuit off its track in several spans is one problem"
         );
     }
 

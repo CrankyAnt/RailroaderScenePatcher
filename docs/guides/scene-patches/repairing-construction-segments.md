@@ -18,9 +18,11 @@ When you split a segment, the game replaces it with two segments with new IDs. R
 
 Deleting a construction segment of `Bridge 1` at Bryson left the bridge parts visible and caused an error at world load. Splitting a segment caused the game to report `Error during DidRestore of Bridge 1 (Game.Mow.TrackConstructionScenery)` at each load until the repair.
 
-The game normally updates construction before Scene Patcher applies scene patch files. If a construction segment is missing and a scene patch supplies a valid set on the loaded track, Scene Patcher can delay the update to the frame after it applies the files. It checks the sets in load order and uses the last one that passes. A set with a missing segment doesn't pass the check.
+The game normally updates construction before Scene Patcher applies scene patch files. If one of the game's construction segments is missing and any scene patch file supplies a complete set on the loaded track, Scene Patcher delays the update to the frame after it applies the files. That check only decides whether the update waits. The bridge gets the last set in load order, even if a segment in that set is missing.
 
-In Railroader 0.6.3, repairing `Bridge 1` removed the `DidRestore` error in a new game, a loaded save, and the Map Editor. A repair blocked by `dependsOn` left the game error after Scene Patcher reported the failed load. When a replacement segment was missing, the game reported its own error before Scene Patcher refused the repair.
+If a segment in the scene patch file is missing when the world loads, the bridge still gets its placement, its other settings, and the segment IDs from the file. **Problems** lists the missing segment. Set other segments to repair the bridge where it stands.
+
+In Railroader 0.6.3, repairing `Bridge 1` removed the `DidRestore` error in a new game, a loaded save, and the Map Editor. A repair blocked by `dependsOn` left the game error after Scene Patcher reported the failed load. When a replacement segment was missing, the game reported its own error before Scene Patcher applied the scene patch file.
 
 Under **Observed bindings** on the **Connections** tab, check the ID of each construction segment and look for missing segments. A missing segment or a segment without an ID appears under **Detected problems** on the **Object** tab. The outliner marks the construction with **!**. Click **Repair construction segments** below the problem to open the **Connections** tab. After the repair, the problem disappears.
 
@@ -38,7 +40,7 @@ If you inspect a part of `Bridge 1` or the `Almond Bridge`, its **Connections** 
 
 **Set** updates the construction segments without moving the bridge. You can enter the IDs in any order. The button is unavailable if the field is empty or already lists the construction's current segments.
 
-Scene Patcher checks every ID before changing anything. If an ID matches zero or multiple segments in the loaded track, the edit leaves the construction as it was and names that ID. You can still restore the set from the map, even if one of its segments is missing.
+When you click **Set**, Scene Patcher checks every ID before changing anything. If an ID matches zero or multiple segments in the loaded track, the edit leaves the construction as it was and names that ID. You can still restore the set from the map, even if one of its segments is missing.
 
 After checking the segments, Scene Patcher writes the IDs to the controller. If the controller is enabled and the segments exist, it updates the visibility of the bridge parts. In Railroader 0.6.3, changing a replacement segment of `Bridge 1` at Bryson from **Complete** to **Not Started** hid the affected parts. Changing it back to **Complete** showed them again.
 
@@ -48,7 +50,7 @@ A construction controller needs track segments, so **Detach** is unavailable. Th
 
 Click **Clear segments** to restore the construction segments without this mod. **Remove modification** on the **Changes** tab also removes the object's placement and activity settings from this mod. Use native **Undo** to reverse the edit and **Redo** to reapply it.
 
-If **Clear segments**, **Remove modification**, or **Undo** restores a missing segment ID, Scene Patcher restores the IDs and prevents the controller from updating visibility. The bridge parts keep the visibility set by the repair until the world reloads.
+If **Clear segments**, **Remove modification**, or **Undo** restores a missing segment ID, Scene Patcher restores the IDs without updating visibility. The bridge parts keep the visibility set by the repair. If the controller updates later, it uses only the segments that exist. When all segments exist again in the Map Editor, Scene Patcher updates the bridge parts without **Set** or a reload.
 
 ## Ela Bridge Scenery
 

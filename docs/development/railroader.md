@@ -8,6 +8,7 @@ Applies to Railroader 0.6.3.
 
 - `ApplyNewGameSetup` sets the spawn before `OnWorldLoad`.
 - `TrackConstructionScenery` resolves `segmentIds` once, in `OnEnableWithProperties` before `OnWorldLoad`.
+- `TrackConstructionScenery` caches null for a missing segment ID, and `UpdateVisibility` then throws on it. The patcher therefore fills `_cachedSegments` with existing segments only.
 - `JumpTo` snaps to `_targetHeight` above ground; a miss keeps the requested height.
 - `IsEditTarget` is true only after `RelaunchEditorWithMap`, never from the main menu.
 - Map Editor **Save** writes terrain first; terrain failure skips the map.
@@ -26,7 +27,7 @@ Applies to Railroader 0.6.3.
 - Track edits never clear the `TrackSpan.Length` points cache.
 - `MapEditor.Save` writes no `circuitSets`.
 - `CurveMeshBuilderBase.Generate` destroys every `meshContainer` child, scene-saved ones too.
-- `TrackCurveMeshBuilder` regenerates on culling events while rendererless and visible or within band 1.
+- `TrackCurveMeshBuilder` regenerates on culling events while rendererless and visible or within band 1. Past the end of its track that throws, and the objects after it miss their culling event. An empty `_renderers` array stops the rebuild; null doesn't.
 - `IntegerLoopingPlayer.OnDisable` destroys its owned split clips.
 - `GradeCrossingController` configures its bell after async audio load, overwriting an earlier `Configure`.
 - A copied `globalObjectId` takes the source's state record; disabling the copy unregisters it.

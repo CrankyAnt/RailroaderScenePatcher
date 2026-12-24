@@ -14,7 +14,7 @@ static class GroupActivityTests
 {
     const string SignPath = "World/Large Scenery/Alarka Signs/Speed Sign",
         OtherPath = "World/Large Scenery/Alarka Signs/Yard Limit";
-    internal static readonly TargetIdentity Sign = new TargetIdentity(
+    static readonly TargetIdentity Sign = new TargetIdentity(
         "BushnellWhittier",
         SignPath,
         "Track.TrackMarker",
@@ -39,7 +39,7 @@ static class GroupActivityTests
         "\"relationships\":{\"trackMarker\":{\"segment\":\"Nnew\",\"end\":\"a\",\"distance\":5}}";
     const string Moved = "\"placement\":{\"mode\":\"fixed\",\"position\":[1030,1,2],\"rotation\":[0,0,0,1]}";
 
-    internal static (FakeMarkerWorld world, FakeMarker sign, FakeMarker other, TrackMarkerScene scene) Setup()
+    static (FakeMarkerWorld world, FakeMarker sign, FakeMarker other, TrackMarkerScene scene) Setup()
     {
         var world = new FakeMarkerWorld();
         var sign = new FakeMarker

@@ -156,26 +156,30 @@ static class DetectionAdditionTests
     {
         var independent = Add("other", Addition("spur", "Sspur"), OtherPath);
         foreach (
-            var circuits in new[]
+            var (circuits, lost) in new[]
             {
-                Addition("siding", "Smissing"),
-                Addition("siding", "Stwin"),
-                Addition("siding").Replace("550", "650"),
-                Addition("siding").Replace(Range("Snew", 292, 308), Range("Snew", 300, 300)),
+                (Addition("siding", "Smissing"), true),
+                (Addition("siding", "Stwin"), true),
+                (Addition("siding").Replace("550", "650"), true),
+                (Addition("siding").Replace(Range("Snew", 292, 308), Range("Snew", 300, 300)), false),
             }
         )
         {
             var f = new Fixture();
             var result = Apply(f, Add("bad", circuits) + "," + independent);
             Assert(
-                !result.Outcomes["bad"].Applied
-                    && result.Outcomes["bad"].Failure == FailureKind.Refused
-                    && NotNull(result.Outcomes["bad"].Error).Contains("siding")
-                    && Untouched(f)
-                    && OwnedAnywhere(f) == 3
+                result.Outcomes["bad"].Applied == lost
+                    && (
+                        lost
+                            ? f.Crossing.Circuits.Count == 3
+                            : result.Outcomes["bad"].Failure == FailureKind.Refused
+                                && NotNull(result.Outcomes["bad"].Error).Contains("siding")
+                                && Untouched(f)
+                                && OwnedAnywhere(f) == 3
+                    )
                     && result.Outcomes["other"].Applied
                     && f.Other.Circuits.Count == 2,
-                "Unresolved track refuses addition without blocking independent crossing"
+                "An addition keeps its circuit without its track, and no other crossing is blocked: " + circuits
             );
         }
         var m = new Fixture();
@@ -292,7 +296,7 @@ static class DetectionAdditionTests
             f,
             Add("dependent", Addition("spur", "Sspur"), OtherPath, "[\"base\"]")
                 + ","
-                + Add("base", Addition("siding", "Smissing"))
+                + Add("base", Addition("siding").Replace(Range("Snew", 292, 308), Range("Snew", 300, 300)))
         );
         Assert(
             !result.Outcomes["base"].Applied

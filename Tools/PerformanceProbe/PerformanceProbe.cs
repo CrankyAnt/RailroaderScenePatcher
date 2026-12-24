@@ -24,8 +24,14 @@ namespace PerformanceProbe;
 internal sealed class PerformanceObserver : MonoBehaviour
 {
     const string Tag = "[GameTest PerformanceProbe] ";
-    const int WindowSecondsLimit = 130,
-        FrameLimit = 50000,
+    static readonly int WindowSecondsLimit = int.Parse(
+        typeof(PerformanceObserver)
+            .Assembly.GetCustomAttributes<AssemblyMetadataAttribute>()
+            .Single(item => item.Key == "WindowSecondsLimit")
+            .Value,
+        CultureInfo.InvariantCulture
+    );
+    const int FrameLimit = 50000,
         CallLimit = 20000,
         TransitionLimit = 100000,
         DepthLimit = 256,

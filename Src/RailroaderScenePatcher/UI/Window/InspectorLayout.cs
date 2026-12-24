@@ -91,6 +91,7 @@ internal sealed class InspectorLayout(
     IReadOnlyList<SceneObservation>? builtEntries;
     int builtCount;
     (string Stamp, int Modifications) builtChange;
+    string? builtProblems;
     OutlinerFilter builtFilter;
     SceneObservation? builtOutlinerSelected;
     string? builtOutlinerCrossingKey;
@@ -132,7 +133,7 @@ internal sealed class InspectorLayout(
             return false;
         if (builtFilter != outlinerPanel.Filter || builtByPlace != OutlinerGrouping.ByPlace)
             return false;
-        if (builtChange != Save.Change)
+        if (builtChange != Save.Change || builtProblems != Inspected.ProblemStamp())
             return false;
         if ((outlinerPanel.SearchText ?? "") != (outlinerPanel.DrawnSearch ?? ""))
             return false;
@@ -229,6 +230,7 @@ internal sealed class InspectorLayout(
         builtFilter = outlinerPanel.Filter;
         builtByPlace = OutlinerGrouping.ByPlace;
         builtChange = Save.Change;
+        builtProblems = Inspected.ProblemStamp();
         builtOutlinerSelected = Inspected.Selected;
         builtOutlinerCrossingKey = outlinerPanel.CrossingNodeKey;
         ui.ClearTyped();

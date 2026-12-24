@@ -84,12 +84,20 @@ internal static class SceneryAccess
         MemberCheck.Require(hasTrestleInternals, typeof(AutoTrestle.AutoTrestle), "_beamMatrices/_hasGenerated");
 
     [MethodImpl(MethodImplOptions.NoInlining)]
-    internal static void ResetAndRefreshConstruction(TrackConstructionScenery controller, bool refreshVisibility)
+    internal static void SetConstructionSegments(
+        TrackConstructionScenery controller,
+        List<TrackSegment> segments,
+        bool refreshVisibility
+    )
     {
-        controller._cachedSegments = null;
+        controller._cachedSegments = segments;
         if (refreshVisibility)
             controller.UpdateVisibility();
     }
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    internal static bool UsesConstructionSegments(TrackConstructionScenery controller, List<TrackSegment> segments) =>
+        controller._cachedSegments?.SequenceEqual(segments) == true;
 
     [MethodImpl(MethodImplOptions.NoInlining)]
     internal static bool HasGenerated(AutoTrestle.AutoTrestle trestle) => trestle._hasGenerated;

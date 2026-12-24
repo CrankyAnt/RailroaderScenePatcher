@@ -44,7 +44,7 @@ Pick the track explicitly to include it in detection.
 - The map's original spans for an edited or detached circuit stay registered for anything else that uses them. The crossing stops evaluating those spans. A train on the old circuit route no longer triggers that circuit.
 - Circuits you leave alone keep detecting trains in both directions.
 - Coverage edits affect detection. To move the crossing equipment, set `placement` in the same modification. A crossing coverage modification accepts no `active`. See [move or rotate the whole grade-crossing setup](moving-crossing-equipment.md#move-or-rotate-the-whole-grade-crossing-setup).
-- Keep at least one circuit or [detection addition](adding-crossing-detection.md) that detects trains. **Detach** is unavailable for the last circuit that still detects trains. The patcher refuses a scene patch file modification that would detach it and leaves detection as it was. In the editor, a circuit with a span that doesn't fit the track doesn't count as detecting trains.
+- Keep at least one circuit or [detection addition](adding-crossing-detection.md) that detects trains. **Detach** is unavailable for the last circuit that still detects trains. The patcher refuses a scene patch file modification that would detach it and leaves detection as it was. In the editor, a circuit with a span that doesn't fit the track doesn't count as detecting trains. When a scene patch file loads, there is one exception. If the file's other circuits or detection additions lost their track, the modification applies without detection.
 
 ## Edit coverage in the native map editor
 
@@ -95,11 +95,11 @@ To restore a circuit's coverage without this mod, click **Clear circuit**. Check
 
 Click **Save** to write the coverage to `Data/scene-patches.json` and set the patcher dependency minimum to `0.5.0` or later in `Info.json`. Scene Patcher rebuilds its spans from the scene patch file when a world loads without duplicating them.
 
-If you remove or rebuild track, a circuit span can refer to a missing segment. The problem names the missing segment, the span's role and the circuit as it appears on the **Connections** tab. An example is `The approach A span of Circuit at Track 1 Island`.
+If you remove or rebuild track, a circuit span can refer to a missing segment. **Problems** lists one problem for each circuit or detection addition with spans off the track. It names the circuit as it appears on the **Connections** tab, the spans that can't detect trains, and each segment that is missing or too short.
 
 On the controller's **Connections** tab, pick a new start or end for the circuit or detach it. If the span belongs to a [detection addition](adding-crossing-detection.md), pick a new start or end for the addition or delete it. You can't detach or delete the last circuit that detects trains, or the only circuit left, so pick new tracks for it.
 
-You can make these repairs right after the track edit, without reloading, and repair circuits one at a time. Each row under **At this crossing** says when a circuit has spans that don't fit the track. If you save and reload before you repair a circuit that uses selected tracks or a detection addition, Scene Patcher refuses the whole modification and the crossing uses its map spans. You can then still repair a single circuit. If several circuits need repair after a reload, click **Remove modification** and set up detection again.
+You can make these repairs right after the track edit, without reloading, and repair circuits one at a time. Each row under **At this crossing** says when a circuit has spans that don't fit the track. You can still do this after Save and reload, for a crossing of the map and for a crossing that your mod duplicated. Until you repair a circuit that uses selected tracks, or a detection addition, it stays at the crossing without detecting trains. The crossing keeps its place and its other settings. If no other circuit detects trains, the crossing's lights and gates don't react to trains.
 
 If Scene Patcher can't read the track graph, it shows one note beginning `The patcher couldn't check whether the circuit spans are valid`. It needs the track graph to report problems with the spans.
 
@@ -114,7 +114,7 @@ Moving a track node keeps the segment IDs and each span's stored distances. A di
 
 Inspection uses the game's checks for existing circuit spans. To check for short approaches or an island span that misses the road, click **Preview** in the circuit editor. The editor builds a newly picked circuit with approach spans that start at its island span.
 
-To fix either fault, open **Connections**. Click **Edit circuit** to pick a new start or end or to detach the circuit. Click **Edit detection addition** to pick a new start or end for the addition or to delete it. You can't detach or delete the last circuit that detects trains, or the only circuit left, so pick new tracks for it. A span with a missing segment appears only in the missing segment report.
+To fix either fault, open **Connections**. Click **Edit circuit** to pick a new start or end or to detach the circuit. Click **Edit detection addition** to pick a new start or end for the addition or to delete it. You can't detach or delete the last circuit that detects trains, or the only circuit left, so pick new tracks for it.
 
 After you move a track node, the game keeps the span's existing route until you edit the span or reload the world. Scene Patcher checks the current track, which the game will use after the repair or reload.
 
@@ -162,6 +162,6 @@ The patcher's automated tests and the Railroader 0.6.3 code cover this behavior.
 ## Limits
 
 - Clear trains from the affected spans before editing detection. Scene Patcher applies coverage even if a train is on the affected track. Validation covered edits with the spans clear.
-- Use a circuit that exists at this crossing. Each segment ID must match one segment and each span endpoint must be within its segment. The patcher refuses a modification that fails any of these checks before changing anything. Other modifications still apply.
+- Use a circuit that exists at this crossing. Each segment ID must match one segment and each span endpoint must be within its segment. The patcher refuses a modification that fails any of these checks before changing anything. Other modifications still apply. A circuit in the file whose track is gone when the world loads is an exception. It stays without detecting trains, **Problems** lists it, and the modification's other settings apply.
 - Reload the world before editing a crossing whose circuits another source changed or whose native detection spans are no longer registered.
 - Research demonstrated detection on one crossing and build. **Preview** calculates the warning distance from line speed and the lights warning time. Actual timing depends on train speed. A train faster than line speed gets less warning.

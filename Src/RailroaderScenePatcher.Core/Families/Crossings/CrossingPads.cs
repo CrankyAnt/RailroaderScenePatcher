@@ -43,7 +43,8 @@ public sealed class PadGeometry
         bool cullingAligned,
         string? curves = null,
         string? curveToken = null,
-        double? length = null
+        double? length = null,
+        bool awaitsBuild = false
     )
     {
         Shape = shape;
@@ -53,6 +54,7 @@ public sealed class PadGeometry
         Curves = curves;
         CurveToken = curveToken;
         Length = length;
+        AwaitsBuild = awaitsBuild;
     }
 
     public PadShape? Shape { get; }
@@ -63,6 +65,7 @@ public sealed class PadGeometry
     public string? Curves { get; }
     public string? CurveToken { get; }
     public double? Length { get; }
+    public bool AwaitsBuild { get; }
 }
 
 public interface ICrossingPadWorld : ITrackMarkerWorld
@@ -72,6 +75,7 @@ public interface ICrossingPadWorld : ITrackMarkerWorld
     void SetPadLength(object pad, double length);
     void CheckPadLength(TrackLocation location, double length);
     void Generate(object pad);
+    void ClearGeometry(object pad);
     string? SourceCurves(object pad);
     string? CurveToken(object pad);
 }
@@ -208,8 +212,12 @@ public sealed class CrossingPadScene : MarkerTargetHandler
 
         public override void Refresh(object target, bool resolvable, bool following, bool explicitApply)
         {
-            if (Problem(target, resolvable, following, explicitApply) != null)
+            if (Problem(target, resolvable, following, explicitApply) == null)
+                return;
+            if (resolvable)
                 world.Generate(target);
+            else
+                world.ClearGeometry(target);
         }
 
         public override ConsumerProblem? Problem(
@@ -234,8 +242,8 @@ public sealed class CrossingPadScene : MarkerTargetHandler
         string? Mismatch(object target, PadGeometry geometry, bool resolvable)
         {
             if (!resolvable)
-                return geometry.Generated && !OnShortenedSegment(target)
-                    ? "the pad still has generated geometry even though the patcher can't find the marker's location on the track"
+                return geometry.Generated || geometry.AwaitsBuild
+                    ? "the game still draws or builds the pad even though the patcher can't find the marker's location on the track"
                     : null;
             var location = world.Location(target);
             if (!geometry.Generated)
@@ -254,8 +262,9 @@ public sealed class CrossingPadScene : MarkerTargetHandler
             return null;
         }
 
-        bool OnShortenedSegment(object target) =>
-            world.Location(target) is { } location && world.SegmentLengths(location.Segment) is { Count: 1 };
+        bool OnTrack(object target) =>
+            world.Location(target) is { } location
+            && TrackLocationRule.Problem(location, world.SegmentLengths(location.Segment)) == null;
 
         bool CurvesDiffer(object target, PadGeometry geometry)
         {
@@ -269,7 +278,7 @@ public sealed class CrossingPadScene : MarkerTargetHandler
         {
             var before = (PadGeometry)captured;
             var after = world.Geometry(target);
-            return before.Shape is { } shape && !shape.Matches(after.Shape)
+            return OnTrack(target) && before.Shape is { } shape && !shape.Matches(after.Shape)
                 ? "the regenerated pad geometry differs from the captured geometry"
                 : null;
         }

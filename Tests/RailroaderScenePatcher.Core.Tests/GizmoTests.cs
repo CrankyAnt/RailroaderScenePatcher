@@ -111,7 +111,6 @@ static class GizmoTests
         AStalePreviewKeepsAnExternalChange();
         GesturesCompleteAcrossOneUlpRestoreDrift();
         AChangedTargetIsRefusedWithoutMutation();
-        AGroupOnTheGroundStandsOnItsPositionOrItsLowestPart();
         Console.WriteLine("Gizmo tests passed");
     }
 
@@ -474,30 +473,6 @@ static class GizmoTests
             }
         )
             Assert(holds(new MarkerFixture(drift: true)), rule);
-    }
-
-    static void AGroupOnTheGroundStandsOnItsPositionOrItsLowestPart()
-    {
-        var upright = new double[] { 0, 0, 0, 1 };
-        var quarterAboutX = new[] { Math.Sqrt(0.5), 0, 0, Math.Sqrt(0.5) };
-        foreach (
-            var (name, low, high, rotation, expected) in new[]
-            {
-                ("own position at the foot", new WorldPoint(-2, 0, 1), new WorldPoint(2, 6, 3), upright, 3.0),
-                ("own position between the parts", new WorldPoint(-2, -1, 1), new WorldPoint(2, 5, 3), upright, 2.0),
-                ("parts above own position", new WorldPoint(-2, 300, 1), new WorldPoint(2, 306, 3), upright, 3.0),
-                ("parts below own position", new WorldPoint(-2, -9, 1), new WorldPoint(2, -5, 3), upright, 2.0),
-                ("turned group", new WorldPoint(-2, 0, 1), new WorldPoint(2, 6, 3), quarterAboutX, 1.0),
-                ("no readable size", new WorldPoint(0, Double.NaN, 0), new WorldPoint(0, Double.NaN, 0), upright, 0.0),
-            }
-        )
-        {
-            var piece = ObjectMarkingGeometry.MovingGroupPiece(
-                new (WorldPoint, IReadOnlyList<WorldPoint>?, bool)[] { (default, new[] { low, high }, true) }
-            );
-            var height = GizmoDrag.HeightAboveGround(new Placement(new double[] { 10, 50, 20 }, rotation), piece);
-            Assert(Math.Abs(height - expected) < 1e-9, name + ": gizmo " + height + " m above the ground");
-        }
     }
 
     static void AChangedTargetIsRefusedWithoutMutation()

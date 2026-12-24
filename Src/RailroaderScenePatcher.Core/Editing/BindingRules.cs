@@ -26,58 +26,34 @@ public static class BindingRules
     public static bool Listed(string? markerType, bool nativeMapObject, bool builderPhoto) =>
         markerType != "Signal" && !nativeMapObject && !builderPhoto;
 
-    static bool Empty(string segment) => String.IsNullOrWhiteSpace(segment);
-
     static bool Read(BindingNeed need, bool enabled) =>
         need == BindingNeed.ReadAnyway || (enabled && need != BindingNeed.Never);
 
-    static TrackLocationFault Fault(TrackLocation location, IReadOnlyList<double>? lengths, bool setByFile) =>
-        lengths == null
-            ? TrackLocationFault.None
-            : TrackLocationRule.Fault(location, lengths, setByFile ? TrackMargin.File : TrackMargin.Game);
-
-    public static bool OffTrack(TrackLocation? location, IReadOnlyList<double>? lengths, bool setByFile) =>
-        location != null && !Empty(location.Segment) && Fault(location, lengths, setByFile) != TrackLocationFault.None;
-
-    static string Named(TrackLocation location, TrackLocationFault fault, IReadOnlyList<double>? lengths) =>
-        fault == TrackLocationFault.MissingSegment
-            ? ReferenceReadout.Id(ReferenceKind.Segment, location.Segment, ReferenceStatus.Missing)
-            : "the " + LowerFirst(TrackLocationRule.Describe(location, fault, lengths));
+    static string Named(TrackReading reading, string problem) =>
+        reading.Fault == TrackLocationFault.MissingSegment
+            ? ReferenceReadout.Id(ReferenceKind.Segment, reading.Location.Segment, ReferenceStatus.Missing)
+            : "the " + LowerFirst(problem);
 
     static string LowerFirst(string text) => Char.ToLowerInvariant(text[0]) + text.Substring(1);
 
-    public static string? Problem(
-        BindingNeed need,
-        bool enabled,
-        string role,
-        TrackLocation location,
-        IReadOnlyList<double>? lengths,
-        bool setByFile
-    )
+    public static string? Problem(BindingNeed need, bool enabled, string role, TrackReading reading)
     {
         if (!Read(need, enabled))
             return null;
         var anyway =
             need == BindingNeed.ReadAnyway ? ". A new-game setup reads this marker even when it is inactive" : "";
-        if (Empty(location.Segment))
+        if (!reading.Bound)
             return need == BindingNeed.Optional ? null : role + " has no segment in its track binding" + anyway;
-        var fault = Fault(location, lengths, setByFile);
-        return fault == TrackLocationFault.None
-            ? null
-            : role + " has a broken binding: " + Named(location, fault, lengths) + anyway;
+        return reading.Problem is { } problem
+            ? role + " has a broken binding: " + Named(reading, problem) + anyway
+            : null;
     }
 
-    public static InspectionProblem? MarkerProblem(
-        BindingNeed need,
-        bool enabled,
-        TrackLocation location,
-        IReadOnlyList<double>? lengths,
-        bool setByFile
-    ) =>
-        Problem(need, enabled, "Marker", location, lengths, setByFile) is { } text
+    public static InspectionProblem? MarkerProblem(BindingNeed need, bool enabled, TrackReading reading) =>
+        Problem(need, enabled, "Marker", reading) is { } text
             ? new InspectionProblem(
                 text,
-                Empty(location.Segment) || Fault(location, lengths, setByFile) == TrackLocationFault.MissingSegment
+                !reading.Bound || reading.Fault == TrackLocationFault.MissingSegment
                     ? InspectionProblemKind.MarkerBinding
                     : InspectionProblemKind.MarkerDistance,
                 need == BindingNeed.ReadAnyway
@@ -92,22 +68,15 @@ public static class BindingRules
         bool? resolves,
         string? graphError
     ) =>
-        Read(need, enabled) && !Empty(segment) && resolves == null
+        Read(need, enabled) && !String.IsNullOrWhiteSpace(segment) && resolves == null
             ? role + ": the patcher couldn't verify the track binding. Reason: " + graphError
             : null;
 
-    public static string? Note(
-        BindingNeed need,
-        bool enabled,
-        TrackLocation location,
-        IReadOnlyList<double>? lengths,
-        bool setByFile,
-        bool followsGroup
-    )
+    public static string? Note(BindingNeed need, bool enabled, TrackReading reading, bool followsGroup)
     {
         if (need == BindingNeed.Never)
             return null;
-        if (Empty(location.Segment))
+        if (!reading.Bound)
         {
             if (need == BindingNeed.Optional)
                 return "Empty. This type of object can work without a track binding"
@@ -116,10 +85,9 @@ public static class BindingRules
                 ? null
                 : "Empty. This object needs a track binding when enabled";
         }
-        var fault = Fault(location, lengths, setByFile);
-        if (fault != TrackLocationFault.None && !Read(need, enabled))
-            return (fault == TrackLocationFault.MissingSegment ? "Names " : "Off the track: ")
-                + Named(location, fault, lengths)
+        if (reading.Problem is { } problem && !Read(need, enabled))
+            return (reading.Fault == TrackLocationFault.MissingSegment ? "Names " : "Off the track: ")
+                + Named(reading, problem)
                 + ". The binding becomes a problem when the object is enabled.";
         return null;
     }

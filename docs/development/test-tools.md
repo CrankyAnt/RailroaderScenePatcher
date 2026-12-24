@@ -26,7 +26,7 @@ Testing and profiling helpers under `Tools/`; keys in parentheses toggle a windo
     - These counters lag a few frames behind the frame times: compare them over a flight, not frame by frame. A missing value is `null`, and so is GPU time whose median exceeds 1.5 times the frame time, the limit of the game's own overlay.
   - `-Counters` of `Request-Window.ps1` and `Request-FlightCheck.ps1` records named counters of the game for every frame. `Request-Counters.ps1` lists the names in this build of the game.
     - A name that starts with `loop:` is a step of Unity's frame loop, such as `loop:PostLateUpdate.PlayerUpdateCanvases`. Its value is the main thread's time in that step, waiting included.
-    - The result file `Performance-<id>.result.json` has the values under `counters.series`, one per row of `frames`, times in nanoseconds.
+    - The result file `Performance-<id>.result.json` has the values under `counters.series`, one per row of `frames`, times in nanoseconds. A frame without a sample has `null`.
   - `-Mode timed` gives per method the calls, the total time and the own time (`selfTicks`, without the timed methods it calls), also per second of the window (`perSecond`). Timing costs frame time, mostly in methods that call many timed methods.
   - `Request-FlightCheck.ps1` plays a route file. A recording of `Request-Camera.ps1 -Record` is one too: it repeats the view and pointer place of every frame.
   - A window takes at most 130 seconds, so a recording of 120 seconds fits.

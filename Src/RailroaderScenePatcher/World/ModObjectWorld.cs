@@ -357,9 +357,10 @@ internal sealed class ModObjectWorld : ModObjectHost
             var boundPads = new List<TrackMarker>();
             if (locations != null)
             {
-                boundPads = Pads(made);
-                for (var i = 0; i < boundPads.Count; i++)
-                    BindPad(boundPads[i].gameObject, locations[i]);
+                var pads = Pads(made);
+                for (var i = 0; i < pads.Count; i++)
+                    if (BindPad(pads[i].gameObject, locations[i]))
+                        boundPads.Add(pads[i]);
             }
             OwnGlobalIds(made, identity.Path);
             if (markerId != null)
@@ -418,21 +419,21 @@ internal sealed class ModObjectWorld : ModObjectHost
         }
     }
 
-    void BindPad(GameObject pad, TrackLocation location)
+    bool BindPad(GameObject pad, TrackLocation location)
     {
         var world = PadWorld ?? throw new InvalidOperationException(ModObjects.Unavailable);
         var lengths = world.SegmentLengths(location.Segment);
-        if (TrackLocationRule.Problem(location, lengths) is { } problem)
-            throw new InvalidOperationException(
-                "The patcher can't place the crossing pad at its saved track location: "
-                    + problem
-                    + ". In the scene patch file, use a unique segment ID from the map and a distance within that segment."
-            );
+        if (TrackLocationRule.Problem(location, lengths) != null)
+        {
+            world.SetLocation(pad, location);
+            return false;
+        }
         var fromA = location.End == "a" ? location.Distance : lengths[0] - location.Distance;
         world.SetLocation(
             pad,
             TrackLocationRule.InGame(PadDistance.Along(location.Segment, fromA, lengths[0]), lengths)
         );
+        return true;
     }
 
     public override string? BuildOf(object source)
@@ -590,15 +591,8 @@ internal sealed class ModObjectWorld : ModObjectHost
             .ToArray();
     }
 
-    static void ClearPadMesh(TrackMarker marker)
-    {
-        var builder = marker.GetComponent<TrackCurveMeshBuilder>();
-        var container = CrossingAccess.MeshContainer(builder);
-        if (container == null)
-            return;
-        for (var child = container.childCount - 1; child >= 0; child--)
-            UnityEngine.Object.DestroyImmediate(container.GetChild(child).gameObject);
-    }
+    static void ClearPadMesh(TrackMarker marker) =>
+        CrossingPadWorld.ClearMesh(marker.GetComponent<TrackCurveMeshBuilder>());
 
     static Transform? TwinOf(Transform root, Transform item, Transform copy)
     {

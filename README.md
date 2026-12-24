@@ -41,7 +41,7 @@ See the [modder manual](docs/guides/scene-patches/modder-manual.md) for editing 
 
 ## Limitations
 
-The patcher applies the scene patch files in Railroader's load order. If mods set different values for the same setting of an existing scene object, the patcher uses the value of the mod that loads last. During play, the **Log** then shows an overlap notice with the object, the setting, and the mods, unless one of the mods requires the other.
+The patcher applies the scene patch files in Railroader's load order. If mods set different values for the same setting of an existing scene object, the patcher uses the value from the mod that loads last. During play, the **Log** then shows an overlap notice with the object, the setting, and the mods, unless one of the mods requires the other.
 
 On some maps, all the scene objects the patcher checks are created by the game while the map is running. The patcher lists no objects to edit on those maps, and its window explains why.
 

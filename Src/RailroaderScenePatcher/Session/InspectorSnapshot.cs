@@ -364,6 +364,18 @@ internal sealed class InspectorSnapshot(
             }
         }
 
+        internal string? ProblemStamp()
+        {
+            try
+            {
+                return attachment?.Session.ProblemStamp();
+            }
+            catch
+            {
+                return null;
+            }
+        }
+
         static readonly LogOnce problemFailures = new LogOnce();
 
         internal IReadOnlyList<InspectionProblem> Problems(SceneObservation entry)

@@ -72,7 +72,7 @@ The first message says what needs attention, such as a world choice, gizmo, or s
 
 Starting another action, using native Undo or Redo, or inspecting another object clears the previous result. A gizmo result keeps an earlier **Copy ID** result. Changing the tab or placement mode clears that tab action's result, but keeps **Remove modification** and **Recheck** results. During world selection the footer shows **Confirm**, **Cancel**, **Focus**, and **Details**, and tab actions pause. An active gizmo puts its **Cancel** button in the footer.
 
-For an object that is itself switched off, **Disabled** lists it and **Detected problems** shows only a modification that isn't applied, a lost follow anchor, or a crossing pad that can't be rebuilt. A starter placement marker shows its other problems too. An object hidden by a game culler because it is far away can still be active.
+For an object that is itself switched off, **Disabled** lists it and **Detected problems** shows only a modification that isn't applied or a lost follow anchor. A starter placement marker shows its other problems too. An object hidden by a game culler because it is far away can still be active.
 
 - A crossing pad needs a binding to a segment that exists.
 - A starter placement marker needs a binding even when disabled because a new-game setup reads it. See [starter placement markers](#starter-placement-markers).

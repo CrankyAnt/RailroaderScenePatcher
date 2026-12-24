@@ -96,9 +96,26 @@ public abstract class SceneTargetHandler
 
     public virtual TrackLocation StoredBinding(object target, TrackLocation location) => location;
 
-    internal virtual TrackLocation? UnregisteredBinding(object target) => null;
+    internal virtual IReadOnlyCollection<object> WaitingForTrack => Array.Empty<object>();
+
+    internal virtual TrackLocation? AwaitedTrack(object target) => null;
+
+    internal virtual void NoteTrack(object target) { }
+
+    internal virtual void StopWaiting(object target) { }
+
+    internal virtual void CheckMarkerId(object target, ObjectState state) { }
+
+    internal virtual bool LostSegments(object target, ConstructionSegments segments) => false;
+
+    internal virtual bool LostCircuits(object target, CrossingCoverage coverage) => false;
 
     internal virtual IReadOnlyList<double>? SegmentLengths(object target, string segment) => null;
+
+    internal TrackReading Reading(object target, TrackLocation location, TrackMargin margin = TrackMargin.File) =>
+        new TrackReading(location, SegmentLengths(target, location.Segment), margin);
+
+    internal virtual string? StarterCutProblem(object target, TrackLocation location) => null;
 
     public virtual bool SupportsSeparatePart => false;
     public virtual bool SupportsConstructionSegments => false;
@@ -136,6 +153,11 @@ public abstract class SceneTargetHandler
     internal virtual void PreflightMarkerId(object target, string id) => Preflight(target);
 
     internal virtual void CheckNewCoverage(object target, CircuitKey circuit, CircuitCoverage? coverage) { }
+
+    internal virtual void CheckLoadedCoverage(object target, CrossingCoverage coverage) =>
+        CheckRelationships(target, new ObjectState(null, null, null, coverage));
+
+    internal virtual void KeepLostCircuits(object target, CrossingCoverage coverage) { }
 
     public virtual bool SupportsCrossingBellChoice => false;
 

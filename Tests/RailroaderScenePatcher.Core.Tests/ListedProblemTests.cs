@@ -21,7 +21,7 @@ static class ListedProblemTests
 
     static string Follow(string anchor) => FollowingPlacementJson(anchor, "[0,0,0]", "[0,0,0,1]");
 
-    static SceneObservation Seen(TargetIdentity target, bool enabled, params InspectionProblem[] found) =>
+    internal static SceneObservation Seen(TargetIdentity target, bool enabled, params InspectionProblem[] found) =>
         new SceneObservation(
             new object(),
             target,
@@ -47,6 +47,8 @@ static class ListedProblemTests
         foreach (var enabled in new[] { true, false })
         {
             var listed = map.Session.Problems(Seen(target, enabled));
+            if (!enabled && kind == InspectionProblemKind.PadGeometry)
+                kind = null;
             Assert(
                 listed
                     .Select(problem => (InspectionProblemKind?)problem.Kind)
@@ -61,6 +63,10 @@ static class ListedProblemTests
     {
         AFollowerIsListedWhileItsAnchorIsOffTheTrack();
         EveryRepairClearsALostAnchor();
+        ASavedFollowerKeepsItsLastPlace();
+        AnObjectOfTheMapKeepsItsSettingsWithoutItsTrack();
+        ACrossingOfTheMapKeepsItsSettingsWithoutItsTrack();
+        UndoOfARepairGivesBackACrossingWithoutDetection();
         AModificationThatIsNotAppliedIsListed();
         AReplacedPlacementIsNotListed();
         FaultsOfAGroupAndItsChildAreBothListed();
@@ -69,8 +75,6 @@ static class ListedProblemTests
         ABindingOffTheTrackIsAProblemOfItsReader();
         AStarterCutIsListedWhenTheEditWouldBeRefused();
         ASetupThatCannotBeCheckedHidesNoOtherSetup();
-        ADetectionSpanOffTheTrackIsListed();
-        ACheckThatCannotBeDoneListsNothing();
         Console.WriteLine("PASS: listed problems");
     }
 
@@ -114,11 +118,13 @@ static class ListedProblemTests
     {
         foreach (var (name, anchor, lose, giveBack) in Anchors)
         foreach (var underlying in new[] { false, true })
+        foreach (var save in new[] { false, true })
         {
-            var when = (underlying ? "Underlying, " : "Edited, ") + name;
+            var when = (underlying ? "Underlying, " : "Edited, ") + name + (save ? ", saved" : "");
             const InspectionProblemKind reason = InspectionProblemKind.FollowAnchor;
             var supplier = underlying ? LayeredMap.Underlying : null;
-            var refused = underlying ? reason : InspectionProblemKind.Modification;
+            var stored = save && !underlying;
+            var refused = underlying || stored ? reason : InspectionProblemKind.Modification;
             var (scene, box) = Scene();
             var map = Following(scene, anchor, underlying);
             Lists(map, Box, null, when + ", before");
@@ -133,11 +139,14 @@ static class ListedProblemTests
             Lists(map, Box, null, when + ", put back");
 
             lose(scene);
-            Assert(map.MapEditor.Save() == null, when + " saves");
+            Assert(!save || map.MapEditor.Save() == null, when + " saves");
             box.X = 1;
             map.Repeat();
             Lists(map, Box, refused, when + ", after a reload", supplier);
-            Assert(map.Session.HasTrackUpdates && box.X == 1, when + " isn't placed after the reload: " + box.X);
+            Assert(
+                map.Session.HasTrackUpdates && box.X == (stored ? 20 : 1),
+                when + " stands after the reload only at a stored place: " + box.X
+            );
             giveBack(scene);
             map.Session.ReconcileFollowingAndPads();
             Lists(map, Box, null, when + ", put back after the reload");
@@ -157,57 +166,302 @@ static class ListedProblemTests
             ("a fixed placement", map => map.Session.Edit(Box, new Placement(new[] { 30.0, 0, 0 }, Upright), null)),
         };
         foreach (var (name, repair) in repairs)
-        foreach (var underlying in new[] { false, true })
         foreach (var reload in new[] { false, true })
         {
-            if (name == "Stop" ? underlying && reload : name == "a fixed placement" && !underlying)
+            if (name == "Stop" && reload)
                 continue;
-            var when = name + (underlying ? ", underlying" : ", edited") + (reload ? ", after a reload" : "");
+            var when = name + (reload ? ", after a reload" : "");
             var (scene, _) = Scene();
-            var map = Following(scene, TrackNodeAnchor("N1"), underlying);
+            var map = Following(scene, TrackNodeAnchor("N1"), true);
             scene.Poses.Remove("node:N1");
             if (reload)
                 map.Repeat();
             map.Session.ReconcileFollowingAndPads();
-            Lists(
-                map,
-                Box,
-                reload && !underlying ? InspectionProblemKind.Modification : InspectionProblemKind.FollowAnchor,
-                when + ", lost",
-                underlying ? LayeredMap.Underlying : null
-            );
+            Lists(map, Box, InspectionProblemKind.FollowAnchor, when + ", lost", LayeredMap.Underlying);
             var outcome = repair(map);
             Assert(outcome.Applied, when + ": " + outcome.Error);
             map.Session.ReconcileFollowingAndPads();
             Lists(map, Box, null, when);
         }
-        var (own, _) = Scene();
-        var followed = new LayeredMap(own, null, Doc());
-        Assert(followed.Session.Follow(Box, FollowAnchor.Endpoint("N1")).Applied, "Follow");
-        own.Poses.Remove("node:N1");
-        followed.Session.ReconcileFollowingAndPads();
-        Lists(followed, Box, InspectionProblemKind.FollowAnchor, "A new follower");
-        followed.MapEditor.Undo();
-        Lists(followed, Box, null, "Undo of the follow");
+    }
+
+    static void ASavedFollowerKeepsItsLastPlace()
+    {
+        var repairs = new (string Name, Func<LayeredMap, Outcome> Repair)[]
+        {
+            ("another endpoint", map => map.Session.Follow(Box, FollowAnchor.Endpoint("N2"))),
+            ("Stop", map => map.Session.StopFollowing(Box)),
+        };
+        foreach (var (name, anchor, lose, giveBack) in Anchors)
+        foreach (var underlying in new[] { false, true })
+        foreach (var (repairName, repair) in repairs)
+        foreach (var edit in new[] { "track not moved", "track moved", "track moved and lost before Save" })
+        {
+            var when = (underlying ? "Underlying, " : "Edited, ") + name + ", " + repairName + ", " + edit;
+            var supplier = underlying ? LayeredMap.Underlying : null;
+            var (making, made) = Scene();
+            var maker = new LayeredMap(making, null, Doc());
+            Assert(maker.Session.Edit(Box, new Placement(new[] { 7.0, 8, 9 }, Upright), null).Applied, when);
+            var followed = maker.Session.Follow(
+                Box,
+                anchor.Contains("node")
+                    ? FollowAnchor.Endpoint("N1")
+                    : FollowAnchor.At(new TrackLocation("S1", "a", 10))
+            );
+            Assert(followed.Applied && maker.MapEditor.Save() == null, when + " is saved: " + followed.Error);
+            var last = 7.0;
+            if (edit != "track not moved")
+            {
+                last = 47;
+                making.Poses[anchor.Contains("node") ? "node:N1" : "S1|a|10"] = new TrackPose(
+                    new[] { 60.0, 0, 0 },
+                    Upright
+                );
+                maker.Session.ReconcileFollowingAndPads();
+                if (edit != "track moved")
+                {
+                    lose(making);
+                    maker.Session.ReconcileFollowingAndPads();
+                }
+                Assert(made.X == last && maker.MapEditor.Save() == null, when + " is saved again: " + made.X);
+            }
+
+            var (scene, box) = Scene();
+            lose(scene);
+            var map = new LayeredMap(
+                scene,
+                underlying ? maker.Store.Patch : null,
+                underlying ? Doc() : NotNull(maker.Store.Patch)
+            );
+            void Stands(string step)
+            {
+                map.Session.ReconcileFollowingAndPads();
+                map.Session.ReconcileFollowingAndPads();
+                Assert(
+                    box.X == last && box.Position[1] == 8 && box.Position[2] == 9,
+                    when + ", " + step + ": " + String.Join(",", box.Position)
+                );
+            }
+            Stands("loaded");
+            Lists(map, Box, InspectionProblemKind.FollowAnchor, when, supplier);
+            map.Repeat();
+            Stands("loaded again");
+            Lists(map, Box, InspectionProblemKind.FollowAnchor, when + ", loaded again", supplier);
+            if (!underlying)
+            {
+                var repaired = repair(map);
+                Assert(repaired.Applied, when + ": " + repaired.Error);
+                Stands("repaired");
+                Lists(map, Box, null, when + ", repaired");
+                map.MapEditor.Undo();
+                Stands("Undo");
+                Lists(map, Box, InspectionProblemKind.FollowAnchor, when + ", Undo");
+            }
+            giveBack(scene);
+            map.Session.ReconcileFollowingAndPads();
+            Lists(map, Box, null, when + ", put back");
+        }
+    }
+
+    static void AnObjectOfTheMapKeepsItsSettingsWithoutItsTrack()
+    {
+        const string fixedPlace = "\"placement\":{\"mode\":\"fixed\",\"position\":[40,1,2],\"rotation\":[0,0,0,1]}",
+            binding = "\"relationships\":{\"trackMarker\":{\"segment\":\"Slost\",\"end\":\"a\",\"distance\":90}}";
+        var following = Follow(TrackLocationAnchor("Slost", "a", 90))
+            .Replace(
+                "\"rotation\":[0,0,0,1]}",
+                "\"rotation\":[0,0,0,1],\"lastPlace\":{\"position\":[40,1,2],\"rotation\":[0,0,0,1]}}",
+                StringComparison.Ordinal
+            );
+        foreach (var follows in new[] { false, true })
+        foreach (var length in new double?[] { null, 10 })
+        foreach (var repair in new[] { "the track is back", "other track", "Follow first", "Remove modification" })
+        {
+            var when =
+                (follows ? "Following" : "Fixed")
+                + (length == null ? ", track gone, " : ", track too short, ")
+                + repair;
+            var (world, marker, scene) = UnderlyingModTests.MarkerWorld();
+            var target = Marker;
+            var tracks = new FakeTrackPoses(new TrackPose(new[] { 90.0, 0, 0 }, Upright))
+            {
+                Lengths = world.SegmentLengths,
+            };
+            scene.Tracks = tracks;
+            world.Segments["Slost"] = length == null ? new List<double>() : new List<double> { length.Value };
+            var map = new LayeredMap(scene, null, Item(target, (follows ? following : fixedPlace) + "," + binding));
+            for (var load = 0; load < 2; load++)
+            {
+                if (load == 1)
+                    map.Repeat();
+                for (var pass = 0; pass < 2; pass++)
+                    map.Session.ReconcileFollowingAndPads();
+                Assert(
+                    world.Position(marker)[0] == 40
+                        && marker.Segment == "Slost"
+                        && world.Registrations(marker).Count == 0
+                        && map.Session.NotApplied(target) == null,
+                    when
+                        + ", load "
+                        + load
+                        + ": "
+                        + world.Position(marker)[0]
+                        + ", "
+                        + map.Session.NotApplied(target)?.Reason
+                );
+                Lists(map, target, follows ? InspectionProblemKind.FollowAnchor : null, when);
+            }
+            Outcome? repaired = null;
+            if (repair == "the track is back")
+                world.Segments["Slost"] = new List<double> { 100 };
+            else if (repair == "other track")
+                repaired = map.Session.Bind(target, MarkerBinding.At(new TrackLocation("Nnew", "a", 40)));
+            else if (repair == "Follow first")
+                repaired = map.Session.Follow(target, FollowAnchor.At(new TrackLocation("Nnew", "a", 40)));
+            else
+                repaired = map.Session.Remove(target);
+            Assert(repaired?.Applied != false, when + ": " + repaired?.Error);
+            map.Session.ReconcileFollowingAndPads();
+            var registered = world.Registrations(marker).SingleOrDefault()?.Bucket;
+            Assert(
+                repair == "Follow first" ? registered == null
+                    : repair == "Remove modification" ? registered != null && registered != "Slost"
+                    : registered == (repair == "other track" ? "Nnew" : "Slost"),
+                when + " leaves the marker on " + registered
+            );
+        }
+    }
+
+    static void ACrossingOfTheMapKeepsItsSettingsWithoutItsTrack()
+    {
+        foreach (var addition in new[] { false, true })
+        foreach (var lost in new[] { "segment removed", "segment too short", "route broken" })
+        {
+            var when = (addition ? "Addition" : "Circuit") + ", " + lost;
+            using var f = new CrossingSetupTests.Fixture();
+            var world = f.Crossings;
+            if (lost == "segment removed")
+                world.Segments.Remove("Snew");
+            else if (lost == "segment too short")
+                world.Segments["Snew"] = new List<double> { 100 };
+            else
+                _ = world.Disconnected.Add("Snew");
+            var target = CrossingSetupTests.ControllerId();
+            var tracks = CoverageKit.Tracks(addition ? "extra" : "T1I");
+            var detached = CoverageKit.Detached("T1I");
+            var map = new LayeredMap(
+                f.Scene,
+                null,
+                Item(
+                    target,
+                    FixedPlacement(new[] { 1110.0, 10, 25 }, Upright)
+                        + ",\"relationships\":{\"crossingCoverage\":{"
+                        + (
+                            addition
+                                ? "\"circuits\":{" + detached + "},\"additions\":{" + tracks + "}"
+                                : "\"circuits\":{" + tracks + "}"
+                        )
+                        + "}}"
+                )
+            );
+            for (var load = 0; load < 2; load++)
+            {
+                if (load == 1)
+                    map.Repeat();
+                Assert(
+                    map.Session.NotApplied(target) == null
+                        && f.Root().SequenceEqual(new[] { 1110.0, 10, 25 })
+                        && !world.Detects(f.Crossing, "Snew", 300)
+                        && !world.Detects(f.Crossing, "Sold", 300),
+                    when + ", load " + load + ": " + map.Session.NotApplied(target)?.Reason
+                );
+            }
+            var moved = map.Session.Edit(target, new Placement(new[] { 1120.0, 10, 25 }, Upright), null);
+            Assert(moved.Applied && f.Root()[0] == 1120, when + ", move: " + moved.Error);
+            world.Segments["Snew"] = new List<double> { 600 };
+            _ = world.Disconnected.Remove("Snew");
+            Assert(world.Detects(f.Crossing, "Snew", 300), when + ": detects again on returned track");
+        }
+    }
+
+    static void UndoOfARepairGivesBackACrossingWithoutDetection()
+    {
+        var target = CrossingSetupTests.ControllerId();
+        var repairs = new (string Name, Func<PatchEditingSession, Outcome> Repair)[]
+        {
+            ("Remove modification", session => session.Remove(target)),
+            ("Clear circuit", session => session.Cover(target, "T1I", null)),
+            ("other track", session => session.Cover(target, "T1I", CoverageKit.Selected("Sother"))),
+            ("Detection addition", session => session.AddDetection(target, "extra", CoverageKit.Extra("Sother"))),
+        };
+        foreach (var reload in new[] { false, true })
+        foreach (var lost in new[] { "segment removed", "route broken" })
+        foreach (var (name, repair) in repairs)
+        {
+            var when = name + ", " + lost + (reload ? ", after a reload" : ", within the session");
+            using var f = new CrossingSetupTests.Fixture();
+            var world = f.Crossings;
+            world.Segments["Snew"] = new List<double> { 600 };
+            world.Segments["Sother"] = new List<double> { 600 };
+            var map = new LayeredMap(
+                f.Scene,
+                null,
+                Item(
+                    target,
+                    FixedPlacement(new[] { 1110.0, 10, 25 }, Upright)
+                        + ",\"relationships\":{\"crossingCoverage\":{\"circuits\":{"
+                        + CoverageKit.Tracks("T1I")
+                        + "}}}"
+                )
+            );
+            if (lost == "segment removed")
+                world.Segments.Remove("Snew");
+            else
+                _ = world.Disconnected.Add("Snew");
+            if (reload)
+                map.Repeat();
+            string State() =>
+                String.Join(",", f.Root())
+                + " | "
+                + String.Join("; ", map.Session.Coverage(target).Circuits.Select(c => c.Key + " " + c.Value))
+                + " | lost "
+                + String.Join(",", map.Session.Coverage(target).LostTrack.Select(key => key.Id))
+                + " | "
+                + map.Session.NotApplied(target)?.Reason
+                + map.Session.IncompleteOperation
+                + " | "
+                + map.Entry(target);
+            var before = State();
+            Assert(before.StartsWith("1110,10,25", StringComparison.Ordinal), when + " stands: " + before);
+            var repaired = repair(map.Session);
+            Assert(repaired.Applied, when + ": " + repaired.Error);
+            var after = State();
+            for (var round = 0; round < 2; round++)
+            {
+                map.MapEditor.Undo();
+                Assert(State() == before, when + ", Undo: " + State());
+                map.MapEditor.Redo();
+                Assert(State() == after, when + ", Redo: " + State());
+            }
+        }
     }
 
     static void AModificationThatIsNotAppliedIsListed()
     {
-        static string Bind(string segment) =>
-            "\"relationships\":{\"trackMarker\":{\"segment\":\"" + segment + "\",\"end\":\"a\",\"distance\":20}}";
+        const string usedId = "\"markerId\":\"Mtwin\"";
         var (_, _, scene) = UnderlyingModTests.MarkerWorld();
-        var map = new LayeredMap(scene, null, Item(Marker, Bind("Sgone")));
+        var map = new LayeredMap(scene, null, Item(Marker, usedId));
         Lists(map, Marker, InspectionProblemKind.Modification, "A refused modification of the edited mod");
         Lists(map, new TargetIdentity("s", "twin", Marker.Component), null, "Another object");
-        Assert(map.Session.Bind(Marker, MarkerBinding.At(new TrackLocation("S9sc", "a", 5))).Applied, "Bind");
-        Lists(map, Marker, null, "After a new binding");
+        Assert(map.Session.SetMarkerId(Marker, "Mfree", null).Applied, "Set marker ID");
+        Lists(map, Marker, null, "After a new marker ID");
         map.Repeat();
         Lists(map, Marker, InspectionProblemKind.Modification, "After a reload without saving");
         Assert(map.Session.Remove(Marker).Applied, "Remove modification");
         Lists(map, Marker, null, "After Remove modification");
 
         (_, _, scene) = UnderlyingModTests.MarkerWorld();
-        map = new LayeredMap(scene, Item(Marker, Bind("Sgone")), Doc());
+        map = new LayeredMap(scene, Item(Marker, usedId), Doc());
         Lists(map, Marker, null, "A refused modification of an underlying mod");
     }
 
@@ -272,6 +526,15 @@ static class ListedProblemTests
                 map.Session.ReconcileFollowingAndPads();
             Lists(map, Pad, InspectionProblemKind.PadGeometry, when, underlying == null ? null : LayeredMap.Underlying);
             Assert(!map.Session.CleanupUnverified(Pad), when + " leaves the pad editable");
+            map.Repeat();
+            map.Session.ReconcileFollowingAndPads();
+            Lists(
+                map,
+                Pad,
+                InspectionProblemKind.PadGeometry,
+                when + ", after a reload",
+                underlying == null ? null : LayeredMap.Underlying
+            );
             world.Segments["S9sc"] = before;
             for (var pass = 0; pass < 3; pass++)
                 map.Session.ReconcileFollowingAndPads();
@@ -386,16 +649,6 @@ static class ListedProblemTests
                     false,
                     InspectionProblemKind.MarkerDistance
                 ),
-                (
-                    "track too short, set by a file",
-                    BindingNeed.Required,
-                    true,
-                    "S1",
-                    101,
-                    lengths,
-                    true,
-                    InspectionProblemKind.MarkerDistance
-                ),
                 ("half a millimeter, set by a file", BindingNeed.Required, true, "S1", 100.0005, lengths, true, null),
                 (
                     "half a millimeter, not set by a file",
@@ -405,16 +658,6 @@ static class ListedProblemTests
                     100.0005,
                     lengths,
                     false,
-                    InspectionProblemKind.MarkerDistance
-                ),
-                (
-                    "before the start",
-                    BindingNeed.Required,
-                    true,
-                    "S1",
-                    -1,
-                    lengths,
-                    true,
                     InspectionProblemKind.MarkerDistance
                 ),
                 ("a disabled marker", BindingNeed.Required, false, "S1", 101, lengths, false, null),
@@ -444,7 +687,11 @@ static class ListedProblemTests
         )
         {
             var at = new TrackLocation(segment, "a", distance);
-            var problem = BindingRules.MarkerProblem(need, enabled, at, known, setByFile);
+            var problem = BindingRules.MarkerProblem(
+                need,
+                enabled,
+                new TrackReading(at, known, setByFile ? TrackMargin.File : TrackMargin.Game)
+            );
             Assert(problem?.Kind == listed, name + ": " + problem?.Text);
             Assert(
                 BindingRules.Unknown(need, enabled, "Marker", segment, known == null ? null : true, "no graph") != null
@@ -452,51 +699,6 @@ static class ListedProblemTests
                 name + " is a note only when the check can't be done"
             );
         }
-    }
-
-    static void ADetectionSpanOffTheTrackIsListed()
-    {
-        foreach (
-            var (upper, setByFile, listed) in new[]
-            {
-                (100.0, false, false),
-                (100.0005, true, false),
-                (100.0005, false, true),
-                (100.002, true, true),
-                (150.0, false, true),
-            }
-        )
-        {
-            var track = new FakeDetectionTrack().Segment("S1", 100).Segment("S2", 200);
-            TrackLocation On(string segment, double distance) => new TrackLocation(segment, "a", distance);
-            var spans = new[]
-            {
-                new DetectionSpan("PA", On("S2", 50), On("S1", upper)) { SetByFile = setByFile },
-                new DetectionSpan("PI", On("S2", 50), On("S2", 70)),
-                new DetectionSpan("PB", On("S2", 70), On("S2", 90)),
-            };
-            var findings = CircuitSpanChecks.Findings(
-                0,
-                CircuitKey.Native("PI"),
-                spans,
-                new HashSet<string>(track.Segments.Keys, StringComparer.Ordinal),
-                track,
-                null,
-                lastDetecting: false
-            );
-            Assert(
-                findings.Problems.Count == (listed ? 1 : 0),
-                "A span that ends at " + upper + (setByFile ? ", set by a file" : "") + ": " + findings.Problems.Count
-            );
-        }
-    }
-
-    static void ACheckThatCannotBeDoneListsNothing()
-    {
-        var (scene, _) = Scene();
-        var map = Following(scene, TrackNodeAnchor("N1"), false);
-        scene.PoseAt = _ => throw new InvalidOperationException("The track graph is unavailable");
-        Lists(map, Box, null, "Without a track graph");
     }
 
     static void AStarterCutIsListedWhenTheEditWouldBeRefused()

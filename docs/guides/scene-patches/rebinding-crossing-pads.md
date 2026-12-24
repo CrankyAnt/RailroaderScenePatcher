@@ -79,7 +79,7 @@ When you remove the modification, Scene Patcher restores the loaded map's bindin
 
 ## Undo, clear and remove
 
-Use native **Undo** and **Redo** to restore or reapply the binding, its registration, and the matching mesh. Click **Clear binding** at the bottom of the tab to restore the underlying binding and mesh while keeping this mod's other edits to the pad. Click **Remove modification** in the footer to restore its underlying binding, registration, activity, and pad length. Scene Patcher rebuilds the mesh if needed.
+Use native **Undo** and **Redo** to restore or reapply the binding, its registration, and the matching mesh. A pad whose restored binding isn't on the track has no mesh until you repair the binding or the track is back. Click **Clear binding** at the bottom of the tab to restore the underlying binding and mesh while keeping this mod's other edits to the pad. Click **Remove modification** in the footer to restore its underlying binding, registration, activity, and pad length. Scene Patcher rebuilds the mesh if needed.
 
 If an edit fails and Scene Patcher can't verify restoration, the footer reports incomplete cleanup. Click **Recheck** and wait for it to succeed, or reload the world before editing the pad again.
 

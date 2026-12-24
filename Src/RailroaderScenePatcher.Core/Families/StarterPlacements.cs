@@ -174,9 +174,15 @@ public sealed class StarterSetting
 public sealed class StarterTrackException : Exception
 {
     public StarterTrackException(string reason)
-        : base(reason) { }
+        : this(reason, StarterCutFindingKind.DoesNotFit) { }
 
-    public bool Unchecked { get; set; }
+    internal StarterTrackException(string reason, StarterCutFindingKind kind)
+        : base(reason)
+    {
+        Kind = kind;
+    }
+
+    internal StarterCutFindingKind Kind { get; }
 }
 
 public readonly struct StarterCutCheck(string? problem, string? note)
@@ -245,22 +251,34 @@ public static class StarterCutRule
         TrackLocation? front,
         double length,
         out string? error
-    ) => Body(track, front, length, out error, out _);
+    )
+    {
+        var body = Body(track, front, length, out StarterCutFinding? finding);
+        error = finding?.Text;
+        return body;
+    }
+
+    static StarterCutFinding NoTrackPoint =>
+        new StarterCutFinding(
+            "the patcher can't find a track point for the marker's track location.",
+            StarterCutFindingKind.DoesNotFit
+        );
+
+    static StarterCutFinding Found(StarterTrackException e) =>
+        new StarterCutFinding(PatcherLog.Reason(e) ?? "", e.Kind);
 
     static List<double[]> Body(
         IStarterPlacementWorld track,
         TrackLocation? front,
         double length,
-        out string? error,
-        out bool uncheckable
+        out StarterCutFinding? finding
     )
     {
         var points = new List<double[]>();
-        error = null;
-        uncheckable = false;
+        finding = null;
         if (front == null)
         {
-            error = "the patcher can't find a track point for the marker's track location.";
+            finding = NoTrackPoint;
             return points;
         }
         try
@@ -275,14 +293,13 @@ public static class StarterCutRule
         }
         catch (StarterTrackException e)
         {
-            error = PatcherLog.Reason(e);
-            uncheckable = e.Unchecked;
+            finding = Found(e);
         }
         return points;
     }
 
     public static IReadOnlyList<double[]> Body(IStarterPlacementWorld track, TrackLocation? front, double length) =>
-        Body(track, front, length, out _);
+        Body(track, front, length, out string? _);
 
     static bool Blocks(IReadOnlyList<double[]> body, double[] point)
     {
@@ -319,40 +336,38 @@ public static class StarterCutRule
         return Math.Sqrt(dx * dx + dz * dz);
     }
 
-    static string? Failure(
+    static StarterCutFinding? Failure(
         IStarterPlacementWorld track,
         StarterCut cut,
         IReadOnlyList<KeyValuePair<StarterCut, IReadOnlyList<double[]>>> placed,
-        out StarterCut? blocker,
-        out bool uncheckable
+        out StarterCut? blocker
     )
     {
         blocker = null;
-        uncheckable = false;
         if (cut.Front is not { } front)
-            return "the patcher can't find a track point for the marker's track location.";
+            return NoTrackPoint;
         try
         {
             foreach (var at in SampledTrackLocations(track, front, cut.Length))
             {
                 var unplaceable = track.Unplaceable(at);
                 if (unplaceable != null)
-                    return unplaceable;
+                    return new StarterCutFinding(unplaceable, StarterCutFindingKind.DoesNotFit);
                 var point = track.Position(at);
                 foreach (var other in placed)
                     if (Blocks(other.Value, point))
                     {
                         blocker = other.Key;
-                        return "Blocked by the cut for "
-                            + StarterPlacements.CarPlacementLabel(other.Key.Placement)
-                            + ".";
+                        return new StarterCutFinding(
+                            "Blocked by the cut for " + StarterPlacements.CarPlacementLabel(other.Key.Placement) + ".",
+                            StarterCutFindingKind.DoesNotFit
+                        );
                     }
             }
         }
         catch (StarterTrackException e)
         {
-            uncheckable = e.Unchecked;
-            return PatcherLog.Reason(e);
+            return Found(e);
         }
         return null;
     }
@@ -369,31 +384,33 @@ public static class StarterCutRule
         var placed = new List<KeyValuePair<StarterCut, IReadOnlyList<double[]>>>();
         foreach (var cut in cuts)
         {
-            var failure = Failure(track, cut, placed, out var blocker, out var uncheckable);
+            var failure = Failure(track, cut, placed, out var blocker);
+            var reason = failure?.Text;
             if (failure == null)
             {
-                var body = Body(track, cut.Front, cut.Length, out var unwalked, out uncheckable);
-                if (unwalked == null)
+                var body = Body(track, cut.Front, cut.Length, out failure);
+                if (failure == null)
                 {
                     placed.Add(new KeyValuePair<StarterCut, IReadOnlyList<double[]>>(cut, body));
                     continue;
                 }
-                failure = uncheckable ? unwalked : "the track under the cut cannot be followed: " + unwalked;
+                reason =
+                    failure.Kind == StarterCutFindingKind.Unchecked
+                        ? failure.Text
+                        : "the track under the cut cannot be followed: " + failure.Text;
             }
             var ownCut = ReferenceEquals(cut.Placement.Marker, marker);
             if (!ownCut && (blocker == null || !ReferenceEquals(blocker.Placement.Marker, marker)))
                 continue;
             var carCut = StarterPlacements.CarPlacementLabel(cut.Placement) + " (" + Cars(cut) + ")";
             var prefix =
-                ownCut && uncheckable
+                ownCut && failure.Kind == StarterCutFindingKind.Unchecked
                     ? "The patcher can't check whether the whole cut for " + carCut + " fits with its front at "
                 : ownCut ? "The cut for " + carCut + " does not fit with its front at "
                 : "This cut blocks the cut for " + carCut + ". The setup places that cut later, with its front at ";
             return new StarterCutFinding(
-                prefix + cut.Front?.Display + ": " + failure,
-                !ownCut ? StarterCutFindingKind.BlocksAnotherCut
-                    : uncheckable ? StarterCutFindingKind.Unchecked
-                    : StarterCutFindingKind.DoesNotFit
+                prefix + cut.Front?.Display + ": " + reason,
+                ownCut ? failure.Kind : StarterCutFindingKind.BlocksAnotherCut
             );
         }
         return null;
@@ -701,11 +718,18 @@ public sealed class StarterPlacementScene : MarkerTargetHandler
             return;
         if (location == null)
             throw new InvalidPatchDefinitionException(StarterPlacements.NoDetach);
-        var unresolved = StateEditor.Unresolved(location);
-        if (unresolved != null)
-            throw new InvalidPatchDefinitionException(unresolved);
-        if (Finding(setups, reader, marker, location) is { } finding)
-            throw new InvalidPatchDefinitionException(finding.Text);
+        if (CutProblem(setups, reader, marker, location) is { } problem)
+            throw new InvalidPatchDefinitionException(problem);
+    }
+
+    string? CutProblem(StarterSetups setups, StarterCarPlacement reader, object marker, TrackLocation location) =>
+        StateEditor.Unresolved(location) ?? Finding(setups, reader, marker, location)?.Text;
+
+    internal override string? StarterCutProblem(object target, TrackLocation location)
+    {
+        var marker = starterWorld.Marker(target);
+        var setups = starterWorld.Setups();
+        return setups.ReaderRefusal(marker, out _) is { } reader ? CutProblem(setups, reader, marker, location) : null;
     }
 
     public StarterCutCheck CheckCut(object target)

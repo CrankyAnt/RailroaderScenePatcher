@@ -283,11 +283,11 @@ static class DiagnosticTests
         var invalidations = world.Native.Invalidations;
         Check(
             !new PatchEngine(new TrackMarkerScene(world, Capability.Checked))
-                .Apply(json.Replace("\"segment\":\"replacement\"", "\"segment\":\"Shuo\""))
+                .Apply(json.Replace("\"end\":\"a\"", "\"end\":\"c\""))
                 .Outcomes["repair"]
                 .Applied
                 && world.Native.Invalidations == invalidations,
-            "Preflight rejects newly defined missing replacement"
+            "Preflight rejects a newly defined malformed replacement"
         );
     }
 
@@ -404,22 +404,13 @@ static class DiagnosticTests
             + "}";
         const string Twin = "#twin",
             disable = "\"active\":false",
-            detach = "\"relationships\":{\"trackMarker\":{\"detach\":true}}",
-            broken = "\"relationships\":{\"trackMarker\":{\"segment\":\"gone\",\"end\":\"a\",\"distance\":1}}";
+            detach = "\"relationships\":{\"trackMarker\":{\"detach\":true}}";
         var rows = new (string Name, string Path, string Content, bool Waits, bool Settled)[]
         {
             ("a detached link of another marker with its path", m1 + Twin, detach, true, false),
             ("a disable that something else undid", m1, disable, true, false),
             ("a detached link", m1, detach, true, true),
             ("a detached link of its parent", markers, detach, true, false),
-            ("a refused link", m1, broken, true, false),
-            (
-                "a fixed position only",
-                m1,
-                "\"placement\":{\"mode\":\"fixed\",\"position\":[1,2,3],\"rotation\":[0,0,0,1]}",
-                true,
-                false
-            ),
             ("a disable of its child", m1 + "/Child", disable, false, false),
             ("a disable of a sibling with a longer name", m1 + "0", disable, false, false),
         };
@@ -448,10 +439,7 @@ static class DiagnosticTests
                 waits == row.Waits && !before && settled == row.Settled,
                 row.Name + ": waits " + waits + ", settled " + settled + ", error " + applied?.Error
             );
-            Check(
-                applied?.Applied == !row.Name.StartsWith("a refused", StringComparison.Ordinal),
-                row.Name + ": " + applied?.Error
-            );
+            Check(applied?.Applied == true, row.Name + ": " + applied?.Error);
         }
         var other = new LoadedMod(
             new PatchSource("a/mod", "a/mod", "1.0"),
@@ -643,12 +631,12 @@ static class DiagnosticTests
                 "0.5.0",
                 "game-build"
             ),
-            json.Replace("\"segment\":\"replacement\"", "\"segment\":\"absent\""),
+            json.Replace("\"segment\":\"replacement\"", "\"segment\":\"\""),
             ModSource
         );
         Check(
             messages.Rows.Count == 1 && messages.Rows[0].Cause == FailureCause.InvalidDefinition,
-            "Missing replacement target reports InvalidDefinition"
+            "A replacement without a segment reports InvalidDefinition"
         );
     }
 

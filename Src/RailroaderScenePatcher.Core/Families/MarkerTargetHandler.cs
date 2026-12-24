@@ -4,7 +4,6 @@ using System;
 using System.Collections.Generic;
 using System.Diagnostics.CodeAnalysis;
 using System.Linq;
-using System.Runtime.CompilerServices;
 using RailroaderScenePatcher.Core.Editing;
 using RailroaderScenePatcher.Core.PatchFiles;
 using RailroaderScenePatcher.Core.Runtime;
@@ -61,7 +60,7 @@ internal sealed class MarkerStateEditor
     readonly ITrackMarkerWorld world;
     readonly string structure;
     readonly MarkerConsumer? consumer;
-    readonly ConditionalWeakTable<object, object> unregisteredOffTrack = new ConditionalWeakTable<object, object>();
+    readonly HashSet<object> offTrack = new HashSet<object>(ByIdentity.Instance);
 
     internal MarkerStateEditor(ITrackMarkerWorld world, string structure, MarkerConsumer? consumer)
     {
@@ -117,23 +116,25 @@ internal sealed class MarkerStateEditor
         var location = world.Location(target);
         if (world.Registers(target) && Resolvable(location) && !PeerOwnsBucket(target, location))
             world.Register(target);
-        NoteUnregistered(target, location);
+        NoteTrack(target);
     }
 
-    void NoteUnregistered(object target, TrackLocation? location)
+    internal void NoteTrack(object target)
     {
-        unregisteredOffTrack.Remove(target);
-        if (location != null && !Resolvable(location))
-            unregisteredOffTrack.Add(target, target);
+        if (world.Location(target) is { } location && !Resolvable(location))
+            offTrack.Add(target);
+        else
+            offTrack.Remove(target);
     }
 
-    internal TrackLocation? UnregisteredBinding(object target) =>
-        unregisteredOffTrack.TryGetValue(target, out _)
-        && world.Location(target) is { } location
-        && world.Registers(target)
-        && (world.Registrations(target) ?? Array.Empty<MarkerRegistration>()).All(entry => !entry.HoldsMarker)
-            ? location
-            : null;
+    internal void StopWaiting(object target) => offTrack.Remove(target);
+
+    internal IReadOnlyCollection<object> WaitingForTrack => offTrack;
+
+    internal TrackLocation? AwaitedTrack(object target) =>
+        (world.Registrations(target) ?? Array.Empty<MarkerRegistration>()).Any(entry => entry.HoldsMarker)
+            ? null
+            : world.Location(target);
 
     bool PeerOwnsBucket(object target, TrackLocation location) =>
         (world.Registrations(target) ?? Array.Empty<MarkerRegistration>()).Any(entry =>
@@ -201,6 +202,31 @@ internal sealed class MarkerStateEditor
             throw new InvalidOperationException("This object has no supported crossing-coverage relationship");
         if (state.Starter != null)
             throw new InvalidPatchDefinitionException(StarterPlacements.NotAStarter);
+        CheckMarkerId(target, state, priorRenames);
+        if (state.Active == false && world.DisableRefusal(target) is { } refusal)
+            throw new RefusalException(refusal);
+        var group = world.GroupActivity(target);
+        if (group != null && state.Active == true)
+            throw new InvalidPatchDefinitionException(
+                "The game enables or disables this object with the track group "
+                    + (String.IsNullOrEmpty(group.LocationGroup) ? "of its bound segment" : group.LocationGroup)
+                    + ". You can disable the object. Omit active to let the track group control it.",
+                refusalCode: RefusalCode.GroupEnable
+            );
+        var location = state.Marker?.Location;
+        if (location == null)
+            return;
+        var problem = Unresolved(location);
+        if (problem != null)
+            throw new InvalidPatchDefinitionException(problem);
+    }
+
+    internal void CheckMarkerId(
+        object target,
+        ObjectState state,
+        IReadOnlyDictionary<object, string>? priorRenames = null
+    )
+    {
         var renames = false;
         if (state.MarkerId != null)
         {
@@ -230,22 +256,6 @@ internal sealed class MarkerStateEditor
                 throw new InvalidPatchDefinitionException(Refused(holders, target));
             }
         }
-        if (state.Active == false && world.DisableRefusal(target) is { } refusal)
-            throw new RefusalException(refusal);
-        var group = world.GroupActivity(target);
-        if (group != null && state.Active == true)
-            throw new InvalidPatchDefinitionException(
-                "The game enables or disables this object with the track group "
-                    + (String.IsNullOrEmpty(group.LocationGroup) ? "of its bound segment" : group.LocationGroup)
-                    + ". You can disable the object. Omit active to let the track group control it.",
-                refusalCode: RefusalCode.GroupEnable
-            );
-        var location = state.Marker?.Location;
-        if (location == null)
-            return;
-        var problem = Unresolved(location);
-        if (problem != null)
-            throw new InvalidPatchDefinitionException(problem);
     }
 
     internal string? Unresolved(TrackLocation location) =>
@@ -435,11 +445,11 @@ internal sealed class MarkerStateEditor
         {
             world.Unregister(target);
             world.SetLocation(target, location);
-            NoteUnregistered(target, location);
             if (world.Registers(target) && Resolvable(location))
                 world.Register(target);
             world.RefreshDependents(target);
         }
+        NoteTrack(target);
         if (group != null)
         {
             var release = active != false && world.GroupActivity(target)?.Held == true;
@@ -552,7 +562,7 @@ internal sealed class MarkerStateEditor
                 : "game still lists " + entries.Count + " track location(s) for this marker";
         if (acceptPeerBucket && entries.Count == 0 && PeerOwnsBucket(target, location))
             return null;
-        if (leftBehind && entries.Count == 0 && unregisteredOffTrack.TryGetValue(target, out _))
+        if (leftBehind && entries.Count == 0 && offTrack.Contains(target))
             return null;
         if (entries.Count != 1)
             return "game lists " + entries.Count + " track location(s) for this marker (expected 1)";
@@ -642,7 +652,17 @@ public abstract class MarkerTargetHandler : SceneTargetHandler
         StateEditor.Preflight(target);
     }
 
-    internal override TrackLocation? UnregisteredBinding(object target) => StateEditor.UnregisteredBinding(target);
+    internal override IReadOnlyCollection<object> WaitingForTrack => StateEditor.WaitingForTrack;
+
+    internal override TrackLocation? AwaitedTrack(object target) => StateEditor.AwaitedTrack(target);
+
+    internal override void NoteTrack(object target) => StateEditor.NoteTrack(target);
+
+    internal override void CheckMarkerId(object target, ObjectState state) => StateEditor.CheckMarkerId(target, state);
+
+    internal override void StopWaiting(object target) => StateEditor.StopWaiting(target);
+
+    public override void Release(object target) => StateEditor.StopWaiting(target);
 
     internal override IReadOnlyList<double>? SegmentLengths(object target, string segment) =>
         World.SegmentLengths(segment);

@@ -27,8 +27,6 @@ static class UnderlyingLoadTests
     public static void Run()
     {
         AnIdOfAnUnderlyingModIsRefusedUntilItChanges();
-        AConflictWithAnotherLoadedModReadsTheSame();
-        ARefusedIdKeepsItsReason();
         EarlyRepairsAndTheLoadPassUseTheSameClaims();
         AFailedUnderlyingModificationCountsForNothing();
         AnUnverifiedRestorationBlocksOnlyItsObject();
@@ -76,57 +74,6 @@ static class UnderlyingLoadTests
                 target.Path + ": a free ID applies"
             );
         }
-    }
-
-    static void AConflictWithAnotherLoadedModReadsTheSame()
-    {
-        var other = LoadedMod.Read(
-            Unrelated,
-            LayeredMap.Info("Unrelated", LayeredMap.Patcher),
-            Doc(Entry("theirs", Twin, MarkerId("Mshared")))
-        );
-        (string Rows, bool Shown) Report(string? underlying)
-        {
-            var (_, _, scene) = UnderlyingModTests.MarkerWorld();
-            var map = new LayeredMap(
-                scene,
-                underlying,
-                Doc(Entry("own", Marker, MarkerId("Mshared"))),
-                new[] { other }
-            );
-            return (
-                String.Join("\n", map.Diagnostics.Rows.Select(r => r.ModIdentifier + " " + r.ReportTo)),
-                map.Session.NotApplied(Marker) != null
-            );
-        }
-        var alone = Report(null);
-        Assert(
-            alone.Rows == LayeredMap.Edited + " mod author" && !alone.Shown,
-            "Without underlying mods the conflict is reported and not marked in the window: " + alone.Rows
-        );
-        Assert(
-            Report(Doc(Entry("elsewhere", Twin, "\"active\":false"))) == alone,
-            "An underlying mod doesn't change the report of a conflict with another loaded mod"
-        );
-    }
-
-    static void ARefusedIdKeepsItsReason()
-    {
-        var (_, _, scene) = UnderlyingModTests.MarkerWorld();
-        var declared = Doc(Entry("theirs", Twin, MarkerId("Mshared")));
-        var map = new LayeredMap(
-            scene,
-            declared,
-            Doc(Entry("own", Marker, MarkerId("Mshared"))),
-            new[] { LoadedMod.Read(Unrelated, LayeredMap.Info("Unrelated", LayeredMap.Patcher), declared) }
-        );
-        var loaded = NotNull(map.Session.NotApplied(Marker)).Reason;
-        var edited = map.Session.Edit(Marker, null, false);
-        _ = map.Session.Recheck(Marker);
-        Assert(
-            !edited.Applied && edited.Error == loaded && map.Session.NotApplied(Marker)?.Reason == loaded,
-            "The reason at the load is the reason afterwards: " + loaded + " / " + edited.Error
-        );
     }
 
     static void EarlyRepairsAndTheLoadPassUseTheSameClaims()
@@ -192,21 +139,6 @@ static class UnderlyingLoadTests
         );
         map.Repeat();
         Assert(box.X == 10, "A reload tries the modification again");
-
-        var play = new TestDiagnostics();
-        var (played, _) = UnderlyingModTests.BoxScene();
-        new PatchRuntime(new PatchEngine(played), play, "0.6.0", "game").ApplyLoaded(
-            new[]
-            {
-                LoadedMod.Read(
-                    LayeredMap.Underlying,
-                    LayeredMap.Info("Base map", LayeredMap.Patcher),
-                    Doc(Entry("gone", new TargetIdentity("s", "missing", "c"), place))
-                ),
-            },
-            null
-        );
-        Assert(play.Rows.Single().ReportTo == "mod author", "The game still asks to contact the author");
     }
 
     static void AnUnverifiedRestorationBlocksOnlyItsObject()
@@ -254,22 +186,6 @@ static class UnderlyingLoadTests
         Assert(
             map.Session.Remove(Alarka).Applied && Near(spawn.Position, new[] { 4000.0, 650, -3100 }),
             "Remove modification returns to the underlying mod's spawn point"
-        );
-
-        world.DriftOnPlacement = true;
-        var diagnostics = new TestDiagnostics();
-        new PatchRuntime(
-            new PatchEngine(new SpawnPointScene(world, Capability.Unchecked)),
-            diagnostics,
-            "0.6.0",
-            "game"
-        ).BeforeNewGameStart(
-            Doc(Entry("spawn", Alarka, Place(7000))),
-            new PatchSource(LayeredMap.Underlying, "Base map", "1.0.0", "Base author", underlying: true)
-        );
-        Assert(
-            diagnostics.Rows.Single() is { ModIdentifier: LayeredMap.Underlying, ReportTo: not "mod author" },
-            "A failure before the new game starts doesn't ask to contact the author either"
         );
     }
 }

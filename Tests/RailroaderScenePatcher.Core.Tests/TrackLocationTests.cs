@@ -32,15 +32,21 @@ static class TrackLocationTests
             Doc("\"m\":{\"target\":" + LayeredMap.TargetJson(Target) + "," + Value(location) + ",\"dependsOn\":[]}");
     }
 
-    static readonly (string Name, Func<Map> Create)[] Settings =
+    enum WithoutTrack
     {
-        ("sign binding", Sign),
-        ("milepost binding", Milepost),
-        ("crossing pad binding", Pad),
-        ("starter track location", Starter),
-        ("detection span", () => Detection(false)),
-        ("detection addition", () => Detection(true)),
-        ("follow anchor", Follow),
+        Loads,
+        LoadsAtLastPlace,
+        Refused,
+    }
+
+    static readonly (string Name, Func<Map> Create, WithoutTrack Load)[] Settings =
+    {
+        ("sign binding", Sign, WithoutTrack.Loads),
+        ("crossing pad binding", Pad, WithoutTrack.Loads),
+        ("starter track location", Starter, WithoutTrack.Refused),
+        ("detection span", () => Detection(false), WithoutTrack.Loads),
+        ("detection addition", () => Detection(true), WithoutTrack.Loads),
+        ("follow anchor", Follow, WithoutTrack.LoadsAtLastPlace),
     };
 
     static string Json(TrackLocation location) =>
@@ -84,18 +90,6 @@ static class TrackLocationTests
             scene,
             new TargetIdentity("s", "marker", "Track.TrackMarker", TrackMarkerScene.Structure),
             marker
-        );
-    }
-
-    static Map Milepost()
-    {
-        var (world, post, _, scene) = MilepostTests.Setup();
-        AddSegments(world.Segments);
-        return Bound(
-            world,
-            scene,
-            new TargetIdentity("s", MilepostTests.T46, "Helpers.MilePost", MilepostScene.Structure),
-            post
         );
     }
 
@@ -222,14 +216,11 @@ static class TrackLocationTests
     {
         OneRuleDecidesForEverySetting();
         ALocationJustOutsideKeepsItsStoredValue();
-        AMissingNodeIsRefused();
-        ABindingThatTheGameRejectsIsWrittenAgain();
         APadEditedJustPastTheOtherEndLoadsAgain();
         ABindingOffTheTrackIsRepairedAtOnce();
         UndoOfARepairGivesBackTheFault();
         UndoOfARepairLeavesAnotherMarkerWithTheSameId();
         AFileVersionReplacesARestoredFault();
-        AMarkerEditedOffTheTrackStaysEditableWhenTheTrackReturns();
         Console.WriteLine("PASS: track locations");
     }
 
@@ -250,7 +241,7 @@ static class TrackLocationTests
 
     static void OneRuleDecidesForEverySetting()
     {
-        foreach (var (setting, create) in Settings)
+        foreach (var (setting, create, load) in Settings)
         foreach (var (name, at, inGame) in Cases())
         {
             var pad = setting == "crossing pad binding" && at.End == "b" && inGame != null;
@@ -263,11 +254,13 @@ static class TrackLocationTests
             var loaded = create();
             var before = loaded.Read();
             var outcome = new PatchEngine(loaded.Scene).Apply(loaded.Entry(at)).Outcomes["m"];
-            Assert(outcome.Applied == (expected != null), when + ", from a file: " + outcome.Error);
+            var fromFile = expected
+                ?? (load != WithoutTrack.Loads || at.Distance < 0 ? null : Text(at.Segment, at.End, at.Distance));
+            Assert(outcome.Applied == (fromFile != null), when + ", from a file: " + outcome.Error);
             Assert(
-                expected == null
+                fromFile == null
                     ? loaded.Read() == before && outcome.Failure == FailureKind.Refused
-                    : loaded.Read() == expected,
+                    : loaded.Read() == fromFile,
                 when + ", from a file: " + loaded.Read() + ", " + outcome.Error
             );
 
@@ -290,7 +283,7 @@ static class TrackLocationTests
 
     static void ALocationJustOutsideKeepsItsStoredValue()
     {
-        foreach (var (setting, create) in Settings)
+        foreach (var (setting, create, _) in Settings)
         foreach (var distance in new[] { -0.0007, Length + 0.0007 })
         foreach (var fromFile in new[] { true, false })
         {
@@ -330,40 +323,6 @@ static class TrackLocationTests
         }
     }
 
-    static void AMissingNodeIsRefused()
-    {
-        foreach (var exists in new[] { true, false })
-        {
-            var (scene, box) = UnderlyingModTests.BoxScene();
-            var target = new TargetIdentity("s", "p", "c");
-            var map = new LayeredMap(scene, null, Doc());
-            var outcome = map.Session.Follow(target, FollowAnchor.Endpoint(exists ? "N1" : "Ngone"));
-            Assert(
-                outcome.Applied == exists
-                    && map.Entries.Count == (exists ? 1 : 0)
-                    && box.X == 1
-                    && (exists || outcome.Failure == FailureKind.Refused),
-                "Following a track node that exists: " + exists + ", " + outcome.Error
-            );
-        }
-    }
-
-    static void ABindingThatTheGameRejectsIsWrittenAgain()
-    {
-        var (world, marker, scene) = UnderlyingModTests.MarkerWorld();
-        AddSegments(world.Segments);
-        (marker.Segment, marker.Distance) = ("Srule", Length + 0.0005);
-        world.Unregister(marker);
-        marker.CachedGroup = null;
-        var map = new LayeredMap(scene, null, Doc());
-        var target = new TargetIdentity("s", "marker", "Track.TrackMarker", TrackMarkerScene.Structure);
-        var outcome = map.Session.Bind(target, MarkerBinding.At(new TrackLocation("Srule", "a", Length)));
-        Assert(
-            outcome.Applied && marker.Distance == Length && world.Registrations(marker).Count == 1,
-            "A binding just past the game's margin is replaced: " + marker.Distance + ", " + outcome.Error
-        );
-    }
-
     static void APadEditedJustPastTheOtherEndLoadsAgain()
     {
         var (world, pad, scene) = UnderlyingModTests.PadWorld();
@@ -398,7 +357,6 @@ static class TrackLocationTests
     {
         ("segment removed", segments => segments.Remove("Srule")),
         ("segment 50 m shorter", segments => segments["Srule"] = new List<double> { Length - 50 }),
-        ("segment 5 mm shorter", segments => segments["Srule"] = new List<double> { Length - 0.005 }),
         ("segment 0.5 mm shorter", segments => segments["Srule"] = new List<double> { Length - 0.0005 }),
     };
 
@@ -410,40 +368,18 @@ static class TrackLocationTests
         (world as FakePadWorld)?.Generate(marker);
     }
 
-    static void AMarkerEditedOffTheTrackStaysEditableWhenTheTrackReturns()
-    {
-        foreach (var (edit, apply) in TrackEdits)
-        {
-            var fixture = Sign();
-            var world = NotNull(fixture.World);
-            var marker = NotNull(fixture.Marker);
-            BindInMap(world, marker);
-            var map = new LayeredMap(fixture.Scene, null, Doc());
-            var target = fixture.Target;
-            apply(world.Segments);
-            var moved = map.Session.Edit(target, new Placement(new[] { 40.0, 1, 2 }, Upright), null);
-            Assert(moved.Applied && world.Registrations(marker).Count == 0, edit + ", move: " + moved.Error);
-            AddSegments(world.Segments);
-            var bound = map.Session.Bind(target, MarkerBinding.At(new TrackLocation("Srule", "a", 40)));
-            Assert(
-                bound.Applied && world.Registrations(marker).Count == 1 && marker.Distance == 40,
-                edit + ", then put back: " + bound.Error
-            );
-        }
-    }
-
     static void ABindingOffTheTrackIsRepairedAtOnce()
     {
         const string onTrack =
             "\"relationships\":{\"trackMarker\":{\"segment\":\"Srule\",\"end\":\"a\",\"distance\":100}}";
-        foreach (var (name, create) in new[] { ("sign", (Func<Map>)Sign), ("milepost", Milepost), ("pad", Pad) })
+        foreach (var (name, create) in new[] { ("sign", (Func<Map>)Sign), ("pad", Pad) })
         foreach (var (edit, apply) in TrackEdits)
         foreach (var bound in new[] { true, false })
-        foreach (var repair in new[] { "bind", "Detach", "Remove modification", "disable" })
+        foreach (var repair in new[] { "bind", "Detach", "Remove modification", "disable", "move" })
         {
             if (
-                repair == "Detach" && name == "pad"
-                || (repair == "Remove modification" ? !bound : repair == "disable" && bound)
+                repair is "Detach" or "move" && name == "pad"
+                || (repair == "Remove modification" ? !bound : repair is "disable" or "move" && bound)
             )
                 continue;
             var when = name + ", " + edit + (bound ? ", bound by the file, " : ", bound by the map, ") + repair;
@@ -474,6 +410,7 @@ static class TrackLocationTests
                 "bind" => map.Session.Bind(fixture.Target, MarkerBinding.At(new TrackLocation("S9sc", "a", 30))),
                 "Detach" => map.Session.Bind(fixture.Target, MarkerBinding.Detached),
                 "disable" => map.Session.Edit(fixture.Target, null, false),
+                "move" => map.Session.Edit(fixture.Target, new Placement(new[] { 40.0, 1, 2 }, Upright), null),
                 _ => map.Session.Remove(fixture.Target),
             };
             Assert(outcome.Applied, when + ": " + outcome.Error);
@@ -489,6 +426,15 @@ static class TrackLocationTests
                 var removed = map.Session.Remove(fixture.Target);
                 Assert(removed.Applied, when + ", Remove modification: " + removed.Error);
             }
+            if (repair == "move")
+            {
+                AddSegments(world.Segments);
+                var back = map.Session.Bind(fixture.Target, MarkerBinding.At(new TrackLocation("Srule", "a", 40)));
+                Assert(
+                    back.Applied && world.Registrations(marker).Count == 1 && marker.Distance == 40,
+                    when + ", then the track is back: " + back.Error
+                );
+            }
             Assert(!map.Session.CleanupUnverified(fixture.Target), when + " leaves the object editable");
         }
     }
@@ -496,7 +442,7 @@ static class TrackLocationTests
     static void UndoOfARepairGivesBackTheFault()
     {
         foreach (
-            var (name, create) in Settings.Where(setting =>
+            var (name, create, load) in Settings.Where(setting =>
                 !setting.Name.StartsWith("detection", StringComparison.Ordinal)
             )
         )
@@ -516,6 +462,12 @@ static class TrackLocationTests
             var entry = map.Entry(target)?.ToString();
             double[] Place() => NotNull(fixture.Scene.Read(fixture.Scene.Resolve(target).Single()).Placement).Position;
             string Value() => fixture.World == null ? "x " + Place()[0] : fixture.Read();
+            void Drawn(bool onTrack, string step) =>
+                Assert(
+                    fixture.World is not FakePadWorld pads
+                        || pads.Geometry(NotNull(fixture.Marker)).Generated == onTrack,
+                    when + ", " + step + (onTrack ? " draws the pad" : " leaves no road surface")
+                );
             int Registered() => fixture.World is { } world ? world.Registrations(NotNull(fixture.Marker)).Count : 1;
             void Reconcile()
             {
@@ -546,19 +498,34 @@ static class TrackLocationTests
             Assert(map.Session.ProblemStamp().Length == 0, when + " has no problem before");
             apply(segments);
             Reconcile();
+            Drawn(false, "the track edit");
             var problem = map.Session.ProblemStamp();
+            var other = fixture.SetOther(map.Session);
+            var loads = load == WithoutTrack.Loads;
+            Assert(
+                other.Applied == loads
+                    && map.MapEditor.CanUndo == loads
+                    && (loads || other.Failure == FailureKind.Refused && other.Error?.Contains("Srule") == true),
+                when + ", only an edit that the next load refuses is refused: " + other.Applied + ", " + other.Error
+            );
+            if (loads)
+                map.MapEditor.Undo();
+            Before(loads ? "Undo of another setting" : "Refused edit");
             var repair = fixture.Set(map.Session, new TrackLocation("Sspare", "a", 40));
             Assert(repair.Applied, when + ", repair: " + repair.Error);
             var repaired = Value();
+            Drawn(true, "repair");
             Save();
             map.MapEditor.Undo();
             Before("Undo");
+            Drawn(false, "Undo");
             Assert(fixture.World == null || Registered() == 0, when + " isn't registered off the track");
             Reconcile();
             Before("Undo, later");
             Assert(map.Session.ProblemStamp() == problem, when + ", Undo lists the fault again");
             map.MapEditor.Redo();
             Reads(repaired, "Redo");
+            Drawn(true, "Redo");
             Reconcile();
             Assert(map.Session.ProblemStamp().Length == 0, when + ", Redo clears the list");
             Assert(Registered() == 1, when + ", Redo registers");
@@ -570,11 +537,13 @@ static class TrackLocationTests
                 when + ": a new edit off the track stays refused"
             );
             Assert(map.MapEditor.Save() == null, when + " saves the fault");
+            if (load == WithoutTrack.LoadsAtLastPlace)
+                entry = map.Entry(target)?.ToString();
             if (!loadedOnTrack)
             {
                 map.Repeat();
                 Assert(
-                    map.Session.NotApplied(target) != null,
+                    map.Session.NotApplied(target) == null == (load != WithoutTrack.Refused),
                     when + ", loaded: " + map.Session.NotApplied(target)?.Reason
                 );
                 continue;

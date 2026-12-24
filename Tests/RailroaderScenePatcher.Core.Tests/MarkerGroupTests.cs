@@ -650,7 +650,10 @@ static class MarkerGroupTests
                     expected["dependsOn"] = new JArray(
                         NotNull((JArray?)expected["dependsOn"]).Values<string>().Where(d => d != groupKey)
                     );
-                return JToken.DeepEquals(entry.Value, expected) && DependsOn(entry, groupKey) == grouped;
+                var actual = entry.Value.DeepClone();
+                if (expected["placement"]?["lastPlace"] == null)
+                    (actual["placement"] as JObject)?.Remove("lastPlace");
+                return JToken.DeepEquals(actual, expected) && DependsOn(entry, groupKey) == grouped;
             }
             history.Undo();
             Assert(

@@ -449,24 +449,30 @@ static class CoverageTests
             + Loc("Snew", 50)
             + "}}";
         foreach (var connected in new[] { true, false })
-        foreach (var route in new[] { "repeated application", "import", "file version" })
         foreach (
-            var (kept, before, after, segment) in new (string, string, string, string)[]
+            var (kept, before, after, segment, load, import) in new (string, string, string, string, string, string)[]
             {
                 (
                     "reselected circuit",
                     Cover("cover", Route("Pipr")),
                     Cover("cover", Route("Pipr") + "," + Detached("P6id")),
-                    "Sspur"
+                    "Sspur",
+                    "applied without detection",
+                    "refused"
                 ),
                 (
                     "added circuit",
                     Cover("cover", Detached("Pipr"), additions: Route("spur")),
                     Cover("cover", Detached("Pipr") + "," + Detached("P6id"), additions: Route("spur")),
-                    "Sspur"
+                    "Sspur",
+                    "applied without detection",
+                    "refused"
                 ),
-                ("map circuit", "", Cover("cover", Detached("P6id")), "Sold"),
+                ("map circuit", "", Cover("cover", Detached("P6id")), "Sold", "refused", "refused"),
             }
+        )
+        foreach (
+            var (route, lost) in new[] { ("repeated application", load), ("file version", load), ("import", import) }
         )
         {
             var f = new Fixture();
@@ -484,10 +490,16 @@ static class CoverageTests
                 : route == "import" ? session.OpenImport().Applied && session.ApplyImport().Applied
                 : session.UseFileVersion(session.ObservedVersion).Applied
                     && NotNull(session.LastVersionApplication).Outcomes["cover"].Applied;
-            var working = f.Crossing.Circuits.Count(c => c.Spans.All(f.World.Covers));
+            var detects = f.Crossing.Circuits.Any(c => c.Spans.All(f.World.Covers));
+            var result =
+                !applied ? "refused"
+                : detects ? "applied"
+                : "applied without detection";
             Assert(
-                loaded.Outcomes.Values.All(o => o.Applied) && applied == connected && working > 0,
-                kept + ", connected: " + connected + ", " + route + ": applied " + applied + ", working " + working
+                loaded.Outcomes.Values.All(o => o.Applied)
+                    && result == (connected ? "applied" : lost)
+                    && (applied || detects),
+                kept + ", connected: " + connected + ", " + route + ": " + result
             );
         }
     }
@@ -531,13 +543,13 @@ static class CoverageTests
     static void UnresolvedAndObsoleteReferencesChangeNothing()
     {
         foreach (
-            var circuits in new[]
+            var (circuits, lost) in new[]
             {
-                Tracks("Pipr", "Smissing"),
-                Tracks("Pipr", "Stwin"),
-                Tracks("Pipr").Replace("550", "650"),
-                Tracks("Pzzz"),
-                Tracks("Pipr").Replace(Range("Snew", 292, 308), Range("Snew", 300, 300)),
+                (Tracks("Pipr", "Smissing"), true),
+                (Tracks("Pipr", "Stwin"), true),
+                (Tracks("Pipr").Replace("550", "650"), true),
+                (Tracks("Pzzz"), false),
+                (Tracks("Pipr").Replace(Range("Snew", 292, 308), Range("Snew", 300, 300)), false),
             }
         )
         {
@@ -562,12 +574,14 @@ static class CoverageTests
                     )
             );
             Assert(
-                !result.Outcomes["bad"].Applied
-                    && result.Outcomes["bad"].Failure == FailureKind.Refused
-                    && f.Native
-                    && f.OldRouteDetects
+                result.Outcomes["bad"].Applied == lost
+                    && (
+                        lost
+                            ? !f.OldRouteDetects && f.Crossing.Circuits.Count == 2
+                            : result.Outcomes["bad"].Failure == FailureKind.Refused && f.Native && f.OldRouteDetects
+                    )
                     && result.Outcomes["other"].Applied,
-                "Unresolved reference refused without blocking other crossing"
+                "Only an obsolete reference is refused, without blocking the other crossing: " + circuits
             );
         }
     }
@@ -793,7 +807,7 @@ static class CoverageTests
     static void RefusedFileCoverageKeepsHistoryComplete()
     {
         var (f, session, mapEditor, store) = Session();
-        store.Patch = Doc(Cover("bad", Tracks("Pipr", "Sgone")));
+        store.Patch = Doc(Cover("bad", Tracks("Pzzz")));
         session.CheckFileVersion();
         Assert(session.UseFileVersion(session.ObservedVersion).Applied, "File version used");
         var outcome = NotNull(session.LastVersionApplication).Outcomes["bad"];
@@ -803,7 +817,7 @@ static class CoverageTests
                 && f.World.Mutations == 0
                 && f.Native
                 && session.Changes(Crossing).Count == 1,
-            "Missing track refused without mutation"
+            "Unknown circuit refused without mutation"
         );
         Assert(session.Remove(Crossing).Applied, "Remove refused coverage applies");
         mapEditor.Undo();
@@ -1155,8 +1169,8 @@ static class CoverageTests
         fresh.World.Segments["Sspur"] = new List<double> { 400 };
         var loaded = new PatchEngine(fresh.Scene).Apply(NotNull(disk.Patch)).Outcomes.Values.Single();
         Assert(
-            !loaded.Applied && loaded.Failure == FailureKind.Refused && fresh.Native,
-            "The next load refuses the unrepaired circuit: " + loaded.Error
+            loaded.Applied && !DetectsBothWays(fresh, fresh.Crossing, "Sspur"),
+            "The next load keeps the repaired circuit beside the unrepaired one: " + loaded.Error
         );
         Assert(
             saved.AddDetection(Crossing, "siding", Extra("Snear")).Applied

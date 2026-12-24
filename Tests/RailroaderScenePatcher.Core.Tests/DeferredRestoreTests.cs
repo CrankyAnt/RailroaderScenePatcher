@@ -214,7 +214,7 @@ static class DeferredRestoreTests
             },
             new Row
             {
-                Name = "A stale later file is refused before mutation, so the earlier repair stays and waits",
+                Name = "An earlier complete set waits, also before a later file with a missing segment",
                 Mods = new[] { Mod("a", repair), Mod("b", Doc("map", Repair("stale", Bryson, "S-gone"))) },
                 Defer = true,
             },
@@ -230,8 +230,7 @@ static class DeferredRestoreTests
             },
             new Row
             {
-                Name =
-                    "A later file that sets the saved, missing set is refused, so the earlier repair stays and waits",
+                Name = "An earlier complete set waits, also before a later file with the saved, missing set",
                 Mods = new[] { Mod("a", repair), Mod("b", Doc("map", Repair("same", Bryson, "S-bryson"))) },
                 Defer = true,
             },

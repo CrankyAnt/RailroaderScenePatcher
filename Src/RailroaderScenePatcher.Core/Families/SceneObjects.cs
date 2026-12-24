@@ -790,6 +790,9 @@ public sealed class SceneObjects : SceneTargetHandler, IDisposable
             throw new InvalidOperationException("The group's map coordinates are unavailable");
     }
 
+    internal override bool LostSegments(object target, ConstructionSegments desired) =>
+        ConstructionSegmentRule.Lost(Segments, target, desired);
+
     public override void CheckRelationships(object target, ObjectState state)
     {
         OwnPlacement.CheckMembership(world, target, state?.Placement);

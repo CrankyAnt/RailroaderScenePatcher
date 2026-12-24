@@ -90,4 +90,4 @@ Click **Save** to write the modification. Its `source` names the original scene 
 
 - If clicking places nothing, check the message in the blank object window. If the pointer is off the ground, move it over the ground and left-click.
 - If a mod object is missing after a load, check **Log** for the modification and the reason it failed. Most mod objects need the source object or an identical one in the loaded map. See [Mod objects](scene-patch-file-v1.md#mod-objects) for source selection and the fallback for spawn points.
-- If a crossing pad's saved location names a missing or ambiguous segment or lies past the end of the segment, Scene Patcher can't rebuild the mod object. Correct the saved track location in the scene patch file and apply the file again.
+- If a crossing pad's saved location names a missing or ambiguous segment or lies past the end of the segment, the mod object loads without that pad's road surface, and **Problems** lists the pad. Bind the pad to other track on its **Connections** tab.

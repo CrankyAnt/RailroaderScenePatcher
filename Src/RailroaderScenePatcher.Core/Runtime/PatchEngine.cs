@@ -530,6 +530,7 @@ public sealed class PatchEngine
         internal readonly List<UnderlyingModification> Underlying = new();
         internal JObject? StandsAs;
         internal List<(object Pad, TargetIdentity Identity, int Index)>? Pads;
+        internal readonly HashSet<string> SkippedPads = new HashSet<string>(StringComparer.Ordinal);
         internal bool AwaitingRelease,
             AwaitingRemoval;
         internal IReadOnlyList<string> Remaining = Array.Empty<string>();
@@ -1009,10 +1010,7 @@ public sealed class PatchEngine
             if (IsUnsafe(target))
                 return refused[id] = true;
             if (parsed.Dependencies.Length == 0)
-            {
-                Preflight(target, parsed.State.MarkerId);
-                CheckRelationships(target, Evaluate(RecordedState(target, parsed.State).LeavingActivity()));
-            }
+                CheckedState(target, parsed);
             else if (parsed.State.Starter != null)
                 CheckRelationships(target, new ObjectState(null, null, null, null, parsed.State.Starter));
             return refused[id] = false;
@@ -1399,6 +1397,7 @@ public sealed class PatchEngine
             }
             var snapshot = scene.Capture(resolved);
             GuardMutation(identity, resolved, mapContext, expected, state.MarkerId);
+            KeepLostCircuits(resolved, state);
             try
             {
                 Observe("mutation", run.FileKey, id, identity.Path);
@@ -1577,7 +1576,8 @@ public sealed class PatchEngine
         var builder = ModObjects.Scene(scene) ?? throw new InvalidOperationException(ModObjects.Unavailable);
         var modHost = builder as ModObjectHost;
         var (template, templatePath, sourceMatch) = SourceOf(parsed, copy);
-        var placement = Evaluate(parsed.State).Placement ?? throw Invalid(ModObjects.NeedsPlacement);
+        var placement = Evaluate(parsed.State, parsed.State.Following?.LastPlace).Placement
+            ?? throw Invalid(ModObjects.NeedsPlacement);
         var markerId = parsed.State.MarkerId;
         string? sceneMarkerId = null;
         if (ModObjects.IsSceneMarker(parsed.Identity.Structure))
@@ -1648,6 +1648,8 @@ public sealed class PatchEngine
             );
         if (parsed.DestinationController != null)
             mastCopies.Add(built, parsed);
+        foreach (var (pad, _, _) in PadsOf(built))
+            scene.NoteTrack(pad);
         return built;
     }
 
@@ -1872,23 +1874,38 @@ public sealed class PatchEngine
         if (record.Pads != null)
             return record.Pads;
         var pads = new List<(object, TargetIdentity, int)>();
-        if (ModObjects.Host(scene) is { } host)
+        if (ModObjects.Host(scene) is not { } host)
+            return record.Pads = pads;
+        var parts = host.PartMarkers(crossing);
+        for (var i = 0; i < parts.Count; i++)
         {
-            var parts = host.PartMarkers(crossing);
-            for (var i = 0; i < parts.Count; i++)
+            if (host.PartPath(crossing, parts[i]) is not { } relative)
             {
-                if (host.PartPath(crossing, parts[i]) is not { } relative)
-                    continue;
-                var pad = ModObjects.PadOf(identity, relative);
-                try
-                {
-                    if (ReferenceEquals(ResolveUnique(pad), parts[i]))
-                        pads.Add((parts[i], pad, i));
-                }
-                catch (InvalidOperationException) { }
+                Skip("Crossing pad " + i + " of " + identity.Path + " has no path");
+                continue;
+            }
+            var pad = ModObjects.PadOf(identity, relative);
+            try
+            {
+                if (ReferenceEquals(ResolveUnique(pad), parts[i]))
+                    pads.Add((parts[i], pad, i));
+                else
+                    Skip("Crossing pad " + pad.Path + " resolves to another object");
+            }
+            catch (InvalidOperationException e)
+            {
+                Skip("Crossing pad " + pad.Path + " doesn't resolve: " + PatcherLog.Reason(e));
             }
         }
-        return record.Pads = pads;
+        if (pads.Count == parts.Count)
+            record.Pads = pads;
+        return pads;
+
+        void Skip(string reason)
+        {
+            if (record.SkippedPads.Add(reason))
+                PatcherLog.Debug(reason);
+        }
     }
 
     readonly List<UnderlyingModification> lostFollowers = new();
@@ -1931,7 +1948,7 @@ public sealed class PatchEngine
         && Binding(record) is { } binding
         && OnTrack(target, BindingOf(binding, target)) is { Location: { } location } bound
         && MarkerBinding.Same(bound, current)
-            ? TrackLocationRule.Problem(location, scene.SegmentLengths(target, location.Segment))
+            ? scene.Reading(target, location).Problem
             : null;
 
     internal PatchSource? UnderlyingRootCreator(TargetIdentity identity) =>
@@ -1975,18 +1992,13 @@ public sealed class PatchEngine
     internal FollowingPlacement? UnderlyingFollowing(object target) =>
         TryRecord(target, out var record) ? Placing(record)?.Modification.State.Following : null;
 
-    internal Exception? TrackProblem(FollowingPlacement following)
-    {
-        try
-        {
-            Evaluate(following);
-            return null;
-        }
-        catch (InvalidOperationException e)
-        {
-            return e;
-        }
-    }
+    internal string? FollowProblem(FollowingPlacement following) =>
+        SceneTracks is { HasTrackGraph: true } tracks ? TrackLocationRule.Problem(tracks, following.Anchor) : null;
+
+    ITrackPoseScene? SceneTracks => scene as ITrackPoseScene ?? (scene as SceneCapabilities)?.Tracks;
+
+    ITrackPoseScene Tracks =>
+        SceneTracks ?? throw new InvalidOperationException("Following placement is unavailable in this scene");
 
     internal string? UnderlyingMarkerIdRefusal(JObject modification, string owner) =>
         underlyingMarkerIds.Count != 0
@@ -2162,9 +2174,71 @@ public sealed class PatchEngine
     {
         Preflight(target, modification.State.MarkerId);
         CheckModificationPlacement(target, modification);
-        var state = Evaluate(RecordedState(target, modification.State).LeavingActivity());
-        CheckRelationships(target, state);
+        var state = Evaluate(
+            RecordedState(target, modification.State).LeavingActivity(),
+            modification.State.Following?.LastPlace
+        );
+        CheckLoaded(target, state);
         return state;
+    }
+
+    internal void CheckLoaded(object target, ObjectState state)
+    {
+        var onTrack = WithoutLostTrack(target, state);
+        if (!ReferenceEquals(onTrack.Marker, state.Marker))
+            scene.CheckMarkerId(target, state);
+        CheckRelationships(target, onTrack.OnTrack(onTrack.Marker, onTrack.Starter, null));
+        if (state.Coverage is { } coverage)
+            scene.CheckLoadedCoverage(target, coverage);
+    }
+
+    [Flags]
+    internal enum TrackSettings
+    {
+        None = 0,
+        Following = 1,
+        Binding = 2,
+        Segments = 4,
+        Circuits = 8,
+        Starter = 16,
+    }
+
+    internal TrackSettings LostSettings(object target, ObjectState state)
+    {
+        var lost = TrackSettings.None;
+        if (SceneTracks is { HasTrackGraph: false })
+            return lost;
+        if (state.Following is { } following && FollowProblem(following) != null)
+            lost |= TrackSettings.Following;
+        var binding = state.Marker ?? (state.PadLength == null ? null : scene.Read(target).Marker);
+        if (binding?.Location is { } location && scene.Reading(target, location).OffTrack)
+            lost |= TrackSettings.Binding;
+        if (state.Segments is { } segments && scene.LostSegments(target, segments))
+            lost |= TrackSettings.Segments;
+        if (state.Coverage is { } coverage && scene.LostCircuits(target, coverage))
+            lost |= TrackSettings.Circuits;
+        if (state.Starter?.Track?.Location is { } track && scene.StarterCutProblem(target, track) != null)
+            lost |= TrackSettings.Starter;
+        return lost;
+    }
+
+    internal ObjectState WithoutLostTrack(object target, ObjectState state, ObjectState? prior = null)
+    {
+        var lost = LostSettings(target, state);
+        var keepsBinding =
+            prior == null
+            || (state.Marker == null || MarkerBinding.Same(state.Marker, prior.Marker))
+                && (state.PadLength == null || state.PadLength == prior.PadLength);
+        var keepsSegments = prior == null || ConstructionSegments.Same(state.Segments, prior.Segments);
+        if (keepsBinding && lost.HasFlag(TrackSettings.Binding))
+            state = state.WithMarker(null).WithPadLength(null);
+        return keepsSegments && lost.HasFlag(TrackSettings.Segments) ? state.WithSegments(null) : state;
+    }
+
+    internal void KeepLostCircuits(object target, ObjectState state)
+    {
+        if (state.Coverage is { } coverage)
+            scene.KeepLostCircuits(target, coverage);
     }
 
     internal void CheckRelationships(object target, ObjectState state) =>
@@ -2301,15 +2375,19 @@ public sealed class PatchEngine
     internal IReadOnlyList<Modification> EffectiveFor(JObject modifications, object target, string owner = "") =>
         new EffectiveModifications(this, modifications, owner).On(target, Entries(modifications).Keys);
 
-    internal ObjectState Desired(JObject modifications, object target, string owner = "") =>
-        Desired(EffectiveFor(modifications, target, owner), target);
+    internal ObjectState Desired(
+        JObject modifications,
+        object target,
+        string owner = "",
+        Placement? withoutTrack = null
+    ) => Desired(EffectiveFor(modifications, target, owner), target, withoutTrack);
 
-    internal ObjectState Desired(IReadOnlyList<Modification> effective, object target)
+    internal ObjectState Desired(IReadOnlyList<Modification> effective, object target, Placement? withoutTrack = null)
     {
         var state = Underlying(target);
         foreach (var item in effective)
             state = Overlay(state, RecordedState(target, item.State));
-        return Evaluate(state);
+        return Evaluate(state, withoutTrack);
     }
 
     internal (PatchSource? Supplier, Modification Modification)? Lacking(
@@ -2336,8 +2414,7 @@ public sealed class PatchEngine
 
     ObjectState OnTrack(object target, ObjectState state)
     {
-        TrackLocation InGame(TrackLocation location) =>
-            TrackLocationRule.InGame(location, scene.SegmentLengths(target, location.Segment));
+        TrackLocation InGame(TrackLocation location) => scene.Reading(target, location).InGame;
         var marker = OnTrack(target, state.Marker);
         var starter =
             state.Starter is { Track: { } track } setting
@@ -2357,9 +2434,7 @@ public sealed class PatchEngine
     internal ObjectState UnderlyingInGame(object target)
     {
         var state = Underlying(target);
-        bool Holds(TrackLocation location) =>
-            scene.SegmentLengths(target, location.Segment) is not { } lengths
-            || TrackLocationRule.Fault(location, lengths, TrackMargin.Game) == TrackLocationFault.None;
+        bool Holds(TrackLocation location) => !scene.Reading(target, location, TrackMargin.Game).OffTrack;
         MarkerBinding? Held(MarkerBinding? binding) =>
             binding?.Location is { } location && !Holds(location) ? null : binding;
         var starter = state.Starter;
@@ -2372,7 +2447,7 @@ public sealed class PatchEngine
 
     MarkerBinding? OnTrack(object target, MarkerBinding? binding) =>
         binding?.Location is { } location
-        && TrackLocationRule.InGame(location, scene.SegmentLengths(target, location.Segment)) is var placed
+        && scene.Reading(target, location).InGame is var placed
         && !ReferenceEquals(placed, location)
             ? MarkerBinding.At(placed)
             : binding;
@@ -2403,14 +2478,14 @@ public sealed class PatchEngine
     internal ObjectState Evaluate(ObjectState state) =>
         state.Following is { } following ? state.At(Evaluate(following)) : state;
 
-    Placement Evaluate(FollowingPlacement following)
-    {
-        var tracks =
-            scene as ITrackPoseScene
-            ?? (scene as SceneCapabilities)?.Tracks
-            ?? throw new InvalidOperationException("Following placement is unavailable in this scene");
-        return following.Evaluate(TrackLocationRule.Pose(tracks, following.Anchor));
-    }
+    ObjectState Evaluate(ObjectState state, Placement? withoutTrack) =>
+        withoutTrack != null && state.Following is { LastPlace: not null } following && FollowProblem(following) != null
+            ? state.At(withoutTrack)
+            : Evaluate(state);
+
+    internal Placement Evaluate(FollowingPlacement following) => following.Evaluate(TrackPose(following.Anchor));
+
+    internal TrackPose TrackPose(FollowAnchor anchor) => TrackLocationRule.Pose(Tracks, anchor);
 
     internal void CheckModificationPlacement(object target, Modification modification)
     {
@@ -2996,7 +3071,13 @@ public sealed class PatchEngine
         var offset = Numbers(placement["offset"], 3);
         var rotation = Numbers(placement["rotation"], 4);
         CheckPlacement(offset, rotation);
-        return new FollowingPlacement(parsed, offset, rotation);
+        Placement? lastPlace = null;
+        if (placement[FollowingPlacement.LastPlaceMember] is JToken token)
+            lastPlace =
+                token is JObject place && ScenePatchSchema.Only(place, ScenePatchSchema.LastPlace)
+                    ? CheckPlacement(Numbers(place["position"], 3), Numbers(place["rotation"], 4))
+                    : throw Unsupported("Unsupported placement");
+        return new FollowingPlacement(parsed, offset, rotation, lastPlace);
     }
 
     static MarkerBinding ParseBinding(JObject obj, string context, string unsupportedMessage) =>

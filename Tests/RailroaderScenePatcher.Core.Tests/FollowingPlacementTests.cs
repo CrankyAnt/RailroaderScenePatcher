@@ -216,7 +216,7 @@ static class FollowingPlacementTests
         var placement = NotNull(Only(session)["placement"]);
         Assert(
             String.Join(",", NotNull((Newtonsoft.Json.Linq.JObject?)placement).Properties().Select(p => p.Name))
-                == "mode,anchor,offset,rotation"
+                == "mode,anchor,offset,rotation,lastPlace"
                 && (string?)placement["mode"] == "following"
                 && String.Join(
                     ",",
@@ -224,8 +224,10 @@ static class FollowingPlacementTests
                         .Properties()
                         .Select(p => p.Name + "=" + p.Value)
                 ) == "type=track,segment=S1,end=a,distance=10"
-                && Near(Numbers(NotNull(placement["offset"])), -7, 5, -95),
-            "file records the track location anchor and track-frame offset"
+                && Near(Numbers(NotNull(placement["offset"])), -7, 5, -95)
+                && Near(Numbers(NotNull(placement["lastPlace"]?["position"])), 105, 6, 7)
+                && Near(Numbers(NotNull(placement["lastPlace"]?["rotation"])), 0, 0, 0, 1),
+            "file records the track location anchor, track-frame offset and last place"
         );
         Assert(
             mapEditor.UndoGroups.Count == 1
@@ -430,6 +432,9 @@ static class FollowingPlacementTests
         string Placement(string members) =>
             "\"placement\":{\"mode\":\"following\"," + members + ",\"offset\":[0,0,0],\"rotation\":[0,0,0,1]}";
         string Anchor(string anchor) => Placement("\"anchor\":" + anchor);
+        string LastPlace(string place) => "\"anchor\":" + SegmentTrack + ",\"lastPlace\":" + place;
+        string Place(string position, string rotation) =>
+            "{\"position\":" + position + ",\"rotation\":" + rotation + "}";
         var rows = new (string name, string placement, bool unsupported)[]
         {
             (
@@ -500,6 +505,14 @@ static class FollowingPlacementTests
                 true
             ),
             ("unknown placement member", Placement("\"anchor\":" + SegmentTrack + ",\"position\":[0,0,0]"), true),
+            ("last place without rotation", Placement(LastPlace("{\"position\":[0,0,0]}")), false),
+            ("last place with a zero rotation", Placement(LastPlace(Place("[0,0,0]", "[0,0,0,0]"))), false),
+            ("last place isn't an object", Placement(LastPlace("[0,0,0]")), true),
+            (
+                "last place with an extra field",
+                Placement(LastPlace("{\"position\":[0,0,0],\"rotation\":[0,0,0,1],\"mode\":\"fixed\"}")),
+                true
+            ),
             (
                 "other unknown mode",
                 "\"placement\":{\"mode\":\"orbit\",\"anchor\":"

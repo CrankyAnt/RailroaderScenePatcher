@@ -10,7 +10,7 @@ using RailroaderScenePatcher.Core.Runtime;
 
 static class MilepostTests
 {
-    internal const string T46 = "World/Mile Posts/T-46",
+    const string T46 = "World/Mile Posts/T-46",
         T47 = "World/Mile Posts/T-47";
 
     static string Target(string path = T46) =>
@@ -43,7 +43,7 @@ static class MilepostTests
 
     const string Detach = "{\"detach\":true}";
 
-    internal static (FakeMilepostWorld world, FakeMarker t46, FakeMarker t47, MilepostScene scene) Setup()
+    static (FakeMilepostWorld world, FakeMarker t46, FakeMarker t47, MilepostScene scene) Setup()
     {
         var world = new FakeMilepostWorld();
         world.Segments["Stvw"] = new List<double> { 120 };
@@ -291,7 +291,14 @@ static class MilepostTests
 
     static void ReplacementTracksResolveExactlyOnce()
     {
-        foreach (var marker in new[] { At("Smissing", "a", 1), At("Sdup", "a", 1), At("Stvw", "a", 500) })
+        foreach (
+            var (marker, segment) in new[]
+            {
+                (At("Smissing", "a", 1), "Smissing"),
+                (At("Sdup", "a", 1), "Sdup"),
+                (At("Stvw", "a", 500), "Stvw"),
+            }
+        )
         {
             var (world, t46, t47, scene) = Setup();
             world.Segments["Sdup"] = new List<double> { 50, 50 };
@@ -299,13 +306,13 @@ static class MilepostTests
                 Doc(Item("rebind", Bind(marker)) + "," + Item("keep", Bind(At("Stvw", "a", 9)), T47))
             );
             Assert(
-                !result.Outcomes["rebind"].Applied
-                    && result.Outcomes["rebind"].Failure == FailureKind.Refused
-                    && Entry(world, t46) == "Stvw|b|51.20403"
+                result.Outcomes["rebind"].Applied
+                    && t46.Segment == segment
+                    && Entry(world, t46) == "0 entries"
                     && Kept(world, t46) == "T|True|46|46|post-mesh"
                     && result.Outcomes["keep"].Applied
                     && Entry(world, t47) == "Stvw|a|9",
-                "unresolved track refused and isolated: " + marker
+                "a post without its track loads unregistered: " + marker
             );
         }
     }
@@ -357,7 +364,7 @@ static class MilepostTests
     {
         var (world, t46, t47, scene) = Setup();
         var failed = new PatchEngine(scene).Apply(
-            Doc(Item("dependent", Bind(Detach), T47, "[\"base\"]") + "," + Item("base", Bind(At("Smissing", "a", 1))))
+            Doc(Item("dependent", Bind(Detach), T47, "[\"base\"]") + "," + Item("base", Bind(At("Smissing", "c", 1))))
         );
         Assert(
             !failed.Outcomes["dependent"].Applied

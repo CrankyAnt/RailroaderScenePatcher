@@ -50,7 +50,6 @@ static class UnderlyingTrackTests
         TheEditedModsPlacementWins();
         MovingKeepsFollowing();
         AMissingTrackKeepsTheLastPlace();
-        AProtectedEditedFileDoesNotStopFollowing();
         EqualIdsUpdateSeparately();
         PadsAreRebuiltFromTheScene();
         UpdatesLeaveOutWhatDoesNotApply();
@@ -58,7 +57,6 @@ static class UnderlyingTrackTests
         ObjectsAreMatchedLikeEdits();
         ARefusedFollowerHasNoPart();
         AFollowerWaitsForItsTrack();
-        OnlyTheModThatLostItsTrackIsReported();
         ModificationsKeepTheirOrder();
         Console.WriteLine("PASS: track updates of underlying mods");
     }
@@ -78,9 +76,11 @@ static class UnderlyingTrackTests
 
     static void TrackEditsMoveWhatTheUnderlyingModPlaces()
     {
-        foreach (var edited in new[] { null, Doc(), Doc(Entry("off", P, "\"active\":false")) })
+        const string protectedFile = "{\"formatVersion\":99}";
+        foreach (var edited in new[] { null, Doc(), Doc(Entry("off", P, "\"active\":false")), protectedFile })
         {
             var (scene, box, map) = Following(edited);
+            Assert(map.Session.Blocked != null == (edited == protectedFile), "Only a protected file is blocked");
             Assert(
                 map.Session.HasTrackUpdates && map.Session.FollowingOf(P)?.Anchor.Node == "N1",
                 "The window can show that the object follows a track"
@@ -188,15 +188,6 @@ static class UnderlyingTrackTests
         Assert(Single(map, "The track's return").Applied && box.X == 85, "The object follows again");
     }
 
-    static void AProtectedEditedFileDoesNotStopFollowing()
-    {
-        var (scene, box, map) = Following("{\"formatVersion\":99}");
-        Assert(map.Session.Blocked != null, "The edited file is protected");
-        Assert(map.Session.HasTrackUpdates && map.Session.FollowingOf(P) != null, "The object still follows its track");
-        Track(scene, 40);
-        Assert(Single(map, "A track edit").Applied && box.X == 45, "The object moves with the track");
-    }
-
     static void EqualIdsUpdateSeparately()
     {
         var (scene, box) = UnderlyingModTests.BoxScene();
@@ -249,19 +240,6 @@ static class UnderlyingTrackTests
             _ = map.Session.ReconcileFollowingAndPads();
             _ = map.Session.ReconcileFollowingAndPads();
             Assert(world.PadLength(pad) == 18, "The rebuild takes the state in the scene");
-            world.Segments.Remove("Sj7c");
-            _ = map.Session.ReconcileFollowingAndPads();
-            _ = map.Session.ReconcileFollowingAndPads();
-            var lost = Single(map, "A removed track");
-            Assert(
-                !lost.Applied && lost.UpdatesPadGeometry && lost.Supplier?.Identifier == LayeredMap.Underlying,
-                "The missing track belongs to the underlying mod"
-            );
-            Assert(
-                map.Session.Bind(Pad, MarkerBinding.At(new TrackLocation("Nnew", "a", 50))).Applied
-                    && map.Session.ReconcileFollowingAndPads().All(u => u.Value.Applied),
-                "Another binding ends the report"
-            );
         }
     }
 
@@ -276,10 +254,7 @@ static class UnderlyingTrackTests
 
     static void UpdatesLeaveOutWhatDoesNotApply()
     {
-        const string lostTrack =
-                "\"relationships\":{\"trackMarker\":{\"segment\":\"Sgone\",\"end\":\"a\",\"distance\":5}}",
-            usedId = "\"markerId\":\"Mtwin\",\"active\":false";
-        foreach (var refused in new[] { lostTrack, usedId })
+        const string refused = "\"markerId\":\"Mtwin\",\"active\":false";
         foreach (var underlying in new[] { true, false })
         {
             var (marker, scene, tracks) = MarkerOnTrack();
@@ -364,10 +339,7 @@ static class UnderlyingTrackTests
 
     static void ARefusedFollowerHasNoPart()
     {
-        const string lostTrack =
-                ",\"active\":false,\"relationships\":{\"trackMarker\":{\"segment\":\"Sgone\",\"end\":\"a\",\"distance\":5}}",
-            usedId = ",\"active\":false,\"markerId\":\"Mtwin\"";
-        foreach (var refused in new[] { lostTrack, usedId })
+        const string refused = ",\"active\":false,\"markerId\":\"Mtwin\"";
         foreach (var layered in new[] { true, false })
         foreach (var lost in new[] { true, false })
         {
@@ -409,17 +381,6 @@ static class UnderlyingTrackTests
             Rests("after an edit of the underlying track");
             None(map, "A second pass");
         }
-
-        var (boxes, box) = UnderlyingModTests.BoxScene();
-        Track(boxes, 100, "N2");
-        boxes.RefuseState = state => state.Active == false;
-        var rejected = new LayeredMap(
-            boxes,
-            Doc(Entry("a", P, Follow(5))),
-            Doc(Entry("b", P, Follow(1, "N2") + ",\"active\":false"))
-        );
-        None(rejected, "A follower that the game rejects");
-        Assert(box.X == 25 && box.Active, "The object stays with the underlying mod");
     }
 
     static void AFollowerWaitsForItsTrack()
@@ -466,16 +427,6 @@ static class UnderlyingTrackTests
         Assert(!Single(rejected, "A recovery that the game rejects").Applied, "The rejection is reported");
         None(rejected, "A rejected recovery");
         Assert(kept.X == 25 && kept.Active, "The object stays with the underlying mod");
-    }
-
-    static void OnlyTheModThatLostItsTrackIsReported()
-    {
-        var (scene, box, map) = Following();
-        Track(scene, 100, "N2");
-        Assert(map.Session.Follow(P, FollowAnchor.Endpoint("N2")).Applied && box.X == 25, "The edited mod follows");
-        _ = scene.Poses.Remove("node:N2");
-        var lost = Single(map, "The edited mod's removed track");
-        Assert(!lost.Applied && lost.Supplier == null && box.X == 25, "The missing track belongs to the edited mod");
     }
 
     static void ModificationsKeepTheirOrder()

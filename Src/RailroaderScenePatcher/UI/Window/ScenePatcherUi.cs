@@ -985,7 +985,7 @@ internal sealed class ScenePatcherUi
         {
             if (
                 !selected.MarkerOffTrack
-                && !BindingRules.OffTrack(marker, trackBindings.SegmentLengths(marker.Segment), true)
+                && !new TrackReading(marker, trackBindings.SegmentLengths(marker.Segment), TrackMargin.File).OffTrack
             )
                 return;
         }

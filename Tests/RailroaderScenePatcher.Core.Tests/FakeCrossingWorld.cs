@@ -43,6 +43,7 @@ class FakeCrossingWorld : ICrossingCoverageWorld
         ["Snew"] = new List<double> { 600 },
         ["Sother"] = new List<double> { 400 },
         ["Sspur"] = new List<double> { 600 },
+        ["Sother2"] = new List<double> { 600 },
         ["Stwin"] = new List<double> { 100, 100 },
     };
     public readonly Dictionary<string, FakeSpan> Graph = new Dictionary<string, FakeSpan>();

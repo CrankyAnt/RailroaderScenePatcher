@@ -33,6 +33,8 @@ internal sealed class NativeTrackPoses : ITrackPoseScene, ISegmentGeometry, ICon
         }
     }
 
+    public bool HasTrackGraph => Graph.Shared != null;
+
     internal NativeTrackPoses()
     {
         if (!TrackMarkerAccess.HasMarkerLocation)
@@ -78,12 +80,15 @@ internal sealed class NativeTrackPoses : ITrackPoseScene, ISegmentGeometry, ICon
         }
         var at = anchor.Location
             ?? throw new InvalidOperationException("Track " + anchor.Display + " has no track location");
-        var segment = shared.GetSegment(at.Segment);
-        var lengths = segment == null ? Array.Empty<double>() : new double[] { segment.GetLength() };
+        var lengths = LengthsIn(shared, at.Segment);
         if (TrackLocationRule.Problem(at, lengths) is { } problem)
             throw new InvalidPatchDefinitionException(problem);
         at = TrackLocationRule.InGame(at, lengths);
-        var native = new Location(segment, (float)at.Distance, at.End == "a" ? TrackSegment.End.A : TrackSegment.End.B);
+        var native = new Location(
+            shared.GetSegment(at.Segment),
+            (float)at.Distance,
+            at.End == "a" ? TrackSegment.End.A : TrackSegment.End.B
+        );
         var result = shared.GetPositionRotation(native);
         return Pose(result.Position, result.Rotation, anchor);
     }
@@ -142,7 +147,12 @@ internal sealed class NativeTrackPoses : ITrackPoseScene, ISegmentGeometry, ICon
     public IReadOnlyList<double> SegmentLengths(string segmentId)
     {
         var shared = Graph.Shared ?? throw new InvalidOperationException("The track graph is unavailable");
-        var segment = String.IsNullOrWhiteSpace(segmentId) ? null : shared.GetSegment(segmentId);
+        return LengthsIn(shared, segmentId);
+    }
+
+    internal static IReadOnlyList<double> LengthsIn(Graph graph, string segmentId)
+    {
+        var segment = String.IsNullOrWhiteSpace(segmentId) ? null : graph.GetSegment(segmentId);
         return segment == null ? Array.Empty<double>() : new double[] { segment.GetLength() };
     }
 

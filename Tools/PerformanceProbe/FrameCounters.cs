@@ -16,6 +16,7 @@ namespace PerformanceProbe;
 internal sealed class FrameCounters
 {
     const string StepPrefix = "loop:";
+    const long Missing = long.MinValue;
     const int NamesLimit = 512,
         FramesPerSecondLimit = 400;
 
@@ -185,8 +186,10 @@ internal sealed class FrameCounters
         foreach (var series in counters)
         {
             var recorder = series.Recorder;
-            if (recorder.Valid && recorder.Count > 0)
-                series.Values[count] = series.Floating ? (long)recorder.LastValueAsDouble : recorder.LastValue;
+            series.Values[count] =
+                !recorder.Valid || recorder.Count == 0 ? Missing
+                : series.Floating ? (long)recorder.LastValueAsDouble
+                : recorder.LastValue;
         }
         count++;
     }
@@ -226,7 +229,9 @@ internal sealed class FrameCounters
                     {
                         ["name"] = s.Name,
                         ["unit"] = s.Unit,
-                        ["values"] = new JArray(s.Values.Take(count)),
+                        ["values"] = new JArray(
+                            s.Values.Take(count).Select(v => v == Missing ? JValue.CreateNull() : new JValue(v))
+                        ),
                     })
             ),
         };

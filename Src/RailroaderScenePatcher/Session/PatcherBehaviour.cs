@@ -2089,6 +2089,7 @@ internal sealed class PatcherBehaviour : MonoBehaviour, IDisposable
         nextTrackUpdate = Time.unscaledTime + 0.25f;
         try
         {
+            ConstructionSegmentNative.ReconcileSegments();
             if (!attachment.Session.HasTrackUpdates)
             {
                 problemStamp = null;

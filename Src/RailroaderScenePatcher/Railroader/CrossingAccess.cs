@@ -137,6 +137,9 @@ internal static class CrossingAccess
     internal static void SetRenderers(CurveMeshBuilderBase builder, Renderer[]? renderers) =>
         builder._renderers = renderers;
 
+    internal static void KeepWithoutMesh(CurveMeshBuilderBase builder) =>
+        SetRenderers(builder, Array.Empty<Renderer>());
+
     [MethodImpl(MethodImplOptions.NoInlining)]
     internal static CullingManager.Token? CullingToken(CurveMeshBuilderBase? builder) =>
         builder != null ? builder._cullingToken : null;

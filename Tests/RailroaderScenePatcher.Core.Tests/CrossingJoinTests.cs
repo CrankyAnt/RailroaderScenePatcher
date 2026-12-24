@@ -313,12 +313,11 @@ static class CrossingJoinTests
         noTrack.Coverage.Segments.Remove("Sspur");
         var result = noTrack.Join();
         Assert(
-            !result.Outcomes["siding"].Applied
-                && result.Outcomes["siding"].Failure == FailureKind.Refused
-                && result.Outcomes["reroute"].Applied
-                && noTrack.OwnedSpans.Count == 3
-                && noTrack.Crossing.Circuits.Count == 2,
-            "Missing track refuses only addition on that peer"
+            Applied(result)
+                && noTrack.Crossing.Circuits.Count == host.Crossing.Circuits.Count
+                && !noTrack.Coverage.Detects(noTrack.Crossing, "Sspur", 300)
+                && noTrack.Coverage.Detects(noTrack.Crossing, "Snew", 300),
+            "A missing track costs that peer only the detection on it: " + Errors(result)
         );
         var twin = new World();
         twin.Local.Enter("map", new object());

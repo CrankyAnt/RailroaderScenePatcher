@@ -12,8 +12,9 @@ namespace RailroaderScenePatcher.Core.Families.Crossings;
 
 public sealed class DetectionSpan
 {
-    public DetectionSpan(string id, TrackLocation lower, TrackLocation upper)
+    public DetectionSpan(string id, TrackLocation lower, TrackLocation upper, TrackMargin margin = TrackMargin.Game)
     {
+        Margin = margin;
         Id = id;
         Lower = lower ?? throw new ArgumentNullException(nameof(lower));
         Upper = upper ?? throw new ArgumentNullException(nameof(upper));
@@ -32,7 +33,7 @@ public sealed class DetectionSpan
     public TrackLocation? Lower { get; }
     public TrackLocation? Upper { get; }
     public string? Error { get; }
-    public bool SetByFile { get; set; }
+    public TrackMargin Margin { get; }
 }
 
 public interface IDetectionTrack
@@ -168,7 +169,9 @@ public static class CircuitSpanChecks
     {
         var found = new List<DetectionFault>();
         var existing = new List<string>();
-        var faults = new List<string>();
+        var unrouted = new List<string>();
+        var lostRoles = new List<string>();
+        var lostCauses = new List<string>();
         var notes = new List<string>();
         var named = circuit != null && !String.IsNullOrWhiteSpace(circuit.Value.Id) ? circuit : null;
         var title = CircuitSpanProblems.Title(named, circuitName, index);
@@ -192,21 +195,41 @@ public static class CircuitSpanChecks
             }
             if (named == null)
                 continue;
-            var unresolved = CircuitSpanProblems.UnresolvedFault(title, role, lower.Segment, upper.Segment, segments);
-            if (unresolved != null)
+            void Lost(DetectionFaultKind kind, double? segmentLength, params string[] causes)
             {
-                Found(DetectionFaultKind.MissingSegment);
-                existing.Add(unresolved);
+                Found(kind, segmentLength);
+                if (!lostRoles.Contains(role))
+                    lostRoles.Add(role);
+                lostCauses.AddRange(causes.Except(lostCauses).ToArray());
             }
+            var missing = CircuitSpanProblems.MissingTrack(lower.Segment, upper.Segment, segments);
+            if (missing.Length != 0)
+                Lost(DetectionFaultKind.MissingSegment, null, missing);
             if (segments == null || track == null)
                 continue;
             try
             {
-                faults.AddRange(
-                    SpanFaults(title, role, lower, upper, span.SetByFile, segments, track, (kind, length) =>
-                        Found(kind, length)
+                foreach (
+                    var (at, kind) in new[]
+                    {
+                        (lower, DetectionFaultKind.LowerEndOutsideSegment),
+                        (upper, DetectionFaultKind.UpperEndOutsideSegment),
+                    }
+                )
+                    if (
+                        Measurable(at, segments, track, out var length)
+                        && new TrackReading(at, new[] { length }, span.Margin).OffTrack
                     )
-                );
+                        Lost(kind, length, CircuitSpanProblems.ShortTrack(at.Segment, length));
+                if (
+                    Measurable(lower, segments, track, out _)
+                    && Measurable(upper, segments, track, out _)
+                    && !track.HasRoute(lower, upper)
+                )
+                {
+                    Found(DetectionFaultKind.NoRoute);
+                    unrouted.Add(CircuitSpanProblems.NoRoute(title, role));
+                }
             }
             catch (Exception e)
             {
@@ -214,6 +237,8 @@ public static class CircuitSpanChecks
                 notes.Add(Unavailable(CircuitSpanProblems.SpanName(title, role), e));
             }
         }
+        if (lostRoles.Count != 0)
+            existing.Add(CircuitSpanProblems.LostTrack(title, lostRoles, lostCauses));
         if (refusal != null)
         {
             var reason =
@@ -221,74 +246,17 @@ public static class CircuitSpanChecks
             return new DetectionFindings(
                 found,
                 Enumerable.Empty<InspectionProblem>(),
-                existing.Concat(faults).Select(f => f + reason),
+                existing.Concat(unrouted).Select(f => f + reason),
                 notes
             );
         }
         var problems = existing
-            .Concat(faults)
+            .Concat(unrouted)
             .Select(fault => new InspectionProblem(
                 fault + " " + CircuitSpanProblems.Recovery(named, title, lastDetecting),
                 InspectionProblemKind.CrossingDetection
             ));
         return new DetectionFindings(found, problems, Enumerable.Empty<string>(), notes);
-    }
-
-    static List<string> SpanFaults(
-        string title,
-        string role,
-        TrackLocation lower,
-        TrackLocation upper,
-        bool setByFile,
-        ISet<string> segments,
-        IDetectionTrack track,
-        Action<DetectionFaultKind, double?> fault
-    )
-    {
-        var name = CircuitSpanProblems.Sentence(CircuitSpanProblems.SpanName(title, role));
-        var found = new List<string>();
-        foreach (
-            var end in new[]
-            {
-                new KeyValuePair<string, TrackLocation>("lower", lower),
-                new KeyValuePair<string, TrackLocation>("upper", upper),
-            }
-        )
-        {
-            var at = end.Value;
-            if (
-                !Measurable(at, segments, track, out var length)
-                || !BindingRules.OffTrack(at, new[] { length }, setByFile)
-            )
-                continue;
-            fault(
-                ReferenceEquals(at, lower)
-                    ? DetectionFaultKind.LowerEndOutsideSegment
-                    : DetectionFaultKind.UpperEndOutsideSegment,
-                length
-            );
-            found.Add(
-                name
-                    + " has its "
-                    + end.Key
-                    + " end at "
-                    + ReferenceReadout.Location(at, ReferenceStatus.Observed)
-                    + ", outside its track segment. The segment is "
-                    + ReferenceReadout.Metres(length)
-                    + " long. This span can't detect trains until both ends are on their segments."
-            );
-        }
-        if (!Measurable(lower, segments, track, out _) || !Measurable(upper, segments, track, out _))
-            return found;
-        if (!track.HasRoute(lower, upper))
-        {
-            fault(DetectionFaultKind.NoRoute, null);
-            found.Add(
-                name
-                    + " has no connected track between its ends. The game treats this span as zero length, so it can't detect trains."
-            );
-        }
-        return found;
     }
 
     static bool Measurable(TrackLocation at, ISet<string> segments, IDetectionTrack track, out double length)

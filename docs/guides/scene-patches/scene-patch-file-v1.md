@@ -56,7 +56,7 @@ The key in `modifications` is the modification ID. An `id` member inside a modif
 | `markerId` | string | Optional. Sets a replacement ID for a supported scene marker or a marker ID for a mod object that's a scene marker. Requires patcher 0.5.0 or later. See Replacement ID below and [Mod objects](#mod-objects). |
 | `partMarkerIds` | array | Optional, in a mod object only. The marker IDs of the crossing pads of a duplicated crossing; see [Mod objects](#mod-objects). |
 | `partTrackLocations` | array | Optional for a mod object made from a crossing. Lists the pads' starting track locations in the same order as `partMarkerIds`. |
-| `placement` | object | Optional. A fixed placement contains `mode`, `position`, and `rotation`. If the part can join or leave a group, it can also contain `separatePart`. A following placement contains `mode`, `anchor`, `offset`, and `rotation`. See Placement below. |
+| `placement` | object | Optional. A fixed placement contains `mode`, `position`, and `rotation`. If the part can join or leave a group, it can also contain `separatePart`. A following placement contains `mode`, `anchor`, `offset`, and `rotation`, and can also contain `lastPlace`. See Placement below. |
 | `active` | boolean | Optional. `false` disables the object, `true` enables it. Generic activity requires patcher 0.2.0 or later; track-marker activity requires 0.5.0 or later. |
 | `relationships` | object | Optional. Explicit relationship settings; see Relationships below. Requires patcher 0.5.0 or later. |
 | `starterPlacement` | object | Optional. Sets a starter placement marker's track location, whether its starting cars are a wreck, or both. See Starter placement below. Requires patcher 0.5.0 or later. |
@@ -137,7 +137,7 @@ The mod object's `placement` is where the patcher builds the crossing. A later c
 
 Duplicating a crossing without signals creates one mod object with crossbucks and pads. Whistle signs stay with the source. Use `UnityEngine.Transform` as `component` and `crossing-object-v1` as `structure` in both `source` and `target`. The structure distinguishes the crossing from a group with the same component. For a shared path, such as the three crossings under `World/Roads Bryson/Old River Rd`, use the source pad's `padMarkerId`. Assign the copied pads' IDs in `partMarkerIds`. Target a copied crossbuck or pad at its path below the mod object's path. The whole crossing accepts `placement`. Edit the parts for activity and track bindings. See [Crossing without signals](#crossing-without-signals).
 
-When you place a mod object made from a crossing, the game looks for track near each pad. The patcher writes one `segment`, `end`, and `distance` object to `partTrackLocations` for each entry in `partMarkerIds`. If the file omits `partTrackLocations`, give the pads track bindings in separate modifications. To change one of those bindings in the editor, rebind the pad itself.
+When you place a mod object made from a crossing, the game looks for track near each pad. The patcher writes one `segment`, `end`, and `distance` object to `partTrackLocations` for each entry in `partMarkerIds`. If the file omits `partTrackLocations`, give the pads track bindings in separate modifications. To change one of those bindings in the editor, rebind the pad itself. While a pad's segment is gone or too short, the pad has no mesh. The rest of the crossing still loads.
 
 A mod object made from a crossing pad has its own `markerId`. **Place** requires track near the pad. When you place the pad, Scene Patcher writes the track location the game finds to `relationships.trackMarker`. The target uses `crossing-pad-v1`. The mod object sits outside the crossing that contains its source, under the same parent as the crossing. Its path starts with the crossing's parent path, followed by the pad's name and the mark.
 
@@ -241,6 +241,7 @@ A following placement moves the object with its follow anchor, a track location 
 | `anchor` | object | Required. The follow anchor. Its `type` names what the object follows; the other members depend on the type. |
 | `offset` | array | Required. Three finite numbers in meters, in the follow anchor's frame. |
 | `rotation` | array | Required. Four finite numbers, a nonzero quaternion applied after the follow anchor's rotation. |
+| `lastPlace` | object | Optional. Where the object stands if its track is gone when the world loads. Include exactly `position`, three finite numbers in map coordinates, and `rotation`, four finite numbers that represent a unit quaternion. The editor writes it when you start following, change the offset, or save. |
 
 Format version 1 supports the anchor type `track`. A track anchor has one of two forms.
 
@@ -252,7 +253,8 @@ Format version 1 supports the anchor type `track`. A track anchor has one of two
   "mode": "following",
   "anchor": { "type": "track", "segment": "<segment ID>", "end": "a", "distance": 12.5 },
   "offset": [0, 0, 2],
-  "rotation": [0, 0, 0, 1]
+  "rotation": [0, 0, 0, 1],
+  "lastPlace": { "position": [4348.7, 527.3, 5211.1], "rotation": [0, 0, 0, 1] }
 }
 ```
 
@@ -269,7 +271,7 @@ When it applies a modification with a track anchor, the engine reads the track's
 
 The object's position is the track position plus `offset` rotated by the track rotation. Its rotation is the track rotation followed by `rotation`. Applying the same scene patch file again produces the same placement. Offsets don't accumulate.
 
-If the segment or node is missing or the distance lies outside the segment, the modification fails before moving the object. The patcher uses only the stored anchor. Each application uses the track's current position and rotation with the stored `offset` and `rotation`.
+If the segment or node is missing or the distance lies outside the segment when the world loads, the patcher places the object at `lastPlace`, and **Problems** lists the object. Without `lastPlace`, the modification fails before moving the object. A track edit alone doesn't change `lastPlace` until the next Save, which stores where the object stands. The patcher uses only the stored anchor. Each application uses the track's current position and rotation with the stored `offset` and `rotation`.
 
 In the native map editor, the patcher applies the edited mod's scene patch file and the files of the mods that own your map's layers. It moves their following objects when their track moves. See [Follow a track or endpoint](following-track.md). In play, the patcher evaluates the track for every applicable scene patch file at world load.
 
@@ -297,7 +299,7 @@ A `trackMarker` reference is an object with exactly these members:
 
 A detach object contains only `detach` with the value `true`. `null`, `{}`, `false`, and a detach mixed with reference fields are invalid. Unknown relationship kinds and unknown fields inside `trackMarker` make the modification unsupported; the engine preserves and does not execute it. The target must resolve to an object whose adapter supports the relationship. The patcher refuses a relationship on any other object instead of ignoring it.
 
-The patcher checks the reference before changing anything. It fails the modification if the segment is missing, the ID matches more than one segment, or the distance is outside the segment. The object keeps its relationship and registration.
+The patcher checks the reference before changing anything. If the segment is missing, the ID matches more than one segment, or the distance is outside the segment when the world loads, the object gets the reference from the file but no registration in the track graph, and **Problems** lists it. The modification's other settings still apply. In the editor, the patcher refuses a new reference with such a fault, and the object keeps its relationship and registration.
 
 ### Crossing coverage
 
@@ -319,7 +321,7 @@ An omitted circuit keeps its effective coverage. Omitting `crossingCoverage` kee
 
 The modification fails as an invalid definition if `crossingCoverage`, `circuits`, or `additions` is empty or isn't an object, or if a circuit or addition key is empty or only whitespace. The engine preserves the modification and still applies the others. A repeated key inside `circuits` or `additions` is a repeated property name, which rejects the whole scene patch file as described under Scene patch file fields above.
 
-The patcher checks every entry before changing the crossing. The circuit must exist, each segment must resolve once, each distance must lie inside its segment, and every span must have length. The resulting coverage must still include at least one detecting circuit. If a check fails, coverage stays as it was.
+The patcher checks every entry before changing the crossing. The circuit must exist, each segment must resolve once, each distance must lie inside its segment, and every span must have length. The resulting coverage must still include at least one detecting circuit. If a check fails, coverage stays as it was. Circuits in the file whose track is gone when the world loads are the exception. They stay in place without detecting trains, **Problems** lists them, and the modification's other settings still apply, even if no other circuit detects trains. A span doesn't detect trains while the segment at either of its ends is missing.
 
 Unknown fields in `crossingCoverage` or an entry make the modification unsupported. An entry with `detach` and span fields, `"detach": false`, an entry that is not an object, and a partial set of spans are invalid.
 
@@ -335,7 +337,7 @@ The supplying mod's identifier and the addition ID identify the addition across 
 
 The three spans define the track and distance that get detection. The patcher uses the locations in the entry. An addition accepts no `detach` member. Remove the entry to remove the addition.
 
-Before changing anything, the engine checks an addition's selected tracks. Each segment must exist exactly once, each distance must lie inside its segment, and no span may have zero length. An addition counts toward the requirement that a crossing keep at least one detecting circuit. The engine refuses a scene patch file result that leaves no detecting circuit or addition.
+Before changing anything, the engine checks an addition's selected tracks. Each segment must exist exactly once, each distance must lie inside its segment, and no span may have zero length. An addition counts toward the requirement that a crossing keep at least one detecting circuit. The engine refuses a scene patch file result that leaves no detecting circuit or addition. An addition in the file whose track is gone when the world loads is an exception. It stays without detecting trains, **Problems** lists it, and the modification's other settings still apply, even if nothing else detects trains.
 
 For each addition, the patcher builds a circuit with three owned spans, registers the spans in the track graph, and puts the circuit after the native circuits. The scoped identity determines added circuit order. Within a mod, the patcher sorts by addition ID in ordinal order. When applying the file again, it keeps the circuit and any span whose track is unchanged. For changed roles, it replaces the spans. Removing an addition removes the circuit and unregisters and destroys its spans. Native circuits and other additions keep their state.
 
@@ -809,11 +811,11 @@ The comparison runs when the game regains focus and when you click **Refresh** o
 | `{ "segments": [<segment ID>, ...] }` | Replaces the construction segments with exactly these segments. |
 | `{ "detach": true }` | Fails before changing anything: a construction without segments has no meaning. |
 
-`segments` lists at least one segment ID, each once, in any order. The native map editor's Save writes them in ordinal order. The modification fails before changing anything if a segment is missing from the loaded track or more than one loaded segment carries its ID. The message names that segment, and the patcher never substitutes another one. This also applies when the list matches the construction's native segments. The modification also fails on any other target, including a plate girder bridge or a part of a construction.
+`segments` lists at least one segment ID, each once, in any order. The native map editor's Save writes them in ordinal order. If a segment is missing from the loaded track, or more than one loaded segment carries its ID, when the world loads, the construction gets the IDs from the file, and **Problems** lists the segment. The modification's other settings still apply. In the editor, the patcher refuses a new list with such a segment and names it. The patcher never substitutes another segment. The modification fails on any other target, including a plate girder bridge or a part of a construction.
 
-The patcher writes the segment IDs and clears the controller's cached segments. If all segments exist and the controller is enabled, it updates visibility. Otherwise the parts keep their visibility until reload. After the write, the patcher verifies the IDs. It skips the write when the segments already match. If verification fails or the write throws, the patcher restores the pre-edit segments. Incomplete cleanup blocks further operations until **Recheck** verifies the state or the world reloads. Removing the modification restores the native segments.
+The patcher writes the segment IDs and gives the controller the segments that exist. If all segments exist and the controller is enabled, it updates visibility. Otherwise the parts keep their visibility, and a later update by the controller uses only the segments that exist. When all segments exist again in the Map Editor, the patcher updates visibility. After the write, the patcher verifies the IDs. It skips the write when the segments already match. If verification fails or the write throws, the patcher restores the pre-edit segments. Incomplete cleanup blocks further operations until **Recheck** verifies the state or the world reloads. Removing the modification restores the native segments.
 
-At world load, the patcher defers the controller's update if a native segment is missing and the last acceptable setting in load order supplies a complete replacement set on the loaded track. The game runs a deferred update one frame after the patcher applies the scene patch files. In Railroader 0.6.3, Bryson Bridge 1 loaded without the stale-segment error after repair and showed or hid parts as the new segment's construction state changed. See [repair the construction segments of a rail bridge](repairing-construction-segments.md) for the cases where the native error still occurs.
+At world load, the patcher defers the controller's update if a native segment is missing and any applicable setting supplies a complete set on the loaded track. The construction gets the last set in load order, even if a segment in that set is missing. The game runs a deferred update one frame after the patcher applies the scene patch files. In Railroader 0.6.3, Bryson Bridge 1 loaded without the stale-segment error after repair and showed or hid parts as the new segment's construction state changed. See [repair the construction segments of a rail bridge](repairing-construction-segments.md) for the cases where the native error still occurs.
 
 ### Canonical order
 

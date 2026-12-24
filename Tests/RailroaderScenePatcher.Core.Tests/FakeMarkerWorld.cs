@@ -334,6 +334,8 @@ class FakeMarkerWorld : ITrackMarkerWorld
         Add(m);
     }
 
+    internal bool OnTrack(FakeMarker m) => Valid(m);
+
     bool Valid(FakeMarker m) =>
         !String.IsNullOrEmpty(m.Segment)
         && Segments.TryGetValue(m.Segment, out var l)

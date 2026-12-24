@@ -40,100 +40,92 @@ static class ConstructionSegmentTests
 
     static void FileRoutesRefuseADetach()
     {
-        foreach (
-            var (relationship, isDetach) in new[]
-            {
-                ("{\"detach\":true}", true),
-                ("{\"segments\":[\"S-gone\"]}", false),
-            }
-        )
+        const string relationship = "{\"detach\":true}";
+        var f = Split();
+        var store = new Store();
+        var mapEditor = new NativeMapEditor();
+        var session = new PatchEditingSession(f.Engine, mapEditor, store);
+        mapEditor.Session = session;
+        string Now() => String.Join(",", f.World.SegmentsOf[f.Bridge1].OrderBy(x => x, StringComparer.Ordinal));
+        store.Patch = Doc(Segments("bad", Bryson, relationship));
+        session.CheckFileVersion();
+        var used = session.UseFileVersion(session.ObservedVersion);
+        var outcome = session.LastVersionApplication?.Outcomes?["bad"];
+        Assert(
+            used.Applied
+                && outcome != null
+                && !outcome.Applied
+                && outcome.Failure == FailureKind.Refused
+                && f.World.SegmentWrites == 0
+                && Now() == "S-bryson"
+                && outcome.Error == ConstructionSegmentRule.NoDetach,
+            "Use file version refuses " + relationship + " before mutation"
+        );
+        var afterUse = session.Outstanding(mapEditor.NativeDirty).ToArray();
+        var dirtyAfterUse = mapEditor.IsDirty;
+        Assert(
+            session.Remove(GroupId(Bryson)).Applied
+                && Now() == "S-bryson"
+                && !session.HasConstructionSegments(GroupId(Bryson))
+                && mapEditor.IsDirty,
+            "Remove removes refused modification"
+        );
+        mapEditor.Undo();
+        Assert(
+            session.IncompleteOperation == null
+                && Now() == "S-bryson"
+                && f.World.SegmentWrites == 0
+                && session.HasConstructionSegments(GroupId(Bryson))
+                && mapEditor.IsDirty == dirtyAfterUse
+                && session.Outstanding(mapEditor.NativeDirty).SequenceEqual(afterUse),
+            "Undo puts refused modification back with matching persistence"
+        );
+        mapEditor.Redo();
+        Assert(
+            session.IncompleteOperation == null
+                && Now() == "S-bryson"
+                && !session.HasConstructionSegments(GroupId(Bryson))
+                && mapEditor.IsDirty,
+            "Redo removes it again"
+        );
+        Assert(
+            session
+                .Edit(GroupId(Almond), new Placement(new[] { 3500.0, 540, 4400 }, new[] { 0.0, 0, 0, 1 }), null)
+                .Applied,
+            "Later edit applies"
+        );
+        for (var round = 0; round < 3; round++)
         {
-            var f = Split();
-            var store = new Store();
-            var mapEditor = new NativeMapEditor();
-            var session = new PatchEditingSession(f.Engine, mapEditor, store);
-            mapEditor.Session = session;
-            string Now() => String.Join(",", f.World.SegmentsOf[f.Bridge1].OrderBy(x => x, StringComparer.Ordinal));
-            store.Patch = Doc(Segments("bad", Bryson, relationship));
-            session.CheckFileVersion();
-            var used = session.UseFileVersion(session.ObservedVersion);
-            var outcome = session.LastVersionApplication?.Outcomes?["bad"];
-            Assert(
-                used.Applied
-                    && outcome != null
-                    && !outcome.Applied
-                    && outcome.Failure == FailureKind.Refused
-                    && f.World.SegmentWrites == 0
-                    && Now() == "S-bryson"
-                    && (!isDetach || outcome.Error == ConstructionSegmentRule.NoDetach),
-                "Use file version refuses " + relationship + " before mutation"
-            );
-            var afterUse = session.Outstanding(mapEditor.NativeDirty).ToArray();
-            var dirtyAfterUse = mapEditor.IsDirty;
-            Assert(
-                session.Remove(GroupId(Bryson)).Applied
-                    && Now() == "S-bryson"
-                    && !session.HasConstructionSegments(GroupId(Bryson))
-                    && mapEditor.IsDirty,
-                "Remove removes refused modification"
-            );
             mapEditor.Undo();
-            Assert(
-                session.IncompleteOperation == null
-                    && Now() == "S-bryson"
-                    && f.World.SegmentWrites == 0
-                    && session.HasConstructionSegments(GroupId(Bryson))
-                    && mapEditor.IsDirty == dirtyAfterUse
-                    && session.Outstanding(mapEditor.NativeDirty).SequenceEqual(afterUse),
-                "Undo puts refused modification back with matching persistence"
-            );
+            mapEditor.Undo();
+            mapEditor.Redo();
             mapEditor.Redo();
             Assert(
-                session.IncompleteOperation == null
-                    && Now() == "S-bryson"
-                    && !session.HasConstructionSegments(GroupId(Bryson))
-                    && mapEditor.IsDirty,
-                "Redo removes it again"
-            );
-            Assert(
-                session
-                    .Edit(GroupId(Almond), new Placement(new[] { 3500.0, 540, 4400 }, new[] { 0.0, 0, 0, 1 }), null)
-                    .Applied,
-                "Later edit applies"
-            );
-            for (var round = 0; round < 3; round++)
-            {
-                mapEditor.Undo();
-                mapEditor.Undo();
-                mapEditor.Redo();
-                mapEditor.Redo();
-                Assert(
-                    session.IncompleteOperation == null && Now() == "S-bryson" && f.World.SegmentWrites == 0,
-                    "Round " + round + " Undo/Redo stays complete"
-                );
-            }
-            mapEditor.Undo();
-            mapEditor.Undo();
-            Assert(
-                session.IncompleteOperation == null
-                    && mapEditor.IsDirty == dirtyAfterUse
-                    && session.Outstanding(mapEditor.NativeDirty).SequenceEqual(afterUse),
-                "Back at file version"
-            );
-            var g = Split();
-            var importStore = new Store();
-            var importEditor = new NativeMapEditor();
-            var importing = new PatchEditingSession(g.Engine, importEditor, importStore);
-            importEditor.Session = importing;
-            importStore.Patch = Doc(Segments("bad", Bryson, relationship));
-            importing.CheckFileVersion();
-            Assert(importing.OpenImport().Applied, "Import opens");
-            var imported = importing.ApplyImport();
-            Assert(
-                !imported.Applied && imported.Failure == FailureKind.Refused && g.World.SegmentWrites == 0,
-                "Import refuses " + relationship + " before mutation"
+                session.IncompleteOperation == null && Now() == "S-bryson" && f.World.SegmentWrites == 0,
+                "Round " + round + " Undo/Redo stays complete"
             );
         }
+        mapEditor.Undo();
+        mapEditor.Undo();
+        Assert(
+            session.IncompleteOperation == null
+                && mapEditor.IsDirty == dirtyAfterUse
+                && session.Outstanding(mapEditor.NativeDirty).SequenceEqual(afterUse),
+            "Back at file version"
+        );
+        var g = Split();
+        var importStore = new Store();
+        var importEditor = new NativeMapEditor();
+        var importing = new PatchEditingSession(g.Engine, importEditor, importStore);
+        importEditor.Session = importing;
+        importStore.Patch = Doc(Segments("bad", Bryson, relationship));
+        importing.CheckFileVersion();
+        Assert(importing.OpenImport().Applied, "Import opens");
+        var imported = importing.ApplyImport();
+        Assert(
+            !imported.Applied && imported.Failure == FailureKind.Refused && g.World.SegmentWrites == 0,
+            "Import refuses " + relationship + " before mutation"
+        );
     }
 
     static void StaleRefusalLeavesAMissingTargetIncomplete()
@@ -217,6 +209,7 @@ static class ConstructionSegmentTests
         StaleRefusalLeavesAMissingTargetIncomplete();
         AnUnsortedSegmentListIsSavedOnce();
         ElaControllerPlacementAndSegmentsAreIndependent();
+        AMovedBridgeKeepsItsPlaceWithoutItsSegments();
         Console.WriteLine("PASS: construction segments");
     }
 
@@ -387,6 +380,83 @@ static class ConstructionSegmentTests
         );
     }
 
+    static void AMovedBridgeKeepsItsPlaceWithoutItsSegments()
+    {
+        double[] place =  { 3500, 540, 4400 },
+            upright =  { 0, 0, 0, 1 },
+            moved =  { 3600, 540, 4400 };
+        string[] other =  { "S-other" },
+            replacement =  { "S-new" };
+        foreach (var separate in new[] { false, true })
+        foreach (var remove in new[] { false, true })
+        {
+            var when =
+                (separate ? "Separate controller" : "Group") + (remove ? ", Remove modification" : ", other segments");
+            var bridges = Split();
+            var scenery = new Scenery();
+            var graph = separate ? scenery.Graph : bridges.World.Graph;
+            graph["S-new"] = 1;
+            SceneCapabilities scene;
+            if (separate)
+            {
+                scene = new SceneCapabilities(() => scenery.MapIds, null);
+                scene.Add(new ConstructionSceneryScene(scenery));
+            }
+            else
+                scene = bridges.Scene;
+            var target = separate
+                ? new TargetIdentity(
+                    SceneName,
+                    Ela,
+                    ConstructionSceneryScene.ComponentType,
+                    ConstructionSceneryScene.Structure
+                )
+                : GroupId(Bryson);
+            var item =
+                "\"m\":{\"target\":"
+                + LayeredMap.TargetJson(target)
+                + ","
+                + FixedPlacement(place, upright)
+                + ",\"relationships\":{\"constructionSegments\":{\"segments\":[\"S-gone\"]}},\"dependsOn\":[]}";
+            var map = new LayeredMap(scene, null, Doc(item));
+            string State()
+            {
+                var state = scene.Read(scene.Resolve(target).Single());
+                return String.Join(",", NotNull(state.Placement).Position)
+                    + " | "
+                    + state.Segments?.Display
+                    + " | "
+                    + map.Session.NotApplied(target)?.Reason
+                    + map.Session.IncompleteOperation;
+            }
+            const string lost = "3500,540,4400 | S-gone | ";
+            for (var load = 0; load < 2; load++)
+            {
+                if (load == 1)
+                    map.Repeat();
+                Assert(State() == lost, when + ", load " + load + ": " + State());
+            }
+            var refused = map.Session.SetConstructionSegments(target, other, null);
+            Assert(!refused.Applied && State() == lost, when + ", a new missing segment is refused: " + State());
+            var edit = map.Session.Edit(target, new Placement(moved, upright), null);
+            Assert(edit.Applied, when + ", move: " + edit.Error);
+            map.MapEditor.Undo();
+            Assert(State() == lost, when + ", Undo of the move: " + State());
+            var repaired = remove
+                ? map.Session.Remove(target)
+                : map.Session.SetConstructionSegments(target, replacement, null);
+            Assert(
+                repaired.Applied && (remove || State() == "3500,540,4400 | S-new | "),
+                when + ": " + repaired.Error + State()
+            );
+            var after = State();
+            map.MapEditor.Undo();
+            Assert(State() == lost, when + ", Undo: " + State());
+            map.MapEditor.Redo();
+            Assert(State() == after, when + ", Redo: " + State());
+        }
+    }
+
     static void RepairInScenePatchEditing()
     {
         var f = Split();
@@ -446,8 +516,6 @@ static class ConstructionSegmentTests
         foreach (
             var (what, path, relationship) in new[]
             {
-                ("missing segment", Bryson, "{\"segments\":[\"S-bryson-a\",\"S-bryson-gone\"]}"),
-                ("ambiguous segment", Bryson, "{\"segments\":[\"S-bryson-a\",\"S-twin\"]}"),
                 ("detach", Bryson, "{\"detach\":true}"),
                 ("duplicate segment", Bryson, "{\"segments\":[\"S-bryson-a\",\"S-bryson-a\"]}"),
                 ("empty set", Bryson, "{\"segments\":[]}"),
@@ -496,14 +564,12 @@ static class ConstructionSegmentTests
                     "Another mod repairs the bridge"
                 );
             var writes = f.World.SegmentWrites;
-            var refused = f.Engine.Apply(stale, "b/stale").Outcomes["stale"];
+            var loaded = f.Engine.Apply(stale, "b/stale").Outcomes["stale"];
             Assert(
-                !refused.Applied
-                    && refused.Failure == FailureKind.Refused
-                    && refused.Error?.Contains("S-bryson") == true
-                    && f.World.SegmentWrites == writes
-                    && f.World.SegmentsOf[f.Bridge1].Length == (repaired ? 2 : 1),
-                "A file that names the split segment is refused, repaired: " + repaired
+                loaded.Applied
+                    && f.World.SegmentWrites == writes + (repaired ? 1 : 0)
+                    && Ids(f.World.SegmentsOf[f.Bridge1]) == "S-bryson",
+                "A later file that names the split segment sets its own list, repaired: " + repaired
             );
         }
         var whole = Split();

@@ -33,6 +33,7 @@ sealed class FakePadWorld : FakeMarkerWorld, ICrossingPadWorld
         public double[]? Origin;
         public bool CullingAligned = true;
         public double Length;
+        public bool Cleared;
     }
 
     readonly Dictionary<FakeMarker, Mesh> meshes = new Dictionary<FakeMarker, Mesh>();
@@ -123,9 +124,10 @@ sealed class FakePadWorld : FakeMarkerWorld, ICrossingPadWorld
                 mesh.CullingAligned,
                 mesh.Curves,
                 mesh.Token,
-                mesh.Length
+                mesh.Length,
+                mesh.Shape == null && !mesh.Cleared
             )
-            : new PadGeometry(null, null, null, true);
+            : new PadGeometry(null, null, null, true, awaitsBuild: true);
     }
 
     public void Generate(object target)
@@ -155,6 +157,14 @@ sealed class FakePadWorld : FakeMarkerWorld, ICrossingPadWorld
             Token = text == null || TokenUnavailable ? null : Curves(m),
         };
     }
+
+    public void ClearGeometry(object target)
+    {
+        Mutations++;
+        meshes[(FakeMarker)target] = new Mesh { Cleared = true };
+    }
+
+    public void Unbuilt(FakeMarker m) => meshes.Remove(m);
 
     internal IPadBindingPreview Preview(FakeMarker pad) => new DragPreview(this, pad);
 

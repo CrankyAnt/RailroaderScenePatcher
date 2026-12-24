@@ -135,7 +135,7 @@ internal static class TrackMarkerRepairHooks
         catch (Exception e)
         {
             PatcherLog.Warning(
-                "The patcher couldn't put off the game's track group checks: "
+                "The patcher couldn't delay the game's track group checks: "
                     + PatcherLog.Reason(e, useBaseException: true)
             );
         }

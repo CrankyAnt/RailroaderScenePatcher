@@ -15,8 +15,7 @@ internal sealed class NativeTrackBindings : ITrackBindingScene
     public IReadOnlyList<double> SegmentLengths(string segment)
     {
         var graph = Graph.Shared;
-        var found = graph == null ? null : graph.GetSegment(segment);
-        return found == null ? Array.Empty<double>() : new double[] { found.GetLength() };
+        return graph == null ? Array.Empty<double>() : NativeTrackPoses.LengthsIn(graph, segment);
     }
 
     public BindingProposal Propose(double[] mapPosition)

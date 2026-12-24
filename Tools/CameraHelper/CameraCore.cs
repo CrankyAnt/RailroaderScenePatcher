@@ -89,46 +89,71 @@ internal interface ICameraDriveBridge
     void StopDrive();
 }
 
+internal sealed class RoutePoint
+{
+    public readonly double Seconds;
+    public readonly double[] View;
+    public readonly (double FromLeft, double FromTop)? Pointer;
+
+    RoutePoint(double seconds, double[] view, (double FromLeft, double FromTop)? pointer)
+    {
+        Seconds = seconds;
+        View = view;
+        Pointer = pointer;
+    }
+
+    public RoutePoint TurnedFrom(RoutePoint previous)
+    {
+        var turn = (View[3] - previous.View[3]) % 360;
+        if (turn > 180)
+            turn -= 360;
+        if (turn < -180)
+            turn += 360;
+        var view = (double[])View.Clone();
+        view[3] = previous.View[3] + turn;
+        return new RoutePoint(Seconds, view, Pointer);
+    }
+
+    public static RoutePoint? Read(double[]? values) =>
+        values == null || values.Length != 7 && values.Length != 9 || !CameraMath.Finite(values)
+            ? null
+            : new RoutePoint(
+                values[0],
+                values.Skip(1).Take(6).ToArray(),
+                values.Length == 9 ? (values[7], values[8]) : null
+            );
+}
+
 internal sealed class CameraRoute
 {
     public const int MaxPoints = 60000;
     public const double MaxSeconds = 600;
-    readonly double[] t;
-    readonly double[][] v;
-    public double Duration => t[t.Length - 1];
-    public int Count => t.Length;
+    readonly RoutePoint[] points;
+    public double Duration => points[points.Length - 1].Seconds;
+    public int Count => points.Length;
 
-    public bool Recorded => v[0].Length == 8;
+    public bool Recorded => points[0].Pointer != null;
 
-    public CameraRoute(IReadOnlyList<double[]> points)
+    public CameraRoute(IReadOnlyList<double[]> rows)
     {
-        if (points == null || points.Count < 2 || points.Count > MaxPoints)
+        if (rows == null || rows.Count < 2 || rows.Count > MaxPoints)
             throw new InvalidDataException("a route needs 2 to " + MaxPoints + " points");
-        t = new double[points.Count];
-        v = new double[points.Count][];
-        for (int i = 0; i < points.Count; i++)
+        points = new RoutePoint[rows.Count];
+        for (int i = 0; i < rows.Count; i++)
         {
-            var p = points[i];
-            if (p == null || (p.Length != 7 && p.Length != 9) || p.Length != points[0].Length || !CameraMath.Finite(p))
+            if (
+                RoutePoint.Read(rows[i]) is not { } point
+                || i > 0 && point.Pointer.HasValue != points[0].Pointer.HasValue
+            )
                 throw new InvalidDataException(
                     "route point "
                         + i
                         + " must be seconds, x, y, z, yaw, pitch, distance, and in a recording pointer x and y,"
                         + " as finite numbers"
                 );
-            if (i == 0 ? p[0] != 0 : !(p[0] > t[i - 1]))
+            if (i == 0 ? point.Seconds != 0 : !(point.Seconds > points[i - 1].Seconds))
                 throw new InvalidDataException("route seconds must start at 0 and increase (point " + i + ")");
-            t[i] = p[0];
-            v[i] = p.Skip(1).ToArray();
-            if (i > 0)
-            {
-                var turn = (v[i][3] - v[i - 1][3]) % 360;
-                if (turn > 180)
-                    turn -= 360;
-                if (turn < -180)
-                    turn += 360;
-                v[i][3] = v[i - 1][3] + turn;
-            }
+            points[i] = i == 0 ? point : point.TurnedFrom(points[i - 1]);
         }
         if (Duration > MaxSeconds)
             throw new InvalidDataException(
@@ -138,32 +163,32 @@ internal sealed class CameraRoute
 
     double Tangent(int point, int leg, int k)
     {
-        if (v[leg].SequenceEqual(v[leg + 1]))
+        if (points[leg].View.SequenceEqual(points[leg + 1].View))
             return 0;
         int a = Math.Max(0, point - 1),
-            b = Math.Min(t.Length - 1, point + 1);
-        return (v[b][k] - v[a][k]) / (t[b] - t[a]);
+            b = Math.Min(points.Length - 1, point + 1);
+        return (points[b].View[k] - points[a].View[k]) / (points[b].Seconds - points[a].Seconds);
     }
 
     public CameraView At(double seconds, out double vx, out double vz)
     {
         vx = vz = 0;
         if (!(seconds > 0))
-            return View(v[0]);
+            return View(points[0].View);
         if (seconds >= Duration)
-            return View(v[t.Length - 1]);
+            return View(points[points.Length - 1].View);
         int i = Leg(seconds);
         if (Recorded)
             return View(Between(i, seconds));
-        double h = t[i + 1] - t[i],
-            u = (seconds - t[i]) / h,
+        double h = points[i + 1].Seconds - points[i].Seconds,
+            u = (seconds - points[i].Seconds) / h,
             u2 = u * u,
             u3 = u2 * u;
         var value = new double[6];
         for (int k = 0; k < 6; k++)
         {
-            double p0 = v[i][k],
-                p1 = v[i + 1][k],
+            double p0 = points[i].View[k],
+                p1 = points[i + 1].View[k],
                 m0 = Tangent(i, i, k) * h,
                 m1 = Tangent(i + 1, i, k) * h;
             value[k] = (2 * u3 - 3 * u2 + 1) * p0 + (u3 - 2 * u2 + u) * m0 + (-2 * u3 + 3 * u2) * p1 + (u3 - u2) * m1;
@@ -181,28 +206,43 @@ internal sealed class CameraRoute
         return View(value);
     }
 
-    public void PointerAt(double seconds, out double fromLeft, out double fromTop)
+    public (double FromLeft, double FromTop) PointerAt(double seconds)
     {
-        var p =
-            !(seconds > 0) ? v[0]
-            : seconds >= Duration ? v[t.Length - 1]
-            : Between(Leg(seconds), seconds);
-        fromLeft = p[6];
-        fromTop = p[7];
+        var last = points.Length - 1;
+        int leg = !(seconds > 0) ? 0
+            : seconds >= Duration ? last
+            : Leg(seconds),
+            next = Math.Min(last, leg + 1);
+        if (points[leg].Pointer is not { } from || points[next].Pointer is not { } to)
+            throw new InvalidOperationException("the route has no pointer");
+        var u =
+            next == leg || !(seconds > 0)
+                ? 0
+                : (seconds - points[leg].Seconds) / (points[next].Seconds - points[leg].Seconds);
+        return (from.FromLeft + u * (to.FromLeft - from.FromLeft), from.FromTop + u * (to.FromTop - from.FromTop));
     }
 
     int Leg(double seconds)
     {
-        int i = Array.BinarySearch(t, seconds);
-        return i < 0 ? ~i - 1 : i;
+        int low = 0,
+            high = points.Length - 1;
+        while (high - low > 1)
+        {
+            var middle = (low + high) / 2;
+            if (points[middle].Seconds <= seconds)
+                low = middle;
+            else
+                high = middle;
+        }
+        return low;
     }
 
     double[] Between(int leg, double seconds)
     {
-        double u = (seconds - t[leg]) / (t[leg + 1] - t[leg]);
-        var value = new double[v[leg].Length];
+        double u = (seconds - points[leg].Seconds) / (points[leg + 1].Seconds - points[leg].Seconds);
+        var value = new double[points[leg].View.Length];
         for (int k = 0; k < value.Length; k++)
-            value[k] = v[leg][k] + u * (v[leg + 1][k] - v[leg][k]);
+            value[k] = points[leg].View[k] + u * (points[leg + 1].View[k] - points[leg].View[k]);
         return value;
     }
 
@@ -834,17 +874,15 @@ internal sealed class RequestProcessor
 
     void PlacePointer(RouteRun r, double? before)
     {
-        double x,
-            y;
         if (before is { } earlier && commands.Pointer() is { } now)
         {
-            r.Route.PointerAt(earlier, out x, out y);
+            var (x, y) = r.Route.PointerAt(earlier);
             double dx = (now.FromLeft - x) * now.Width,
                 dy = (now.FromTop - y) * now.Height;
             r.MaxPointerErrorPixels = Math.Max(r.MaxPointerErrorPixels, Math.Sqrt(dx * dx + dy * dy));
         }
-        r.Route.PointerAt(r.Elapsed, out x, out y);
-        if (!commands.MovePointer(x, y))
+        var (fromLeft, fromTop) = r.Route.PointerAt(r.Elapsed);
+        if (!commands.MovePointer(fromLeft, fromTop))
             throw new InvalidOperationException("the pointer could not be moved");
     }
 

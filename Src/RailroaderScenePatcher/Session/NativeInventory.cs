@@ -1017,11 +1017,13 @@ internal sealed class NativeInventory : IInspectionScene
                 String.IsNullOrWhiteSpace(segment) ? false
                 : discovery.SegmentIds == null ? (bool?)null
                 : discovery.SegmentIds.Contains(segment);
-            var setByFile =
-                BindingRules.OffTrack(at, lengths, false)
-                && !BindingRules.OffTrack(at, lengths, true)
-                && (pad && ModObjects.Within(goPath) || discovery.SetsTrackLocation?.Invoke(go) == true);
-            markerOffTrack = BindingRules.OffTrack(at, lengths, setByFile);
+            var reading = new TrackReading(at, lengths, TrackMargin.Game);
+            if (
+                reading.OffTrack
+                && (pad && ModObjects.Within(goPath) || discovery.SetsTrackLocation?.Invoke(go) == true)
+            )
+                reading = new TrackReading(at, lengths, TrackMargin.File);
+            markerOffTrack = reading.OffTrack;
             var length = pad && lengths is { Length: 1 } ? lengths[0] : (double?)null;
             var values = new List<(string, string, FieldKind)>
             {
@@ -1033,7 +1035,7 @@ internal sealed class NativeInventory : IInspectionScene
                 values.Add(("segment length", Text(length.Value), FieldKind.Number));
             markerBindings.Add(ObservedBinding.Of("Marker", values.ToArray()));
             facts.Add(new InspectionFact(InspectionFactKind.MarkerSegment, segment, Flag(resolves)));
-            var problem = BindingRules.MarkerProblem(need, enabled, at, lengths, setByFile);
+            var problem = BindingRules.MarkerProblem(need, enabled, reading);
             if (problem != null)
                 problems.Add(problem);
             else if (need == BindingNeed.ReadAnyway && lengths != null)
@@ -1049,7 +1051,7 @@ internal sealed class NativeInventory : IInspectionScene
             );
             if (unavailable != null)
                 notes.Add(unavailable);
-            markerNote = BindingRules.Note(need, enabled, at, lengths, setByFile, followsGroup);
+            markerNote = BindingRules.Note(need, enabled, reading, followsGroup);
             return length;
         }
 
@@ -1109,9 +1111,11 @@ internal sealed class NativeInventory : IInspectionScene
                 BindingNeed.Required,
                 true,
                 role,
-                at,
-                lengths,
-                target is TrackSpan span && CrossingCoverageWorld.Owns(span)
+                new TrackReading(
+                    at,
+                    lengths,
+                    target is TrackSpan span && CrossingCoverageWorld.Owns(span) ? TrackMargin.File : TrackMargin.Game
+                )
             );
             if (problem != null)
                 problems.Add(new InspectionProblem(problem, InspectionProblemKind.SpanBinding));
@@ -1296,11 +1300,9 @@ internal sealed class NativeInventory : IInspectionScene
                             spans[role] = new DetectionSpan(
                                 span.id,
                                 StoredLocation(TrackMarkerAccess.SpanLower(span)),
-                                StoredLocation(TrackMarkerAccess.SpanUpper(span))
-                            )
-                            {
-                                SetByFile = CrossingCoverageWorld.Owns(span),
-                            };
+                                StoredLocation(TrackMarkerAccess.SpanUpper(span)),
+                                CrossingCoverageWorld.Owns(span) ? TrackMargin.File : TrackMargin.Game
+                            );
                         }
                         catch (Exception e)
                         {

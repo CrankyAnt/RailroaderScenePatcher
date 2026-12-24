@@ -10,7 +10,7 @@
 param(
     [Parameter(Mandatory)][ValidatePattern('^[a-z0-9][a-z0-9-]{0,79}$')][string]$Phase,
     [Parameter(Mandatory)][ValidateSet('frames', 'timed')][string]$Mode,
-    [Parameter(Mandatory)][ValidateRange(1, 130)][int]$DurationSeconds,
+    [Parameter(Mandatory)][ValidateRange('Positive')][int]$DurationSeconds,
     [ValidateCount(0, 512)][string[]]$Counters = @(),
     # How long the probe may take to pick the request up (it polls about four times a second while a world is loaded),
     # and how long after pickup, beyond the window itself, it may take to patch the timed methods and write the result.
@@ -19,6 +19,8 @@ param(
     [string]$RunsRoot
 )
 $ErrorActionPreference = 'Stop'
+. (Join-Path $PSScriptRoot 'WindowSecondsLimit.ps1')
+if ($DurationSeconds -gt $WindowSecondsLimit) { throw "-DurationSeconds is $DurationSeconds, above the probe's $WindowSecondsLimit s limit" }
 . (Join-Path $PSScriptRoot '../GameTestRuns/Resolve-GameTestRunsRoot.ps1')
 $current = Get-Content -LiteralPath (Join-Path $RunsRoot 'current.json') -Raw | ConvertFrom-Json
 $deploy = Get-Content -LiteralPath (Join-Path $current.runDirectory 'deploy.json') -Raw | ConvertFrom-Json

@@ -1308,10 +1308,10 @@ internal sealed class WorldSelectionOverlay(
                 var rootScreen = ScreenPoint(camera, root.transform.position, Vector3.zero);
                 if (
                     !InFront(camera, rootScreen)
-                    || rootScreen.x < -64f
-                    || rootScreen.x > Screen.width + 64f
-                    || rootScreen.y < -64f
-                    || rootScreen.y > Screen.height + 64f
+                    || rootScreen.x < -ScreenEdge
+                    || rootScreen.x > Screen.width + ScreenEdge
+                    || rootScreen.y < -ScreenEdge
+                    || rootScreen.y > Screen.height + ScreenEdge
                 )
                     continue;
             }
@@ -1494,9 +1494,12 @@ internal sealed class WorldSelectionOverlay(
         internal OutsideView Outside { get; } = new OutsideView(camera);
     }
 
+    const float ScreenEdge = 64f;
+
     sealed class OutsideView(Camera camera)
     {
-        const float Margin = 96f;
+        const float Slack = 32f,
+            Margin = ScreenEdge + Slack;
         readonly Matrix4x4 clip = camera.projectionMatrix * camera.worldToCameraMatrix;
         readonly Vector4 back = camera.worldToCameraMatrix.GetRow(2);
         readonly float near = camera.nearClipPlane;
@@ -2400,7 +2403,12 @@ internal sealed class WorldSelectionOverlay(
         {
             if (!InFront(camera, anchor))
                 return null;
-            if (anchor.x < -64f || anchor.x > Screen.width + 64f || anchor.y < -64f || anchor.y > Screen.height + 64f)
+            if (
+                anchor.x < -ScreenEdge
+                || anchor.x > Screen.width + ScreenEdge
+                || anchor.y < -ScreenEdge
+                || anchor.y > Screen.height + ScreenEdge
+            )
                 return null;
         }
         if (candidate.Choice.Handle is GameObject root && root != null)

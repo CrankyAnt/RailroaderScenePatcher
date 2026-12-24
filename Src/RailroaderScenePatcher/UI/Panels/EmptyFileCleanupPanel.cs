@@ -221,7 +221,7 @@ internal sealed class EmptyFileCleanupPanel(
         if (current.ModificationCount > 0)
         {
             const string tip =
-                "Remove every modification in the edited mod's scene patch file. If that leaves an empty file, choose what to do with it first.";
+                "Remove every modification in the edited mod's scene patch file. If that would leave an empty file, Scene Patcher asks what to do with it before removing anything.";
             ui.Button(builder, RemoveAllModifications, () =>
                     Review(
                         RecoveryPlace,

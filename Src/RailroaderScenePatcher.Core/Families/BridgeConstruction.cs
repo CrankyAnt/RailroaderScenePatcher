@@ -89,15 +89,24 @@ public static class ConstructionSegmentRule
         var native = world.NativeConstructionSegments(target);
         if (desired.IsObserved && native != null && ConstructionSegments.Same(desired, ConstructionSegments.Of(native)))
             return;
-        foreach (var id in desired.Sorted)
-        {
-            var matches = world.SegmentMatches(id);
-            if (matches == 0)
-                throw new InvalidPatchDefinitionException(Missing(id));
-            if (matches > 1)
-                throw new InvalidPatchDefinitionException(Ambiguous(id));
-        }
+        if (Problem(world, desired) is { } problem)
+            throw new InvalidPatchDefinitionException(problem);
     }
+
+    static string? Problem(IConstructionSegmentWorld world, ConstructionSegments desired) =>
+        desired
+            .Sorted.Select(id =>
+                world.SegmentMatches(id) switch
+                {
+                    0 => Missing(id),
+                    1 => null,
+                    _ => Ambiguous(id),
+                }
+            )
+            .FirstOrDefault(problem => problem != null);
+
+    internal static bool Lost(IConstructionSegmentWorld? world, object target, ConstructionSegments desired) =>
+        world?.NativeConstructionSegments(target) != null && Problem(world, desired) != null;
 
     public static ConstructionSegments? Read(IConstructionSegmentWorld? world, object target)
     {
@@ -189,6 +198,9 @@ public sealed class ConstructionSceneryScene : SceneTargetHandler
             throw new InvalidPatchDefinitionException(NoActivity, refusalCode: RefusalCode.ControllerNoActivity);
         ConstructionSegmentRule.Check(segments, target, state?.Segments);
     }
+
+    internal override bool LostSegments(object target, ConstructionSegments desired) =>
+        ConstructionSegmentRule.Lost(segments, target, desired);
 
     public override object Capture(object target) => Read(target);
 

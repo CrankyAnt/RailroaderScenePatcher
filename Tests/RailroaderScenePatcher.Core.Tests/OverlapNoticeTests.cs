@@ -16,36 +16,36 @@ static class OverlapNoticeTests
         public void Notice(OverlapNotice notice) => Rows.Add(notice);
     }
 
-    static readonly Dictionary<string, (string Value, string Second, string Equal)> Values = new Dictionary<
+    static readonly Dictionary<string, (ModValue Value, string Second, string Equal)> Values = new Dictionary<
         string,
-        (string, string, string)
+        (ModValue, string, string)
     >
     {
-        ["fixed placement"] = ("placement", Fixed("30"), Fixed("10.0001")),
+        ["fixed placement"] = (ModValue.Placement, Fixed("30"), Fixed("10.0001")),
         ["following placement"] = (
-            "placement",
+            ModValue.Placement,
             Fixed("30"),
             FollowingPlacementJson(TrackNodeAnchor("N1"), "[5.0001,0,0]", "[0,0,0,-1]")
         ),
-        ["activity"] = ("activity", "\"active\":true", "\"active\":false"),
-        ["track binding"] = ("track binding", Binding("S9sc", "a", 9), ""),
-        ["pad track binding"] = ("track binding", Binding("Sj7c", "a", 41), Binding("Sj7c", "b", 360)),
-        ["pad length"] = ("pad length", "\"padLength\":15", "\"padLength\":12.0"),
+        ["activity"] = (ModValue.Activity, "\"active\":true", "\"active\":false"),
+        ["track binding"] = (ModValue.TrackBinding, Binding("S9sc", "a", 9), ""),
+        ["pad track binding"] = (ModValue.TrackBinding, Binding("Sj7c", "a", 41), Binding("Sj7c", "b", 360)),
+        ["pad length"] = (ModValue.PadLength, "\"padLength\":15", "\"padLength\":12.0"),
         ["circuit"] = (
-            "detection circuit Pipr",
+            ModValue.DetectionCircuit,
             Circuits(CoverageKit.Tracks("Pipr", "Sspur")),
             Circuits(CoverageKit.Tracks("Pipr"))
         ),
         ["detached circuit"] = (
-            "detection circuit Pipr",
+            ModValue.DetectionCircuit,
             Circuits(CoverageKit.Tracks("Pipr")),
             Circuits(CoverageKit.Detached("Pipr"))
         ),
-        ["construction segments"] = ("construction segments", Segments("S-bryson-b"), Segments("S-bryson-a")),
-        ["starter track location"] = ("track location", Starter("\"track\":" + At("S2", "a", 80)), ""),
-        ["starter wreck"] = ("Start derailed setting", Starter("\"wreck\":false"), Starter("\"wreck\":true")),
+        ["construction segments"] = (ModValue.ConstructionSegments, Segments("S-bryson-b"), Segments("S-bryson-a")),
+        ["starter track location"] = (ModValue.StarterTrackLocation, Starter("\"track\":" + At("S2", "a", 80)), ""),
+        ["starter wreck"] = (ModValue.StartDerailed, Starter("\"wreck\":false"), Starter("\"wreck\":true")),
         ["crossing bell"] = (
-            "bell sound",
+            ModValue.BellSound,
             "\"relationships\":{\"crossingBell\":\"none\"}",
             "\"relationships\":{\"crossingBell\":\"example/dutch-bell\"}"
         ),
@@ -101,7 +101,12 @@ static class OverlapNoticeTests
                 String.Join(
                     "; ",
                     notice.Overlaps.Select(overlap =>
-                        overlap.Value + ": " + overlap.Unused.Identifier + " < " + overlap.Used.Identifier
+                        overlap.Value
+                        + (overlap.Circuit is { } circuit ? " " + circuit.Id : "")
+                        + ": "
+                        + overlap.Unused.Identifier
+                        + " < "
+                        + overlap.Used.Identifier
                     )
                 )
             )
@@ -134,7 +139,15 @@ static class OverlapNoticeTests
             foreach (
                 var (second, expected) in new[]
                 {
-                    (value.Second, new[] { value.Value + ": a/first < b/second" }),
+                    (
+                        value.Second,
+                        new[]
+                        {
+                            value.Value
+                                + (value.Value == ModValue.DetectionCircuit ? " Pipr" : "")
+                                + ": a/first < b/second",
+                        }
+                    ),
                     (value.Equal.Length == 0 ? setting.Value : value.Equal, Array.Empty<string>()),
                 }
             )
@@ -177,26 +190,14 @@ static class OverlapNoticeTests
                 Mod("c", File(Box, Fixed("3")))
             ),
             "Three mods",
-            "activity: a < b; placement: a < c; placement: b < c"
+            "Activity: a < b; Placement: a < c; Placement: b < c"
         );
         Expect(
             OnBox(Mod("a", File(Box, Fixed("3"))), Mod("b", File(Box, Fixed("2"))), Mod("c", File(Box, Fixed("3")))),
             "An earlier mod with the used value",
-            "placement: b < c"
+            "Placement: b < c"
         );
         Expect(OnBox(Mod("a", File(Box, Fixed("1"))), Mod("b", File(Box, "\"active\":false"))), "Different settings");
-        var notices = new Notices();
-        new PatchRuntime(
-            new PatchEngine(UnderlyingModTests.BoxScene().Scene),
-            new TestDiagnostics(),
-            "0.6.0",
-            "game"
-        ).ApplyLoaded(new[] { Mod("first", File(Box, Fixed("1"))), Mod("second", File(Box, Fixed("2"))) }, notices);
-        var overlap = notices.Rows.Single().Overlaps.Single();
-        Assert(
-            (overlap.Value, overlap.Unused.Name, overlap.Used.Name) == ("placement", "first", "second"),
-            "The notice names the value, both mods and the mod whose value is used: " + notices.Rows.Single().Message
-        );
     }
 
     static void ARequiredModGivesNoNotice()
@@ -217,12 +218,12 @@ static class OverlapNoticeTests
         Expect(
             OnBox(First(), Mod("b", File(Box, Fixed("2")), "a"), Mod("c", File(Box, Fixed("3")))),
             "A mod that no one requires",
-            "placement: b < c"
+            "Placement: b < c"
         );
         Expect(
             OnBox(First(), Mod("b", File(Box, Fixed("2"))), Mod("c", File(Box, Fixed("3")), "a")),
             "Only one of two mods is required",
-            "placement: b < c"
+            "Placement: b < c"
         );
     }
 
@@ -244,7 +245,7 @@ static class OverlapNoticeTests
                 LoadedMod.Requirements(() => packs, pack => pack.Key, pack => pack.Value())
             ),
             "Packs without readable requirements",
-            "placement: b < c"
+            "Placement: b < c"
         );
     }
 
@@ -258,13 +259,6 @@ static class OverlapNoticeTests
                 Mod("b", File(Box, FollowingPlacementJson(TrackNodeAnchor("Ngone"), "[0,0,0]", "[0,0,0,1]")))
             ),
             "A later modification that isn't applied"
-        );
-        Expect(
-            OnBox(
-                Mod("a", File(Box, FollowingPlacementJson(TrackNodeAnchor("Ngone"), "[0,0,0]", "[0,0,0,1]"))),
-                Mod("b", File(Box, Fixed("1")))
-            ),
-            "An earlier modification that isn't applied"
         );
         var twice = Doc(
             "\"m\":{\"target\":"
