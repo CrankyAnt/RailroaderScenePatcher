@@ -204,6 +204,7 @@ internal sealed class InspectorSnapshot(
         Deferred<ObjectMarkingGroupPiece?> piece;
         Deferred<int> matching;
         Deferred<bool?> modObject;
+        Deferred<ManagedObject?> managed;
         Deferred<IReadOnlyList<string>> underlyingMods;
         Deferred<PatchSource?> creator,
             keptInactiveBy;
@@ -225,6 +226,8 @@ internal sealed class InspectorSnapshot(
             MovesCrossingSetup = facts.MovesCrossingSetup,
             MovesCrossing = facts.MovesCrossing;
         internal readonly string? SeveralModificationsText = severalModifications;
+        internal ManagedObject? Managed =>
+            managed.Get(this, static s => s.Selected == null ? null : s.attachment?.Session.Managed(s.Selected));
         internal string? FocusUnavailable => focus.Get(this, static s => s.focusUnavailable());
         internal double[]? TrackPoint => point.Get(this, static s => s.trackPoint());
         internal IReadOnlyList<string> CurrentSegments => currentSegments.Get(this, static s => s.segments());

@@ -183,7 +183,8 @@ internal sealed class InspectorActions(
             ? current.Session.CopyId(entry)
             : PatchEditingSession.CopyId(ModScenePatchFiles.MapIds(), entry);
 
-    internal bool Changed(TargetIdentity target) => attachment()?.Session.IsChanged(target) == true;
+    internal bool Removable(TargetIdentity target) =>
+        attachment() is { } current && current.Session.IsChanged(target) && !current.Session.IsManaged(target);
 
     internal SpatialCandidate? Find(SelectionCandidate? candidate) => worldInteraction.Selection?.Find(candidate);
 

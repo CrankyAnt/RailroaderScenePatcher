@@ -84,6 +84,19 @@ internal sealed class NativeInventory : IInspectionScene
         return family == FamilyId.None ? null : Observe(component, family, discovery, null);
     }
 
+    internal static bool Moved(SceneObservation entry)
+    {
+        var target = entry.Handle as GameObject;
+        if (target == null)
+            return false;
+        var position = MapPosition(target.transform);
+        var rotation = target.transform.rotation;
+        return !entry.StandsAt(
+            new double[] { position.x, position.y, position.z },
+            new double[] { rotation.x, rotation.y, rotation.z, rotation.w }
+        );
+    }
+
     public object? HolderOf(object handle) =>
         handle is GameObject go && go != null && go.transform.parent != null ? go.transform.parent.gameObject : null;
 

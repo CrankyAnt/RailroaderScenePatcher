@@ -103,17 +103,33 @@ internal sealed class CompactWindowView(
         ui.ClearTyped();
         inspector.ResetLiveDragVisuals();
         builder.ConfigureLayout(4f);
-        var view = CurrentView();
         inspector.DrawLeftBand(builder, CompactWindowLayout.Width);
         inspector.DrawRightBand(builder);
+        if (inspector.Managed is { } managed)
+            DrawManaged(builder, managed);
+        else
+            DrawInspector(builder);
+        DrawOutlinerSection(builder);
+        builder.Spacer(CompactWindowLayout.GripClearance);
+    }
+
+    void DrawManaged(UIPanelBuilder builder, ManagedObject managed)
+    {
+        inspector.ObjectHeading(builder).Height(ScenePatcherUi.RowHeight);
+        if (inspector.StateOf() is { } state)
+            InspectorLayout.StateRow(builder, state, kind: true, ScenePatcherUi.RowHeight);
+        inspector.DrawManaged(builder, managed, CompactWindowLayout.MessageHeight);
+    }
+
+    void DrawInspector(UIPanelBuilder builder)
+    {
+        var view = CurrentView();
         DrawHeading(builder, view);
         if (view.Fills)
             view.Context(builder);
         else
             DrawContextBlock(builder, view);
         DrawFooter(builder, view);
-        DrawOutlinerSection(builder);
-        builder.Spacer(CompactWindowLayout.GripClearance);
     }
 
     void DrawHeading(UIPanelBuilder builder, CompactView view)

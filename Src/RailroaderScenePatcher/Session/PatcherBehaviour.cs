@@ -187,6 +187,8 @@ internal sealed class PatcherBehaviour : MonoBehaviour, IDisposable
     readonly string[] padLengthFields = { "" };
     readonly List<TargetIdentity> replayed = new List<TargetIdentity>();
     readonly List<object> moved = new List<object>();
+    readonly HashSet<GameObject> placedByEditorTools = new HashSet<GameObject>();
+    EditorToolsEdits? editorToolsEdits;
 
     sealed class Collaborators(
         WorldInteraction interaction,
@@ -743,9 +745,12 @@ internal sealed class PatcherBehaviour : MonoBehaviour, IDisposable
     [MemberNotNullWhen(true, nameof(Selected))]
     internal bool IsPad => Selected != null && Selected.Identity.Structure == CrossingPadScene.Structure;
 
+    bool IsManaged => Selected != null && attachment?.Session.Managed(Selected) != null;
+
     [MemberNotNullWhen(true, nameof(Selected))]
     bool Editable =>
         Selected != null
+        && !IsManaged
         && ObjectOperations.EditableStructure(Selected.Identity.Structure)
         && Selected.Handle is GameObject;
 
@@ -1009,9 +1014,10 @@ internal sealed class PatcherBehaviour : MonoBehaviour, IDisposable
                 );
             }
         }
-        parts.Engine.EditorTools = EditorToolsAccess.Connect(EditorToolsActed) is { } editorTools
+        editorToolsEdits = EditorToolsAccess.Connect(EditorToolsActed) is { } editorTools
             ? new EditorToolsEdits(editorTools, (key, message) => Report(key, message))
             : null;
+        parts.Engine.EditorTools = editorToolsEdits;
         IReadOnlyList<LoadedScenePatchFile> scenePatchFiles;
         try
         {
@@ -1092,12 +1098,41 @@ internal sealed class PatcherBehaviour : MonoBehaviour, IDisposable
         status = "Scene patch files processed. " + (scene?.Status ?? "");
     }
 
+    string? ListedName(TargetIdentity target) =>
+        inventory?.Entries.FirstOrDefault(entry => TargetIdentity.SameObject(entry.Identity, target)) is { } row
+            ? OutlinerGrouping.ListedName(inventory.Entries, row).Name
+            : null;
+
+    void TakePlacesOfEditorTools(SceneInventory current)
+    {
+        var placed = new HashSet<object>(
+            placedByEditorTools
+                .Where(target => target != null)
+                .SelectMany(target => target.GetComponentsInChildren<Transform>(true))
+                .Select(part => part.gameObject)
+        );
+        foreach (
+            var (before, now) in current.TakePlaces(entry =>
+                placed.Contains(entry.Handle) && NativeInventory.Moved(entry)
+            )
+        )
+            KeepSelection(current, before, now);
+    }
+
     void EditorToolsActed(EditorToolsKind kind)
     {
-        if (attachment != null)
-            attachment.Session.EditorToolsActed(kind);
-        else
+        if (inventory != null && editorToolsEdits != null)
+            placedByEditorTools.UnionWith(editorToolsEdits.Placed(kind).OfType<GameObject>());
+        if (attachment == null)
+        {
             prepared?.Runtime.EditorToolsActed(kind);
+            return;
+        }
+        var changed = attachment.Session.EditorToolsActed(kind);
+        if (changed.Count == 0)
+            return;
+        moved.AddRange(changed.Where(target => !moved.Any(known => ReferenceEquals(known, target))));
+        feedback.HistoryMoved();
     }
 
     static string Describe(LoadedMod loaded, string message, bool toMaintainer = false) =>
@@ -1217,6 +1252,7 @@ internal sealed class PatcherBehaviour : MonoBehaviour, IDisposable
                     global::UI.Common.ModalAlertController.PresentOkay(alert.Value.Title, alert.Value.Message);
             };
             attachment.Session.Replayed = identity => replayed.Add(identity);
+            attachment.Session.ListedName = ListedName;
             attachment.Session.HistoryNotice = feedback.QueueHistoryNotice;
             attachment.Session.ModObjectsChanged = ModObjectsChanged;
             ModScenePatchFiles.Written = text => lastReadFiles.Written(ModScenePatchFiles.EditedModId(), text);
@@ -1739,10 +1775,11 @@ internal sealed class PatcherBehaviour : MonoBehaviour, IDisposable
             }
         }
         FollowGroupModels();
-        if ((replayed.Count != 0 || moved.Count != 0) && replayFrame == 0)
+        if ((replayed.Count != 0 || moved.Count != 0 || placedByEditorTools.Count != 0) && replayFrame == 0)
         {
             replayFrame = Time.frameCount + 2;
-            OwnChange();
+            if (replayed.Count != 0 || moved.Count != 0)
+                OwnChange();
             inventory?.CancelFreshnessCheck();
             if (replayed.Count != 0)
                 feedback.HistoryMoved();
@@ -1775,12 +1812,22 @@ internal sealed class PatcherBehaviour : MonoBehaviour, IDisposable
                     if (updated != null)
                         KeepSelection(inventory, entry, updated);
                 }
+            if (inventory != null && placedByEditorTools.Count != 0)
+                TakePlacesOfEditorTools(inventory);
             if (!ReferenceEquals(Selected, inspectedBeforeReplay))
                 ReadPlacement();
             if (replayRefreshedSelection)
                 CrossingConnections.ReadOpenAfterReplay();
+            if (IsManaged)
+            {
+                Duplicate.End();
+                Guided.Leave();
+                CancelGizmo();
+                DiscardSnap();
+            }
             replayed.Clear();
             moved.Clear();
+            placedByEditorTools.Clear();
             presentation?.RequestRefresh();
         }
         if (inventory != null && inventory.RefreshInProgress)
@@ -2419,6 +2466,7 @@ internal sealed class PatcherBehaviour : MonoBehaviour, IDisposable
         placementFeedbackPlace = null;
         replayed.Clear();
         moved.Clear();
+        placedByEditorTools.Clear();
         CancelSteppedRefresh();
         inventory?.CancelFreshnessCheck();
         if (escapeHeld)
@@ -2743,7 +2791,8 @@ internal sealed class PatcherBehaviour : MonoBehaviour, IDisposable
 
     void MarkFollowed()
     {
-        var key = Selected == null ? null : ChangeStamp();
+        var managed = IsManaged;
+        var key = Selected == null ? null : ChangeStamp() + (managed ? " managed" : "");
         if (ReferenceEquals(followedOf, Selected?.Handle) && key == followedKey)
             return;
         followedOf = Selected?.Handle;
@@ -2762,7 +2811,7 @@ internal sealed class PatcherBehaviour : MonoBehaviour, IDisposable
         }
         if (Selected == null)
             modeOf = null;
-        Interaction.Selection?.Follows(Selected?.Handle, FollowingPlacement.Followed(following));
+        Interaction.Selection?.Follows(Selected?.Handle, managed ? null : FollowingPlacement.Followed(following));
     }
 
     string? followedKey;
@@ -2791,7 +2840,7 @@ internal sealed class PatcherBehaviour : MonoBehaviour, IDisposable
     {
         if (Interaction.Selection == null)
             return;
-        var shown = Selected != null && Inspector.ActiveTab == InspectorTab.Connections ? Selected : null;
+        var shown = Selected != null && !IsManaged && Inspector.ActiveTab == InspectorTab.Connections ? Selected : null;
         var circuit = ObjectOperations.EditsCoverage(Selected?.Identity) ? CrossingConnections.SelectedCircuit : null;
         (int Selected, string? Stamp, CircuitKey? Circuit)? key =
             shown != null
@@ -3005,6 +3054,7 @@ internal sealed class PatcherBehaviour : MonoBehaviour, IDisposable
         : attachment.Session.Blocked != null ? attachment.Session.Blocked + " " + WindowGuidance.OpenRecoveryOptions
         : Interaction.Selection?.Pending != null ? "Confirm or cancel the world selection to edit."
         : IsStarter && StarterBlock() is string starterBlock ? starterBlock
+        : IsManaged ? ManagedObject.Refusal
         : ObjectOperations.InspectorEditBlock(Editable, Selected)
             ?? (
                 Interaction.GizmoActive || PadBinding.Dragging

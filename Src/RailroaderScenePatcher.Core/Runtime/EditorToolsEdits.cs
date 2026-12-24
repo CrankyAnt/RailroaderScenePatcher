@@ -32,9 +32,14 @@ public sealed class EditorToolsSection(IReadOnlyList<EditorToolsEntry>? entries,
     public bool? Supported { get; } = supported;
 }
 
-public sealed class EditorToolsLayer(string mod, IReadOnlyDictionary<EditorToolsKind, EditorToolsSection> sections)
+public sealed class EditorToolsLayer(
+    string mod,
+    IReadOnlyDictionary<EditorToolsKind, EditorToolsSection> sections,
+    string? modName = null
+)
 {
     public string Mod { get; } = mod ?? throw new ArgumentNullException(nameof(mod));
+    public string? ModName { get; } = modName;
     public IReadOnlyDictionary<EditorToolsKind, EditorToolsSection> Sections { get; } =
         sections ?? throw new ArgumentNullException(nameof(sections));
 }
@@ -60,6 +65,7 @@ public interface IEditorTools
     IReadOnlyList<KeyValuePair<string, object>> Objects(EditorToolsKind kind);
     IEnumerable<object> Above(object target);
     EditorToolsEntry? Original(EditorToolsKind kind, object target);
+    string? ListedName(EditorToolsKind kind, object target);
     void Place(object target, Placement placement);
 }
 
@@ -68,17 +74,24 @@ public sealed class EditorToolsEdit
     readonly EditorToolsEntry entry;
     readonly IReadOnlyList<string> loadOrder;
 
-    internal EditorToolsEdit(EditorToolsKind kind, EditorToolsEntry entry, string? mod, EditorToolsData data)
+    internal EditorToolsEdit(
+        EditorToolsKind kind,
+        EditorToolsEntry entry,
+        EditorToolsLayer? layer,
+        EditorToolsData data
+    )
     {
         Kind = kind;
         this.entry = entry;
-        Mod = mod;
+        Mod = layer?.Mod;
+        ModName = String.IsNullOrWhiteSpace(layer?.ModName) ? Mod : layer?.ModName;
         loadOrder = data.LoadOrder;
-        Underlying = mod != null && mod != data.EditedMod;
+        Underlying = Mod != null && Mod != data.EditedMod;
     }
 
     public EditorToolsKind Kind { get; }
     public string? Mod { get; }
+    public string? ModName { get; }
     public bool Underlying { get; }
     public bool? Active => entry.Active;
     public Placement Placement =>
@@ -95,6 +108,8 @@ public sealed class EditorToolsEdit
     }
 
     internal bool Repeats(EditorToolsEntry other) => entry.Same(other);
+
+    internal bool Same(EditorToolsEdit other) => Mod == other.Mod && entry.Same(other.entry);
 }
 
 public sealed class EditorToolsEdits
@@ -123,6 +138,10 @@ public sealed class EditorToolsEdits
 
     internal EditorToolsEdit? PlacedOver(object target, string mod) =>
         placed.Count != 0 && Of(target) is { } edit && placed.Contains(edit.Kind) && edit.Overrides(mod) ? edit : null;
+
+    public IEnumerable<object> Placed(EditorToolsKind kind) => source.Objects(kind).Select(item => item.Value);
+
+    internal string? ListedName(EditorToolsKind kind, object target) => source.ListedName(kind, target);
 
     internal bool HasPreview => source.Previewed != null;
 
@@ -169,11 +188,26 @@ public sealed class EditorToolsEdits
         Refresh();
     }
 
-    internal void Acted(EditorToolsKind kind)
+    internal IReadOnlyList<object> Acted(EditorToolsKind kind)
     {
+        var before = Known(kind);
         placed.Add(kind);
         Refresh();
+        var after = Known(kind);
+        return source
+            .Objects(kind)
+            .Where(item =>
+            {
+                var was = before.TryGetValue(item.Key, out var old) ? old : null;
+                var now = after.TryGetValue(item.Key, out var current) ? current : null;
+                return was == null ? now != null : now == null || !was.Same(now);
+            })
+            .Select(item => item.Value)
+            .ToArray();
     }
+
+    Dictionary<string, EditorToolsEdit> Known(EditorToolsKind kind) =>
+        edits.TryGetValue(kind, out var known) ? known : new();
 
     void Refresh()
     {
@@ -212,7 +246,7 @@ public sealed class EditorToolsEdits
             var below = composed;
             composed = new Dictionary<string, EditorToolsEdit>(StringComparer.Ordinal);
             foreach (var entry in section.Entries)
-                Add(entry, layer.Mod, below);
+                Add(entry, layer, below);
         }
         var railroad = data.Railroad != null && data.Railroad.TryGetValue(kind, out var stored) ? stored : null;
         if (supported == false || railroad?.Supported == false)
@@ -231,11 +265,11 @@ public sealed class EditorToolsEdits
             Add(entry, null, composed);
         return composed;
 
-        void Add(EditorToolsEntry entry, string? mod, Dictionary<string, EditorToolsEdit> below) =>
+        void Add(EditorToolsEntry entry, EditorToolsLayer? layer, Dictionary<string, EditorToolsEdit> below) =>
             composed[entry.Id] =
                 below.TryGetValue(entry.Id, out var known) && known.Repeats(entry)
                     ? known
-                    : new EditorToolsEdit(kind, entry, mod, data);
+                    : new EditorToolsEdit(kind, entry, layer, data);
     }
 
     void WarnOnce(string key, string message)

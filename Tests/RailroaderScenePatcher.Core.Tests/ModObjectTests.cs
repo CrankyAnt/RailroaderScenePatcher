@@ -541,6 +541,13 @@ static class ModObjectTests
         var other = new EditorToolsEntry("station", new Placement(new[] { 700.0, 9, 1400 }, Upright));
         Acts(moved, "stays after an edit of another object", other);
         Acts(moved, "stays after its restore");
+        var edited = new[] { 4600.0, 12, 5400 };
+        Acts(edited, "is placed by its own edit", new EditorToolsEntry("added", new Placement(edited, Upright)));
+        Assert(
+            !session.Remove(Id(Made)).Applied && ReferenceEquals(world.ModObject, added),
+            "A managed added object isn't removed"
+        );
+        Acts(moved, "returns after the restore of its own edit");
         editor.Undo();
         Acts(AtBryson, "shows its first place after Undo", other);
         editor.Redo();

@@ -2080,14 +2080,29 @@ public sealed class PatchEngine
     EditorToolsEdit? EditOver(object target, string mod) =>
         EditorTools?.Of(target) is { } edit && edit.Overrides(mod) ? edit : null;
 
+    internal EditorToolsEdit? PlacingEdit(object target, string mod) =>
+        EditorTools?.Of(target) is { } edit
+        && (
+            edit.Overrides(mod)
+            || !TryRecord(target, out var record)
+            || !record.Underlying.Any(modification =>
+                modification.Modification.State.HasPlacement && !edit.Overrides(modification.Supplier.Identifier)
+            )
+        )
+            ? edit
+            : null;
+
     ObjectState StateOf(object target, EditorToolsEdit edit) =>
         new ObjectState(scene.Recorded(target, edit.Placement), edit.Active);
 
-    internal void SettleEditorTools(EditorToolsKind kind, Func<object, IReadOnlyList<Modification>> edited)
+    internal IReadOnlyList<object> SettleEditorTools(
+        EditorToolsKind kind,
+        Func<object, IReadOnlyList<Modification>> edited
+    )
     {
         if (EditorTools is not { } tools)
-            return;
-        tools.Acted(kind);
+            return Array.Empty<object>();
+        var changed = tools.Acted(kind);
         underlyingTrackUsers = null;
         var objects = new HashSet<object>(ByIdentity.Instance);
         foreach (var (target, edit) in tools.Objects(kind))
@@ -2106,6 +2121,7 @@ public sealed class PatchEngine
                     Settle(target, edited(target), kind == EditorToolsKind.LightPole && objects.Contains(target))
                 );
         KeepEditorToolsParts(edited);
+        return changed;
     }
 
     internal void KeepEditorToolsParts(Func<object, IReadOnlyList<Modification>> edited)

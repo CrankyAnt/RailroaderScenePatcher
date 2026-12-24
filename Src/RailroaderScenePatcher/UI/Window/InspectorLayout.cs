@@ -510,6 +510,13 @@ internal sealed class InspectorLayout(
         }
         var headingRow = ObjectHeading(builder).Height(ScenePatcherUi.RowHeight);
         FilePanel.LockControls(Save.WindowLock, headingRow);
+        if (Managed is { } managed && !filePanel.Locked)
+        {
+            if (StateOf() is { } state)
+                StateRow(builder, state, kind: true, ScenePatcherUi.RowHeight);
+            DrawManaged(builder, managed, ScenePatcherUi.InspectorMessageHeight);
+            return;
+        }
         if (Inspected.Selected == null)
         {
             var crossingLabel = duplicatePanel.CrossingNodeLabel();
@@ -553,6 +560,36 @@ internal sealed class InspectorLayout(
             FitTabStrip(section.GetChild(section.childCount - 1).GetComponent<global::UI.TabView.TabView>());
         }
         DrawFooter(builder);
+    }
+
+    internal ManagedObject? Managed => Inspected.Managed;
+
+    internal void DrawManaged(UIPanelBuilder builder, ManagedObject managed, float messageHeight)
+    {
+        ui.ScrollBody(builder, ScenePatcherUi.TabBodyMinimumHeight, content =>
+        {
+            ScenePatcherUi.Section(content, ManagedObject.Title);
+            ScenePatcherUi.PlainLabel(content, managed.Explanation);
+            ScenePatcherUi.PlainLabel(content, managed.Instruction);
+            var number = 0;
+            foreach (var step in managed.RestoreSteps)
+                content.AddLabel(
+                    ++number
+                        + ". "
+                        + String.Concat(
+                            step.Select(part =>
+                                part.Bold
+                                    ? "<b>" + ScenePatcherUi.Literal(part.Text) + "</b>"
+                                    : ScenePatcherUi.Literal(part.Text)
+                            )
+                        )
+                );
+        });
+        if (World.Pending == null && World.SelectionProblem == null && feedback.Messages.Count == 0)
+            return;
+        DrawMessages(builder, messageHeight);
+        if (World.Pending != null)
+            ui.ActionRow(builder, FooterActs(), Save.WindowLock.Reason);
     }
 
     void FitTabStrip(global::UI.TabView.TabView tabView)
@@ -2240,6 +2277,10 @@ internal sealed class InspectorLayout(
                 "Confirmed choice: " + ReferenceReadout.Selection(confirmation.Identity, ReferenceStatus.Observed)
             );
         }
+        else if (Managed != null)
+        {
+            state = null;
+        }
         else if (!guidedPanel.Enabled && Inspected.Selected != null && Save.FooterEditBlock is string block)
         {
             source = "Editing";
@@ -2459,8 +2500,8 @@ internal sealed class InspectorLayout(
         var group = false;
         try
         {
-            own = act.Changed(targets[0]);
-            group = act.Changed(targets[1]);
+            own = act.Removable(targets[0]);
+            group = act.Removable(targets[1]);
         }
         catch { }
         Remove(

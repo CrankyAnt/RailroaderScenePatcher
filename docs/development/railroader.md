@@ -61,8 +61,11 @@ Applies to Railroader 0.6.3.
 
 - It loads after the patcher, records the place of every object it knows, and then places its own edits.
 - `ApplySerialized` places every object of a kind on each call, and puts an object without an edit back at its recorded place.
-- An object that it puts back also gets the game's own track position again, so a milepost can end up at another height than in the map.
+- An object that it puts back also gets the game's own track position again, so a sign can end up at another height than in the map. That position snaps to the terrain only where the game has loaded it, so the height also depends on where the camera is.
 - It records and writes places in map coordinates. When a group has moved since then, putting back its parts, such as crossbucks, leaves them at their old place.
 - While its gizmo is open, `PoleGizmoEditor` moves the object itself. The place becomes an edit only when the modder applies it.
 - The `Map.json` of a mod on top holds only what differs from the layers below, so a section there can lack `Version`.
+- It edits the composed list of a kind. So a restore in the edited mod also removes an edit that comes from an underlying mod, and leaves that mod's own file as it is.
+- In the world it selects only an active object. A building can also be selected from the list on its **Structures** page.
+- **Restore hidden poles** shows every pole that it hides, not only the selected one.
 - `StructureCatalog.StablePath` adds the scene's root objects with the same name once for every earlier sibling with another name.

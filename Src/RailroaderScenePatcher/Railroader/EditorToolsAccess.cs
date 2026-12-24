@@ -56,7 +56,14 @@ internal sealed class EditorToolsAccess : IEditorTools
     readonly ConditionalWeakTable<GameObject, Dictionary<EditorToolsKind, string>> ids = new();
     readonly ConditionalWeakTable<object, PlaceInParent> originals = new();
 
-    sealed class Records(FieldInfo all, FieldInfo target, FieldInfo position, FieldInfo rotation, FieldInfo? active)
+    sealed class Records(
+        FieldInfo all,
+        FieldInfo target,
+        FieldInfo position,
+        FieldInfo rotation,
+        FieldInfo? active,
+        FieldInfo? listedName
+    )
     {
         internal static Records? Of(Assembly assembly, EditorToolsKind kind)
         {
@@ -69,13 +76,14 @@ internal sealed class EditorToolsAccess : IEditorTools
             var type = assembly.GetType(AssemblyName + "." + owner);
             var entry = type?.GetNestedType(record, HarmonyHost.AllFlags);
             var active = kind == EditorToolsKind.LightPole ? Field(entry, "Active", typeof(bool)) : null;
+            var listedName = kind == EditorToolsKind.Structure ? Field(entry, "Description", typeof(string)) : null;
             return
                 Field(type, all, typeof(IDictionary)) is { IsStatic: true } known
                 && Field(entry, target, typeof(GameObject)) is { } itsTarget
                 && Field(entry, position, typeof(Vector3)) is { } itsPosition
                 && Field(entry, "Rotation", typeof(Quaternion)) is { } itsRotation
                 && (kind != EditorToolsKind.LightPole || active != null)
-                ? new Records(known, itsTarget, itsPosition, itsRotation, active)
+                ? new Records(known, itsTarget, itsPosition, itsRotation, active, listedName)
                 : null;
         }
 
@@ -94,6 +102,10 @@ internal sealed class EditorToolsAccess : IEditorTools
         internal Quaternion Rotation(object record) => (Quaternion)rotation.GetValue(record);
 
         internal bool? Active(object record) => (bool?)active?.GetValue(record);
+
+        internal bool HasListedNames => listedName != null;
+
+        internal string? ListedName(object record) => (string?)listedName?.GetValue(record);
     }
 
     sealed class PlaceInParent(string id, Vector3 position, Quaternion rotation, bool? active)
@@ -199,7 +211,9 @@ internal sealed class EditorToolsAccess : IEditorTools
         var packs = AssetPackManager.Shared?.OrderedPacks
             ?? throw new InvalidOperationException("Load order unavailable");
         var roots = packs
-            .Select(pack => (pack.Store.Identifier, Root: WithSeparator(Path.GetFullPath(pack.Store.BasePath))))
+            .Select(pack =>
+                (pack.Store.Identifier, pack.Info?.Name, Root: WithSeparator(Path.GetFullPath(pack.Store.BasePath)))
+            )
             .ToArray();
         var editing = ActiveMapDefinition.IsEditTarget;
         var live = editing ? LiveSections() : null;
@@ -229,9 +243,8 @@ internal sealed class EditorToolsAccess : IEditorTools
             var owner = roots
                 .Where(root => full.StartsWith(root.Root, StringComparison.OrdinalIgnoreCase))
                 .OrderByDescending(root => root.Root.Length)
-                .Select(root => root.Identifier)
                 .FirstOrDefault();
-            layers.Add(new EditorToolsLayer(owner ?? "", FileSections(full)));
+            layers.Add(new EditorToolsLayer(owner.Identifier ?? "", FileSections(full), owner.Name));
         }
     }
 
@@ -447,6 +460,15 @@ internal sealed class EditorToolsAccess : IEditorTools
             }
         return null;
     }
+
+    public string? ListedName(EditorToolsKind kind, object target) =>
+        recorded.TryGetValue(kind, out var records) && records.HasListedNames
+            ? records
+                .All()
+                .Where(item => ReferenceEquals(item.Target, target))
+                .Select(item => records.ListedName(item.Record))
+                .FirstOrDefault()
+            : null;
 
     public void Place(object target, Placement placement)
     {
