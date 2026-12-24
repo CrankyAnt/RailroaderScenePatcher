@@ -1143,7 +1143,7 @@ public sealed class PatchEditingSession : IPlacementEditor, IModificationReadout
                 scenePatchFileKey,
                 scene.Read(resolved).Placement
             );
-            ApplyAndVerify(scene, resolved, desired);
+            ApplyAndVerify(engine, resolved, desired);
             Reapplied(key);
             return resolved;
         }
@@ -2855,7 +2855,7 @@ public sealed class PatchEditingSession : IPlacementEditor, IModificationReadout
         }
         try
         {
-            ApplyAndVerify(scene, target, desired, (t, d) => scene.ApplyFollowUpdate(t, following ? d : d.At(null)));
+            ApplyAndVerify(engine, target, desired, (t, d) => scene.ApplyFollowUpdate(t, following ? d : d.At(null)));
         }
         catch (Exception e)
         {
@@ -2894,7 +2894,7 @@ public sealed class PatchEditingSession : IPlacementEditor, IModificationReadout
             .WithPlacementOf(own)
             .WithMarkerId(own.MarkerId ?? underlying.MarkerId)
             .WithPadLength(own.PadLength ?? underlying.PadLength);
-        return engine.Evaluate(target, engine.WithEditOnTop(target, desired));
+        return engine.Evaluate(engine.WithEditOnTop(target, desired));
     }
 
     static string? TargetKey(JObject item)
@@ -4751,7 +4751,7 @@ public sealed class PatchEditingSession : IPlacementEditor, IModificationReadout
     }
 
     internal static void ApplyAndVerify(
-        SceneTargetHandler scene,
+        PatchEngine engine,
         object target,
         ObjectState desired,
         Action<object, ObjectState>? apply = null,
@@ -4762,13 +4762,14 @@ public sealed class PatchEditingSession : IPlacementEditor, IModificationReadout
         if (apply != null)
             apply(target, desired);
         else
-            scene.Apply(target, desired);
+            engine.Scene.Apply(target, desired);
 #if SCENE_PATCHER_FAULTS
         if (tripFault)
             FaultInjection.TripAfterMutation();
 #endif
-        if (!ObjectState.Same(scene.Read(target), desired))
+        if (!ObjectState.Same(engine.Scene.Read(target), desired))
             throw new InvalidOperationException(failureMessage);
+        engine.RecordPlaced(target, desired);
     }
 
     bool RestorePrior(object target, ObjectState prior, object? snapshot)
@@ -4905,7 +4906,7 @@ public sealed class PatchEditingSession : IPlacementEditor, IModificationReadout
                 PatcherLog.Unexpected("capturing the object before an edit", c);
             }
             mutating = true;
-            ApplyAndVerify(scene, target, desired, tripFault: true);
+            ApplyAndVerify(engine, target, desired, tripFault: true);
             NameModObject(target, value);
             foreach (var dependent in markerDependents)
                 file.Replace(dependent.Key, dependent.Value);
@@ -5044,7 +5045,7 @@ public sealed class PatchEditingSession : IPlacementEditor, IModificationReadout
                 engine.GuardMutation(target, resolved, mapContext, inspected);
                 try
                 {
-                    ApplyAndVerify(scene, resolved, desired);
+                    ApplyAndVerify(engine, resolved, desired);
                 }
                 catch (Exception e)
                 {

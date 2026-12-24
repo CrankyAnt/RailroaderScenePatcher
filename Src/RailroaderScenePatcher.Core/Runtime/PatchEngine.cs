@@ -321,6 +321,13 @@ public sealed class Placement
     }
 }
 
+internal enum PlaceOrigin
+{
+    Game,
+    Mod,
+    Track,
+}
+
 public sealed class ObjectState
 {
     public ObjectState(
@@ -382,6 +389,7 @@ public sealed class ObjectState
     public string? MarkerId { get; private set; }
     public double? PadLength { get; private set; }
     public bool LeavesActivity { get; private set; }
+    internal PlaceOrigin PlaceOrigin { get; private set; }
 
     internal ObjectState At(Placement? placement) =>
         With(c =>
@@ -407,6 +415,8 @@ public sealed class ObjectState
 
     internal ObjectState WithPlacementOf(ObjectState? source) =>
         source?.Following is { } following ? FollowingAt(following) : At(source?.Placement);
+
+    internal ObjectState PlacedFrom(PlaceOrigin origin) => With(c => c.PlaceOrigin = origin);
 
     internal ObjectState OnTrack(MarkerBinding? marker, StarterSetting? starter, CrossingCoverage? coverage) =>
         With(c => (c.Marker, c.Starter, c.Coverage) = (marker, starter, coverage));
@@ -1397,6 +1407,7 @@ public sealed class PatchEngine
                 outcome.Applied = true;
                 return run.Outcomes[id] = outcome;
             }
+            var stored = state;
             if (
                 EditorTools?.KindsActedOn is { Count: not 0 } acted
                 && EditOver(resolved, run.FileKey) is { } edit
@@ -1406,7 +1417,6 @@ public sealed class PatchEngine
                 state = state.Under(edit);
             Observe("capture", run.FileKey, id, identity.Path);
             Unpatched(resolved);
-            Record(resolved).Placed |= state.HasPlacement;
             ObjectState? before;
             try
             {
@@ -1475,6 +1485,7 @@ public sealed class PatchEngine
                     e
                 );
             }
+            RecordPlaced(resolved, stored);
             outcome.Applied = true;
         }
         catch (Exception e)
@@ -2208,7 +2219,7 @@ public sealed class PatchEngine
         var state = Combined(own, target);
         if (state.Following is { } following && FollowProblem(following) != null)
             state = state.At(record.LastFollowed ?? following.LastPlace);
-        var desired = Evaluate(target, state);
+        var desired = Evaluate(state);
         var wanted = new ObjectState(
             placed ? desired.Placement : null,
             visibility ? desired.Active : null
@@ -2220,7 +2231,7 @@ public sealed class PatchEngine
         )
             return;
         scene.Apply(target, wanted);
-        record.Placed |= placed;
+        RecordPlaced(target, desired);
         if (!StillApplied(wanted, scene.Read(target)))
             throw new InvalidOperationException("The object isn't at the place that was written");
     }
@@ -2382,8 +2393,9 @@ public sealed class PatchEngine
         Preflight(target, modification.State.MarkerId);
         CheckModificationPlacement(target, modification);
         var state = Evaluate(
-            target,
-            RecordedState(target, modification.State).LeavingActivity(),
+            RecordedState(target, modification.State)
+                .LeavingActivity()
+                .PlacedFrom(modification.State.HasPlacement ? PlaceOrigin.Mod : PlaceOrigin.Game),
             modification.State.Following?.LastPlace
         );
         CheckLoaded(target, state);
@@ -2590,13 +2602,11 @@ public sealed class PatchEngine
         Placement? withoutTrack = null
     ) => Desired(EffectiveFor(modifications, target, owner), target, withoutTrack);
 
-    internal ObjectState Desired(IReadOnlyList<Modification> effective, object target, Placement? withoutTrack = null)
-    {
-        if (EditorTools != null)
-            Record(target).Placed |=
-                effective.Any(modification => modification.State.HasPlacement) || EditOf(target) != null;
-        return Evaluate(target, Combined(effective, target), withoutTrack);
-    }
+    internal ObjectState Desired(
+        IReadOnlyList<Modification> effective,
+        object target,
+        Placement? withoutTrack = null
+    ) => Evaluate(Combined(effective, target), withoutTrack);
 
     ObjectState Combined(IReadOnlyList<Modification> effective, object target)
     {
@@ -2690,25 +2700,28 @@ public sealed class PatchEngine
             mod.CrossingBell ?? under.CrossingBell
         )
             .WithPlacementOf(mod.HasPlacement ? mod : under)
+            .PlacedFrom(mod.HasPlacement ? PlaceOrigin.Mod : under.PlaceOrigin)
             .WithSegments(ConstructionSegments.Overlay(under.Segments, mod.Segments))
             .WithMarkerId(mod.MarkerId ?? under.MarkerId)
             .WithPadLength(mod.PadLength ?? under.PadLength);
 
-    internal ObjectState Evaluate(ObjectState state) =>
-        state.Following is { } following ? state.At(Evaluate(following)) : state;
-
-    internal ObjectState Evaluate(object target, ObjectState state, Placement? withoutTrack = null)
+    internal ObjectState Evaluate(ObjectState state, Placement? withoutTrack = null)
     {
-        var evaluated = Evaluate(state, withoutTrack);
-        if (EditorTools != null && state.Following != null)
-            Record(target).LastFollowed = evaluated.Placement;
-        return evaluated;
+        if (state.Following is not { } following)
+            return state;
+        var lost = withoutTrack != null && following.LastPlace != null && FollowProblem(following) != null;
+        return state.At(lost ? withoutTrack : Evaluate(following)).PlacedFrom(PlaceOrigin.Track);
     }
 
-    ObjectState Evaluate(ObjectState state, Placement? withoutTrack) =>
-        withoutTrack != null && state.Following is { LastPlace: not null } following && FollowProblem(following) != null
-            ? state.At(withoutTrack)
-            : Evaluate(state);
+    internal void RecordPlaced(object target, ObjectState applied)
+    {
+        if (EditorTools == null || applied.PlaceOrigin == PlaceOrigin.Game)
+            return;
+        var record = Record(target);
+        record.Placed = true;
+        if (applied.PlaceOrigin == PlaceOrigin.Track)
+            record.LastFollowed = applied.Placement;
+    }
 
     internal Placement Evaluate(FollowingPlacement following) => following.Evaluate(TrackPose(following.Anchor));
 
