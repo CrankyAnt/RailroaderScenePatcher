@@ -27,16 +27,13 @@ internal sealed class EditorToolsAccess : IEditorTools
 {
     const string Id = "crankyant.scene-patcher.editor-tools";
     const string AssemblyName = "RREditorTools";
-    const string SectionPrefix = "seado.rr-world-setup/";
-    const string KnownVersion = "1";
-    const double RotationTolerance = 0.005;
     const string ManagedSignName = "Sign ";
 
-    static readonly (EditorToolsKind Kind, string Section, string Tool, string Store)[] Kinds =
+    static readonly (EditorToolsKind Kind, string Tool, string Store)[] Kinds =
     {
-        (EditorToolsKind.Sign, "signs-v", ".SignTools", ".EditorSignStore"),
-        (EditorToolsKind.Structure, "structures-v", ".StructureTools", ".EditorStructureStore"),
-        (EditorToolsKind.LightPole, "lights-v", ".LightingTools", ".EditorLightingStore"),
+        (EditorToolsKind.Sign, ".SignTools", ".EditorSignStore"),
+        (EditorToolsKind.Structure, ".StructureTools", ".EditorStructureStore"),
+        (EditorToolsKind.LightPole, ".LightingTools", ".EditorLightingStore"),
     };
     static readonly Dictionary<EditorToolsKind, Records> recorded = new();
     static readonly Dictionary<EditorToolsKind, Store> stores = new();
@@ -149,7 +146,7 @@ internal sealed class EditorToolsAccess : IEditorTools
                 Id,
                 patcher =>
                 {
-                    foreach (var (kind, _, tool, store) in Kinds)
+                    foreach (var (kind, tool, store) in Kinds)
                     {
                         if (
                             HarmonyHost.FindMethod(
@@ -225,7 +222,7 @@ internal sealed class EditorToolsAccess : IEditorTools
     {
         try
         {
-            foreach (var (kind, _, tool, _) in Kinds)
+            foreach (var (kind, tool, _) in Kinds)
                 if (__originalMethod.DeclaringType?.FullName == AssemblyName + tool)
                     acted?.Invoke(kind);
         }
@@ -292,7 +289,7 @@ internal sealed class EditorToolsAccess : IEditorTools
             && known.Length == file.Length
         )
             return known.Sections;
-        var sections = new Dictionary<EditorToolsKind, EditorToolsSection>();
+        var stored = new List<KeyValuePair<string, JToken>>();
         using (var reader = new JsonTextReader(new StreamReader(path)))
         {
             reader.Read();
@@ -300,12 +297,13 @@ internal sealed class EditorToolsAccess : IEditorTools
             {
                 var key = (string?)reader.Value ?? "";
                 reader.Read();
-                if (KindOf(key) == null)
-                    reader.Skip();
+                if (EditorToolsFormat.Holds(key))
+                    stored.Add(new KeyValuePair<string, JToken>(key, JToken.Load(reader)));
                 else
-                    Add(sections, key, JToken.Load(reader));
+                    reader.Skip();
             }
         }
+        var sections = EditorToolsFormat.Read(stored, recorded.ContainsKey);
         files[path] = (file.LastWriteTimeUtc, file.Length, sections);
         return sections;
     }
@@ -315,10 +313,11 @@ internal sealed class EditorToolsAccess : IEditorTools
         if (EditedMap() is not { BaseMapData: { } map })
             return null;
         MemberCheck.Require(hasExtraSections, typeof(MapDTO), "_extraSections");
-        var sections = new Dictionary<EditorToolsKind, EditorToolsSection>();
-        foreach (var section in ExtraSections(map) ?? Enumerable.Empty<KeyValuePair<string, JToken>>())
-            Add(sections, section.Key, section.Value);
-        foreach (var (kind, _, _, _) in Kinds)
+        var sections = EditorToolsFormat.Read(
+            ExtraSections(map) ?? Enumerable.Empty<KeyValuePair<string, JToken>>(),
+            recorded.ContainsKey
+        );
+        foreach (var (kind, _, _) in Kinds)
             if (!sections.ContainsKey(kind))
                 sections.Add(kind, new EditorToolsSection(Array.Empty<EditorToolsEntry>(), recorded.ContainsKey(kind)));
         return sections;
@@ -329,79 +328,13 @@ internal sealed class EditorToolsAccess : IEditorTools
 
     static Dictionary<EditorToolsKind, EditorToolsSection> RailroadSections()
     {
-        var sections = new Dictionary<EditorToolsKind, EditorToolsSection>();
+        var sections = new List<KeyValuePair<string, JToken>>();
         var state = StateManager.Shared;
-        if (state == null || state.Storage?.GameKeyValueObject is not { } stored)
-            return sections;
-        foreach (var key in stored.Keys.Where(key => KindOf(key) != null).ToArray())
-            if (stored.Get(key) is { IsNull: false } value && value.StringValue is { Length: > 0 } text)
-                Add(sections, key, JToken.Parse(text));
-        return sections;
-    }
-
-    static (EditorToolsKind Kind, string Version)? KindOf(string key)
-    {
-        foreach (var (kind, section, _, _) in Kinds)
-            if (key.StartsWith(SectionPrefix + section, StringComparison.Ordinal))
-                return (kind, key.Substring(SectionPrefix.Length + section.Length));
-        return null;
-    }
-
-    static void Add(Dictionary<EditorToolsKind, EditorToolsSection> sections, string key, JToken content)
-    {
-        if (KindOf(key) is not { } found)
-            return;
-        if (found.Version != KnownVersion || !recorded.ContainsKey(found.Kind))
-            sections[found.Kind] = new EditorToolsSection(null, false);
-        else if (!sections.ContainsKey(found.Kind))
-            sections.Add(found.Kind, SectionOf(found.Kind, content));
-    }
-
-    static EditorToolsSection SectionOf(EditorToolsKind kind, JToken content)
-    {
-        if (content.Type == JTokenType.Null)
-            return new EditorToolsSection(Array.Empty<EditorToolsEntry>(), true);
-        if (content is not JObject section)
-            return new EditorToolsSection(null, false);
-        bool? supported = section["Version"] is { } version
-            ? version.Type == JTokenType.Integer && (long)version == 1
-            : null;
-        if (section["Edits"] is not { } edits)
-            return new EditorToolsSection(null, supported);
-        try
-        {
-            var entries = edits
-                .Children<JObject>()
-                .Where(edit => kind != EditorToolsKind.LightPole || (bool?)edit["Added"] != true)
-                .Select(edit => EntryOf(kind, edit))
-                .ToArray();
-            if (entries.Select(entry => entry.Id).Distinct(StringComparer.Ordinal).Count() != entries.Length)
-                supported = false;
-            return new EditorToolsSection(entries, supported);
-        }
-        catch (Exception e) when (e is InvalidOperationException or ArgumentException or FormatException)
-        {
-            return new EditorToolsSection(null, false);
-        }
-    }
-
-    static EditorToolsEntry EntryOf(EditorToolsKind kind, JObject edit)
-    {
-        double Number(string name) => edit[name] is { } value ? (float)value : 0;
-        var position = new[] { Number("X"), Number("Y"), Number("Z") };
-        var half = Number("Yaw") * Math.PI / 360;
-        var rotation =
-            kind == EditorToolsKind.LightPole
-                ? new[] { 0, Math.Sin(half), 0, Math.Cos(half) }
-                : new[] { Number("Qx"), Number("Qy"), Number("Qz"), Number("Qw") };
-        PatchEngine.CheckPlacement(position, rotation);
-        if (Math.Abs(QuaternionMath.Length(rotation) - 1) > RotationTolerance)
-            throw new InvalidOperationException("An edit's rotation isn't a unit quaternion");
-        return new EditorToolsEntry(
-            (string?)edit["Id"] ?? throw new InvalidOperationException("An edit has no ID"),
-            new Placement(position, QuaternionMath.Normalize(rotation)),
-            kind == EditorToolsKind.LightPole ? (bool?)edit["Hidden"] != true : null
-        );
+        if (state != null && state.Storage?.GameKeyValueObject is { } stored)
+            foreach (var key in stored.Keys.Where(EditorToolsFormat.Holds).ToArray())
+                if (stored.Get(key) is { IsNull: false } value && value.StringValue is { Length: > 0 } text)
+                    sections.Add(new KeyValuePair<string, JToken>(key, JToken.Parse(text)));
+        return EditorToolsFormat.Read(sections, recorded.ContainsKey);
     }
 
     public string? IdOf(EditorToolsKind kind, object target)
@@ -532,13 +465,7 @@ internal sealed class EditorToolsAccess : IEditorTools
             throw new InvalidOperationException("The edits of RR Editor Tools aren't available");
         var store = stores[kind];
         var before = section.DeepClone();
-        var after = section.DeepClone();
-        var removed = (after["Edits"]?.Children<JObject>() ?? Enumerable.Empty<JObject>())
-            .Where(edit => (string?)edit["Id"] == id)
-            .ToArray();
-        if (removed.Length != 1)
-            throw new InvalidOperationException("The edit isn't in the edited mod");
-        removed[0].Remove();
+        var after = EditorToolsFormat.Without(section, id);
         store.Replace(editor, before, after);
         return () => store.Replace(editor, after, before);
     }
@@ -549,17 +476,12 @@ internal sealed class EditorToolsAccess : IEditorTools
         return controller == null || controller.MapEditor is not { BaseMapData: not null } editor ? null : editor;
     }
 
-    static JToken? Section(MapEditor editor, EditorToolsKind kind)
-    {
-        if (!hasExtraSections)
-            return null;
-        var name = Kinds.First(known => known.Kind == kind).Section;
-        return
-            ExtraSections(editor.BaseMapData) is { } sections
-            && sections.TryGetValue(SectionPrefix + name + KnownVersion, out var section)
+    static JToken? Section(MapEditor editor, EditorToolsKind kind) =>
+        hasExtraSections
+        && ExtraSections(editor.BaseMapData) is { } sections
+        && sections.TryGetValue(EditorToolsFormat.KeyOf(kind), out var section)
             ? section
             : null;
-    }
 
     static IEnumerable<Transform> Upward(Transform transform)
     {
