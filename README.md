@@ -56,7 +56,7 @@ For more detail, open **Preferences** and select the **Mods** tab. In the **Scen
 
 Follow any instructions in the warning for reporting the issue. If a scene patch file contains an invalid definition, contact the author of the mod that supplied it. The warning may include the author's name and the mod's website. For a patcher fault or a failure with an unknown cause, report the issue through [GitHub Issues](https://github.com/CrankyAnt/RailroaderScenePatcher/issues).
 
-Include the full warning. It names the supplying mod and gives its ID and version when available. It also shows the error, the patcher version, and the game version. If an operation failed, it identifies the operation and any object the patcher found.
+Include the full warning. It lists the supplying mod and its ID and version when available. It also shows the error, the patcher version, and the game version. If an operation failed, it identifies the operation and any object the patcher found.
 
 In your report, include the map you loaded, your Railroader and patcher versions, your operating system, the other mods you have installed, and the steps to reproduce the issue. If you collected a Player log, attach the relevant part. Remove personal information from any warning or log before sharing it.
 
