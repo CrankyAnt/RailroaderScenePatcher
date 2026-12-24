@@ -109,7 +109,8 @@ sealed class FakeEditorTools(string? editedMod) : IEditorTools
     internal Action<EditorToolsKind>? Acted { get; set; }
     internal bool Unknown,
         FailsToRemove,
-        LosesTheObject;
+        LosesTheObject,
+        FailsToPutBack;
 
     public bool CanRemove(EditorToolsKind kind) => !Unknown;
 
@@ -120,7 +121,12 @@ sealed class FakeEditorTools(string? editedMod) : IEditorTools
         Replace(before, after);
         if (LosesTheObject)
             NotNull(known.Single(item => item.Id == id)).Write(At(id, 77).Placement, null);
-        return () => Replace(after, before);
+        return () =>
+        {
+            if (FailsToPutBack)
+                throw new InvalidOperationException("the edits couldn't be put back");
+            Replace(after, before);
+        };
     }
 
     void Replace(EditorToolsSection before, EditorToolsSection after)
@@ -233,6 +239,7 @@ static class EditorToolsTests
         TakingOverMovesOneEditIntoTheScenePatchFile();
         TakingOverAnUnderlyingEditChangesOnlyTheScenePatchFile();
         AFailedTakeOverChangesNothing();
+        ATakeOverThatCannotBeReversedKeepsTheScenePatch();
         TakingOverIsRefusedWithItsReason();
         AnOldCopyStaysACopy();
         AnOldCopyStaysACopyBeforeTheMapEditorOpens();
@@ -1237,6 +1244,41 @@ static class EditorToolsTests
             session.HistoryState == history && map.MapEditor.RedoGroups.Count == 1 && !map.MapEditor.IsDirty,
             what + "the history and the unsaved status"
         );
+    }
+
+    static void ATakeOverThatCannotBeReversedKeepsTheScenePatch()
+    {
+        const string rest = LayeredMap.Edited + ": other";
+        foreach (var file in new[] { null, Patch(Fixed(30) + ",\"active\":false") })
+        {
+            var world = new TakenOver(file, FakeEditorTools.At("sign", 10));
+            var (map, session, visible) = (world.Map, world.Map.Session, world.Box.Active);
+            (world.Tools.LosesTheObject, world.Tools.FailsToPutBack) = (true, true);
+            var outcome = session.TakeOver(Target);
+            Assert(!outcome.Applied && outcome.Failure == FailureKind.IncompleteCleanup, "Failure: " + outcome.Failure);
+            Assert(outcome.Reason?.Contains("put back") == true, "The reason: " + outcome.Reason);
+            Assert(session.IncompleteOperation?.Contains("put back") == true, "State: " + session.IncompleteOperation);
+            Assert(world.Stores == rest && !session.IsManaged(Target), "The edit is gone: " + world.Stores);
+            Assert(
+                (double?)map.Entry(Target)?["placement"]?["position"]?[0] == 10,
+                "The file holds the place: " + map.Entry(Target)
+            );
+            Assert(
+                session
+                    .Outstanding(false)
+                    .Take(2)
+                    .SequenceEqual(new[] { PatchEditingSession.NativeData, PatchEditingSession.PatchData }),
+                "Both stores are unsaved: " + String.Join(", ", session.Outstanding(false))
+            );
+            Assert(map.MapEditor.UndoGroups.Count == 0, "There is no step to undo");
+            Assert(session.Recheck(Target).Applied, "Recheck is available");
+            world.Stands(10, visible, false, rest, "after Recheck");
+            Assert(map.MapEditor.Save() == null && session.IncompleteOperation == null, "Save is available");
+            map.Repeat();
+            Opened(map, world.Tools);
+            world.Stands(10, visible, false, rest, "after reopening");
+            Assert(map.Session.Edit(Target, To(40), null).Applied && world.Box.X == 40, "The object is editable");
+        }
     }
 
     static void TakingOverIsRefusedWithItsReason()
