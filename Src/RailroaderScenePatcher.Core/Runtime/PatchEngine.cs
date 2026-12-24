@@ -2098,21 +2098,7 @@ public sealed class PatchEngine
             )
         || EditedMod is { } edited
             && edit.Overrides(edited.Mod)
-            && edited.Applied().Any(item => PlacesOver(item, edit) && Resolves(item, target));
-
-    static bool PlacesOver(JObject item, EditorToolsEdit edit)
-    {
-        try
-        {
-            return item["placement"] is JObject placement
-                && placement[OverriddenEdit.Member] is { } overridden
-                && OverriddenEdit.Parse(overridden).Is(edit);
-        }
-        catch (InvalidOperationException)
-        {
-            return false;
-        }
-    }
+            && edited.Applied().Any(item => OverriddenEdit.IsIn(item, edit) && Resolves(item, target));
 
     bool Resolves(JObject item, object target)
     {

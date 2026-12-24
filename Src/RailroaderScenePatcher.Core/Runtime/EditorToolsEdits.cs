@@ -48,6 +48,20 @@ internal sealed class OverriddenEdit(Placement placement, bool? active)
         );
     }
 
+    internal static bool IsIn(JObject item, EditorToolsEdit edit)
+    {
+        try
+        {
+            return item["placement"] is JObject placement
+                && placement[Member] is { } overridden
+                && Parse(overridden).Is(edit);
+        }
+        catch (InvalidOperationException)
+        {
+            return false;
+        }
+    }
+
     internal static JObject Json(EditorToolsEdit edit)
     {
         var at = edit.Placement;

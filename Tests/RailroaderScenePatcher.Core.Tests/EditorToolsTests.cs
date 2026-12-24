@@ -235,6 +235,7 @@ static class EditorToolsTests
         AnOldCopyStaysACopy();
         AnOldCopyStaysACopyBeforeTheMapEditorOpens();
         EveryPlaceOverAnUnderlyingEditRemembersIt();
+        APlaceFromBeforeTheUnderlyingEditRemembersItOnSave();
         AMalformedOverriddenEditIsRefused();
         Console.WriteLine("PASS: scene patches beside RR Editor Tools edits");
     }
@@ -1289,7 +1290,6 @@ static class EditorToolsTests
                 ("a new edit", [changed], [FakeEditorTools.At("sign", 12)], Over(30, 10), 12),
                 ("a new edit that only turns it", [changed], [Turned(10)], Over(30, 10), 10),
                 ("a new edit that only hides it", [changed], [FakeEditorTools.At("sign", 10, false)], Over(30, 10), 10),
-                ("a file without the record", [changed], [copy], Fixed(30), 10),
             }
         )
         {
@@ -1334,9 +1334,10 @@ static class EditorToolsTests
         var (box, _, tools, map) = OpenedMap(LayeredMap.Underlying, Patch(Fixed(30)));
         double? Remembered() => (double?)map.Entry(Target)?["placement"]?["rrEditorToolsEdit"]?["position"]?[0];
         Assert(
-            map.Session.Edit(Target, null, false).Applied && Remembered() == null,
-            "An unchanged place stays as it is"
+            map.Session.Edit(Target, null, false).Applied && map.MapEditor.Save() == null && Remembered() == 10,
+            "Save remembers the edit for an unchanged place"
         );
+        (box, _, tools, map) = OpenedMap(LayeredMap.Underlying, Patch(Fixed(30)));
         Assert(map.Session.Edit(Target, To(40), null).Applied && Remembered() == 10, "A move remembers the edit");
         Assert(map.Session.Edit(Target, null, true).Applied && Remembered() == 10, "Another edit keeps it");
         Assert(map.Session.Follow(Target, FollowAnchor.Endpoint("N1")).Applied && Remembered() == 10, "So does Follow");
@@ -1350,6 +1351,47 @@ static class EditorToolsTests
         map.Repeat();
         Opened(map, tools);
         Assert(map.Session.Edit(Target, To(50), null).Applied && Remembered() == 10, "It stays when the edit is gone");
+    }
+
+    static void APlaceFromBeforeTheUnderlyingEditRemembersItOnSave()
+    {
+        foreach (var value in new[] { Fixed(30), Following, Over(30, 5) })
+        {
+            var (box, _, tools, map) = OpenedMap(LayeredMap.Underlying, Patch(value));
+            var place = box.X;
+            var before = map.Session.ScenePatchFileText;
+            Acts(map, tools, FakeEditorTools.At("sign", 10), FakeEditorTools.At("other", 5));
+            Assert(
+                map.Session.ScenePatchFileText == before && map.Session.Outstanding(false).Count == 0,
+                value + ": nothing is unsaved before Save"
+            );
+            Assert(map.MapEditor.Save() == null, value + ": Save");
+            Assert(
+                (double?)map.Entry(Target)?["placement"]?["rrEditorToolsEdit"]?["position"]?[0] == 10,
+                value + ": the file remembers the edit: " + map.Entry(Target)
+            );
+            Assert(
+                map.MapEditor.UndoGroups.Count == 0 && map.Session.Outstanding(false).Count == 0,
+                value + ": Save adds no step and leaves nothing unsaved"
+            );
+            tools.Files[LayeredMap.Underlying] = FakeEditorTools.Edits(FakeEditorTools.At("sign", 20));
+            map.Repeat();
+            Opened(map, tools);
+            Assert(
+                box.X == place && !map.Session.IsManaged(Target),
+                value + ": the copy stays a copy after the underlying mod changes: " + box.X
+            );
+        }
+        foreach (
+            var (mod, value) in new[] { (LayeredMap.Edited, Fixed(30)), (LayeredMap.Underlying, "\"active\":false") }
+        )
+        {
+            var (_, _, _, map) = OpenedMap(mod, Patch(value));
+            Assert(
+                map.MapEditor.Save() == null && map.Store.PatchWrites == 0,
+                mod + ": Save writes nothing without a place that wins from an underlying edit"
+            );
+        }
     }
 
     static void AMalformedOverriddenEditIsRefused()

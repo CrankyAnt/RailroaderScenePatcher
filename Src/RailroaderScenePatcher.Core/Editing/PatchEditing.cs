@@ -3943,8 +3943,7 @@ public sealed class PatchEditingSession : IPlacementEditor, IModificationReadout
                 }
             }
         }
-        var overridden =
-            engine.EditorTools?.Of(resolved) is { } edit && !edit.Overrides(scenePatchFileKey) ? edit : null;
+        var overridden = OverriddenEditOf(resolved);
         value = WithOverriddenEdit(existing, value, overridden);
         var under = engine.UnderlyingInGame(resolved);
         if (under?.Placement?.Frame != null && scene.MarkerGroup(resolved) != null)
@@ -3988,6 +3987,9 @@ public sealed class PatchEditingSession : IPlacementEditor, IModificationReadout
         }
         return (slot, existing, Commit(target, resolved, inspected, slot, existing, value, validateBeforeMutation));
     }
+
+    EditorToolsEdit? OverriddenEditOf(object target) =>
+        engine.EditorTools?.Of(target) is { } edit && !edit.Overrides(scenePatchFileKey) ? edit : null;
 
     static JObject? WithOverriddenEdit(JObject? existing, JObject? value, EditorToolsEdit? edit)
     {
@@ -5419,6 +5421,7 @@ public sealed class PatchEditingSession : IPlacementEditor, IModificationReadout
         }
         cleanup.CancelIfModificationsPresent(ModificationCount);
         StoreLastPlaces();
+        StoreOverriddenEdits();
         if (cleanup.RestoreDeletedFile(ModificationCount) && cleanup.RemovedDependency is { } removed)
         {
             var restored = cleanup.RestoreDependency(removed);
@@ -5502,6 +5505,28 @@ public sealed class PatchEditingSession : IPlacementEditor, IModificationReadout
             {
                 PatcherLog.Debug("Storing the last place of a following object failed: " + PatcherLog.Reason(e));
             }
+    }
+
+    void StoreOverriddenEdits()
+    {
+        if (engine.EditorTools == null || Blocked != null || scenePatchFile is not { } file)
+            return;
+        foreach (var item in file.Items.Where(item => item["placement"] is JObject).ToList())
+        {
+            var key = ScenePatchFile.Key(item);
+            if (
+                TryParseTarget(item) is not { } target
+                || NotAppliedOf(key) != null
+                || Resolve(target) is not { } resolved
+                || OverriddenEditOf(resolved) is not { } edit
+                || OverriddenEdit.IsIn(item, edit)
+            )
+                continue;
+            var kept = PreservingJson.Copy(item);
+            if (kept["placement"] is JObject placement)
+                placement[OverriddenEdit.Member] = OverriddenEdit.Json(edit);
+            file.Replace(key, kept);
+        }
     }
 
     void SaveEmptyFileCleanup()
