@@ -1491,6 +1491,31 @@ internal sealed class WorldSelectionOverlay(
         internal Camera Camera { get; } = camera;
         internal Func<WorldPoint, ClipPoint> Project { get; } = Projection(camera);
         internal ScreenRect View { get; } = ViewOf(camera);
+        internal OutsideView Outside { get; } = new OutsideView(camera);
+    }
+
+    sealed class OutsideView(Camera camera)
+    {
+        const float Margin = 96f;
+        readonly Matrix4x4 clip = camera.projectionMatrix * camera.worldToCameraMatrix;
+        readonly Vector4 back = camera.worldToCameraMatrix.GetRow(2);
+        readonly float near = camera.nearClipPlane;
+        readonly float far = camera.farClipPlane;
+        readonly Rect view = camera.pixelRect;
+        readonly Vector2 screen = new Vector2(Screen.width + Margin, Screen.height + Margin);
+
+        internal bool Surely(Vector3 point)
+        {
+            var depth = -(back.x * point.x + back.y * point.y + back.z * point.z + back.w);
+            if (depth < near - 1f || depth > far + 1f)
+                return true;
+            if (depth <= near + 1f)
+                return false;
+            var at = clip.MultiplyPoint(point);
+            var x = view.x + (at.x + 1) / 2 * view.width;
+            var y = view.y + (at.y + 1) / 2 * view.height;
+            return x < -Margin || x > screen.x || y < -Margin || y > screen.y;
+        }
     }
 
     WorldPoint passEye;
@@ -2361,14 +2386,17 @@ internal sealed class WorldSelectionOverlay(
             groundOrigin = origin;
         }
         var allowBudget = passBudgeted && !fresh && !observing && !Double.IsPositiveInfinity(frameDistance);
+        var scene = SceneCoordinates.ToScene(candidate.Position, origin);
         var far =
             !fresh
             && !observing
             && !Double.IsPositiveInfinity(frameDistance)
-            && (camera.transform.position - SceneCoordinates.ToScene(candidate.Position, origin)).sqrMagnitude
-                > 500f * 500f;
+            && (passAt - scene).sqrMagnitude > 500f * 500f;
+        var farMarker = far && candidate.ControlPoints == null && (candidate.Path == null || candidate.Path.Length < 2);
+        if (farMarker && pass.Outside.Surely(scene))
+            return null;
         var anchor = ScreenPoint(camera, candidate.Position, origin);
-        if (far && candidate.ControlPoints == null && (candidate.Path == null || candidate.Path.Length < 2))
+        if (farMarker)
         {
             if (!InFront(camera, anchor))
                 return null;
