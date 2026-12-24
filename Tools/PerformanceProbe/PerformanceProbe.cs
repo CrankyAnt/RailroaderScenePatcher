@@ -28,6 +28,7 @@ internal sealed class PerformanceObserver : MonoBehaviour
         FrameLimit = 50000,
         CallLimit = 20000,
         TransitionLimit = 100000,
+        DepthLimit = 256,
         AudioSampleLimit = 20000;
     const BindingFlags Flags =
         BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Instance | BindingFlags.Static;
@@ -42,16 +43,7 @@ internal sealed class PerformanceObserver : MonoBehaviour
     static readonly string[] ProductAssemblies = ["RailroaderScenePatcher", "RailroaderScenePatcher.Core"];
     static readonly string[] ConfigFields = ["outputDirectory", "sourceCommit"];
     static readonly string[] WindowFields = ["durationSeconds", "id", "issuedUtc", "mode", "phase", "schemaVersion"];
-    static readonly string[] MeasuredWindowFields =
-    [
-        "durationSeconds",
-        "frameLimit",
-        "id",
-        "issuedUtc",
-        "mode",
-        "phase",
-        "schemaVersion",
-    ];
+    static readonly string[] OptionalWindowFields = ["counters", "frameLimit"];
     static readonly string[] SamplePoints = ["update", "late"];
     static readonly Regex CommitPattern = new("\\A[a-f0-9]{40}\\z");
     static readonly Regex MarkerIdPattern = new("\\A[A-Za-z0-9_.-]{1,64}\\z");
@@ -60,6 +52,9 @@ internal sealed class PerformanceObserver : MonoBehaviour
 
     [ThreadStatic]
     static int depth;
+
+    [ThreadStatic]
+    static long[]? nested;
     static readonly object Gate = new();
     static PerformanceObserver? active;
 
@@ -84,7 +79,8 @@ internal sealed class PerformanceObserver : MonoBehaviour
     DateTimeOffset lastHandlersUtc = DateTimeOffset.MinValue,
         lastTrackMarkerUtc = DateTimeOffset.MinValue;
     DateTimeOffset lastMilePostUtc = DateTimeOffset.MinValue,
-        lastPassengerStopsUtc = DateTimeOffset.MinValue;
+        lastPassengerStopsUtc = DateTimeOffset.MinValue,
+        lastCountersUtc = DateTimeOffset.MinValue;
     string? startUtc,
         dir,
         commit,
@@ -105,6 +101,7 @@ internal sealed class PerformanceObserver : MonoBehaviour
     ProbeState state = ProbeState.Idle;
     object? harmony;
     FrameMeasurement? measurement;
+    FrameCounters? counters;
     int droppedFrames,
         droppedCalls,
         captureErrors;
@@ -155,6 +152,7 @@ internal sealed class PerformanceObserver : MonoBehaviour
         "passenger stops",
         "id issuedUtc phase schemaVersion station"
     );
+    static readonly RequestKind CountersRequests = new("Counters", "counters", "id issuedUtc schemaVersion");
 
     Watch? watch;
     AudioCapture? audio;
@@ -186,8 +184,12 @@ internal sealed class PerformanceObserver : MonoBehaviour
 
     sealed class Totals
     {
+        internal Totals(int seconds) => perSecond = new long[seconds][];
+
+        public readonly long[]?[] perSecond;
         public long count,
             total,
+            self,
             max,
             maxFrame,
             threw;
@@ -565,6 +567,7 @@ internal sealed class PerformanceObserver : MonoBehaviour
                         first ? 0 : ui,
                     ]);
                     measurement?.TakeFrame();
+                    counters?.TakeFrame();
                     previousGc = gc;
                 }
                 else
@@ -621,6 +624,7 @@ internal sealed class PerformanceObserver : MonoBehaviour
         Serve(TrackMarkerRequests, ref lastTrackMarkerUtc, TrackMarkerQuery, HandleTrackMarker);
         Serve(MilePostRequests, ref lastMilePostUtc, MilePostQuery, HandleMilePost);
         Serve(PassengerStopsRequests, ref lastPassengerStopsUtc, PassengerStopsQuery, HandlePassengerStops);
+        Serve(CountersRequests, ref lastCountersUtc, HandleCounters);
     }
 
     void Serve(RequestKind kind, ref DateTimeOffset last, Action<ProbeRequest> handle) =>
@@ -796,12 +800,14 @@ internal sealed class PerformanceObserver : MonoBehaviour
                 if (
                     !q.Properties()
                         .Select(x => x.Name)
+                        .Except(OptionalWindowFields)
                         .OrderBy(x => x, StringComparer.Ordinal)
-                        .SequenceEqual(limitOff ? MeasuredWindowFields : WindowFields)
+                        .SequenceEqual(WindowFields)
                 )
                     throw new InvalidDataException("request fields");
                 if (limitOff && (string?)q["frameLimit"] != "off")
                     throw new InvalidDataException("frameLimit must be off, or absent to keep the game's limit");
+                var counterNames = FrameCounters.Names(q);
                 int duration = (int)ProbeFiles.Required(q, "durationSeconds");
                 string? phase = (string?)q["phase"],
                     mode = (string?)q["mode"];
@@ -841,7 +847,7 @@ internal sealed class PerformanceObserver : MonoBehaviour
                 initial = null;
                 start = 0;
                 startUtc = null;
-                BeginWindow(timed, duration, limitOff);
+                BeginWindow(timed, duration, limitOff, counterNames);
                 return;
             }
             catch (Exception ex)
@@ -881,16 +887,19 @@ internal sealed class PerformanceObserver : MonoBehaviour
 
     static string ResultPath(string folder, string id) => Path.Combine(folder, "Performance-" + id + ".result.json");
 
-    void BeginWindow(bool timed, int durationSeconds, bool limitOff)
+    void BeginWindow(bool timed, int durationSeconds, bool limitOff, IReadOnlyList<string>? counterNames)
     {
         if (!loaded)
             throw new InvalidOperationException("world absent");
         initial = Identity();
         measurement = null;
+        counters = null;
         try
         {
             if (limitOff)
                 measurement = FrameMeasurement.Start(FrameLimit);
+            if (counterNames != null)
+                counters = FrameCounters.Start(counterNames, durationSeconds, FrameLimit);
             if (timed)
                 InstallPatches();
         }
@@ -960,6 +969,15 @@ internal sealed class PerformanceObserver : MonoBehaviour
             captureErrors++;
             errors.Add("Frame limit not restored: " + e);
         }
+        try
+        {
+            counters?.Stop();
+        }
+        catch (Exception e)
+        {
+            captureErrors++;
+            errors.Add("Frame loop not restored: " + e);
+        }
     }
 
     void StopPatches()
@@ -983,7 +1001,8 @@ internal sealed class PerformanceObserver : MonoBehaviour
 
     internal static void Prefix(out long __state)
     {
-        depth++;
+        if (++depth < DepthLimit)
+            (nested ??= new long[DepthLimit])[depth] = 0;
         __state = Stopwatch.GetTimestamp();
     }
 
@@ -1010,6 +1029,12 @@ internal sealed class PerformanceObserver : MonoBehaviour
         try
         {
             long end = Stopwatch.GetTimestamp();
+            long self = end - started;
+            if (nested is { } inner && depth > 0 && depth < DepthLimit)
+            {
+                self -= inner[depth];
+                inner[depth - 1] += end - started;
+            }
             bool outer = --depth <= 0;
             if (depth < 0)
                 depth = 0;
@@ -1027,9 +1052,15 @@ internal sealed class PerformanceObserver : MonoBehaviour
                         p.frameProduct += duration;
                 }
                 if (!p.totals.TryGetValue(m, out var t))
-                    p.totals[m] = t = new Totals();
+                    p.totals[m] = t = new Totals(WindowSecondsLimit + 1);
                 t.count++;
                 t.total += duration;
+                t.self += self;
+                long second = Math.Max(0, Math.Min(WindowSecondsLimit, (started - p.start) / p.frequency));
+                var row = t.perSecond[second] ??= new long[3];
+                row[0]++;
+                row[1] += duration;
+                row[2] += self;
                 if (duration > t.max)
                 {
                     t.max = duration;
@@ -1106,9 +1137,16 @@ internal sealed class PerformanceObserver : MonoBehaviour
                     ["method"] = t.Key.DeclaringType.FullName + "." + t.Key.Name,
                     ["calls"] = t.Value.count,
                     ["totalTicks"] = t.Value.total,
+                    ["selfTicks"] = t.Value.self,
                     ["maxTicks"] = t.Value.max,
                     ["maxFrame"] = t.Value.maxFrame,
                     ["threw"] = t.Value.threw,
+                    ["perSecondColumns"] = new JArray("second", "calls", "totalTicks", "selfTicks"),
+                    ["perSecond"] = new JArray(
+                        t.Value.perSecond.Select((row, second) => (row, second))
+                            .Where(x => x.row != null)
+                            .Select(x => new JArray(new long[] { x.second }.Concat(x.row ?? [])))
+                    ),
                 }
             );
         }
@@ -1153,13 +1191,28 @@ internal sealed class PerformanceObserver : MonoBehaviour
         };
         if (measurement != null)
             result["measurement"] = measurement.ToJson();
+        if (counters != null)
+            result["counters"] = counters.ToJson();
         var id = ProbeFiles.ValidId((string?)finished["id"])
             ?? throw new InvalidDataException("the window request has no valid id");
         ProbeFiles.WriteNew(ResultPath(Folder, id), result);
         measurement = null;
+        counters = null;
         request = null;
         state = ProbeState.Idle;
     }
+
+    void HandleCounters(ProbeRequest r) =>
+        ProbeFiles.WriteNew(
+            CountersRequests.ResultPath(Folder, r.Id),
+            new JObject
+            {
+                ["schemaVersion"] = 1,
+                ["status"] = Outcome.Complete.Text(),
+                ["utc"] = ProbeFiles.Now(),
+                ["counters"] = FrameCounters.Available(),
+            }
+        );
 
     void HandleWatch(ProbeRequest r)
     {

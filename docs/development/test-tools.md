@@ -20,13 +20,15 @@ Testing and profiling helpers under `Tools/`; keys in parentheses toggle a windo
   - Wait for `Terrain updated` on **Changes**; only built tiles sample.
 - **VisualPartsViewer** (`Ctrl+F7`, Map Editor) lists renderers below a path, bounds in map coordinates.
 - **PerformanceProbe** measures frame, latency, geometry, audio and UI metrics via `Request-*.ps1`.
-  - Requests that read results with `ConvertFrom-Json -DateKind` need PowerShell 7.5+ (`Request-Camera`, `-Geometry`, `-Handlers`, `-FlightCheck`, `-LagCheck`, `-MilePost`, `-PassengerStops`, `-TrackMarker`, `-UiStyle`), as does `Flight-Summary.ps1`; the others need 7.2+.
+  - Requests that read results with `ConvertFrom-Json -DateKind` need PowerShell 7.5+ (`Request-Camera`, `-Counters`, `-Geometry`, `-Handlers`, `-FlightCheck`, `-LagCheck`, `-MilePost`, `-PassengerStops`, `-TrackMarker`, `-UiStyle`); the others need 7.2+.
   - p50 and p95 are nearest rank over the sorted samples: the value at index `ceiling(q × count) − 1`.
   - `Request-FlightCheck.ps1 -FrameLimit off` lifts the frame limit and VSync for one window. It also records main thread, render thread and GPU time per frame, and focus.
     - These counters lag a few frames behind the frame times: compare them over a flight, not frame by frame. A missing value is `null`, and so is GPU time whose median exceeds 1.5 times the frame time, the limit of the game's own overlay.
-  - `Flight-Summary.ps1` compares such flights over several game starts; `-Phase` names the condition: `a` without the patcher, `b` with its window closed, `c` with **Select in world** on.
-    - It also names the seconds where C differs most from A.
-  - `Bryson-Route.csv` is the 1 km route for that comparison. A recording of `Request-Camera.ps1 -Record` takes its place as `-RouteCsv`: `Request-FlightCheck.ps1` repeats the view and pointer place of every frame.
+  - `-Counters` of `Request-Window.ps1` and `Request-FlightCheck.ps1` records named counters of the game for every frame. `Request-Counters.ps1` lists the names in this build of the game.
+    - A name that starts with `loop:` is a step of Unity's frame loop, such as `loop:PostLateUpdate.PlayerUpdateCanvases`. Its value is the main thread's time in that step, waiting included.
+    - The result file `Performance-<id>.result.json` has the values under `counters.series`, one per row of `frames`, times in nanoseconds.
+  - `-Mode timed` gives per method the calls, the total time and the own time (`selfTicks`, without the timed methods it calls), also per second of the window (`perSecond`). Timing costs frame time, mostly in methods that call many timed methods.
+  - `Request-FlightCheck.ps1` plays a route file. A recording of `Request-Camera.ps1 -Record` is one too: it repeats the view and pointer place of every frame.
   - A window takes at most 130 seconds, so a recording of 120 seconds fits.
 - **AudioCapture** records game audio via `Request-AudioCapture.ps1`.
 - **CameraHelper** (`F8`) and its MCP server **CameraMcp** set exact camera views; see [its README](../../Tools/CameraHelper/README.md).

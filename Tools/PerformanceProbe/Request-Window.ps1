@@ -5,11 +5,13 @@
 # supplies the PerformanceProbe folder (probe.outputDirectory).
 #
 # Requests one PerformanceProbe window. Frames mode prints a frame summary. Timed mode also reports call counts
-# and durations for patched methods. The probe folder holds the result JSON.
+# and durations for patched methods. -Counters records the named counters and steps of the frame loop for every frame;
+# Request-Counters.ps1 lists the names. The probe folder holds the result JSON.
 param(
     [Parameter(Mandatory)][ValidatePattern('^[a-z0-9][a-z0-9-]{0,79}$')][string]$Phase,
     [Parameter(Mandatory)][ValidateSet('frames', 'timed')][string]$Mode,
     [Parameter(Mandatory)][ValidateRange(1, 130)][int]$DurationSeconds,
+    [ValidateCount(0, 512)][string[]]$Counters = @(),
     # How long the probe may take to pick the request up (it polls about four times a second while a world is loaded),
     # and how long after pickup, beyond the window itself, it may take to patch the timed methods and write the result.
     [ValidateRange(1, 600)][int]$PickupSeconds = 30,
@@ -26,7 +28,9 @@ if (@(Get-ChildItem -LiteralPath $dir -Filter 'Performance-*.request.json').Coun
 $id = [guid]::NewGuid().ToString('N')
 $temp = Join-Path $dir "Performance-$id.tmp"
 $result = Join-Path $dir "Performance-$id.result.json"
-$body = [ordered]@{ schemaVersion = 1; id = $id; issuedUtc = [DateTime]::UtcNow.ToString('o'); phase = $Phase; mode = $Mode; durationSeconds = $DurationSeconds } | ConvertTo-Json -Compress
+$body = [ordered]@{ schemaVersion = 1; id = $id; issuedUtc = [DateTime]::UtcNow.ToString('o'); phase = $Phase; mode = $Mode; durationSeconds = $DurationSeconds }
+if ($Counters.Count) { $body.counters = $Counters }
+$body = $body | ConvertTo-Json -Compress
 [IO.File]::WriteAllText($temp, $body, [Text.UTF8Encoding]::new($false))
 [IO.File]::Move($temp, (Join-Path $dir "Performance-$id.request.json"))
 $request = Join-Path $dir "Performance-$id.request.json"
