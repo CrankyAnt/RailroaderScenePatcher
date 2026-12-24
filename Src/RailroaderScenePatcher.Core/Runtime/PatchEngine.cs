@@ -410,6 +410,7 @@ public sealed class ObjectState
         {
             c.Placement = null;
             c.Following = null;
+            c.PlaceOrigin = PlaceOrigin.Game;
             c.Active = edit.Active == null ? c.Active : null;
         });
 
@@ -1407,14 +1408,16 @@ public sealed class PatchEngine
                 outcome.Applied = true;
                 return run.Outcomes[id] = outcome;
             }
-            var stored = state;
             if (
                 EditorTools?.KindsActedOn is { Count: not 0 } acted
                 && EditOver(resolved, run.FileKey) is { } edit
                 && acted.Contains(edit.Kind)
                 && parsed.OverriddenEdit?.Is(edit) != true
             )
+            {
+                KeepPlaceOnTrack(resolved, state);
                 state = state.Under(edit);
+            }
             Observe("capture", run.FileKey, id, identity.Path);
             Unpatched(resolved);
             ObjectState? before;
@@ -1485,7 +1488,7 @@ public sealed class PatchEngine
                     e
                 );
             }
-            RecordPlaced(resolved, stored);
+            RecordPlaced(resolved, state);
             outcome.Applied = true;
         }
         catch (Exception e)
@@ -2104,7 +2107,7 @@ public sealed class PatchEngine
                 modification.Modification.OverriddenEdit?.Is(edit) == true
                 && edit.Overrides(modification.Supplier.Identifier)
             )
-        || editedModifications?.Remember(edit, item => Resolves(item, target)) == true;
+        || editedModifications?.HoldRecordOf(edit, item => Resolves(item, target)) == true;
 
     bool Resolves(JObject item, object target)
     {
@@ -2717,10 +2720,14 @@ public sealed class PatchEngine
     {
         if (EditorTools == null || applied.PlaceOrigin == PlaceOrigin.Game)
             return;
-        var record = Record(target);
-        record.Placed = true;
-        if (applied.PlaceOrigin == PlaceOrigin.Track)
-            record.LastFollowed = applied.Placement;
+        Record(target).Placed = true;
+        KeepPlaceOnTrack(target, applied);
+    }
+
+    void KeepPlaceOnTrack(object target, ObjectState state)
+    {
+        if (state.PlaceOrigin == PlaceOrigin.Track)
+            Record(target).LastFollowed = state.Placement;
     }
 
     internal Placement Evaluate(FollowingPlacement following) => following.Evaluate(TrackPose(following.Anchor));

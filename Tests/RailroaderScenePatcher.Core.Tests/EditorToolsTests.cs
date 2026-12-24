@@ -212,6 +212,7 @@ static class EditorToolsTests
         SavingKeepsThePlaceInTheFile();
         AnotherFileVersionLeavesTheObjectWhereTheEditPutIt();
         AnotherFileVersionPlacesAnObjectWithAnOldCopy();
+        AnotherFileVersionUnderAnEditKeepsItsPlaceOnTheTrack();
         AnOverriddenPlaceGivesNoOverlapNotice();
         ACopiedEditStaysWithItsMod();
         OnlyANewEditInTheRailroadWinsOverEveryMod();
@@ -1494,6 +1495,18 @@ static class EditorToolsTests
     }
 
     static void AMovedCrossingKeepsItsCrossbucks() => CrossingObjectMoveTests.BesideEditorTools();
+
+    static void AnotherFileVersionUnderAnEditKeepsItsPlaceOnTheTrack()
+    {
+        var (box, scene, tools, map) = OpenedMap(LayeredMap.Edited, Patch(Following));
+        map.Store.Patch = Patch(FollowingPlacementJson(TrackNodeAnchor("N1"), offset: "[5,0,0]"));
+        map.Session.CheckFileVersion();
+        var used = map.Session.UseFileVersion(map.Session.ObservedVersion);
+        Assert(used.Applied && box.X == 10, "Use file version under an edit: " + used.Error + " " + box.X);
+        _ = scene.Poses.Remove("node:N1");
+        Acts(map, tools);
+        Assert(box.X == 25, "The restored object without its track: " + box.X);
+    }
 
     static void AnOverriddenPlaceGivesNoOverlapNotice()
     {

@@ -83,7 +83,7 @@ internal sealed class OverriddenEdit(Placement placement, bool? active)
 
 internal sealed class EditedModifications(string mod, Func<IEnumerable<JObject>> inUse)
 {
-    internal bool Remember(EditorToolsEdit edit, Func<JObject, bool> isOfItsObject) =>
+    internal bool HoldRecordOf(EditorToolsEdit edit, Func<JObject, bool> isOfItsObject) =>
         edit.Overrides(mod) && inUse().Any(item => OverriddenEdit.IsIn(item, edit) && isOfItsObject(item));
 }
 
