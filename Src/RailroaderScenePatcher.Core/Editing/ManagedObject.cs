@@ -15,12 +15,12 @@ public sealed class ManagedObject
     internal const string TakeOverButton = "Let Scene Patcher take over",
         TakeOverStep = "Take over from RR Editor Tools",
         TakeOverTip =
-            "Replace the RR Editor Tools edit with a modification of the edited mod, so that you can edit the object here.",
+            "Replace the RR Editor Tools edit with a modification in the edited mod so you can edit the object here.",
         TakeOverQuestion = TakeOverButton + "?",
         TakeOverResult = "Scene Patcher took over this object. Check the object and the ground around it.",
         NotManaged = "RR Editor Tools doesn't place this object",
         OpenPreview = "Apply or cancel the open edit in RR Editor Tools first",
-        UnknownStore = "Scene Patcher can't safely change the edits of this version of RR Editor Tools";
+        UnknownStore = "Scene Patcher can't safely change edits from this version of RR Editor Tools";
 
     readonly bool active;
     readonly string? listedName;
