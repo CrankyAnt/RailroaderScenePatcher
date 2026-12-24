@@ -43,6 +43,7 @@ When in doubt about a place, ask the user.
 ### Exceptions
 
 - `Tools/CameraHelper/README.md`: other projects build and use this tool from its own folder
+- `docs/guides/README.md`: the guides for users live in the Wiki, and this file only points there
 
 ## Project overview
 
@@ -118,4 +119,4 @@ Keep `README.md` user-facing: describe the product, its audience, and establishe
 
 ## Writing style
 
-User-facing text, in the product and in `docs/guides/`, follows the [Google developer documentation style guide](https://developers.google.com/style). Where it does not cover a case or its term does not fit, follow the [Microsoft Writing Style Guide](https://learn.microsoft.com/en-us/style-guide/welcome/); these two are the only style guides. Buttons are clicked; rows, items and objects are selected.
+User-facing text, in the product and in the Wiki, follows the [Google developer documentation style guide](https://developers.google.com/style). Where it does not cover a case or its term does not fit, follow the [Microsoft Writing Style Guide](https://learn.microsoft.com/en-us/style-guide/welcome/); these two are the only style guides. Buttons are clicked; rows, items and objects are selected.

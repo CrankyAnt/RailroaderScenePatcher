@@ -16,7 +16,7 @@ Move misplaced signs and bridges or repair broken track bindings on supported sc
 
 - **Game version.** The patcher requires Railroader 0.6.3 or later. If Steam's default branch has an earlier version, switch to the Experimental branch. In your Steam Library, right-click Railroader and click **Properties**. Under **Game Versions & Betas**, select **experimental** and wait for Steam to finish downloading the update. See [Railroader's Experimental branch instructions](https://docs.railroadergame.com/experimental/#switching-to-experimental).
 - **Platform.** Railroader's [Steam page](https://store.steampowered.com/app/1683150/Railroader/) lists 64-bit Windows. The installation steps below are for Windows.
-- **Multiplayer.** The host and each client apply scene changes locally when they load the scene target map or a layered map that includes it. The host and each client must install the required versions of the mod and the patcher and enable DLL mods on their own computer. Multiplayer has been tested with a host and one client. See [how each peer applies changes](docs/guides/scene-patches/scene-patch-file-v1.md#application-on-each-peer).
+- **Multiplayer.** The host and each client apply scene changes locally when they load the scene target map or a layered map that includes it. The host and each client must install the required versions of the mod and the patcher and enable DLL mods on their own computer. Multiplayer has been tested with a host and one client. See [how each peer applies changes](https://github.com/CrankyAnt/RailroaderScenePatcher/wiki/Scene-patch-file-v1#application-on-each-peer).
 
 Scene edits have been tested on the base-game map (`rr/bushnell-whittier`, terrain tile set `rr/nc-bryson`) and maps that include it as a map layer. In a play test on Everett, the patcher warned that it was skipping a scene patch file for the base-game map. The Everett map and save stayed intact. Scene edits on maps with other terrain tile sets, including Everett, still need testing.
 
@@ -37,7 +37,7 @@ To turn off the check, open **Preferences** and select the **Mods** tab. In the 
 
 ## For map modders
 
-See the [modder manual](docs/guides/scene-patches/modder-manual.md) for editing and distributing your own scene changes.
+See the [modder manual](https://github.com/CrankyAnt/RailroaderScenePatcher/wiki) for editing and distributing your own scene changes.
 
 ## Limitations
 
