@@ -68,7 +68,7 @@ public sealed class ManagedObject
             var hidden = Edit.Active == false && !active;
             return Edit.Kind switch
             {
-                EditorToolsKind.Structure => new[]
+                EditorToolsKind.Structure when active || listedName != null => new[]
                 {
                     Step("In RR Editor Tools, click ", "Structures", "."),
                     listedName is { Length: > 0 } building
