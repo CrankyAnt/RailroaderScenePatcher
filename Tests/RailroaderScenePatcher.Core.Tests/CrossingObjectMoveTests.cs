@@ -856,6 +856,129 @@ static class CrossingObjectMoveTests
         Assert(Near(Fixture.Where(f.NwSign), new[] { 1641.0, 9, 1226 }), "Undo restores held crossbuck placement");
     }
 
+    static (Fixture, FakeEditorTools) CrossbucksInEditorTools()
+    {
+        var f = new Fixture();
+        var tools = new FakeEditorTools(LayeredMap.Edited);
+        f.Engine.EditorTools = new EditorToolsEdits(tools, (_, message) =>
+            throw new InvalidOperationException(message)
+        );
+        foreach (var (id, sign) in new[] { ("nw", f.NwSign), ("se", f.SeSign) })
+            tools.Finds(
+                id,
+                sign,
+                () => new EditorToolsEntry(id, Tree.World(sign)),
+                (placement, _) => Tree.SetWorld(sign, placement),
+                () =>
+                {
+                    var (position, rotation) = (sign.Position, sign.Rotation);
+                    return () =>
+                    {
+                        var above = Tree.World(NotNull(sign.Parent));
+                        return new Placement(
+                            At(above.Position, above.Rotation, position),
+                            Turn.Multiply(above.Rotation, rotation)
+                        );
+                    };
+                },
+                new object[] { f.Alarka }
+            );
+        return (f, tools);
+    }
+
+    internal static void BesideEditorTools()
+    {
+        var place = new[] { 1605.0, 9, 1230 };
+        var held = new[] { 1610.0, 9, 1222 };
+        foreach (var own in new[] { false, true })
+        {
+            var (f, tools) = CrossbucksInEditorTools();
+            var editor = new NativeMapEditor();
+            var session = new PatchEditingSession(f.Engine, editor, new Store(), scenePatchFileKey: LayeredMap.Edited);
+            editor.Session = session;
+            var what = own ? "a crossbuck with a place of its own: " : "a crossbuck: ";
+            void Acts(params EditorToolsEntry[] edits)
+            {
+                tools.Files[LayeredMap.Edited] = FakeEditorTools.Edits(edits);
+                tools.PlaceAll();
+                session.EditorToolsActed(tools.Kind);
+            }
+            void Stands(double[] nw, string when)
+            {
+                Assert(Near(Fixture.Where(f.NwSign), nw), what + when + ": " + N(Fixture.Where(f.NwSign)));
+                Assert(
+                    Near(
+                        Fixture.Where(f.SeSign),
+                        At(Fixture.Where(f.Alarka), Fixture.Facing(f.Alarka), new[] { 8.0, 0, -8 })
+                    ),
+                    "The other crossbuck stays with its crossing " + when + ": " + N(Fixture.Where(f.SeSign))
+                );
+            }
+            if (own)
+                Assert(
+                    session.Edit(CrossbuckId(AlarkaPath, Nw), new Placement(held, Identity), null).Applied,
+                    "The crossbuck gets a place of its own"
+                );
+            Acts(new EditorToolsEntry("nw", new Placement(place, Identity)));
+            Stands(place, "is placed by the edit");
+            foreach (var (to, turn) in new[] { (Shifted, Quarter), (Home, Identity), (Shifted, Identity) })
+            {
+                var moved = session.Edit(CrossingId(), new Placement(to, turn), null);
+                Assert(moved.Applied, "The crossing moves: " + moved.Error);
+                Stands(place, "after moving the crossing to " + N(to));
+            }
+            editor.Undo();
+            Stands(place, "after Undo of a move");
+            editor.Redo();
+            Stands(place, "after Redo of a move");
+            Acts();
+            Stands(
+                own ? Plus(held, Minus(Shifted, Home)) : At(Shifted, Identity, new[] { -8.0, 0, 8 }),
+                "after a restore"
+            );
+            Acts(new EditorToolsEntry("nw", new Placement(place, Identity)));
+            Stands(place, "after Redo of the edit");
+            editor.Undo();
+            Stands(place, "after Undo of another move");
+
+            var saved = session.ScenePatchFileText;
+            (f, var reopened) = CrossbucksInEditorTools();
+            reopened.Files[LayeredMap.Edited] = tools.Files[LayeredMap.Edited];
+            Assert(f.Engine.Apply(saved, LayeredMap.Edited).Outcomes.Values.All(o => o.Applied), "The file applies");
+            reopened.LoadWorld();
+            reopened.PlaceAll();
+            var store = new Store { Patch = saved };
+            session = new PatchEditingSession(
+                f.Engine,
+                new NativeMapEditor(),
+                store,
+                scenePatchFileKey: LayeredMap.Edited
+            );
+            session.EditorToolsActed(tools.Kind);
+            Stands(place, "after reopening");
+            Assert(session.Edit(CrossingId(), new Placement(Shifted, Quarter), null).Applied, "The crossing moves");
+            Stands(place, "after reopening and moving the crossing");
+
+            foreach (var import in new[] { false, true })
+            {
+                store.Patch = Doc(MoveCrossing("file", import ? Home : Shifted, Quarter));
+                session.CheckFileVersion();
+                Outcome taken;
+                if (import)
+                {
+                    Assert(session.OpenImport().Applied, "The import opens");
+                    for (var i = 0; i < session.Import?.Conflicts.Count; i++)
+                        session.ChooseImportVersion(i, useFile: true);
+                    taken = session.ApplyImport();
+                }
+                else
+                    taken = session.UseFileVersion(session.ObservedVersion);
+                Assert(taken.Applied, "The file version applies: " + taken.Error);
+                Stands(place, import ? "after Import" : "after Use file version");
+            }
+        }
+    }
+
     static void CrossingsAtASharedPathMoveOneAtATime()
     {
         var f = new Fixture();

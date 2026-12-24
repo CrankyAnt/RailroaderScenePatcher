@@ -580,7 +580,7 @@ public sealed class PatchEditingSession : IPlacementEditor, IModificationReadout
             scenePatchFile?.Modifications.Properties().Select(p => p.Name) ?? Enumerable.Empty<string>(),
             StringComparer.Ordinal
         );
-        return versionRecovery.UseFileVersion(
+        var outcome = versionRecovery.UseFileVersion(
             shownVersion,
             scenePatchFile,
             CheckFileVersion,
@@ -598,6 +598,8 @@ public sealed class PatchEditingSession : IPlacementEditor, IModificationReadout
             original => scenePatchFile = original,
             NotifyModObjectsChanged
         );
+        KeepEditorToolsParts();
+        return outcome;
     }
 
     bool HasMapEdits(bool nativeDirty) =>
@@ -662,6 +664,7 @@ public sealed class PatchEditingSession : IPlacementEditor, IModificationReadout
             Refuse,
             NotifyModObjectsChanged
         );
+        KeepEditorToolsParts();
         if (outcome.Applied)
         {
             try
@@ -2087,6 +2090,8 @@ public sealed class PatchEditingSession : IPlacementEditor, IModificationReadout
             ReconcileCopiedPads(results);
             ReconcileUnderlying(results);
             RegisterReturnedMarkers(results);
+            if (results.Any(result => result.Value.Applied))
+                KeepEditorToolsParts();
             padFaults = results
                 .Select(result => result.Value)
                 .Where(outcome => outcome is { UpdatesPadGeometry: true, Applied: false })
@@ -2137,7 +2142,7 @@ public sealed class PatchEditingSession : IPlacementEditor, IModificationReadout
                 continue;
             }
             var recovering = following && NotAppliedOf(parsed.Id) != null;
-            if (!recovering && Current(item, parsed, items))
+            if (PreviewedByEditorTools(parsed.Identity) || !recovering && Current(item, parsed, items))
                 continue;
             var held = recovering ? null : HeldUpdate(item, parsed, items);
             if (held != null)
@@ -2310,7 +2315,7 @@ public sealed class PatchEditingSession : IPlacementEditor, IModificationReadout
         {
             var parsed = modification.Modification;
             var following = parsed.State.Following;
-            if (!Identifies(target, parsed.Identity))
+            if (!Identifies(target, parsed.Identity) || engine.EditorTools?.Previews(target) == true)
                 continue;
             var id = parsed.Id;
             var outcome = new Outcome
@@ -2463,15 +2468,54 @@ public sealed class PatchEditingSession : IPlacementEditor, IModificationReadout
             )
             .ToList();
 
-    public void EditorToolsActed(EditorToolsKind kind)
+    public void EditorToolsActed(EditorToolsKind kind) =>
+        BesideEditorTools(edited => engine.SettleEditorTools(kind, edited));
+
+    void KeepEditorToolsParts()
     {
-        if (scenePatchFile == null)
+        try
         {
-            engine.SettleEditorTools(kind, _ => Array.Empty<PatchEngine.Modification>());
-            return;
+            BesideEditorTools(engine.KeepEditorToolsParts);
         }
-        var effective = new PatchEngine.EffectiveModifications(engine, scenePatchFile.Modifications, scenePatchFileKey);
-        engine.SettleEditorTools(kind, target => InEffect(effective.On(target)));
+        catch (Exception e)
+        {
+            PatcherLog.Warning(
+                "The patcher couldn't check the objects that RR Editor Tools placed: "
+                    + (PatcherLog.Reason(e, useBaseException: true) ?? "").TrimEnd('.')
+                    + ". "
+                    + PatcherLog.ReportToAuthor
+            );
+        }
+    }
+
+    void BesideEditorTools(Action<Func<object, IReadOnlyList<PatchEngine.Modification>>> settle)
+    {
+        if (engine.EditorTools == null)
+            return;
+        ILookup<object, PatchEngine.Modification>? effective = null;
+        var resolving = engine.ResolveOverride;
+        engine.ResolveOverride = ReconcileTarget;
+        try
+        {
+            settle(target =>
+                scenePatchFile == null
+                    ? Array.Empty<PatchEngine.Modification>()
+                    : InEffect(
+                        (
+                            effective ??= new PatchEngine.EffectiveModifications(
+                                engine,
+                                scenePatchFile.Modifications,
+                                scenePatchFileKey
+                            ).ByTarget()
+                        )[target]
+                            .ToArray()
+                    )
+            );
+        }
+        finally
+        {
+            engine.ResolveOverride = resolving;
+        }
     }
 
     bool TrackIsBack(PatchEngine.Modification modification) =>
@@ -2638,7 +2682,7 @@ public sealed class PatchEditingSession : IPlacementEditor, IModificationReadout
             .WithPlacementOf(own)
             .WithMarkerId(own.MarkerId ?? underlying.MarkerId)
             .WithPadLength(own.PadLength ?? underlying.PadLength);
-        return engine.Evaluate(engine.WithEditOnTop(target, desired));
+        return engine.Evaluate(target, engine.WithEditOnTop(target, desired));
     }
 
     static string? TargetKey(JObject item)
@@ -4340,6 +4384,9 @@ public sealed class PatchEditingSession : IPlacementEditor, IModificationReadout
         && Resolve(target) is { } resolved
         && tools.Of(resolved)?.Overrides(scenePatchFileKey) == true;
 
+    bool PreviewedByEditorTools(TargetIdentity target) =>
+        engine.EditorTools is { HasPreview: true } tools && Resolve(target) is { } resolved && tools.Previews(resolved);
+
     bool Replaced(PatchEngine.Modification follower)
     {
         if (PlacedByEditorTools(follower.Identity))
@@ -4664,6 +4711,8 @@ public sealed class PatchEditingSession : IPlacementEditor, IModificationReadout
             );
         }
         Reapplied(key);
+        if (removedTogether == null)
+            KeepEditorToolsParts();
         padFaults = padFaults.Where(fault => !ReferenceEquals(fault.ResolvedTarget, target)).ToArray();
         return new BeforeCommit(priorDependents, offTrack);
     }
@@ -4767,6 +4816,7 @@ public sealed class PatchEditingSession : IPlacementEditor, IModificationReadout
             engine.AwaitOutput(resolved);
             foreach (var own in effective)
                 Reapplied(own.Id);
+            KeepEditorToolsParts();
             outcome.Applied = true;
         }
         catch (Exception e)

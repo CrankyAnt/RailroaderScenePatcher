@@ -56,6 +56,11 @@ public interface IEditorTools
 {
     EditorToolsData Read();
     string? IdOf(EditorToolsKind kind, object target);
+    object? Previewed { get; }
+    IReadOnlyList<KeyValuePair<string, object>> Objects(EditorToolsKind kind);
+    IEnumerable<object> Above(object target);
+    EditorToolsEntry? Original(EditorToolsKind kind, object target);
+    void Place(object target, Placement placement);
 }
 
 public sealed class EditorToolsEdit
@@ -118,6 +123,44 @@ public sealed class EditorToolsEdits
 
     internal EditorToolsEdit? PlacedOver(object target, string mod) =>
         placed.Count != 0 && Of(target) is { } edit && placed.Contains(edit.Kind) && edit.Overrides(mod) ? edit : null;
+
+    internal bool HasPreview => source.Previewed != null;
+
+    internal bool Previews(object target) =>
+        source.Previewed is { } previewed
+        && (ReferenceEquals(previewed, target) || Above(target).Any(above => ReferenceEquals(above, previewed)));
+
+    internal IEnumerable<object> Above(object target) => source.Above(target);
+
+    internal IReadOnlyList<(object Target, EditorToolsEdit? Edit)> Objects(EditorToolsKind kind)
+    {
+        _ = edits.TryGetValue(kind, out var known);
+        return source
+            .Objects(kind)
+            .Select(item => (item.Value, known != null && known.TryGetValue(item.Key, out var edit) ? edit : null))
+            .ToArray();
+    }
+
+    internal IEnumerable<(object Target, EditorToolsEdit Edit)> Edited()
+    {
+        foreach (var kind in placed.Where(edits.ContainsKey).ToArray())
+        foreach (var (target, edit) in Objects(kind))
+            if (edit != null)
+                yield return (target, edit);
+    }
+
+    internal EditorToolsEntry? OriginalWhileMoved(object target)
+    {
+        var previewed = ReferenceEquals(source.Previewed, target);
+        return placed
+            .Where(kind => previewed || Of(target)?.Kind == kind)
+            .Select(kind => source.Original(kind, target))
+            .FirstOrDefault(original => original != null);
+    }
+
+    internal EditorToolsEntry? Original(EditorToolsKind kind, object target) => source.Original(kind, target);
+
+    internal void Place(object target, Placement placement) => source.Place(target, placement);
 
     internal void BeginLoad()
     {

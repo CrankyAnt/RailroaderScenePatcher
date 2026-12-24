@@ -542,7 +542,9 @@ public sealed class PatchEngine
         internal List<(object Pad, TargetIdentity Identity, int Index)>? Pads;
         internal readonly HashSet<string> SkippedPads = new HashSet<string>(StringComparer.Ordinal);
         internal bool AwaitingRelease,
-            AwaitingRemoval;
+            AwaitingRemoval,
+            Placed;
+        internal Placement? LastFollowed;
         internal IReadOnlyList<string> Remaining = Array.Empty<string>();
     }
 
@@ -1398,6 +1400,7 @@ public sealed class PatchEngine
             state = state.Under(EditorTools?.PlacedOver(resolved, run.FileKey));
             Observe("capture", run.FileKey, id, identity.Path);
             Unpatched(resolved);
+            Record(resolved).Placed |= state.HasPlacement;
             ObjectState? before;
             try
             {
@@ -1830,7 +1833,11 @@ public sealed class PatchEngine
         lostFollowers.Clear();
         EditorTools?.BeginLoad();
         foreach (var record in targetRecords.Values)
+        {
             record.Underlying.Clear();
+            record.Placed = false;
+            record.LastFollowed = null;
+        }
     }
 
     internal void AddUnderlying(PatchSource supplier, ScenePatchFileResult result)
@@ -2082,42 +2089,98 @@ public sealed class PatchEngine
             return;
         tools.Acted(kind);
         underlyingTrackUsers = null;
-        foreach (var (target, identity) in resolutionOrder.ToArray())
+        var objects = new HashSet<object>(ByIdentity.Instance);
+        foreach (var (target, edit) in tools.Objects(kind))
         {
-            if (
-                Record(target).Unpatched == null
-                || unsafeTargets.Contains(target)
-                || tools.Of(target) is not { } edit
-                || edit.Kind != kind
-            )
-                continue;
-            try
-            {
-                var own = edited(target);
-                var placing = own.LastOrDefault(modification => modification.State.HasPlacement);
-                var desired = Desired(own, target, placing?.State.Following?.LastPlace);
-                var wanted = new ObjectState(
-                    desired.Placement,
-                    kind == EditorToolsKind.LightPole ? desired.Active : null
-                ).LeavingActivity();
-                if (StillApplied(StateOf(target, edit), wanted) || StillApplied(wanted, scene.Read(target)))
-                    continue;
-                scene.Apply(target, wanted);
-                if (!StillApplied(wanted, scene.Read(target)))
-                    throw new InvalidOperationException("The object isn't at the place that was written");
-            }
-            catch (Exception e)
-            {
-                PatcherLog.Warning(
-                    "The patcher couldn't put "
-                        + identity.Label
-                        + " back at its place after RR Editor Tools moved it: "
-                        + (PatcherLog.Reason(e, useBaseException: true) ?? "").TrimEnd('.')
-                        + ". "
-                        + PatcherLog.ReportToAuthor
-                );
-            }
+            objects.Add(target);
+            if (edit == null && !PlacedByMod(target) && tools.Above(target).Any(PlacedByMod) && !tools.Previews(target))
+                PutBack(target, () =>
+                {
+                    if (tools.Original(kind, target) is { } original)
+                        tools.Place(target, original.Placement);
+                });
         }
+        foreach (var (target, _) in resolutionOrder.ToArray())
+            if (objects.Contains(target) || tools.Above(target).Any(objects.Contains))
+                PutBack(target, () =>
+                    Settle(target, edited(target), kind == EditorToolsKind.LightPole && objects.Contains(target))
+                );
+        KeepEditorToolsParts(edited);
+    }
+
+    internal void KeepEditorToolsParts(Func<object, IReadOnlyList<Modification>> edited)
+    {
+        if (EditorTools is not { } tools)
+            return;
+        foreach (var (target, edit) in tools.Edited())
+            if (tools.Above(target).Any(PlacedByMod) && !tools.Previews(target))
+                PutBack(target, () =>
+                {
+                    if (TryRecord(target, out var record) && record.Unpatched != null)
+                        Settle(target, edited(target), visibility: false);
+                    else
+                        tools.Place(target, edit.Placement);
+                });
+    }
+
+    bool PlacedByMod(object target) => TryRecord(target, out var record) && record.Placed;
+
+    void PutBack(object target, Action place)
+    {
+        try
+        {
+            place();
+        }
+        catch (Exception e)
+        {
+            PatcherLog.Warning(
+                "The patcher couldn't put "
+                    + (
+                        TryRecord(target, out var record) && record.Identity is { } identity
+                            ? identity.Label
+                            : "an object"
+                    )
+                    + " back at its place beside RR Editor Tools: "
+                    + (PatcherLog.Reason(e, useBaseException: true) ?? "").TrimEnd('.')
+                    + ". "
+                    + PatcherLog.ReportToAuthor
+            );
+        }
+    }
+
+    void Settle(object target, IReadOnlyList<Modification> own, bool visibility)
+    {
+        var record = Record(target);
+        if (
+            record.Unpatched == null
+            || unsafeTargets.Contains(target)
+            || scene.IsCrossingPad(target)
+            || EditorTools is not { } tools
+            || tools.Previews(target)
+        )
+            return;
+        var edit = tools.Of(target);
+        var placed = edit != null || record.Placed || own.Any(modification => modification.State.HasPlacement);
+        if (!placed && !visibility)
+            return;
+        var state = Combined(own, target);
+        if (state.Following is { } following && FollowProblem(following) != null)
+            state = state.At(record.LastFollowed ?? following.LastPlace);
+        var desired = Evaluate(target, state);
+        var wanted = new ObjectState(
+            placed ? desired.Placement : null,
+            visibility ? desired.Active : null
+        ).LeavingActivity();
+        var byEdit = edit != null && StillApplied(StateOf(target, edit), wanted);
+        if (
+            byEdit && scene.FramePlacement(target) == null
+            || StillApplied(wanted, scene.Read(target)) && !(byEdit && record.Placed)
+        )
+            return;
+        scene.Apply(target, wanted);
+        record.Placed |= placed;
+        if (!StillApplied(wanted, scene.Read(target)))
+            throw new InvalidOperationException("The object isn't at the place that was written");
     }
 
     internal bool HasUnderlying(object target) =>
@@ -2140,11 +2203,27 @@ public sealed class PatchEngine
     ObjectState Unpatched(object target)
     {
         var record = Record(target);
-        var state = record.Unpatched ??= scene.Read(target);
+        var state = record.Unpatched ??= ReadUnpatched(target);
         if (state.Placement?.Frame == null)
             return state;
         var now = scene.FramePlacement(target);
         return now == null ? state : state.At(state.Placement.InFrame(now));
+    }
+
+    ObjectState ReadUnpatched(object target)
+    {
+        var state = scene.Read(target);
+        if (EditorTools?.OriginalWhileMoved(target) is not { } original || state.Placement is not { } now)
+            return state;
+        var unpatched = state.At(
+            new Placement(original.Placement.Position, original.Placement.Rotation)
+            {
+                Frame = now.Frame,
+                SeparatePart = now.SeparatePart,
+                SerializedPart = now.SerializedPart,
+            }
+        );
+        return original.Active == null ? unpatched : Overlay(unpatched, new ObjectState(null, original.Active));
     }
 
     internal object ResolveUnique(TargetIdentity identity) =>
@@ -2259,6 +2338,7 @@ public sealed class PatchEngine
         Preflight(target, modification.State.MarkerId);
         CheckModificationPlacement(target, modification);
         var state = Evaluate(
+            target,
             RecordedState(target, modification.State).LeavingActivity(),
             modification.State.Following?.LastPlace
         );
@@ -2468,10 +2548,18 @@ public sealed class PatchEngine
 
     internal ObjectState Desired(IReadOnlyList<Modification> effective, object target, Placement? withoutTrack = null)
     {
+        if (EditorTools is { } tools)
+            Record(target).Placed |=
+                effective.Any(modification => modification.State.HasPlacement) || tools.Of(target) != null;
+        return Evaluate(target, Combined(effective, target), withoutTrack);
+    }
+
+    ObjectState Combined(IReadOnlyList<Modification> effective, object target)
+    {
         var state = Underlying(target);
         foreach (var item in effective)
             state = Overlay(state, RecordedState(target, item.State));
-        return Evaluate(WithEditOnTop(target, state), withoutTrack);
+        return WithEditOnTop(target, state);
     }
 
     internal ObjectState WithEditOnTop(object target, ObjectState state) =>
@@ -2565,6 +2653,14 @@ public sealed class PatchEngine
     internal ObjectState Evaluate(ObjectState state) =>
         state.Following is { } following ? state.At(Evaluate(following)) : state;
 
+    internal ObjectState Evaluate(object target, ObjectState state, Placement? withoutTrack = null)
+    {
+        var evaluated = Evaluate(state, withoutTrack);
+        if (EditorTools != null && state.Following != null)
+            Record(target).LastFollowed = evaluated.Placement;
+        return evaluated;
+    }
+
     ObjectState Evaluate(ObjectState state, Placement? withoutTrack) =>
         withoutTrack != null && state.Following is { LastPlace: not null } following && FollowProblem(following) != null
             ? state.At(withoutTrack)
@@ -2652,6 +2748,13 @@ public sealed class PatchEngine
         readonly HashSet<string> visiting = new();
 
         internal IReadOnlyList<Modification> On(object target) => On(target, Entries(modifications).Keys);
+
+        internal ILookup<object, Modification> ByTarget()
+        {
+            foreach (var id in Entries(modifications).Keys)
+                Read(id);
+            return order.ToLookup(item => targets[item], ByIdentity.Instance);
+        }
 
         internal IReadOnlyList<Modification> On(object target, IEnumerable<string> ids)
         {

@@ -1,6 +1,7 @@
 // SPDX-FileCopyrightText: 2026 CrankyAnt
 // SPDX-License-Identifier: MIT
 using System;
+using System.Collections;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
@@ -11,6 +12,7 @@ using Game.MapEditor;
 using Game.Mow;
 using Game.State;
 using HarmonyLib;
+using Helpers.Culling;
 using Model.Database;
 using Newtonsoft.Json;
 using Newtonsoft.Json.Linq;
@@ -36,12 +38,15 @@ internal sealed class EditorToolsAccess : IEditorTools
         (EditorToolsKind.Structure, SectionPrefix + "structures-v", AssemblyName + ".StructureTools"),
         (EditorToolsKind.LightPole, SectionPrefix + "lights-v", AssemblyName + ".LightingTools"),
     };
+    static readonly Dictionary<EditorToolsKind, Records> recorded = new();
     static readonly bool hasExtraSections = MemberCheck.Field<MapDTO>(
         "_extraSections",
         typeof(IDictionary<string, JToken>)
     );
-    static readonly HashSet<EditorToolsKind> hooked = new();
     static HarmonyScope? harmony;
+    static FieldInfo? preview,
+        previewTarget;
+    static MethodInfo? refreshStructure;
     static Action<EditorToolsKind>? acted;
 
     readonly Dictionary<
@@ -49,6 +54,55 @@ internal sealed class EditorToolsAccess : IEditorTools
         (DateTime Written, long Length, Dictionary<EditorToolsKind, EditorToolsSection> Sections)
     > files = new(StringComparer.OrdinalIgnoreCase);
     readonly ConditionalWeakTable<GameObject, Dictionary<EditorToolsKind, string>> ids = new();
+    readonly ConditionalWeakTable<object, PlaceInParent> originals = new();
+
+    sealed class Records(FieldInfo all, FieldInfo target, FieldInfo position, FieldInfo rotation, FieldInfo? active)
+    {
+        internal static Records? Of(Assembly assembly, EditorToolsKind kind)
+        {
+            var (owner, all, record, target, position) = kind switch
+            {
+                EditorToolsKind.Sign => ("SignTools", "Originals", "OriginalSign", "Object", "Position"),
+                EditorToolsKind.Structure => ("StructureCatalog", "Registered", "Entry", "Root", "Position"),
+                _ => ("LightingTools", "Originals", "OriginalPole", "Object", "GamePosition"),
+            };
+            var type = assembly.GetType(AssemblyName + "." + owner);
+            var entry = type?.GetNestedType(record, HarmonyHost.AllFlags);
+            var active = kind == EditorToolsKind.LightPole ? Field(entry, "Active", typeof(bool)) : null;
+            return
+                Field(type, all, typeof(IDictionary)) is { IsStatic: true } known
+                && Field(entry, target, typeof(GameObject)) is { } itsTarget
+                && Field(entry, position, typeof(Vector3)) is { } itsPosition
+                && Field(entry, "Rotation", typeof(Quaternion)) is { } itsRotation
+                && (kind != EditorToolsKind.LightPole || active != null)
+                ? new Records(known, itsTarget, itsPosition, itsRotation, active)
+                : null;
+        }
+
+        internal IEnumerable<(string Id, GameObject Target, object Record)> All()
+        {
+            if (all.GetValue(null) is not IDictionary known)
+                yield break;
+            foreach (DictionaryEntry item in known)
+                if (item.Key is string id && item.Value is { } record && target.GetValue(record) is GameObject found)
+                    if (found != null)
+                        yield return (id, found, record);
+        }
+
+        internal Vector3 Position(object record) => (Vector3)position.GetValue(record);
+
+        internal Quaternion Rotation(object record) => (Quaternion)rotation.GetValue(record);
+
+        internal bool? Active(object record) => (bool?)active?.GetValue(record);
+    }
+
+    sealed class PlaceInParent(string id, Vector3 position, Quaternion rotation, bool? active)
+    {
+        internal readonly string Id = id;
+        internal readonly Vector3 Position = position;
+        internal readonly Quaternion Rotation = rotation;
+        internal readonly bool? Active = active;
+    }
 
     EditorToolsAccess() { }
 
@@ -70,17 +124,29 @@ internal sealed class EditorToolsAccess : IEditorTools
                             is not { } method
                         )
                             continue;
+                        if (Records.Of(assembly, kind) is not { } records)
+                            continue;
                         patcher.Patch(method, postfix: new HarmonyMethod(typeof(EditorToolsAccess), nameof(Acted)));
-                        hooked.Add(kind);
+                        recorded.Add(kind, records);
                     }
                 },
-                hooked.Clear
+                recorded.Clear
+            );
+            var gizmo = assembly.GetType(AssemblyName + ".PoleGizmoEditor");
+            preview = Field(gizmo, "_current", typeof(UnityEngine.Object)) is { IsStatic: true } current
+                ? current
+                : null;
+            previewTarget = Field(gizmo, "_target", typeof(GameObject));
+            refreshStructure = HarmonyHost.FindMethod(
+                assembly.GetType(AssemblyName + ".StructureRendering"),
+                "Refresh",
+                typeof(GameObject)
             );
             acted = whenActed;
         }
         catch (Exception e)
         {
-            hooked.Clear();
+            recorded.Clear();
             PatcherLog.Debug(
                 "The patcher couldn't follow the edits of RR Editor Tools: "
                     + PatcherLog.Reason(e, useBaseException: true)
@@ -95,6 +161,11 @@ internal sealed class EditorToolsAccess : IEditorTools
         harmony?.Dispose();
         harmony = null;
     }
+
+    static FieldInfo? Field(Type? type, string name, Type expected) =>
+        type?.GetField(name, HarmonyHost.AllFlags) is { } field && expected.IsAssignableFrom(field.FieldType)
+            ? field
+            : null;
 
     static Assembly? LoadedAssembly() =>
         AppDomain
@@ -205,7 +276,7 @@ internal sealed class EditorToolsAccess : IEditorTools
             Add(sections, section.Key, section.Value);
         foreach (var (kind, _, _) in Kinds)
             if (!sections.ContainsKey(kind))
-                sections.Add(kind, new EditorToolsSection(Array.Empty<EditorToolsEntry>(), true));
+                sections.Add(kind, new EditorToolsSection(Array.Empty<EditorToolsEntry>(), recorded.ContainsKey(kind)));
         return sections;
     }
 
@@ -236,7 +307,7 @@ internal sealed class EditorToolsAccess : IEditorTools
     {
         if (KindOf(key) is not { } found)
             return;
-        if (found.Version != KnownVersion || !hooked.Contains(found.Kind))
+        if (found.Version != KnownVersion || !recorded.ContainsKey(found.Kind))
             sections[found.Kind] = new EditorToolsSection(null, false);
         else if (!sections.ContainsKey(found.Kind))
             sections.Add(found.Kind, SectionOf(found.Kind, content));
@@ -306,6 +377,92 @@ internal sealed class EditorToolsAccess : IEditorTools
                 }
             );
         return id;
+    }
+
+    public object? Previewed
+    {
+        get
+        {
+            var session = preview?.GetValue(null) as UnityEngine.Object;
+            var target = session == null ? null : previewTarget?.GetValue(session) as GameObject;
+            return target == null ? null : target;
+        }
+    }
+
+    public IReadOnlyList<KeyValuePair<string, object>> Objects(EditorToolsKind kind)
+    {
+        var found = new List<KeyValuePair<string, object>>();
+        if (!recorded.TryGetValue(kind, out var records))
+            return found;
+        foreach (var (id, target, record) in records.All())
+        {
+            found.Add(new KeyValuePair<string, object>(id, target));
+            if (originals.TryGetValue(record, out _))
+                continue;
+            var parent = target.transform.parent;
+            var position = SceneCoordinates.ToScene(records.Position(record), movesWithOrigin: true);
+            var rotation = records.Rotation(record);
+            originals.Add(
+                record,
+                parent == null
+                    ? new PlaceInParent(id, records.Position(record), rotation, records.Active(record))
+                    : new PlaceInParent(
+                        id,
+                        parent.InverseTransformPoint(position),
+                        Quaternion.Inverse(parent.rotation) * rotation,
+                        records.Active(record)
+                    )
+            );
+        }
+        return found;
+    }
+
+    public IEnumerable<object> Above(object target)
+    {
+        var go = target as GameObject;
+        return go == null ? Enumerable.Empty<object>() : Upward(go.transform.parent).Select(part => part.gameObject);
+    }
+
+    public EditorToolsEntry? Original(EditorToolsKind kind, object target)
+    {
+        if (!recorded.TryGetValue(kind, out var records))
+            return null;
+        foreach (var (_, found, record) in records.All())
+            if (ReferenceEquals(found, target) && originals.TryGetValue(record, out var original))
+            {
+                var parent = found.transform.parent;
+                var at =
+                    parent == null
+                        ? original.Position
+                        : SceneCoordinates.ToMap(parent.TransformPoint(original.Position));
+                var turn = parent == null ? original.Rotation : parent.rotation * original.Rotation;
+                return new EditorToolsEntry(
+                    original.Id,
+                    new Placement(
+                        new double[] { at.x, at.y, at.z },
+                        QuaternionMath.Normalize(new double[] { turn.x, turn.y, turn.z, turn.w })
+                    ),
+                    original.Active
+                );
+            }
+        return null;
+    }
+
+    public void Place(object target, Placement placement)
+    {
+        var go = target as GameObject;
+        if (go == null)
+            throw new InvalidOperationException("The object no longer exists");
+        var (at, turn) = (placement.Position, placement.Rotation);
+        go.transform.SetPositionAndRotation(
+            SceneCoordinates.ToScene(new Vector3((float)at[0], (float)at[1], (float)at[2]), movesWithOrigin: true),
+            new Quaternion((float)turn[0], (float)turn[1], (float)turn[2], (float)turn[3])
+        );
+        Physics.SyncTransforms();
+        foreach (var culler in go.GetComponentsInChildren<RendererCuller>(true))
+            if (culler.isActiveAndEnabled)
+                culler.RequestUpdateCullingPosition();
+        refreshStructure?.Invoke(null, new object[] { go });
     }
 
     static IEnumerable<Transform> Upward(Transform transform)

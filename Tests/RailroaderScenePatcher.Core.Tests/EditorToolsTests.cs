@@ -16,7 +16,10 @@ sealed class FakeEditorTools(string? editedMod) : IEditorTools
         string id,
         object target,
         Func<EditorToolsEntry> read,
-        Action<Placement, bool?> write
+        Action<Placement, bool?> write,
+        Func<Func<Placement>>? inGroup,
+        object[] above,
+        Action? restored
     )
     {
         internal readonly EditorToolsKind Kind = kind;
@@ -24,7 +27,14 @@ sealed class FakeEditorTools(string? editedMod) : IEditorTools
         internal readonly object Target = target;
         internal readonly Func<EditorToolsEntry> Read = read;
         internal readonly Action<Placement, bool?> Write = write;
-        internal EditorToolsEntry Original = read();
+        internal readonly object[] Above = above;
+        internal readonly Action? Restored = restored;
+        internal EditorToolsEntry Original { get; private set; } = read();
+        Func<Placement>? home = inGroup?.Invoke();
+
+        internal Placement Home => home?.Invoke() ?? Original.Placement;
+
+        internal void Record() => (Original, home) = (Read(), inGroup?.Invoke());
     }
 
     static readonly string[] Order = { LayeredMap.Underlying, LayeredMap.Overriding, LayeredMap.Edited, "c/last" };
@@ -40,7 +50,7 @@ sealed class FakeEditorTools(string? editedMod) : IEditorTools
 
     internal static EditorToolsSection Edits(params EditorToolsEntry[] entries) => new EditorToolsSection(entries);
 
-    internal void Finds(string id, Box box) =>
+    internal void Finds(string id, Box box, Action? restored = null) =>
         Finds(
             id,
             box,
@@ -54,11 +64,38 @@ sealed class FakeEditorTools(string? editedMod) : IEditorTools
             {
                 (box.Position, box.Rotation) = (placement.Position, placement.Rotation);
                 box.Active = active ?? box.Active;
-            }
+            },
+            restored: restored
         );
 
-    internal void Finds(string id, object target, Func<EditorToolsEntry> read, Action<Placement, bool?> write) =>
-        known.Add(new Known(Kind, id, target, read, write));
+    internal void Finds(
+        string id,
+        object target,
+        Func<EditorToolsEntry> read,
+        Action<Placement, bool?> write,
+        Func<Func<Placement>>? inGroup = null,
+        object[]? above = null,
+        Action? restored = null
+    ) => known.Add(new Known(Kind, id, target, read, write, inGroup, above ?? [], restored));
+
+    public object? Previewed { get; internal set; }
+
+    public IReadOnlyList<KeyValuePair<string, object>> Objects(EditorToolsKind kind) =>
+        known
+            .Where(item => item.Kind == kind)
+            .Select(item => new KeyValuePair<string, object>(item.Id, item.Target))
+            .ToArray();
+
+    public IEnumerable<object> Above(object target) =>
+        known.FirstOrDefault(item => ReferenceEquals(item.Target, target))?.Above ?? [];
+
+    public EditorToolsEntry? Original(EditorToolsKind kind, object target) =>
+        known.FirstOrDefault(item => item.Kind == kind && ReferenceEquals(item.Target, target)) is { } found
+            ? new EditorToolsEntry(found.Id, found.Home, found.Original.Active)
+            : null;
+
+    public void Place(object target, Placement placement) =>
+        known.First(item => ReferenceEquals(item.Target, target)).Write(placement, null);
 
     public EditorToolsData Read()
     {
@@ -78,7 +115,7 @@ sealed class FakeEditorTools(string? editedMod) : IEditorTools
     internal void LoadWorld()
     {
         foreach (var item in known)
-            item.Original = item.Read();
+            item.Record();
     }
 
     internal void PlaceAll()
@@ -95,6 +132,8 @@ sealed class FakeEditorTools(string? editedMod) : IEditorTools
                 new Placement((double[])place.Placement.Position.Clone(), (double[])place.Placement.Rotation.Clone()),
                 item.Kind == EditorToolsKind.LightPole ? place.Active : null
             );
+            if (edit == null)
+                item.Restored?.Invoke();
         }
     }
 }
@@ -126,6 +165,16 @@ static class EditorToolsTests
         AnEditOfACrossbuckLeavesItsCrossing();
         ABuildingAndItsPartTakeThePlaceOfTheModOnTop();
         AnUnknownVersionGivesOneWarningAndChangesNothing();
+        EveryOtherObjectKeepsItsPlace();
+        ARemovedModificationStaysRemoved();
+        AMilepostThatOnlyTheMapPlacesIsLeftAlone();
+        MixedUndoAndRedoShowThePlaceOfEachStep();
+        AnObjectFirstEditedUnderAnEditReturnsToItsUnpatchedPlace();
+        AFollowingObjectWithoutItsTrackKeepsItsLastPlace();
+        AnOpenPreviewIsLeftAlone();
+        AMovedCrossingKeepsItsCrossbucks();
+        ModObjectTests.BesideEditorTools();
+        TheScenePatchFilesHoldInPlay();
         Console.WriteLine("PASS: scene patches beside RR Editor Tools edits");
     }
 
@@ -475,6 +524,206 @@ static class EditorToolsTests
         map.Repeat();
         Assert(map.Warnings.Count == 1, "A list with a known version on top is read");
     }
+
+    static void Acts(LayeredMap map, FakeEditorTools tools, params EditorToolsEntry[] edits)
+    {
+        tools.Files[LayeredMap.Edited] = FakeEditorTools.Edits(edits);
+        tools.PlaceAll();
+        map.Session.EditorToolsActed(tools.Kind);
+    }
+
+    static Placement To(double x) => new Placement(new[] { x, 0, 0 }, new[] { 0.0, 0, 0, 1 });
+
+    static void EveryOtherObjectKeepsItsPlace()
+    {
+        foreach (var kind in new[] { EditorToolsKind.Sign, EditorToolsKind.Structure, EditorToolsKind.LightPole })
+        foreach (
+            var (what, value, place, visible) in new[]
+            {
+                ("moved", Fixed(30), 30.0, true),
+                ("following", Following, 20.0, true),
+                ("moved and hidden", Fixed(30) + ",\"active\":false", 30.0, false),
+                ("hidden", "\"active\":false", 1.0, false),
+            }
+        )
+        foreach (var unsaved in new[] { false, true })
+        {
+            var (scene, box) = UnderlyingModTests.BoxScene();
+            var tools = new FakeEditorTools(LayeredMap.Edited) { Kind = kind };
+            tools.Finds("sign", box);
+            tools.Finds("other", scene.Objects["q"][0], () => FakeEditorTools.At("other", 0), (_, _) => { });
+            var map = new LayeredMap(scene, null, unsaved ? null : Patch(value), editorTools: tools);
+            Opened(map, tools);
+            if (unsaved)
+            {
+                if (value.StartsWith(Following, StringComparison.Ordinal))
+                    Assert(
+                        map.Session.Edit(Target, To(20), null).Applied
+                            && map.Session.Follow(Target, FollowAnchor.Endpoint("N1")).Applied,
+                        "The object follows its track"
+                    );
+                else
+                    Assert(
+                        map.Session.Edit(Target, place == 1 ? null : To(place), visible ? null : false).Applied,
+                        "The object is edited"
+                    );
+            }
+            void Stands(string when) =>
+                Assert(
+                    box.X == place && box.Active == visible,
+                    kind + ", " + what + (unsaved ? ", unsaved" : "") + " " + when + ": " + box.X + " " + box.Active
+                );
+            Stands("before");
+            Acts(map, tools, FakeEditorTools.At("other", 5));
+            Stands("after an edit of another object");
+            Acts(map, tools);
+            Stands("after its restore or Undo");
+            Acts(map, tools, FakeEditorTools.At("other", 5));
+            Stands("after Redo");
+        }
+    }
+
+    static void ARemovedModificationStaysRemoved()
+    {
+        foreach (var kind in new[] { EditorToolsKind.Sign, EditorToolsKind.LightPole })
+        {
+            var (scene, box) = UnderlyingModTests.BoxScene();
+            var tools = new FakeEditorTools(LayeredMap.Edited) { Kind = kind };
+            tools.Finds("sign", box);
+            var map = new LayeredMap(scene, null, Patch(Fixed(30) + ",\"active\":false"), editorTools: tools);
+            Opened(map, tools);
+            Assert(map.Session.Remove(Target).Applied && box.X == 1 && box.Active, "Remove modification");
+            Acts(map, tools);
+            Assert(box.X == 1 && box.Active, kind + ": the object stays at its unpatched place: " + box.X);
+            map.MapEditor.Undo();
+            Acts(map, tools);
+            Assert(box.X == 30 && !box.Active, kind + ": Undo of the removal holds: " + box.X);
+        }
+    }
+
+    static void AMilepostThatOnlyTheMapPlacesIsLeftAlone()
+    {
+        var (scene, box) = UnderlyingModTests.BoxScene();
+        var tools = new FakeEditorTools(LayeredMap.Edited);
+        tools.Finds("sign", box, restored: () => box.X = 1.3);
+        var map = new LayeredMap(scene, null, Patch("\"active\":false"), editorTools: tools);
+        Opened(map, tools);
+        Assert(box.X == 1.3 && !box.Active, "The game places the milepost on its track: " + box.X);
+        Assert(map.Session.Edit(Target, To(30), null).Applied, "The milepost is moved");
+        Acts(map, tools);
+        Assert(box.X == 30, "The moved milepost stays: " + box.X);
+    }
+
+    static void MixedUndoAndRedoShowThePlaceOfEachStep()
+    {
+        var (scene, box) = UnderlyingModTests.BoxScene();
+        var tools = new FakeEditorTools(LayeredMap.Edited);
+        tools.Finds("sign", box);
+        var map = new LayeredMap(scene, null, Patch(Fixed(20)), editorTools: tools);
+        Opened(map, tools);
+        void Stands(double x, string when) => Assert(box.X == x, when + ": " + box.X);
+        Assert(map.Session.Edit(Target, To(30), null).Applied, "Scene Patcher moves the sign");
+        Acts(map, tools, FakeEditorTools.At("sign", 10));
+        Stands(10, "RR Editor Tools moves it");
+        Assert(map.Session.Edit(Target, null, false).Applied, "Scene Patcher hides it");
+        Acts(map, tools, FakeEditorTools.At("sign", 12));
+        Stands(12, "RR Editor Tools moves it again");
+        Acts(map, tools, FakeEditorTools.At("sign", 10));
+        Stands(10, "Undo in RR Editor Tools");
+        map.MapEditor.Undo();
+        Assert(box.X == 10 && box.Active, "Undo in Scene Patcher keeps the place: " + box.X);
+        Acts(map, tools);
+        Stands(30, "Undo of the first move in RR Editor Tools");
+        map.MapEditor.Undo();
+        Stands(20, "Undo of the move in Scene Patcher");
+        Acts(map, tools);
+        Stands(20, "Another step in RR Editor Tools");
+        map.MapEditor.Redo();
+        Stands(30, "Redo in Scene Patcher");
+        Acts(map, tools, FakeEditorTools.At("sign", 10));
+        Stands(10, "Redo in RR Editor Tools");
+    }
+
+    static void AnObjectFirstEditedUnderAnEditReturnsToItsUnpatchedPlace()
+    {
+        foreach (var kind in new[] { EditorToolsKind.Sign, EditorToolsKind.LightPole })
+        {
+            var (scene, box) = UnderlyingModTests.BoxScene();
+            var tools = new FakeEditorTools(LayeredMap.Edited) { Kind = kind };
+            tools.Finds("sign", box);
+            tools.Files[LayeredMap.Edited] = FakeEditorTools.Edits(
+                FakeEditorTools.At("sign", 10, kind == EditorToolsKind.LightPole ? false : null)
+            );
+            var map = new LayeredMap(scene, null, editorTools: tools);
+            Opened(map, tools);
+            Assert(map.Session.Edit(Target, To(30), null).Applied && box.X == 10, "The edit still places it: " + box.X);
+            Acts(map, tools);
+            Assert(box.X == 30 && box.Active, kind + ": after the restore Scene Patcher places it: " + box.X);
+            Assert(map.Session.Remove(Target).Applied && box.X == 1, kind + ": its unpatched place: " + box.X);
+        }
+    }
+
+    static void AFollowingObjectWithoutItsTrackKeepsItsLastPlace()
+    {
+        var (scene, box) = UnderlyingModTests.BoxScene();
+        var tools = new FakeEditorTools(LayeredMap.Edited);
+        tools.Finds("sign", box);
+        var map = new LayeredMap(scene, null, Patch(Following), editorTools: tools);
+        Opened(map, tools);
+        scene.Poses["node:N1"] = new TrackPose(new[] { 25.0, 0, 0 }, new[] { 0.0, 0, 0, 1 });
+        _ = map.Session.ReconcileFollowingAndPads();
+        _ = scene.Poses.Remove("node:N1");
+        _ = map.Session.ReconcileFollowingAndPads();
+        Acts(map, tools);
+        Assert(box.X == 25, "The object keeps the last place on its track: " + box.X);
+    }
+
+    static void AnOpenPreviewIsLeftAlone()
+    {
+        foreach (var underlying in new[] { false, true })
+        {
+            var (scene, box) = UnderlyingModTests.BoxScene();
+            var tools = new FakeEditorTools(LayeredMap.Edited);
+            tools.Finds("sign", box);
+            var file = Patch(Following);
+            var map = new LayeredMap(scene, underlying ? file : null, underlying ? null : file, editorTools: tools);
+            Opened(map, tools);
+            _ = map.Session.ReconcileFollowingAndPads();
+            tools.Previewed = box;
+            box.X = 40;
+            _ = map.Session.ReconcileFollowingAndPads();
+            Assert(box.X == 40, "A track check leaves the preview: " + box.X);
+            tools.Previewed = null;
+            _ = map.Session.ReconcileFollowingAndPads();
+            Assert(box.X == 20, "The object follows again without the preview: " + box.X);
+        }
+    }
+
+    static void TheScenePatchFilesHoldInPlay()
+    {
+        foreach (var (value, place) in new[] { (Fixed(30), 30.0), (Following, 20.0) })
+        {
+            var (scene, box) = UnderlyingModTests.BoxScene();
+            var tools = new FakeEditorTools(null);
+            tools.Finds("sign", box, restored: () => box.X = 1.3);
+            var runtime = Played(scene, tools, (Last, Patch(value)));
+            Assert(box.X == place, "On loading: " + box.X);
+            foreach (var railroad in new[] { FakeEditorTools.At("other", 5), FakeEditorTools.At("sign", 15) })
+            {
+                tools.Railroad = FakeEditorTools.Edits(railroad);
+                tools.PlaceAll();
+                runtime.EditorToolsActed(tools.Kind);
+                var expected = railroad.Id == "sign" ? 15 : place;
+                Assert(box.X == expected, "After a change of " + railroad.Id + ": " + box.X);
+            }
+            tools.Railroad = null;
+            tools.PlaceAll();
+            runtime.EditorToolsActed(tools.Kind);
+            Assert(box.X == place, "After a restore: " + box.X);
+        }
+    }
+
+    static void AMovedCrossingKeepsItsCrossbucks() => CrossingObjectMoveTests.BesideEditorTools();
 
     static void AnOverriddenPlaceGivesNoOverlapNotice()
     {

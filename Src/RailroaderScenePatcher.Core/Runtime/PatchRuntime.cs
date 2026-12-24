@@ -371,9 +371,13 @@ public sealed class PatchRuntime
             engine.SettleEditorTools(kind, _ => Array.Empty<PatchEngine.Modification>());
             return;
         }
-        var effective = new PatchEngine.EffectiveModifications(engine, modifications, file.Mod.Source.Identifier);
+        var effective = new PatchEngine.EffectiveModifications(
+            engine,
+            modifications,
+            file.Mod.Source.Identifier
+        ).ByTarget();
         engine.SettleEditorTools(kind, target =>
-            effective.On(target).Where(own => result.Outcomes.TryGetValue(own.Id, out var o) && o.Applied).ToArray()
+            effective[target].Where(own => result.Outcomes.TryGetValue(own.Id, out var o) && o.Applied).ToArray()
         );
     }
 
