@@ -7,6 +7,14 @@ using RailroaderScenePatcher.Core.Runtime;
 
 namespace RailroaderScenePatcher.Core.Editing;
 
+internal readonly struct StepText(string text, bool bold)
+{
+    internal string Text { get; } = text;
+    internal bool Bold { get; } = bold;
+
+    public static implicit operator StepText(string text) => new(text, bold: false);
+}
+
 public sealed class ManagedObject
 {
     internal const string Title = "Edited with RR Editor Tools";
@@ -61,7 +69,7 @@ public sealed class ManagedObject
             ? "RR Editor Tools can't select this object while it's disabled. To edit it, let Scene Patcher take over."
             : "To edit this object with Scene Patcher, let Scene Patcher take over, or restore the object in RR Editor Tools:";
 
-    internal IReadOnlyList<IReadOnlyList<(string Text, bool Bold)>> RestoreSteps
+    internal IReadOnlyList<IReadOnlyList<StepText>> RestoreSteps
     {
         get
         {
@@ -70,37 +78,50 @@ public sealed class ManagedObject
             {
                 EditorToolsKind.Structure when active || listedName != null => new[]
                 {
-                    Step("In RR Editor Tools, click ", "Structures", "."),
+                    Step("In RR Editor Tools, click ", Button("Structures"), "."),
                     listedName is { Length: > 0 } building
-                        ? Step("In the list of structures, select ", building, ".")
+                        ? Step("In the list of structures, select ", ListItem(building), ".")
                         : Step("In the list of structures, select this building."),
-                    Step("Click ", "Restore original position", "."),
+                    Step("Click ", Button("Restore original position"), "."),
                 },
                 EditorToolsKind.LightPole when hidden => new[]
                 {
                     LightPoles,
-                    Step("Click ", "Restore hidden poles", ". This shows every light pole that RR Editor Tools hides."),
+                    Step(
+                        "Click ",
+                        Button("Restore hidden poles"),
+                        ". This shows every light pole that RR Editor Tools hides."
+                    ),
                     SelectPole,
                     RestorePole,
                 },
-                _ when !active => Array.Empty<(string Text, bool Bold)[]>(),
+                _ when !active => Array.Empty<StepText[]>(),
                 EditorToolsKind.LightPole => new[] { LightPoles, SelectPole, RestorePole },
                 _ => new[]
                 {
-                    Step("In RR Editor Tools, click ", "Signs", "."),
-                    Step("Click ", "Select a sign in the world", ", and then click this sign."),
-                    Step("Click ", "Cancel", ", and then click ", "Restore selected sign position", "."),
+                    Step("In RR Editor Tools, click ", Button("Signs"), "."),
+                    Step("Click ", Button("Select a sign in the world"), ", and then click this sign."),
+                    Step(
+                        "Click ",
+                        Button("Cancel"),
+                        ", and then click ",
+                        Button("Restore selected sign position"),
+                        "."
+                    ),
                 },
             };
         }
     }
 
-    static readonly (string Text, bool Bold)[] LightPoles = Step("In RR Editor Tools, click ", "Light poles", "."),
-        SelectPole = Step("Click ", "Select a pole in the world", ", and then click this light pole."),
-        RestorePole = Step("Click ", "Cancel", ", and then click ", "Restore selected pole", ".");
+    static readonly StepText[] LightPoles = Step("In RR Editor Tools, click ", Button("Light poles"), "."),
+        SelectPole = Step("Click ", Button("Select a pole in the world"), ", and then click this light pole."),
+        RestorePole = Step("Click ", Button("Cancel"), ", and then click ", Button("Restore selected pole"), ".");
 
-    static (string Text, bool Bold)[] Step(params string[] textAndButtons) =>
-        textAndButtons.Select((text, index) => (text, index % 2 == 1)).ToArray();
+    static StepText[] Step(params StepText[] parts) => parts;
+
+    static StepText Button(string name) => new(name, bold: true);
+
+    static StepText ListItem(string name) => new(name, bold: true);
 
     internal static string? KeptNotice(IReadOnlyCollection<string> names) =>
         names.Count == 0
