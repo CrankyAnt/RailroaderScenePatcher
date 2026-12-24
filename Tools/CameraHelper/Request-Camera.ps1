@@ -8,6 +8,7 @@
 #   Request-Camera.ps1 -Set -X <x> -Y <y> -Z <z> -Yaw <deg> -Pitch <deg> -Distance <m>
 #   Request-Camera.ps1 -View 'camera x=4106.889 y=529 z=5269.223 yaw=70 pitch=20 distance=40'   (a "Copy view" line)
 #   Request-Camera.ps1 -Preset <name>        Request-Camera.ps1 -SavePreset <name>
+#   Request-Camera.ps1 -Record <file.csv> [-Seconds 90] [-CountdownSeconds 5]   Records the camera work of a player
 # -Picture <file.jpg> also saves a picture of the game window. Every call prints the resulting view as one line and
 # returns the path of the result file.
 # The request folder comes from -RequestDirectory; else from the current GameTest run (-RunsRoot, $GameTestDataRoot or
@@ -24,6 +25,9 @@ param(
     [Parameter(Mandatory, ParameterSetName = 'Set')][Parameter(ParameterSetName = 'Change')][double]$Distance,
     [Parameter(Mandatory, ParameterSetName = 'View')][string]$View,
     [Parameter(Mandatory, ParameterSetName = 'SavePreset')][string]$SavePreset,
+    [Parameter(Mandatory, ParameterSetName = 'Record')][string]$Record,
+    [Parameter(ParameterSetName = 'Record')][ValidateRange(1, 120)][double]$Seconds = 90,
+    [Parameter(ParameterSetName = 'Record')][ValidateRange(0, 30)][double]$CountdownSeconds = 5,
     [Parameter(ParameterSetName = 'Change')][string]$Preset,
     [Parameter(ParameterSetName = 'Change')][ValidateCount(2, 2)][double[]]$Center,
     [Parameter(ParameterSetName = 'Change')][ValidateCount(2, 2)][ValidateRange(1, 100000)][double[]]$PictureSize,
@@ -35,7 +39,7 @@ param(
     [Parameter(ParameterSetName = 'Change')][double]$Tilt,
     [Parameter(ParameterSetName = 'Change')][double]$Zoom,
     [string]$Picture,
-    [ValidateRange(2, 120)][int]$TimeoutSeconds = 30,
+    [ValidateRange(2, 300)][int]$TimeoutSeconds = 30,
     [string]$RequestDirectory,
     [string]$RunsRoot
 )
@@ -85,7 +89,16 @@ if ($View) {
     if ($missing.Count) { throw "View line lacks $($missing -join ', '): $View" }
     foreach ($k in 'x', 'y', 'z', 'yaw', 'pitch', 'distance') { $body[$k] = $values[$k] }
 }
-if ($SavePreset) { $body.action = 'save-preset'; $body.name = $SavePreset }
+if ($Record) {
+    if ($Picture) { throw '-Record takes no picture' }
+    if (Test-Path -LiteralPath $Record) { throw "The file exists already: $Record" }
+    $Record = [IO.Path]::GetFullPath($Record, $PWD.ProviderPath)
+    if (!(Test-Path -LiteralPath (Split-Path $Record) -PathType Container)) { throw "Folder missing: $(Split-Path $Record)" }
+    $body.action = 'record'; $body.seconds = $Seconds; $body.countdownSeconds = $CountdownSeconds
+    $TimeoutSeconds = 90 + $CountdownSeconds + $Seconds
+    Write-Host "Go to the game with Alt+Tab or a click on its title bar, not inside the view: that can select something. After the countdown it records $Seconds s; switching to another window ends it sooner."
+}
+elseif ($SavePreset) { $body.action = 'save-preset'; $body.name = $SavePreset }
 elseif ($body.Count -eq 4) { $body.action = 'get' }
 if ($Picture) {
     if ($SavePreset) { throw '-SavePreset takes no picture' }
@@ -105,6 +118,11 @@ while ([DateTime]::UtcNow -lt $until) {
 }
 if (!$v) { throw "No answer within $TimeoutSeconds s (is the game loading? see CameraHelper.log beside the mod, or '[GameTest CameraHelper]' in the Player log): $result" }
 if ($v.status -cne 'ok') { throw "Camera request rejected: $($v.error) ($result)" }
+if ($Record) {
+    Move-Item -LiteralPath $v.file -Destination $Record
+    'Recorded {0} frames in {1} s; {2}: {3}' -f $v.frames, $v.durationSeconds.ToString([Globalization.CultureInfo]::InvariantCulture), $v.ended, $Record
+    return
+}
 $notes = @(if ($v.ContainsKey('adjusted')) { $v.adjusted })
 if ($Picture) {
     if ($v.ContainsKey('picture')) {

@@ -10,11 +10,14 @@
 # There is no verdict when the flights of a condition differ by more than -LimitMs or -LimitFrames, or when only the
 # spread of the tested condition covers the difference, unless every flight fails.
 # A refused flight is named and left out. Flights of different routes, drive modes or builds are not compared.
+# The seconds list names where the average frame of C differs most from A, and what the camera did there.
 param(
     [Parameter(Mandatory)][string[]]$Path,
     [ValidateRange(0, 100)][double]$LimitMs = 1,
     [ValidateRange(0, 1000)][int]$LimitFrames = 5,
-    [ValidateRange(1, 1000)][double]$RouteMeters = 20
+    [ValidateRange(1, 1000)][double]$RouteMeters = 20,
+    # The largest deviation of a recording, in metres and degrees.
+    [ValidateRange(0, 100)][double]$RecordingDeviation = 0.5
 )
 $ErrorActionPreference = 'Stop'
 $inv = [Globalization.CultureInfo]::InvariantCulture
@@ -48,8 +51,10 @@ foreach ($file in $files) {
         if ($v.status -cne 'complete') { 'the flight is incomplete' }
         if (!$m -or !$m.limitOff) { 'the frame limit was on' }
         if ($m -and !$m.focused) { 'the game lost focus' }
-        if ($null -eq $v.route.maxErrorMeters -or $v.route.maxErrorMeters -gt $RouteMeters -or @($v.route.adjusted | Where-Object { $_ }).Count) {
-            "it missed the route (up to $($v.route.maxErrorMeters) m off) $(@($v.route.adjusted) -join '; ')".Trim()
+        $off = if ($v.parameters.recording) { $RecordingDeviation } else { $RouteMeters }
+        $loose = $v.parameters.recording -and ($v.route.maxErrorDegrees -gt $off -or $v.route.maxErrorDistance -gt $off)
+        if ($null -eq $v.route.maxErrorMeters -or $v.route.maxErrorMeters -gt $off -or $loose -or @($v.route.adjusted | Where-Object { $_ }).Count) {
+            "it missed the route (up to $($v.route.maxErrorMeters) m, $($v.route.maxErrorDegrees) degrees and $($v.route.maxErrorDistance) m of distance off) $(@($v.route.adjusted) -join '; ')".Trim()
         }
         if ($v.product -cne $(if ($v.phase -ceq 'a') { 'absent' } else { 'present' })) { "the patcher was $($v.product) in the game" }
         if ($m -and !@($m.flightFrames).Count) { 'it has no frames' }
@@ -57,7 +62,7 @@ foreach ($file in $files) {
     if ($why.Count) { $refused += "$($v.phase) $($v.utc) $($file.FullName): $($why -join ', ')"; continue }
     $same = [ordered]@{ route = $v.parameters.routeSha256; drive = $v.parameters.drive; commit = $v.identity.initial.sourceCommit }
     foreach ($binding in $v.identity.initial.runtimeBindings) { if (!$binding.absent -and $binding.assembly -cne 'PerformanceProbe') { $same[$binding.assembly] = $binding.sha256 } }
-    $flights += [pscustomobject]@{ condition = $v.phase; run = $v.run; file = $file.FullName; same = $same; frames = @($m.flightFrames); collections = $v.phases.flight.collections }
+    $flights += [pscustomobject]@{ condition = $v.phase; run = $v.run; file = $file.FullName; same = $same; seconds = @($v.seconds | Where-Object { $_.second -ge 0 -and $_.second + 1 -le $v.route.flightSeconds }); frames = @($m.flightFrames); collections = $v.phases.flight.collections }
 }
 foreach ($line in $refused) { "REFUSED $line" }
 $mixed = @(foreach ($name in $flights | ForEach-Object { $_.same.Keys } | Sort-Object -Unique) {
@@ -96,6 +101,22 @@ foreach ($pair in 'ca', 'ba', 'cb') {
     if (!$to -or !$from) { continue }
     $differences[$pair] = Get-PerName { param($name) if ($null -eq $from[$name] -or $null -eq $to[$name]) { $null } else { $to[$name] - $from[$name] } }
     Show ('{0}-{1}' -f $pair[0], $pair[1]).ToUpperInvariant() $differences[$pair] '+0.00;-0.00;0.00'
+}
+
+if ($all.a -and $all.c) {
+    function Get-SecondMeans([string]$Condition) {
+        $means = @{}
+        foreach ($group in $flights | Where-Object condition -CEQ $Condition | ForEach-Object { $_.seconds } | Group-Object { $_.second }) {
+            $means[[int]$group.Name] = ($group.Group | ForEach-Object { 1000 / $_.framesPerSecond } | Measure-Object -Average).Average
+        }
+        $means
+    }
+    $inA = Get-SecondMeans 'a'; $inC = Get-SecondMeans 'c'
+    'Seconds where the average frame of C differs most from A:'
+    $camera = @{}; foreach ($s in $flights[0].seconds) { $camera[[int]$s.second] = $s.camera }
+    foreach ($second in $inA.Keys | Where-Object { $inC.ContainsKey($_) } | Sort-Object { -[Math]::Abs($inC[$_] - $inA[$_]) }, { $_ } | Select-Object -First 5) {
+        '  second {0,3}: {1} ms (A {2}, C {3}){4}' -f $second, ($inC[$second] - $inA[$second]).ToString('+0.00;-0.00;0.00', $inv), $inA[$second].ToString('0.00', $inv), $inC[$second].ToString('0.00', $inv), $(if ($camera[$second]) { ", $($camera[$second])" } else { '' })
+    }
 }
 
 $short = @('a', 'b', 'c' | Where-Object { @($each[$_]).Count -lt 2 })

@@ -52,7 +52,7 @@ $isBaseline = [bool]($deploy.ContainsKey('baseline') -and $deploy.baseline -and 
 
 # The window opens before the path and closes after it: 1 s lead (the probe and the helper poll 4 times a second) and 1 s tail.
 $windowSeconds = [int][Math]::Ceiling($plannedSeconds + 2)
-if ($windowSeconds -gt 30) { throw "The path takes $plannedSeconds s; with lead and tail the window would be $windowSeconds s, above the probe's 30 s limit. Use fewer steps or a shorter -StepSeconds." }
+if ($windowSeconds -gt 130) { throw "The path takes $plannedSeconds s; with lead and tail the window would be $windowSeconds s, above the probe's 130 s limit. Use fewer steps or a shorter -StepSeconds." }
 if (@(Get-ChildItem -LiteralPath $probeDir -Filter 'Performance-*.request.json').Count) { throw "A probe window request is already pending in $probeDir" }
 if (@(Get-ChildItem -LiteralPath $cameraDir -Filter 'Camera-*.request.json').Count) { throw "A camera request is already pending in $cameraDir" }
 

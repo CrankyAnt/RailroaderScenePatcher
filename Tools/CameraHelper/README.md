@@ -55,10 +55,13 @@ Tools/CameraHelper/Request-Camera.ps1 -Right 5 -Orbit 90 -Zoom 0.5              
 Tools/CameraHelper/Request-Camera.ps1 -Picture view.jpg                            # also saves a picture
 Tools/CameraHelper/Request-Camera.ps1 -Center 900,430 -PictureSize 1280,720        # points at something in it
 Tools/CameraHelper/Request-Camera.ps1 -View 'camera x=4106.889 y=529 z=5269.223 yaw=70 pitch=20 distance=40'
+Tools/CameraHelper/Request-Camera.ps1 -Record tour.csv -Seconds 60                 # records what you do with the camera
 Tools/CameraHelper/Request-Camera.ps1 -SavePreset 'Front view'                     # -Preset brings it back
 ```
 
 The script uses the one running game that has the mod. With a harness run (`-RunsRoot` or `GAMETEST_DATAROOT`) it uses that run, and `-RequestDirectory` names a request folder yourself.
+
+`-Record` waits until you go to the game with Alt+Tab or a click on its title bar. Don't click inside the game view: that can select something. It then counts down in the game and records every frame: the view on the screen and the place of the pointer. It stops after `-Seconds`, at most 120, or when you switch to another window. The mouse and keyboard work as usual, and nothing else is recorded. `Request-FlightCheck.ps1` in `Tools/PerformanceProbe` plays the file.
 
 ## Values
 
@@ -85,7 +88,8 @@ A view is the point in the middle, the direction and the distance. Everything yo
 
 ## Request files
 
-The mod reads `Camera-<id>.request.json` and answers with `Camera-<id>.result.json` in `Requests` beside the mod, or in the `requestDirectory` that `CameraHelper.config.json` names. Besides `get`, `view` and `save-preset` it takes two timed actions, which `Tools/PerformanceProbe` uses:
+The mod reads `Camera-<id>.request.json` and answers with `Camera-<id>.result.json` in `Requests` beside the mod, or in the `requestDirectory` that `CameraHelper.config.json` names. Besides `get`, `view` and `save-preset` it takes three timed actions, which `Request-Camera.ps1 -Record` and `Tools/PerformanceProbe` use:
 
 - `path` turns and zooms in steps from the current view and returns to it.
-- `route` flies along points of `[seconds, x, y, z, yaw, pitch, distance]`. With `drive` set to `input` it moves through the game's own movement input, written in `LateUpdate` because the game resets that input each `Update`. Between two equal points the camera stands still.
+- `route` flies along points of `[seconds, x, y, z, yaw, pitch, distance]`. With `drive` set to `input` it moves through the game's own movement input, written in `LateUpdate` because the game resets that input each `Update`. Between two equal points the camera stands still. A recording has two more numbers in each point, the place of the pointer as a share of the window's width and height. It plays with `drive` set to `set`, moves the pointer too, and stops when the game loses focus.
+- `record` records a player's camera work for at most `seconds`, after `countdownSeconds`. The result names the CSV file.

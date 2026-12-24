@@ -9,7 +9,7 @@
 param(
     [Parameter(Mandatory)][ValidatePattern('^[a-z0-9][a-z0-9-]{0,79}$')][string]$Phase,
     [Parameter(Mandatory)][ValidateSet('frames', 'timed')][string]$Mode,
-    [Parameter(Mandatory)][ValidateRange(1, 30)][int]$DurationSeconds,
+    [Parameter(Mandatory)][ValidateRange(1, 130)][int]$DurationSeconds,
     # How long the probe may take to pick the request up (it polls about four times a second while a world is loaded),
     # and how long after pickup, beyond the window itself, it may take to patch the timed methods and write the result.
     [ValidateRange(1, 600)][int]$PickupSeconds = 30,

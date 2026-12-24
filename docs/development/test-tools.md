@@ -25,7 +25,9 @@ Testing and profiling helpers under `Tools/`; keys in parentheses toggle a windo
   - `Request-FlightCheck.ps1 -FrameLimit off` lifts the frame limit and VSync for one window. It also records main thread, render thread and GPU time per frame, and focus.
     - These counters lag a few frames behind the frame times: compare them over a flight, not frame by frame. A missing value is `null`, and so is GPU time whose median exceeds 1.5 times the frame time, the limit of the game's own overlay.
   - `Flight-Summary.ps1` compares such flights over several game starts; `-Phase` names the condition: `a` without the patcher, `b` with its window closed, `c` with **Select in world** on.
-  - `Bryson-Route.csv` is the 1 km route for that comparison.
+    - It also names the seconds where C differs most from A.
+  - `Bryson-Route.csv` is the 1 km route for that comparison. A recording of `Request-Camera.ps1 -Record` takes its place as `-RouteCsv`: `Request-FlightCheck.ps1` repeats the view and pointer place of every frame.
+  - A window takes at most 130 seconds, so a recording of 120 seconds fits.
 - **AudioCapture** records game audio via `Request-AudioCapture.ps1`.
 - **CameraHelper** (`F8`) and its MCP server **CameraMcp** set exact camera views; see [its README](../../Tools/CameraHelper/README.md).
 

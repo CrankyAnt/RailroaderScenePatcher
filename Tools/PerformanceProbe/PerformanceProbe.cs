@@ -24,7 +24,8 @@ namespace PerformanceProbe;
 internal sealed class PerformanceObserver : MonoBehaviour
 {
     const string Tag = "[GameTest PerformanceProbe] ";
-    const int FrameLimit = 50000,
+    const int WindowSecondsLimit = 130,
+        FrameLimit = 50000,
         CallLimit = 20000,
         TransitionLimit = 100000,
         AudioSampleLimit = 20000;
@@ -812,7 +813,7 @@ internal sealed class PerformanceObserver : MonoBehaviour
                     || !ProbeFiles.PhasePattern.IsMatch(phase ?? "")
                     || (mode != "frames" && mode != "timed")
                     || duration < 1
-                    || duration > 30
+                    || duration > WindowSecondsLimit
                     || !ProbeFiles.Issued(q, out var issued)
                     || Math.Abs((DateTimeOffset.UtcNow - issued).TotalSeconds) > 5
                     || issued < loadedUtc

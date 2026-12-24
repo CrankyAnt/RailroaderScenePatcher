@@ -71,7 +71,11 @@ internal sealed class CameraPicture
 internal interface ICameraBridge
 {
     CameraReading Read();
+    CameraView Shown();
     void Apply(CameraView view);
+    bool Focused { get; }
+    PointerPlace? Pointer();
+    bool MovePointer(double fromLeft, double fromTop);
     SceneHit? Hit(CameraLens lens, double[] direction);
     SceneHit? SolidHit(CameraLens lens, double[] direction);
     void LoadSurroundings();
@@ -87,12 +91,14 @@ internal interface ICameraDriveBridge
 
 internal sealed class CameraRoute
 {
-    public const int MaxPoints = 2000;
+    public const int MaxPoints = 60000;
     public const double MaxSeconds = 600;
     readonly double[] t;
     readonly double[][] v;
     public double Duration => t[t.Length - 1];
     public int Count => t.Length;
+
+    public bool Recorded => v[0].Length == 8;
 
     public CameraRoute(IReadOnlyList<double[]> points)
     {
@@ -103,14 +109,17 @@ internal sealed class CameraRoute
         for (int i = 0; i < points.Count; i++)
         {
             var p = points[i];
-            if (p == null || p.Length != 7 || !CameraMath.Finite(p))
+            if (p == null || (p.Length != 7 && p.Length != 9) || p.Length != points[0].Length || !CameraMath.Finite(p))
                 throw new InvalidDataException(
-                    "route point " + i + " must be seconds, x, y, z, yaw, pitch, distance as finite numbers"
+                    "route point "
+                        + i
+                        + " must be seconds, x, y, z, yaw, pitch, distance, and in a recording pointer x and y,"
+                        + " as finite numbers"
                 );
             if (i == 0 ? p[0] != 0 : !(p[0] > t[i - 1]))
                 throw new InvalidDataException("route seconds must start at 0 and increase (point " + i + ")");
             t[i] = p[0];
-            v[i] = new[] { p[1], p[2], p[3], p[4], p[5], p[6] };
+            v[i] = p.Skip(1).ToArray();
             if (i > 0)
             {
                 var turn = (v[i][3] - v[i - 1][3]) % 360;
@@ -143,9 +152,9 @@ internal sealed class CameraRoute
             return View(v[0]);
         if (seconds >= Duration)
             return View(v[t.Length - 1]);
-        int i = Array.BinarySearch(t, seconds);
-        if (i < 0)
-            i = ~i - 1;
+        int i = Leg(seconds);
+        if (Recorded)
+            return View(Between(i, seconds));
         double h = t[i + 1] - t[i],
             u = (seconds - t[i]) / h,
             u2 = u * u,
@@ -170,6 +179,31 @@ internal sealed class CameraRoute
             }
         }
         return View(value);
+    }
+
+    public void PointerAt(double seconds, out double fromLeft, out double fromTop)
+    {
+        var p =
+            !(seconds > 0) ? v[0]
+            : seconds >= Duration ? v[t.Length - 1]
+            : Between(Leg(seconds), seconds);
+        fromLeft = p[6];
+        fromTop = p[7];
+    }
+
+    int Leg(double seconds)
+    {
+        int i = Array.BinarySearch(t, seconds);
+        return i < 0 ? ~i - 1 : i;
+    }
+
+    double[] Between(int leg, double seconds)
+    {
+        double u = (seconds - t[leg]) / (t[leg + 1] - t[leg]);
+        var value = new double[v[leg].Length];
+        for (int k = 0; k < value.Length; k++)
+            value[k] = v[leg][k] + u * (v[leg + 1][k] - v[leg][k]);
+        return value;
     }
 
     static CameraView View(double[] p) => new CameraView(p[0], p[1], p[2], CameraMath.NormalizeYaw(p[3]), p[4], p[5]);
@@ -444,6 +478,14 @@ internal sealed class CameraCommands
 
     public CameraReading Read() => bridge.Read();
 
+    public CameraView Shown() => bridge.Shown();
+
+    public bool Focused => bridge.Focused;
+
+    public PointerPlace? Pointer() => bridge.Pointer();
+
+    public bool MovePointer(double fromLeft, double fromTop) => bridge.MovePointer(fromLeft, fromTop);
+
     public void ApplyNormalized(CameraView v, ICollection<string> adjusted)
     {
         var notes = new List<string>();
@@ -468,7 +510,12 @@ internal sealed class CameraCommands
 
     public void StopDrive() => (bridge as ICameraDriveBridge)?.StopDrive();
 
-    public JObject Get() => Describe("get", bridge.Read());
+    public JObject Get()
+    {
+        var r = Describe("get", bridge.Read());
+        r["focused"] = bridge.Focused;
+        return r;
+    }
 
     public JObject Change(CameraChange change) => Finish(Begin(change));
 
@@ -609,6 +656,7 @@ internal sealed class RequestProcessor
         ["save-preset"] = new[] { "name" },
         ["path"] = new[] { "rotateDegrees", "rotateSteps", "stepSeconds", "zoomFactor", "zoomSteps" },
         ["route"] = new[] { "drive", "points" },
+        ["record"] = new[] { "countdownSeconds", "seconds" },
     };
     static readonly Dictionary<string, string[]> OptionalArguments = new Dictionary<string, string[]>(
         StringComparer.Ordinal
@@ -704,9 +752,15 @@ internal sealed class RequestProcessor
         public readonly CameraRoute Route;
         public CameraView Start;
         public DateTime T0;
+        public double Started,
+            Elapsed;
+        public CameraView Planned;
         public int Frames;
         public double MaxErrorMeters,
-            SumErrorMeters;
+            SumErrorMeters,
+            MaxErrorDegrees,
+            MaxErrorDistance,
+            MaxPointerErrorPixels;
         public readonly JArray Track = new JArray();
         public readonly List<string> Adjusted = new List<string>();
     }
@@ -716,52 +770,101 @@ internal sealed class RequestProcessor
 
     public void LateTick(int frame)
     {
-        var r = route;
-        if (r != null && r.Drive == "input")
-            StepRoute(r, frame);
-    }
-
-    void StepRoute(RouteRun r, int frame)
-    {
+        recorder.LateTick();
+        if (!(route is { } r))
+            return;
         try
         {
-            var elapsed = (clock() - r.T0).TotalSeconds;
-            var planned = r.Route.At(elapsed, out var vx, out var vz);
-            var actual = commands.Read().Strategy;
             if (r.Drive == "input")
-            {
-                if (elapsed >= r.Route.Duration)
-                {
-                    commands.StopDrive();
-                    FinishRoute(r, "ok", null);
-                    return;
-                }
-                commands.Drive(
-                    planned,
-                    vx + RoutePull * (planned.X - actual.X),
-                    vz + RoutePull * (planned.Z - actual.Z),
-                    r.Adjusted
-                );
-            }
+                DriveRoute(r, frame);
             else
             {
-                commands.ApplyNormalized(planned, r.Adjusted);
-                actual = commands.Read().Strategy;
+                Measure(r, r.Planned, commands.Shown(), frame);
+                if (r.Elapsed >= r.Route.Duration)
+                    FinishRoute(r, "ok", null);
             }
-            var error = Math.Sqrt(
-                (planned.X - actual.X) * (planned.X - actual.X) + (planned.Z - actual.Z) * (planned.Z - actual.Z)
-            );
-            r.MaxErrorMeters = Math.Max(r.MaxErrorMeters, error);
-            r.SumErrorMeters += error;
-            r.Frames++;
-            r.Track.Add(new JArray(Math.Round(elapsed * 1000, 1), frame, Math.Round(error, 2)));
-            if (r.Drive != "input" && elapsed >= r.Route.Duration)
-                FinishRoute(r, "ok", null);
         }
         catch (Exception e)
         {
             Abort("route step failed: " + e.Message);
         }
+    }
+
+    void DriveRoute(RouteRun r, int frame)
+    {
+        r.Elapsed = seconds() - r.Started;
+        var planned = r.Route.At(r.Elapsed, out var vx, out var vz);
+        if (r.Elapsed >= r.Route.Duration)
+        {
+            commands.StopDrive();
+            FinishRoute(r, "ok", null);
+            return;
+        }
+        var actual = commands.Read().Strategy;
+        commands.Drive(
+            planned,
+            vx + RoutePull * (planned.X - actual.X),
+            vz + RoutePull * (planned.Z - actual.Z),
+            r.Adjusted
+        );
+        Measure(r, planned, actual, frame);
+    }
+
+    void SetRoute(RouteRun r)
+    {
+        try
+        {
+            if (r.Route.Recorded && !commands.Focused)
+            {
+                Abort("the game lost focus");
+                return;
+            }
+            var before = r.Elapsed;
+            r.Elapsed = seconds() - r.Started;
+            r.Planned = r.Route.At(r.Elapsed, out _, out _);
+            commands.ApplyNormalized(r.Planned, r.Adjusted);
+            if (r.Route.Recorded)
+                PlacePointer(r, before);
+        }
+        catch (Exception e)
+        {
+            Abort("route step failed: " + e.Message);
+        }
+    }
+
+    void PlacePointer(RouteRun r, double? before)
+    {
+        double x,
+            y;
+        if (before is { } earlier && commands.Pointer() is { } now)
+        {
+            r.Route.PointerAt(earlier, out x, out y);
+            double dx = (now.FromLeft - x) * now.Width,
+                dy = (now.FromTop - y) * now.Height;
+            r.MaxPointerErrorPixels = Math.Max(r.MaxPointerErrorPixels, Math.Sqrt(dx * dx + dy * dy));
+        }
+        r.Route.PointerAt(r.Elapsed, out x, out y);
+        if (!commands.MovePointer(x, y))
+            throw new InvalidOperationException("the pointer could not be moved");
+    }
+
+    static void Measure(RouteRun r, CameraView planned, CameraView actual, int frame)
+    {
+        double dx = planned.X - actual.X,
+            dy = r.Drive == "input" ? 0 : planned.Y - actual.Y,
+            dz = planned.Z - actual.Z,
+            error = Math.Sqrt(dx * dx + dy * dy + dz * dz),
+            turn = Math.Abs(CameraMath.NormalizeYaw(planned.Yaw) - CameraMath.NormalizeYaw(actual.Yaw));
+        r.MaxErrorMeters = Math.Max(r.MaxErrorMeters, error);
+        r.SumErrorMeters += error;
+        r.MaxErrorDegrees = Math.Max(
+            r.MaxErrorDegrees,
+            Math.Max(Math.Min(turn, 360 - turn), Math.Abs(planned.Pitch - actual.Pitch))
+        );
+        r.MaxErrorDistance = Math.Max(r.MaxErrorDistance, Math.Abs(planned.Distance - actual.Distance));
+        r.Frames++;
+        if (!r.Route.Recorded)
+            r.Track.Add(new JArray(Math.Round(r.Elapsed * 1000, 1), frame, Math.Round(error, 2)));
     }
 
     void FinishRoute(RouteRun r, string status, string? error)
@@ -790,6 +893,9 @@ internal sealed class RequestProcessor
             ["maxErrorMeters"] = Math.Round(r.MaxErrorMeters, 2),
             ["meanErrorMeters"] = r.Frames == 0 ? 0 : Math.Round(r.SumErrorMeters / r.Frames, 2),
             ["startView"] = r.Start.ToJson(),
+            ["maxErrorDegrees"] = Math.Round(r.MaxErrorDegrees, 3),
+            ["maxErrorDistance"] = Math.Round(r.MaxErrorDistance, 3),
+            ["maxPointerErrorPixels"] = r.Route.Recorded ? Math.Round(r.MaxPointerErrorPixels, 1) : null,
             ["endPlanned"] = r.Route.At(r.Route.Duration, out _, out _).ToJson(),
             ["adjusted"] = new JArray(r.Adjusted),
             ["track"] = r.Track,
@@ -841,7 +947,9 @@ internal sealed class RequestProcessor
         if (drive == "input" && !commands.CanDrive)
             throw new InvalidOperationException("this camera cannot be driven through the game's movement input");
         if (!(q["points"] is JArray rows))
-            throw new InvalidDataException("points must be an array of [seconds, x, y, z, yaw, pitch, distance]");
+            throw new InvalidDataException(
+                "points must be an array of [seconds, x, y, z, yaw, pitch, distance], in a recording with pointer x and y"
+            );
         var points = new List<double[]>();
         foreach (var row in rows)
         {
@@ -849,10 +957,27 @@ internal sealed class RequestProcessor
                 throw new InvalidDataException("every route point must be an array of numbers");
             points.Add(values.Select(n => (double)n).ToArray());
         }
-        var run = new RouteRun(id, drive, (JObject)q.DeepClone(), new CameraRoute(points));
-        run.Start = run.Route.At(0, out _, out _);
+        var course = new CameraRoute(points);
+        if (course.Recorded)
+        {
+            if (drive != "set")
+                throw new InvalidDataException("a recording plays with drive set");
+            if (!commands.Focused)
+                throw new InvalidOperationException(
+                    "the game has no focus; go to it with Alt+Tab or a click on its title bar"
+                );
+            q.Remove("points");
+        }
+        var run = new RouteRun(id, drive, (JObject)q.DeepClone(), course);
+        run.Start = run.Planned = course.At(0, out _, out _);
         commands.ApplyNormalized(run.Start, run.Adjusted);
+        if (course.Recorded)
+        {
+            PlacePointer(run, null);
+            GC.Collect();
+        }
         run.T0 = clock();
+        run.Started = seconds();
         route = run;
         log(
             "route "
@@ -893,13 +1018,13 @@ internal sealed class RequestProcessor
     }
 
     PathRun? path;
-    public bool Busy => path != null || route != null || view != null;
+    public bool Busy => path != null || route != null || view != null || recorder.Running;
 
     public void Tick(int frame)
     {
-        var r = route;
-        if (r != null && r.Drive != "input")
-            StepRoute(r, frame);
+        recorder.Tick();
+        if (route is { } r && r.Drive != "input")
+            SetRoute(r);
         if (view is { } v)
             StepView(v);
         var p = path;
@@ -973,6 +1098,7 @@ internal sealed class RequestProcessor
         var r = route;
         if (r != null)
             FinishRoute(r, "incomplete", reason);
+        recorder.Abort(reason);
         if (view is { } v)
         {
             view = null;
@@ -1089,6 +1215,8 @@ internal sealed class RequestProcessor
     readonly string dir;
     readonly CameraCommands commands;
     readonly Func<DateTime> clock;
+    readonly Func<double> seconds;
+    readonly CameraRecorder recorder;
     readonly Action<string> log;
     readonly string version;
     public bool WorldLoaded;
@@ -1097,6 +1225,7 @@ internal sealed class RequestProcessor
         string directory,
         CameraCommands commands,
         Func<DateTime> clock,
+        Func<double> seconds,
         Action<string> log,
         string version
     )
@@ -1106,7 +1235,11 @@ internal sealed class RequestProcessor
         this.commands = commands;
         this.clock = clock;
         this.log = log;
+        this.seconds = seconds;
+        recorder = new CameraRecorder(commands, clock, seconds, (id, r) => Answer(id, () => r), Reject);
     }
+
+    public string? Notice => recorder.Notice;
 
     public string ResultPath(string id) => System.IO.Path.Combine(dir, "Camera-" + id + ".result.json");
 
@@ -1212,6 +1345,13 @@ internal sealed class RequestProcessor
             var routing = route;
             if (routing != null)
                 throw new InvalidOperationException("busy: camera route " + routing.Id + " is running");
+            if (recorder.Running)
+                throw new InvalidOperationException("busy: a camera recording is running");
+            if (action == "record")
+            {
+                recorder.Start(id, q, System.IO.Path.Combine(dir, "Camera-" + id + ".csv"));
+                return;
+            }
             if (action == "path")
             {
                 StartPath(id, q);

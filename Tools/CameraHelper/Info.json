@@ -2,7 +2,7 @@
   "identifier": "crankyant/gametest-camera-helper",
   "name": "Camera helper (test only)",
   "author": "CrankyAnt",
-  "version": "2.1.0",
+  "version": "2.2.1",
   "assemblies": ["CameraHelper.dll"],
   "dependencies": {
     "required": ["rr/game >=0.6.3"]

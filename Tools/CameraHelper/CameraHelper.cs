@@ -18,6 +18,7 @@ using Track;
 using UnityEngine;
 using UnityEngine.EventSystems;
 using UnityEngine.UI;
+using Stopwatch = System.Diagnostics.Stopwatch;
 
 namespace CameraHelper;
 
@@ -135,6 +136,35 @@ sealed class GameCameraBridge : ICameraBridge, ICameraDriveBridge
         }
         return r;
     }
+
+    public CameraView Shown()
+    {
+        var sel = Selector();
+        if (sel.CurrentCameraIdentifier != CameraSelector.CameraIdentifier.Strategy)
+            throw new InvalidOperationException(
+                "the strategy camera is not active (active: " + sel.CurrentCameraIdentifier + ")"
+            );
+        var container = sel.strategyCamera.CameraContainer;
+        var eye = WorldTransformer.WorldToGame(container.position);
+        Vector3 look = container.forward,
+            up = container.up;
+        double yaw = Math.Atan2(look.x * up.y - up.x * look.y, look.z * up.y - up.z * look.y) * 180 / Math.PI,
+            pitch = Math.Atan2(-look.y, up.y) * 180 / Math.PI;
+        return CameraMath.Seen(
+            eye.x,
+            eye.y,
+            eye.z,
+            CameraMath.NormalizeYaw(yaw),
+            pitch,
+            sel.strategyCamera.CaptureState().Distance
+        );
+    }
+
+    public bool Focused => GameWindow.Focused;
+
+    public PointerPlace? Pointer() => GameWindow.Pointer();
+
+    public bool MovePointer(double fromLeft, double fromTop) => GameWindow.MovePointer(fromLeft, fromTop);
 
     public void Apply(CameraView v)
     {
@@ -311,6 +341,7 @@ internal sealed class CameraHelperBehaviour : MonoBehaviour
     Vector2 presetScroll;
     GameObject? canvasRoot;
     RectTransform? shield;
+    GUIStyle? noticeStyle;
 
     public void Init(string modDirectory)
     {
@@ -328,7 +359,14 @@ internal sealed class CameraHelperBehaviour : MonoBehaviour
                 throw new InvalidDataException("Info.json has no version");
             title = "Camera helper " + version + " (F8)";
             var dir = RequestDirectory(modDirectory);
-            processor = new RequestProcessor(dir, created, () => DateTime.UtcNow, Log, version);
+            processor = new RequestProcessor(
+                dir,
+                created,
+                () => DateTime.UtcNow,
+                () => (double)Stopwatch.GetTimestamp() / Stopwatch.Frequency,
+                Log,
+                version
+            );
             Log("version " + version + " loaded; requests in " + dir + "; presets in " + created.Presets.Path);
         }
         catch (Exception e)
@@ -539,6 +577,16 @@ internal sealed class CameraHelperBehaviour : MonoBehaviour
 
     void OnGUI()
     {
+        if (processor?.Notice is { } notice)
+        {
+            noticeStyle ??= new GUIStyle(GUI.skin.box)
+            {
+                fontSize = 32,
+                alignment = TextAnchor.MiddleCenter,
+                normal = { textColor = Color.white },
+            };
+            GUI.Label(new Rect(Screen.width / 2f - 330, 60, 660, 60), notice, noticeStyle);
+        }
         if (!shown)
             return;
         if (window.height <= 0)
