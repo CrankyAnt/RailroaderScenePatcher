@@ -27,7 +27,7 @@ namespace RailroaderScenePatcher.Session;
 
 internal sealed class PatcherBehaviour : MonoBehaviour, IDisposable
 {
-    internal const string Version = "0.5.0";
+    internal const string Version = "1.0.0";
     internal static readonly FeedbackPlace BindingPlace = new("Track binding"),
         PlacementPlace = new("Placement"),
         GizmoPlace = EditFeedback.GizmoPlace,
