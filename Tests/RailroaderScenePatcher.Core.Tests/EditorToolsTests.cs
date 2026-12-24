@@ -87,6 +87,7 @@ sealed class FakeEditorTools(string? editedMod) : IEditorTools
     ) => known.Add(new Known(Kind, id, target, read, write, inGroup, above ?? [], restored));
 
     public object? Previewed { get; internal set; }
+    public bool KnowsPreview { get; internal set; } = true;
 
     public IReadOnlyList<KeyValuePair<string, object>> Objects(EditorToolsKind kind) =>
         known
@@ -1246,6 +1247,8 @@ static class EditorToolsTests
                 ("open edit", LayeredMap.Edited, world => world.Tools.Previewed = new object()),
                 ("open edit", LayeredMap.Underlying, world => world.Tools.Previewed = new object()),
                 ("version", LayeredMap.Edited, world => world.Tools.Unknown = true),
+                ("version", LayeredMap.Edited, world => world.Tools.KnowsPreview = false),
+                ("version", LayeredMap.Underlying, world => world.Tools.KnowsPreview = false),
             }
         )
         {

@@ -2545,7 +2545,7 @@ public sealed class PatchEditingSession : IPlacementEditor, IModificationReadout
     string? TakeOverBlock(EditorToolsEdit edit) =>
         engine.EditorTools is not { } tools ? ManagedObject.NotManaged
         : tools.HasPreview ? ManagedObject.OpenPreview
-        : !edit.Underlying && !tools.CanRemove(edit) ? ManagedObject.UnknownStore
+        : !tools.KnowsPreview || !edit.Underlying && !tools.CanRemove(edit) ? ManagedObject.UnknownStore
         : null;
 
     public Outcome TakeOver(TargetIdentity target, InspectedTarget? inspected = null)

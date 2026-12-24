@@ -433,6 +433,8 @@ internal sealed class EditorToolsAccess : IEditorTools
         }
     }
 
+    public bool KnowsPreview => preview != null && previewTarget != null;
+
     public IReadOnlyList<KeyValuePair<string, object>> Objects(EditorToolsKind kind)
     {
         var found = new List<KeyValuePair<string, object>>();

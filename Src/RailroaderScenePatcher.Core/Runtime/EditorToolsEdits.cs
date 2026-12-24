@@ -117,6 +117,7 @@ public interface IEditorTools
     EditorToolsData Read();
     string? IdOf(EditorToolsKind kind, object target);
     object? Previewed { get; }
+    bool KnowsPreview { get; }
     IReadOnlyList<KeyValuePair<string, object>> Objects(EditorToolsKind kind);
     IEnumerable<object> Above(object target);
     EditorToolsEntry? Original(EditorToolsKind kind, object target);
@@ -218,6 +219,8 @@ public sealed class EditorToolsEdits
     internal string? ListedName(EditorToolsKind kind, object target) => source.ListedName(kind, target);
 
     public bool HasPreview => source.Previewed != null;
+
+    internal bool KnowsPreview => source.KnowsPreview;
 
     internal bool Previews(object target) =>
         source.Previewed is { } previewed
