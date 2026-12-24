@@ -1,0 +1,360 @@
+// SPDX-FileCopyrightText: 2026 CrankyAnt
+// SPDX-License-Identifier: MIT
+using System;
+using System.Collections.Generic;
+using System.IO;
+using System.Linq;
+using System.Reflection;
+using System.Runtime.CompilerServices;
+using Game;
+using Game.MapEditor;
+using Game.Mow;
+using Game.State;
+using HarmonyLib;
+using Model.Database;
+using Newtonsoft.Json;
+using Newtonsoft.Json.Linq;
+using RailroaderScenePatcher.Core.Editing;
+using RailroaderScenePatcher.Core.Runtime;
+using Track.Data;
+using UnityEngine;
+
+namespace RailroaderScenePatcher.Railroader;
+
+internal sealed class EditorToolsAccess : IEditorTools
+{
+    const string Id = "crankyant.scene-patcher.editor-tools";
+    const string AssemblyName = "RREditorTools";
+    const string SectionPrefix = "seado.rr-world-setup/";
+    const string KnownVersion = "1";
+    const double RotationTolerance = 0.005;
+    const string ManagedSignName = "Sign ";
+
+    static readonly (EditorToolsKind Kind, string Section, string Tool)[] Kinds =
+    {
+        (EditorToolsKind.Sign, SectionPrefix + "signs-v", AssemblyName + ".SignTools"),
+        (EditorToolsKind.Structure, SectionPrefix + "structures-v", AssemblyName + ".StructureTools"),
+        (EditorToolsKind.LightPole, SectionPrefix + "lights-v", AssemblyName + ".LightingTools"),
+    };
+    static readonly bool hasExtraSections = MemberCheck.Field<MapDTO>(
+        "_extraSections",
+        typeof(IDictionary<string, JToken>)
+    );
+    static readonly HashSet<EditorToolsKind> hooked = new();
+    static HarmonyScope? harmony;
+    static Action<EditorToolsKind>? acted;
+
+    readonly Dictionary<
+        string,
+        (DateTime Written, long Length, Dictionary<EditorToolsKind, EditorToolsSection> Sections)
+    > files = new(StringComparer.OrdinalIgnoreCase);
+    readonly ConditionalWeakTable<GameObject, Dictionary<EditorToolsKind, string>> ids = new();
+
+    EditorToolsAccess() { }
+
+    internal static EditorToolsAccess? Connect(Action<EditorToolsKind> whenActed)
+    {
+        Remove();
+        try
+        {
+            if (LoadedAssembly() is not { } assembly)
+                return null;
+            harmony = HarmonyHost.Install(
+                Id,
+                patcher =>
+                {
+                    foreach (var (kind, _, tool) in Kinds)
+                    {
+                        if (
+                            HarmonyHost.FindMethod(assembly.GetType(tool), "ApplySerialized", typeof(string))
+                            is not { } method
+                        )
+                            continue;
+                        patcher.Patch(method, postfix: new HarmonyMethod(typeof(EditorToolsAccess), nameof(Acted)));
+                        hooked.Add(kind);
+                    }
+                },
+                hooked.Clear
+            );
+            acted = whenActed;
+        }
+        catch (Exception e)
+        {
+            hooked.Clear();
+            PatcherLog.Debug(
+                "The patcher couldn't follow the edits of RR Editor Tools: "
+                    + PatcherLog.Reason(e, useBaseException: true)
+            );
+        }
+        return new EditorToolsAccess();
+    }
+
+    internal static void Remove()
+    {
+        acted = null;
+        harmony?.Dispose();
+        harmony = null;
+    }
+
+    static Assembly? LoadedAssembly() =>
+        AppDomain
+            .CurrentDomain.GetAssemblies()
+            .FirstOrDefault(assembly =>
+                assembly.GetName().Name == AssemblyName
+                && HarmonyHost.FindPropertyGetter(assembly.GetType(AssemblyName + ".ModEntry"), "IsLoaded")
+                    is { IsStatic: true } loaded
+                && loaded.Invoke(null, null) is true
+            );
+
+    static void Acted(MethodBase __originalMethod)
+    {
+        try
+        {
+            foreach (var (kind, _, tool) in Kinds)
+                if (__originalMethod.DeclaringType?.FullName == tool)
+                    acted?.Invoke(kind);
+        }
+        catch (Exception e)
+        {
+            PatcherLog.Error(
+                "The patcher couldn't check the objects that RR Editor Tools placed. " + PatcherLog.ReportToAuthor,
+                e
+            );
+        }
+    }
+
+    public EditorToolsData Read()
+    {
+        var packs = AssetPackManager.Shared?.OrderedPacks
+            ?? throw new InvalidOperationException("Load order unavailable");
+        var roots = packs
+            .Select(pack => (pack.Store.Identifier, Root: WithSeparator(Path.GetFullPath(pack.Store.BasePath))))
+            .ToArray();
+        var editing = ActiveMapDefinition.IsEditTarget;
+        var live = editing ? LiveSections() : null;
+        var map = ActiveMapDefinition.MapDataAbsolutePath;
+        var layers = new List<EditorToolsLayer>();
+        foreach (var path in ActiveMapDefinition.MapLayerDataPaths?.Reverse() ?? Enumerable.Empty<string>())
+            AddFile(path);
+        if (live == null)
+            AddFile(map);
+        foreach (var path in ActiveMapDefinition.AppliedPatchDataPaths ?? Array.Empty<string>())
+            AddFile(path);
+        var editedMod = editing ? ModScenePatchFiles.EditedModId() : null;
+        if (live != null)
+            layers.Add(new EditorToolsLayer(editedMod ?? "", live));
+        return new EditorToolsData(
+            roots.Select(root => root.Identifier).ToArray(),
+            layers,
+            editedMod,
+            editing ? null : RailroadSections()
+        );
+
+        void AddFile(string? path)
+        {
+            if (String.IsNullOrEmpty(path) || !File.Exists(path))
+                return;
+            var full = Path.GetFullPath(path);
+            var owner = roots
+                .Where(root => full.StartsWith(root.Root, StringComparison.OrdinalIgnoreCase))
+                .OrderByDescending(root => root.Root.Length)
+                .Select(root => root.Identifier)
+                .FirstOrDefault();
+            layers.Add(new EditorToolsLayer(owner ?? "", FileSections(full)));
+        }
+    }
+
+    static string WithSeparator(string root) =>
+        root.TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar) + Path.DirectorySeparatorChar;
+
+    Dictionary<EditorToolsKind, EditorToolsSection> FileSections(string path)
+    {
+        var file = new FileInfo(path);
+        if (
+            files.TryGetValue(path, out var known)
+            && known.Written == file.LastWriteTimeUtc
+            && known.Length == file.Length
+        )
+            return known.Sections;
+        var sections = new Dictionary<EditorToolsKind, EditorToolsSection>();
+        using (var reader = new JsonTextReader(new StreamReader(path)))
+        {
+            reader.Read();
+            while (reader.Read() && reader.TokenType == JsonToken.PropertyName)
+            {
+                var key = (string?)reader.Value ?? "";
+                reader.Read();
+                if (KindOf(key) == null)
+                    reader.Skip();
+                else
+                    Add(sections, key, JToken.Load(reader));
+            }
+        }
+        files[path] = (file.LastWriteTimeUtc, file.Length, sections);
+        return sections;
+    }
+
+    static Dictionary<EditorToolsKind, EditorToolsSection>? LiveSections()
+    {
+        var controller = MapEditorController.Shared;
+        if (controller == null || controller.MapEditor is not { BaseMapData: { } map })
+            return null;
+        MemberCheck.Require(hasExtraSections, typeof(MapDTO), "_extraSections");
+        var sections = new Dictionary<EditorToolsKind, EditorToolsSection>();
+        foreach (var section in ExtraSections(map) ?? Enumerable.Empty<KeyValuePair<string, JToken>>())
+            Add(sections, section.Key, section.Value);
+        foreach (var (kind, _, _) in Kinds)
+            if (!sections.ContainsKey(kind))
+                sections.Add(kind, new EditorToolsSection(Array.Empty<EditorToolsEntry>(), true));
+        return sections;
+    }
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    static IDictionary<string, JToken>? ExtraSections(MapDTO map) => map._extraSections;
+
+    static Dictionary<EditorToolsKind, EditorToolsSection> RailroadSections()
+    {
+        var sections = new Dictionary<EditorToolsKind, EditorToolsSection>();
+        var state = StateManager.Shared;
+        if (state == null || state.Storage?.GameKeyValueObject is not { } stored)
+            return sections;
+        foreach (var key in stored.Keys.Where(key => KindOf(key) != null).ToArray())
+            if (stored.Get(key) is { IsNull: false } value && value.StringValue is { Length: > 0 } text)
+                Add(sections, key, JToken.Parse(text));
+        return sections;
+    }
+
+    static (EditorToolsKind Kind, string Version)? KindOf(string key)
+    {
+        foreach (var (kind, section, _) in Kinds)
+            if (key.StartsWith(section, StringComparison.Ordinal))
+                return (kind, key.Substring(section.Length));
+        return null;
+    }
+
+    static void Add(Dictionary<EditorToolsKind, EditorToolsSection> sections, string key, JToken content)
+    {
+        if (KindOf(key) is not { } found)
+            return;
+        if (found.Version != KnownVersion || !hooked.Contains(found.Kind))
+            sections[found.Kind] = new EditorToolsSection(null, false);
+        else if (!sections.ContainsKey(found.Kind))
+            sections.Add(found.Kind, SectionOf(found.Kind, content));
+    }
+
+    static EditorToolsSection SectionOf(EditorToolsKind kind, JToken content)
+    {
+        if (content.Type == JTokenType.Null)
+            return new EditorToolsSection(Array.Empty<EditorToolsEntry>(), true);
+        if (content is not JObject section)
+            return new EditorToolsSection(null, false);
+        bool? supported = section["Version"] is { } version
+            ? version.Type == JTokenType.Integer && (long)version == 1
+            : null;
+        if (section["Edits"] is not { } edits)
+            return new EditorToolsSection(null, supported);
+        try
+        {
+            var entries = edits
+                .Children<JObject>()
+                .Where(edit => kind != EditorToolsKind.LightPole || (bool?)edit["Added"] != true)
+                .Select(edit => EntryOf(kind, edit))
+                .ToArray();
+            if (entries.Select(entry => entry.Id).Distinct(StringComparer.Ordinal).Count() != entries.Length)
+                supported = false;
+            return new EditorToolsSection(entries, supported);
+        }
+        catch (Exception e) when (e is InvalidOperationException or ArgumentException or FormatException)
+        {
+            return new EditorToolsSection(null, false);
+        }
+    }
+
+    static EditorToolsEntry EntryOf(EditorToolsKind kind, JObject edit)
+    {
+        double Number(string name) => edit[name] is { } value ? (float)value : 0;
+        var position = new[] { Number("X"), Number("Y"), Number("Z") };
+        var half = Number("Yaw") * Math.PI / 360;
+        var rotation =
+            kind == EditorToolsKind.LightPole
+                ? new[] { 0, Math.Sin(half), 0, Math.Cos(half) }
+                : new[] { Number("Qx"), Number("Qy"), Number("Qz"), Number("Qw") };
+        PatchEngine.CheckPlacement(position, rotation);
+        if (Math.Abs(QuaternionMath.Length(rotation) - 1) > RotationTolerance)
+            throw new InvalidOperationException("An edit's rotation isn't a unit quaternion");
+        return new EditorToolsEntry(
+            (string?)edit["Id"] ?? throw new InvalidOperationException("An edit has no ID"),
+            new Placement(position, QuaternionMath.Normalize(rotation)),
+            kind == EditorToolsKind.LightPole ? (bool?)edit["Hidden"] != true : null
+        );
+    }
+
+    public string? IdOf(EditorToolsKind kind, object target)
+    {
+        var go = target as GameObject;
+        if (go == null)
+            return null;
+        var known = ids.GetOrCreateValue(go);
+        if (!known.TryGetValue(kind, out var id))
+            known.Add(
+                kind,
+                id = kind switch
+                {
+                    EditorToolsKind.Sign => SignId(go.transform),
+                    EditorToolsKind.Structure => StructureId(go.transform),
+                    _ => String.Join("/", Upward(go.transform).Select(part => part.name).Reverse()),
+                }
+            );
+        return id;
+    }
+
+    static IEnumerable<Transform> Upward(Transform transform)
+    {
+        for (var part = transform; part != null; part = part.parent)
+            yield return part;
+    }
+
+    static string SignId(Transform sign)
+    {
+        var parent = sign.parent;
+        return
+            parent != null
+            && parent.GetComponent<SignController>() != null
+            && sign.name.StartsWith(ManagedSignName, StringComparison.Ordinal)
+            ? "managed:" + sign.name.Substring(ManagedSignName.Length)
+            : "scene:" + StablePath(sign, _ => 0);
+    }
+
+    static string StructureId(Transform structure)
+    {
+        var roots = structure.gameObject.scene.GetRootGameObjects();
+        return "scene:"
+            + Uri.EscapeDataString(structure.gameObject.scene.name)
+            + "/"
+            + StablePath(structure, part => roots.Count(root => root.name == part.name));
+    }
+
+    static string StablePath(Transform transform, Func<Transform, int> perOtherSibling) =>
+        String.Join(
+            "/",
+            Upward(transform)
+                .Select(part => Uri.EscapeDataString(part.name) + "[" + IndexOf(part, perOtherSibling) + "]")
+                .Reverse()
+        );
+
+    static int IndexOf(Transform part, Func<Transform, int> perOtherSibling)
+    {
+        var parent = part.parent;
+        if (parent == null)
+            return 0;
+        int same = 0,
+            other = 0;
+        var name = part.name;
+        for (var i = 0; i < part.GetSiblingIndex(); i++)
+            if (parent.GetChild(i).name == name)
+                same++;
+            else
+                other++;
+        return other == 0 ? same : same + other * perOtherSibling(part);
+    }
+}

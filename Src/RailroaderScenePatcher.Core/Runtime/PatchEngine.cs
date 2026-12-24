@@ -373,7 +373,7 @@ public sealed class ObjectState
     public FollowingPlacement? Following { get; private set; }
     public bool HasPlacement => Placement != null || Following != null;
     public bool Follows => Following != null || Placement?.Following != null;
-    public bool? Active { get; }
+    public bool? Active { get; private set; }
     public MarkerBinding? Marker { get; private set; }
     public CrossingCoverage? Coverage { get; private set; }
     public string? CrossingBell { get; }
@@ -396,6 +396,16 @@ public sealed class ObjectState
             c.Following = following;
             c.Placement = null;
         });
+
+    internal ObjectState Under(EditorToolsEdit? edit) =>
+        edit == null
+            ? this
+            : With(c =>
+            {
+                c.Placement = null;
+                c.Following = null;
+                c.Active = edit.Active == null ? c.Active : null;
+            });
 
     internal ObjectState WithPlacementOf(ObjectState? source) =>
         source?.Following is { } following ? FollowingAt(following) : At(source?.Placement);
@@ -642,6 +652,7 @@ public sealed class PatchEngine
 
     internal SceneTargetHandler Scene => scene;
     public Func<IEnumerable<LoadedMod>>? AdditionalMarkerClaimSources { get; set; }
+    public EditorToolsEdits? EditorTools { get; set; }
     internal Func<TargetIdentity, object>? ResolveOverride;
 
     TargetRecord Record(object target)
@@ -1384,6 +1395,7 @@ public sealed class PatchEngine
                 outcome.Applied = true;
                 return run.Outcomes[id] = outcome;
             }
+            state = state.Under(EditorTools?.PlacedOver(resolved, run.FileKey));
             Observe("capture", run.FileKey, id, identity.Path);
             Unpatched(resolved);
             ObjectState? before;
@@ -1816,6 +1828,7 @@ public sealed class PatchEngine
         underlyingMarkerIds = MarkerIdClaims.Loaded(scene, supplying);
         underlyingTrackUsers = null;
         lostFollowers.Clear();
+        EditorTools?.BeginLoad();
         foreach (var record in targetRecords.Values)
             record.Underlying.Clear();
     }
@@ -1934,7 +1947,10 @@ public sealed class PatchEngine
             foreach (var pair in targetRecords.Where(pair => pair.Value.Underlying.Count != 0))
                 if (scene.IsCrossingPad(pair.Key))
                     underlyingTrackUsers.Add((pair.Key, Binding(pair.Value) ?? pair.Value.Underlying.Last()));
-                else if (Placing(pair.Value) is { Modification.State.Following: not null } placing)
+                else if (
+                    Placing(pair.Value) is { Modification.State.Following: not null } placing
+                    && EditOver(pair.Key, placing.Supplier.Identifier) == null
+                )
                     underlyingTrackUsers.Add((pair.Key, placing));
             return underlyingTrackUsers;
         }
@@ -1990,7 +2006,11 @@ public sealed class PatchEngine
     }
 
     internal FollowingPlacement? UnderlyingFollowing(object target) =>
-        TryRecord(target, out var record) ? Placing(record)?.Modification.State.Following : null;
+        TryRecord(target, out var record)
+        && Placing(record) is { } placing
+        && EditOver(target, placing.Supplier.Identifier) == null
+            ? placing.Modification.State.Following
+            : null;
 
     internal string? FollowProblem(FollowingPlacement following) =>
         SceneTracks is { HasTrackGraph: true } tracks ? TrackLocationRule.Problem(tracks, following.Anchor) : null;
@@ -2030,26 +2050,90 @@ public sealed class PatchEngine
     {
         var state = Unpatched(target);
         var record = Record(target);
+        var edit = EditorTools?.Of(target) is { Underlying: true } underlying ? underlying : null;
         foreach (var modification in record.Underlying)
+        {
+            if (edit?.Overrides(modification.Supplier.Identifier) == false)
+            {
+                state = Overlay(state, StateOf(target, edit));
+                edit = null;
+            }
             state = Overlay(
                 state,
                 OnTrack(target, modification.Modification.State.WithMarker(BindingOf(modification, target)))
             );
+        }
+        if (edit != null)
+            state = Overlay(state, StateOf(target, edit));
         return state.Following is { } following && Placing(record) is { } placing
             ? state.At(PlaceOf(placing, following))
             : state;
     }
 
-    internal bool HasUnderlying(object target) => TryRecord(target, out var record) && record.Underlying.Count != 0;
+    EditorToolsEdit? EditOver(object target, string mod) =>
+        EditorTools?.Of(target) is { } edit && edit.Overrides(mod) ? edit : null;
+
+    ObjectState StateOf(object target, EditorToolsEdit edit) =>
+        new ObjectState(scene.Recorded(target, edit.Placement), edit.Active);
+
+    internal void SettleEditorTools(EditorToolsKind kind, Func<object, IReadOnlyList<Modification>> edited)
+    {
+        if (EditorTools is not { } tools)
+            return;
+        tools.Acted(kind);
+        underlyingTrackUsers = null;
+        foreach (var (target, identity) in resolutionOrder.ToArray())
+        {
+            if (
+                Record(target).Unpatched == null
+                || unsafeTargets.Contains(target)
+                || tools.Of(target) is not { } edit
+                || edit.Kind != kind
+            )
+                continue;
+            try
+            {
+                var own = edited(target);
+                var placing = own.LastOrDefault(modification => modification.State.HasPlacement);
+                var desired = Desired(own, target, placing?.State.Following?.LastPlace);
+                var wanted = new ObjectState(
+                    desired.Placement,
+                    kind == EditorToolsKind.LightPole ? desired.Active : null
+                ).LeavingActivity();
+                if (StillApplied(StateOf(target, edit), wanted) || StillApplied(wanted, scene.Read(target)))
+                    continue;
+                scene.Apply(target, wanted);
+                if (!StillApplied(wanted, scene.Read(target)))
+                    throw new InvalidOperationException("The object isn't at the place that was written");
+            }
+            catch (Exception e)
+            {
+                PatcherLog.Warning(
+                    "The patcher couldn't put "
+                        + identity.Label
+                        + " back at its place after RR Editor Tools moved it: "
+                        + (PatcherLog.Reason(e, useBaseException: true) ?? "").TrimEnd('.')
+                        + ". "
+                        + PatcherLog.ReportToAuthor
+                );
+            }
+        }
+    }
+
+    internal bool HasUnderlying(object target) =>
+        HasUnderlyingModifications(target) || EditorTools?.Of(target) is { Underlying: true };
+
+    bool HasUnderlyingModifications(object target) => TryRecord(target, out var record) && record.Underlying.Count != 0;
 
     internal ObjectState ModValuesOf(object target, LoadedScenePatchFile file, IEnumerable<string> keys) =>
         keys.Select(key => file.Result?.Modifications?[key])
             .OfType<JObject>()
             .Select(entry => RecordedState(target, Parse(entry, file.Mod.Source.Identifier).State))
-            .Aggregate(Overlay);
+            .Aggregate(Overlay)
+            .Under(EditOver(target, file.Mod.Source.Identifier));
 
     internal ObjectState? UnderlyingSettings(object target) =>
-        HasUnderlying(target)
+        HasUnderlyingModifications(target)
             ? Record(target).Underlying.Select(modification => modification.Modification.State).Aggregate(Overlay)
             : null;
 
@@ -2373,7 +2457,7 @@ public sealed class PatchEngine
                 + " is used by more than one modification. Use each addition ID only once in the scene patch file";
 
     internal IReadOnlyList<Modification> EffectiveFor(JObject modifications, object target, string owner = "") =>
-        new EffectiveModifications(this, modifications, owner).On(target, Entries(modifications).Keys);
+        new EffectiveModifications(this, modifications, owner).On(target);
 
     internal ObjectState Desired(
         JObject modifications,
@@ -2387,8 +2471,11 @@ public sealed class PatchEngine
         var state = Underlying(target);
         foreach (var item in effective)
             state = Overlay(state, RecordedState(target, item.State));
-        return Evaluate(state, withoutTrack);
+        return Evaluate(WithEditOnTop(target, state), withoutTrack);
     }
+
+    internal ObjectState WithEditOnTop(object target, ObjectState state) =>
+        EditorTools?.Of(target) is { Underlying: false } edit ? Overlay(state, StateOf(target, edit)) : state;
 
     internal (PatchSource? Supplier, Modification Modification)? Lacking(
         object target,
@@ -2563,6 +2650,8 @@ public sealed class PatchEngine
         readonly List<Modification> order = new();
         readonly Dictionary<Modification, object> targets = new();
         readonly HashSet<string> visiting = new();
+
+        internal IReadOnlyList<Modification> On(object target) => On(target, Entries(modifications).Keys);
 
         internal IReadOnlyList<Modification> On(object target, IEnumerable<string> ids)
         {

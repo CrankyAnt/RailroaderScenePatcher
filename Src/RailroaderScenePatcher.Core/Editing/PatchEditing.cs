@@ -2463,6 +2463,17 @@ public sealed class PatchEditingSession : IPlacementEditor, IModificationReadout
             )
             .ToList();
 
+    public void EditorToolsActed(EditorToolsKind kind)
+    {
+        if (scenePatchFile == null)
+        {
+            engine.SettleEditorTools(kind, _ => Array.Empty<PatchEngine.Modification>());
+            return;
+        }
+        var effective = new PatchEngine.EffectiveModifications(engine, scenePatchFile.Modifications, scenePatchFileKey);
+        engine.SettleEditorTools(kind, target => InEffect(effective.On(target)));
+    }
+
     bool TrackIsBack(PatchEngine.Modification modification) =>
         modification.State.Following is { } following && engine.FollowProblem(following) == null;
 
@@ -2617,18 +2628,17 @@ public sealed class PatchEditingSession : IPlacementEditor, IModificationReadout
     {
         var underlying = engine.Underlying(target);
         var own = engine.RecordedState(target, parsed.State);
-        return engine.Evaluate(
-            new ObjectState(
-                null,
-                own.Active ?? underlying.Active,
-                own.Marker ?? underlying.Marker,
-                CrossingCoverage.Overlay(underlying.Coverage, own.Coverage),
-                StarterSetting.Overlay(underlying.Starter, own.Starter)
-            )
-                .WithPlacementOf(own)
-                .WithMarkerId(own.MarkerId ?? underlying.MarkerId)
-                .WithPadLength(own.PadLength ?? underlying.PadLength)
-        );
+        var desired = new ObjectState(
+            null,
+            own.Active ?? underlying.Active,
+            own.Marker ?? underlying.Marker,
+            CrossingCoverage.Overlay(underlying.Coverage, own.Coverage),
+            StarterSetting.Overlay(underlying.Starter, own.Starter)
+        )
+            .WithPlacementOf(own)
+            .WithMarkerId(own.MarkerId ?? underlying.MarkerId)
+            .WithPadLength(own.PadLength ?? underlying.PadLength);
+        return engine.Evaluate(engine.WithEditOnTop(target, desired));
     }
 
     static string? TargetKey(JObject item)
@@ -4325,8 +4335,15 @@ public sealed class PatchEditingSession : IPlacementEditor, IModificationReadout
         && TargetIdentity.SameObject(target, identity)
         && NotAppliedOf(ScenePatchFile.Key(item)) == null;
 
+    bool PlacedByEditorTools(TargetIdentity target) =>
+        engine.EditorTools is { } tools
+        && Resolve(target) is { } resolved
+        && tools.Of(resolved)?.Overrides(scenePatchFileKey) == true;
+
     bool Replaced(PatchEngine.Modification follower)
     {
+        if (PlacedByEditorTools(follower.Identity))
+            return true;
         if (EntriesAt(follower.Identity).Count < 2)
             return false;
         try

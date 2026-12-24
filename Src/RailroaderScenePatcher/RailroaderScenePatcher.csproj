@@ -35,6 +35,7 @@
   <ItemGroup>
     <Publicize Include="Railroader:Track.Graph._segmentsLookup" />
     <Publicize Include="Railroader:Track.Graph._namedLocationsBySegmentId" />
+    <Publicize Include="Railroader:Track.Data.MapDTO._extraSections" />
     <Publicize Include="Railroader:Track.TrackMarker._location" />
     <Publicize Include="Railroader:Track.TrackMarker.OnEnable" />
     <Publicize Include="Railroader:Track.TrackSpan._lower" />

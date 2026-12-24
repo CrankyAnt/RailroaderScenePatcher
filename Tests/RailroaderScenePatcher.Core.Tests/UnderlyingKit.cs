@@ -19,6 +19,7 @@ sealed class LayeredMap
     internal readonly PatchEngine Engine;
     internal readonly PatchRuntime Runtime;
     internal readonly TestDiagnostics Diagnostics = new TestDiagnostics();
+    internal readonly List<string> Warnings = new List<string>();
     internal readonly Store Store = new Store();
     readonly string? underlying,
         overriding;
@@ -32,7 +33,8 @@ sealed class LayeredMap
         string? edited = null,
         IEnumerable<LoadedMod>? others = null,
         Action<PatchRuntime>? beforeLoad = null,
-        string? overriding = null
+        string? overriding = null,
+        IEditorTools? editorTools = null
     )
     {
         this.underlying = underlying;
@@ -42,6 +44,8 @@ sealed class LayeredMap
         Engine = new PatchEngine(scene)
         {
             AdditionalMarkerClaimSources = () => Selected().Concat(others ?? Enumerable.Empty<LoadedMod>()),
+            EditorTools =
+                editorTools == null ? null : new EditorToolsEdits(editorTools, (_, message) => Warnings.Add(message)),
         };
         Runtime = new PatchRuntime(Engine, Diagnostics, "0.6.0", "game");
         beforeLoad?.Invoke(Runtime);

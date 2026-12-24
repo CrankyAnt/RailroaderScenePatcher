@@ -56,3 +56,10 @@ Applies to Railroader 0.6.3.
 - UI tooltips need `UI`-layer hits; native UI builders leave rows on `Default`.
 - Mod logger `Debug` lines need the flag `-logLevelDebug`.
 - `MessageLog` rows also reach `Player.log`, except `RelayDiagnosticLog.Collect`.
+
+## RR Editor Tools 0.24.1
+
+- It loads after the patcher, records the place of every object it knows, and then places its own edits.
+- `ApplySerialized` places every object of a kind on each call, and puts an object without an edit back at its recorded place.
+- The `Map.json` of a mod on top holds only what differs from the layers below, so a section there can lack `Version`.
+- `StructureCatalog.StablePath` adds the scene's root objects with the same name once for every earlier sibling with another name.

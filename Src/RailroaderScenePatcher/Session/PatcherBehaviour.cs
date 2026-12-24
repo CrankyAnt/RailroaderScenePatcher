@@ -1009,6 +1009,9 @@ internal sealed class PatcherBehaviour : MonoBehaviour, IDisposable
                 );
             }
         }
+        parts.Engine.EditorTools = EditorToolsAccess.Connect(EditorToolsActed) is { } editorTools
+            ? new EditorToolsEdits(editorTools, (key, message) => Report(key, message))
+            : null;
         IReadOnlyList<LoadedScenePatchFile> scenePatchFiles;
         try
         {
@@ -1087,6 +1090,14 @@ internal sealed class PatcherBehaviour : MonoBehaviour, IDisposable
             }
         }
         status = "Scene patch files processed. " + (scene?.Status ?? "");
+    }
+
+    void EditorToolsActed(EditorToolsKind kind)
+    {
+        if (attachment != null)
+            attachment.Session.EditorToolsActed(kind);
+        else
+            prepared?.Runtime.EditorToolsActed(kind);
     }
 
     static string Describe(LoadedMod loaded, string message, bool toMaintainer = false) =>
@@ -2392,6 +2403,9 @@ internal sealed class PatcherBehaviour : MonoBehaviour, IDisposable
 
     internal void EndAttempt()
     {
+        EditorToolsAccess.Remove();
+        if (prepared != null)
+            prepared.Engine.EditorTools = null;
         presentation?.Dispose();
         presentation = null;
         attachedMapEditor = null;

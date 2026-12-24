@@ -1,0 +1,211 @@
+// SPDX-FileCopyrightText: 2026 CrankyAnt
+// SPDX-License-Identifier: MIT
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using RailroaderScenePatcher.Core.Editing;
+
+namespace RailroaderScenePatcher.Core.Runtime;
+
+public enum EditorToolsKind
+{
+    Sign,
+    Structure,
+    LightPole,
+}
+
+public sealed class EditorToolsEntry(string id, Placement placement, bool? active = null)
+{
+    public string Id { get; } = id ?? throw new ArgumentNullException(nameof(id));
+    public Placement Placement { get; } = placement ?? throw new ArgumentNullException(nameof(placement));
+    public bool? Active { get; } = active;
+
+    internal bool Same(EditorToolsEntry other) =>
+        Active == other.Active
+        && Placement.Position.SequenceEqual(other.Placement.Position)
+        && Placement.Rotation.SequenceEqual(other.Placement.Rotation);
+}
+
+public sealed class EditorToolsSection(IReadOnlyList<EditorToolsEntry>? entries, bool? supported = null)
+{
+    public IReadOnlyList<EditorToolsEntry>? Entries { get; } = entries;
+    public bool? Supported { get; } = supported;
+}
+
+public sealed class EditorToolsLayer(string mod, IReadOnlyDictionary<EditorToolsKind, EditorToolsSection> sections)
+{
+    public string Mod { get; } = mod ?? throw new ArgumentNullException(nameof(mod));
+    public IReadOnlyDictionary<EditorToolsKind, EditorToolsSection> Sections { get; } =
+        sections ?? throw new ArgumentNullException(nameof(sections));
+}
+
+public sealed class EditorToolsData(
+    IReadOnlyList<string> loadOrder,
+    IReadOnlyList<EditorToolsLayer> layersBottomFirst,
+    string? editedMod = null,
+    IReadOnlyDictionary<EditorToolsKind, EditorToolsSection>? railroad = null
+)
+{
+    public IReadOnlyList<string> LoadOrder { get; } = loadOrder;
+    public IReadOnlyList<EditorToolsLayer> LayersBottomFirst { get; } = layersBottomFirst;
+    public string? EditedMod { get; } = editedMod;
+    public IReadOnlyDictionary<EditorToolsKind, EditorToolsSection>? Railroad { get; } = railroad;
+}
+
+public interface IEditorTools
+{
+    EditorToolsData Read();
+    string? IdOf(EditorToolsKind kind, object target);
+}
+
+public sealed class EditorToolsEdit
+{
+    readonly EditorToolsEntry entry;
+    readonly IReadOnlyList<string> loadOrder;
+
+    internal EditorToolsEdit(EditorToolsKind kind, EditorToolsEntry entry, string? mod, EditorToolsData data)
+    {
+        Kind = kind;
+        this.entry = entry;
+        Mod = mod;
+        loadOrder = data.LoadOrder;
+        Underlying = mod != null && mod != data.EditedMod;
+    }
+
+    public EditorToolsKind Kind { get; }
+    public string? Mod { get; }
+    public bool Underlying { get; }
+    public bool? Active => entry.Active;
+    public Placement Placement =>
+        new Placement((double[])entry.Placement.Position.Clone(), (double[])entry.Placement.Rotation.Clone());
+
+    public bool Overrides(string mod) => Mod == null || Mod == mod || Rank(Mod) > Rank(mod);
+
+    int Rank(string mod)
+    {
+        for (var i = 0; i < loadOrder.Count; i++)
+            if (loadOrder[i] == mod)
+                return i;
+        return -1;
+    }
+
+    internal bool Repeats(EditorToolsEntry other) => entry.Same(other);
+}
+
+public sealed class EditorToolsEdits
+{
+    static readonly EditorToolsKind[] Kinds = (EditorToolsKind[])Enum.GetValues(typeof(EditorToolsKind));
+
+    readonly IEditorTools source;
+    readonly Action<string, string> warn;
+    readonly HashSet<string> warned = new(StringComparer.Ordinal);
+    readonly HashSet<EditorToolsKind> placed = new();
+    Dictionary<EditorToolsKind, Dictionary<string, EditorToolsEdit>> edits = new();
+
+    public EditorToolsEdits(IEditorTools source, Action<string, string> warn)
+    {
+        this.source = source ?? throw new ArgumentNullException(nameof(source));
+        this.warn = warn ?? throw new ArgumentNullException(nameof(warn));
+    }
+
+    public EditorToolsEdit? Of(object target)
+    {
+        foreach (var kind in edits)
+            if (source.IdOf(kind.Key, target) is { } id && kind.Value.TryGetValue(id, out var edit))
+                return edit;
+        return null;
+    }
+
+    internal EditorToolsEdit? PlacedOver(object target, string mod) =>
+        placed.Count != 0 && Of(target) is { } edit && placed.Contains(edit.Kind) && edit.Overrides(mod) ? edit : null;
+
+    internal void BeginLoad()
+    {
+        warned.Clear();
+        placed.Clear();
+        Refresh();
+    }
+
+    internal void Acted(EditorToolsKind kind)
+    {
+        placed.Add(kind);
+        Refresh();
+    }
+
+    void Refresh()
+    {
+        edits = new();
+        try
+        {
+            var data = source.Read();
+            foreach (var kind in Kinds)
+                if (Compose(kind, data) is { Count: not 0 } composed)
+                    edits.Add(kind, composed);
+        }
+        catch (Exception e)
+        {
+            edits.Clear();
+            WarnOnce(
+                "editor-tools",
+                "The patcher couldn't read which objects RR Editor Tools places, so it leaves them out of account: "
+                    + (PatcherLog.Reason(e, useBaseException: true) ?? "").TrimEnd('.')
+                    + ". "
+                    + PatcherLog.ReportToAuthor
+            );
+        }
+    }
+
+    Dictionary<string, EditorToolsEdit> Compose(EditorToolsKind kind, EditorToolsData data)
+    {
+        var composed = new Dictionary<string, EditorToolsEdit>(StringComparer.Ordinal);
+        bool? supported = null;
+        foreach (var layer in data.LayersBottomFirst)
+        {
+            if (!layer.Sections.TryGetValue(kind, out var section))
+                continue;
+            supported = section.Supported ?? supported;
+            if (section.Entries == null)
+                continue;
+            var below = composed;
+            composed = new Dictionary<string, EditorToolsEdit>(StringComparer.Ordinal);
+            foreach (var entry in section.Entries)
+                Add(entry, layer.Mod, below);
+        }
+        var railroad = data.Railroad != null && data.Railroad.TryGetValue(kind, out var stored) ? stored : null;
+        if (supported == false || railroad?.Supported == false)
+        {
+            WarnOnce(
+                "editor-tools/" + kind,
+                "RR Editor Tools stores its edits of "
+                    + Plural(kind)
+                    + " in a format that this version of the patcher can't read. The patcher treats "
+                    + Plural(kind)
+                    + " as if RR Editor Tools didn't move them. Check for an update of Scene Patcher."
+            );
+            return new Dictionary<string, EditorToolsEdit>();
+        }
+        foreach (var entry in railroad?.Entries ?? Array.Empty<EditorToolsEntry>())
+            Add(entry, null, composed);
+        return composed;
+
+        void Add(EditorToolsEntry entry, string? mod, Dictionary<string, EditorToolsEdit> below) =>
+            composed[entry.Id] =
+                below.TryGetValue(entry.Id, out var known) && known.Repeats(entry)
+                    ? known
+                    : new EditorToolsEdit(kind, entry, mod, data);
+    }
+
+    void WarnOnce(string key, string message)
+    {
+        if (warned.Add(key))
+            warn(key, message);
+    }
+
+    static string Plural(EditorToolsKind kind) =>
+        kind switch
+        {
+            EditorToolsKind.Sign => "signs",
+            EditorToolsKind.Structure => "buildings",
+            _ => "light poles",
+        };
+}

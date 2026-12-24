@@ -1,0 +1,541 @@
+// SPDX-FileCopyrightText: 2026 CrankyAnt
+// SPDX-License-Identifier: MIT
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using Newtonsoft.Json.Linq;
+using RailroaderScenePatcher.Core.Editing;
+using RailroaderScenePatcher.Core.Families;
+using RailroaderScenePatcher.Core.PatchFiles;
+using RailroaderScenePatcher.Core.Runtime;
+
+sealed class FakeEditorTools(string? editedMod) : IEditorTools
+{
+    sealed class Known(
+        EditorToolsKind kind,
+        string id,
+        object target,
+        Func<EditorToolsEntry> read,
+        Action<Placement, bool?> write
+    )
+    {
+        internal readonly EditorToolsKind Kind = kind;
+        internal readonly string Id = id;
+        internal readonly object Target = target;
+        internal readonly Func<EditorToolsEntry> Read = read;
+        internal readonly Action<Placement, bool?> Write = write;
+        internal EditorToolsEntry Original = read();
+    }
+
+    static readonly string[] Order = { LayeredMap.Underlying, LayeredMap.Overriding, LayeredMap.Edited, "c/last" };
+    readonly List<Known> known = new List<Known>();
+    internal readonly Dictionary<string, EditorToolsSection> Files = new Dictionary<string, EditorToolsSection>();
+    internal EditorToolsSection? Railroad { get; set; }
+    internal EditorToolsKind Kind = EditorToolsKind.Sign;
+
+    static double[] Upright => new[] { 0.0, 0, 0, 1 };
+
+    internal static EditorToolsEntry At(string id, double x, bool? active = null) =>
+        new EditorToolsEntry(id, new Placement(new[] { x, 0, 0 }, Upright), active);
+
+    internal static EditorToolsSection Edits(params EditorToolsEntry[] entries) => new EditorToolsSection(entries);
+
+    internal void Finds(string id, Box box) =>
+        Finds(
+            id,
+            box,
+            () =>
+                new EditorToolsEntry(
+                    id,
+                    new Placement((double[])box.Position.Clone(), (double[])box.Rotation.Clone()),
+                    box.Active
+                ),
+            (placement, active) =>
+            {
+                (box.Position, box.Rotation) = (placement.Position, placement.Rotation);
+                box.Active = active ?? box.Active;
+            }
+        );
+
+    internal void Finds(string id, object target, Func<EditorToolsEntry> read, Action<Placement, bool?> write) =>
+        known.Add(new Known(Kind, id, target, read, write));
+
+    public EditorToolsData Read()
+    {
+        Dictionary<EditorToolsKind, EditorToolsSection> Of(EditorToolsSection section) =>
+            new Dictionary<EditorToolsKind, EditorToolsSection> { [Kind] = section };
+        return new EditorToolsData(
+            Order,
+            Order.Where(Files.ContainsKey).Select(mod => new EditorToolsLayer(mod, Of(Files[mod]))).ToArray(),
+            editedMod,
+            Railroad == null ? null : Of(Railroad)
+        );
+    }
+
+    public string? IdOf(EditorToolsKind kind, object target) =>
+        known.FirstOrDefault(item => item.Kind == kind && ReferenceEquals(item.Target, target))?.Id;
+
+    internal void LoadWorld()
+    {
+        foreach (var item in known)
+            item.Original = item.Read();
+    }
+
+    internal void PlaceAll()
+    {
+        var edits = new Dictionary<string, EditorToolsEntry>();
+        foreach (var entry in Order.Where(Files.ContainsKey).Select(mod => Files[mod]).LastOrDefault()?.Entries ?? [])
+            edits[entry.Id] = entry;
+        foreach (var entry in Railroad?.Entries ?? [])
+            edits[entry.Id] = entry;
+        foreach (var item in known)
+        {
+            var place = edits.TryGetValue(item.Id, out var edit) ? edit : item.Original;
+            item.Write(
+                new Placement((double[])place.Placement.Position.Clone(), (double[])place.Placement.Rotation.Clone()),
+                item.Kind == EditorToolsKind.LightPole ? place.Active : null
+            );
+        }
+    }
+}
+
+static class EditorToolsTests
+{
+    const string Last = "c/last";
+    static readonly TargetIdentity Target = new TargetIdentity("s", "p", "c");
+
+    static string Patch(string value) =>
+        Doc("\"m\":{\"target\":" + LayeredMap.TargetJson(Target) + "," + value + ",\"dependsOn\":[]}");
+
+    static string Fixed(double x) => FixedPlacement(new[] { x, 0, 0 });
+
+    static string Following => FollowingPlacementJson(TrackNodeAnchor("N1"));
+
+    public static void Run()
+    {
+        TheModOnTopPlacesTheObject();
+        AnEditOnTopPlacesTheObjectAndLeavesEveryOtherValue();
+        RemovingAModificationReturnsToTheUnderlyingEdit();
+        SavingKeepsThePlaceInTheFile();
+        AnotherFileVersionLeavesTheObjectWhereTheEditPutIt();
+        AnOverriddenPlaceGivesNoOverlapNotice();
+        ACopiedEditStaysWithItsMod();
+        OnlyANewEditInTheRailroadWinsOverEveryMod();
+        TheVisibilityOfALightPoleFollowsTheSameRules();
+        AMilepostFollowsItsTrackOnlyWhenItsModIsOnTop();
+        AnEditOfACrossbuckLeavesItsCrossing();
+        ABuildingAndItsPartTakeThePlaceOfTheModOnTop();
+        AnUnknownVersionGivesOneWarningAndChangesNothing();
+        Console.WriteLine("PASS: scene patches beside RR Editor Tools edits");
+    }
+
+    static void Opened(LayeredMap map, FakeEditorTools tools)
+    {
+        tools.LoadWorld();
+        tools.PlaceAll();
+        map.Runtime.EditorToolsActed(tools.Kind);
+        tools.PlaceAll();
+        map.Session.EditorToolsActed(tools.Kind);
+    }
+
+    static void TheModOnTopPlacesTheObject()
+    {
+        foreach (var kind in new[] { EditorToolsKind.Sign, EditorToolsKind.Structure, EditorToolsKind.LightPole })
+        foreach (var (value, place) in new[] { (Fixed(30), 30.0), (Following, 20.0) })
+        {
+            var (scene, box) = UnderlyingModTests.BoxScene();
+            var tools = new FakeEditorTools(LayeredMap.Edited) { Kind = kind };
+            tools.Finds("sign", box);
+            tools.Files[LayeredMap.Underlying] = FakeEditorTools.Edits(FakeEditorTools.At("sign", 10));
+            var map = new LayeredMap(scene, null, Patch(value), editorTools: tools);
+            Opened(map, tools);
+            Assert(box.X == place, kind + ": the edited mod's modification places the object: " + box.X);
+        }
+        foreach (var kind in new[] { EditorToolsKind.Sign, EditorToolsKind.Structure, EditorToolsKind.LightPole })
+        foreach (var (value, place) in new[] { (Fixed(30), 30.0), (Following, 20.0) })
+        {
+            var (scene, box) = UnderlyingModTests.BoxScene();
+            var tools = new FakeEditorTools(null) { Kind = kind };
+            tools.Finds("sign", box);
+            tools.Files[LayeredMap.Underlying] = FakeEditorTools.Edits(FakeEditorTools.At("sign", 10));
+            Played(scene, tools, (Last, Patch(value)));
+            Assert(box.X == place, kind + ": the last mod's modification places the object in play: " + box.X);
+        }
+    }
+
+    static void AnEditOnTopPlacesTheObjectAndLeavesEveryOtherValue()
+    {
+        foreach (var placement in new[] { Fixed(30), Following })
+        foreach (var top in new[] { LayeredMap.Overriding, LayeredMap.Edited })
+        {
+            var (scene, box) = UnderlyingModTests.BoxScene();
+            var tools = new FakeEditorTools(LayeredMap.Edited);
+            tools.Finds("sign", box);
+            tools.Files[top] = FakeEditorTools.Edits(FakeEditorTools.At("sign", 10));
+            var file = Patch(placement + ",\"active\":false");
+            var own = top == LayeredMap.Edited;
+            var map = new LayeredMap(scene, own ? null : file, own ? file : null, editorTools: tools);
+            void Stands(string when) =>
+                Assert(box.X == 10 && !box.Active, top + ": RR Editor Tools' place holds " + when + ": " + box.X);
+            Opened(map, tools);
+            Stands("on opening");
+            Assert(
+                map.Session.Edit(Target, null, true).Applied && box.X == 10 && box.Active,
+                top + ": an edit of Enabled"
+            );
+            map.MapEditor.Undo();
+            Stands("after Undo");
+            _ = map.Session.Recheck(Target);
+            Stands("after Recheck");
+            scene.Poses["node:N1"] = new TrackPose(new[] { 25.0, 0, 0 }, new[] { 0.0, 0, 0, 1 });
+            _ = map.Session.ReconcileFollowingAndPads();
+            Stands("after a track edit");
+            _ = scene.Poses.Remove("node:N1");
+            Assert(map.Session.ReconcileFollowingAndPads().Count == 0, top + ": a lost track gives no problem");
+            Stands("after its track is gone");
+        }
+        foreach (
+            var (kind, value) in new[] { (EditorToolsKind.Sign, Fixed(30)), (EditorToolsKind.Structure, Following) }
+        )
+        {
+            var (scene, box) = UnderlyingModTests.BoxScene();
+            var tools = new FakeEditorTools(null) { Kind = kind };
+            tools.Finds("sign", box);
+            tools.Files[Last] = FakeEditorTools.Edits(FakeEditorTools.At("sign", 10));
+            Played(scene, tools, (LayeredMap.Underlying, Patch(value + ",\"active\":false")));
+            Assert(box.X == 10 && !box.Active, kind + ": RR Editor Tools' place holds in play: " + box.X);
+        }
+    }
+
+    static (Box Box, FakeTrackScene Scene, FakeEditorTools Tools, LayeredMap Map) OpenedMap(string top, string edited)
+    {
+        var (scene, box) = UnderlyingModTests.BoxScene();
+        var tools = new FakeEditorTools(LayeredMap.Edited);
+        tools.Finds("sign", box);
+        tools.Files[top] = FakeEditorTools.Edits(FakeEditorTools.At("sign", 10));
+        var map = new LayeredMap(scene, null, edited, editorTools: tools);
+        Opened(map, tools);
+        return (box, scene, tools, map);
+    }
+
+    static void RemovingAModificationReturnsToTheUnderlyingEdit()
+    {
+        foreach (var placement in new[] { Fixed(30), Following })
+        {
+            var (box, _, _, map) = OpenedMap(LayeredMap.Underlying, Patch(placement));
+            var place = box.X;
+            Assert(map.Session.Remove(Target).Applied && box.X == 10, "Remove modification: " + box.X);
+            map.MapEditor.Undo();
+            Assert(box.X == place && place != 10, "Undo of Remove modification: " + box.X);
+        }
+    }
+
+    static void SavingKeepsThePlaceInTheFile()
+    {
+        var (box, scene, tools, map) = OpenedMap(LayeredMap.Edited, Patch(Following));
+        JToken? Stored() => JObject.Parse(NotNull(map.Store.Patch))["modifications"]?["m"]?["placement"];
+        var before = NotNull(Stored());
+        scene.Poses["node:N1"] = new TrackPose(new[] { 25.0, 0, 0 }, new[] { 0.0, 0, 0, 1 });
+        _ = map.Session.ReconcileFollowingAndPads();
+        Assert(map.Session.Edit(Target, null, false).Applied, "Enabled is edited");
+        Assert(map.MapEditor.Save() == null && map.Store.PatchWrites == 1, "Save writes the file");
+        Assert(JToken.DeepEquals(before, Stored()), "Save keeps the place: " + Stored());
+        map.Repeat();
+        Opened(map, tools);
+        Assert(box.X == 10 && !box.Active, "Reopening keeps RR Editor Tools' place: " + box.X);
+        Assert(JToken.DeepEquals(before, Stored()), "Reopening keeps the place in the file: " + Stored());
+    }
+
+    static void AnotherFileVersionLeavesTheObjectWhereTheEditPutIt()
+    {
+        var other = Patch(Fixed(40) + ",\"active\":false");
+        var (box, _, _, map) = OpenedMap(LayeredMap.Edited, Patch(Fixed(30)));
+        map.Store.Patch = other;
+        map.Session.CheckFileVersion();
+        var used = map.Session.UseFileVersion(map.Session.ObservedVersion);
+        Assert(used.Applied && box.X == 10 && !box.Active, "Use file version: " + used.Error + " " + box.X);
+
+        (box, _, _, map) = OpenedMap(LayeredMap.Edited, Patch(Fixed(30)));
+        map.Store.Patch = other;
+        map.Session.CheckFileVersion();
+        Assert(map.Session.OpenImport().Applied, "The import opens");
+        var imported = map.Session.ApplyImport();
+        Assert(imported.Applied && box.X == 10 && !box.Active, "Import: " + imported.Error + " " + box.X);
+    }
+
+    static void ACopiedEditStaysWithItsMod()
+    {
+        var copied = FakeEditorTools.At("sign", 10);
+        foreach (
+            var (what, edits, place) in new[]
+            {
+                ("a copy", new[] { copied, FakeEditorTools.At("other", 5) }, 30.0),
+                ("a changed copy", new[] { FakeEditorTools.At("sign", 12) }, 12.0),
+                ("a list without the edit", new[] { FakeEditorTools.At("other", 5) }, 30.0),
+            }
+        )
+        {
+            var (scene, box) = UnderlyingModTests.BoxScene();
+            var tools = new FakeEditorTools(LayeredMap.Edited);
+            tools.Finds("sign", box);
+            tools.Files[LayeredMap.Underlying] = FakeEditorTools.Edits(copied);
+            tools.Files[LayeredMap.Edited] = FakeEditorTools.Edits(edits);
+            var map = new LayeredMap(scene, null, Patch(Fixed(30)), editorTools: tools);
+            Opened(map, tools);
+            Assert(box.X == place, what + " in the edited mod: " + box.X);
+        }
+    }
+
+    static void OnlyANewEditInTheRailroadWinsOverEveryMod()
+    {
+        foreach (var (stored, place) in new[] { (10.0, 30.0), (12.0, 12.0) })
+        {
+            var (scene, box) = UnderlyingModTests.BoxScene();
+            var tools = new FakeEditorTools(null)
+            {
+                Railroad = FakeEditorTools.Edits(FakeEditorTools.At("sign", stored)),
+            };
+            tools.Finds("sign", box);
+            tools.Files[LayeredMap.Underlying] = FakeEditorTools.Edits(FakeEditorTools.At("sign", 10));
+            var runtime = Played(scene, tools, (Last, Patch(Fixed(30))));
+            Assert(box.X == place, "The railroad's edit at " + stored + ": " + box.X);
+            tools.Railroad = FakeEditorTools.Edits(FakeEditorTools.At("sign", 15));
+            tools.PlaceAll();
+            runtime.EditorToolsActed(tools.Kind);
+            Assert(box.X == 15, "An edit during play: " + box.X);
+        }
+    }
+
+    static void TheVisibilityOfALightPoleFollowsTheSameRules()
+    {
+        foreach (
+            var (mod, hidden, value, place, visible) in new[]
+            {
+                (LayeredMap.Underlying, true, Fixed(30) + ",\"active\":true", 30.0, true),
+                (LayeredMap.Underlying, false, "\"active\":false", 10.0, false),
+                (LayeredMap.Underlying, true, Fixed(30), 30.0, false),
+                (LayeredMap.Edited, true, Fixed(30) + ",\"active\":true", 10.0, false),
+                (LayeredMap.Edited, false, "\"active\":false", 10.0, true),
+            }
+        )
+        {
+            var (scene, box) = UnderlyingModTests.BoxScene();
+            var tools = new FakeEditorTools(LayeredMap.Edited) { Kind = EditorToolsKind.LightPole };
+            tools.Finds("pole", box);
+            tools.Files[mod] = FakeEditorTools.Edits(FakeEditorTools.At("pole", 10, !hidden));
+            var map = new LayeredMap(scene, null, Patch(value), editorTools: tools);
+            Opened(map, tools);
+            Assert(
+                box.X == place && box.Active == visible,
+                mod + (hidden ? " hides" : " shows") + " the pole beside " + value + ": " + box.X + " " + box.Active
+            );
+        }
+    }
+
+    static void AMilepostFollowsItsTrackOnlyWhenItsModIsOnTop()
+    {
+        foreach (var top in new[] { LayeredMap.Underlying, LayeredMap.Edited })
+        {
+            var world = new FakeMilepostWorld { Origin = 0 };
+            var post = new FakeMarker
+            {
+                Id = "M46",
+                Segment = "Sjdl",
+                Distance = 10,
+                Position = new[] { 1.0, 0, 0 },
+            };
+            world.Objects["post"] = new List<object> { post };
+            world.Posts[post] = new FakeMilepostWorld.Post
+            {
+                Mileage = 46,
+                Text = "46",
+                Rendered = "46",
+            };
+            world.LoadFollower(post);
+            world.Relative(post);
+            var track = UnderlyingModTests.BoxScene().Scene;
+            var scene = new SceneCapabilities(() => world.MapIds) { Tracks = track };
+            scene.Add(new MilepostScene(world, world.Milepost, Capability.Unchecked));
+            var target = new TargetIdentity("s", "post", "Helpers.MilePost", MilepostScene.Structure);
+            var tools = new FakeEditorTools(LayeredMap.Edited);
+            tools.Finds(
+                "post",
+                post,
+                () =>
+                    new EditorToolsEntry(
+                        "post",
+                        new Placement((double[])post.Position.Clone(), (double[])post.Rotation.Clone())
+                    ),
+                (placement, _) => (post.Position, post.Rotation) = (placement.Position, placement.Rotation)
+            );
+            tools.Files[top] = FakeEditorTools.Edits(FakeEditorTools.At("post", 10));
+            var file = Doc(
+                "\"m\":{\"target\":" + LayeredMap.TargetJson(target) + "," + Following + ",\"dependsOn\":[]}"
+            );
+            var map = new LayeredMap(scene, null, file, editorTools: tools);
+            Assert(map.Loaded.Single().Result?.Outcomes["m"].Applied == true, "The milepost's modification applies");
+            Opened(map, tools);
+            var own = top == LayeredMap.Underlying;
+            Assert(post.Position[0] == (own ? 20 : 10), top + ": the milepost on opening: " + post.Position[0]);
+            track.Poses["node:N1"] = new TrackPose(new[] { 25.0, 0, 0 }, new[] { 0.0, 0, 0, 1 });
+            _ = map.Session.ReconcileFollowingAndPads();
+            Assert(post.Position[0] == (own ? 25 : 10), top + ": the milepost after a track edit: " + post.Position[0]);
+        }
+    }
+
+    static void AnEditOfACrossbuckLeavesItsCrossing()
+    {
+        var (scene, crossing) = UnderlyingModTests.BoxScene();
+        var crossbuck = (Box)scene.Objects["q"][0];
+        var tools = new FakeEditorTools(LayeredMap.Edited);
+        tools.Finds("crossbuck", crossbuck);
+        tools.Files[LayeredMap.Edited] = FakeEditorTools.Edits(FakeEditorTools.At("crossbuck", 10));
+        var other = "\"b\":{\"target\":{\"scene\":\"s\",\"path\":\"q\",\"component\":\"c\"},";
+        var map = new LayeredMap(
+            scene,
+            null,
+            Doc(
+                "\"m\":{\"target\":" + LayeredMap.TargetJson(Target) + "," + Following + ",\"dependsOn\":[]}",
+                other + Fixed(30) + ",\"dependsOn\":[]}"
+            ),
+            editorTools: tools
+        );
+        Opened(map, tools);
+        scene.Poses["node:N1"] = new TrackPose(new[] { 25.0, 0, 0 }, new[] { 0.0, 0, 0, 1 });
+        _ = map.Session.ReconcileFollowingAndPads();
+        Assert(crossing.X == 25 && crossbuck.X == 10, "The crossing follows its track: " + crossing.X);
+        Assert(
+            map.Session.Edit(Target, new Placement(new[] { 40.0, 0, 0 }, new[] { 0.0, 0, 0, 1 }), null).Applied
+                && crossing.X == 40
+                && crossbuck.X == 10,
+            "The crossing can still be moved: " + crossing.X
+        );
+    }
+
+    static void ABuildingAndItsPartTakeThePlaceOfTheModOnTop()
+    {
+        var turn = new[] { 0.0, 0, 0, 1 };
+        foreach (var top in new[] { LayeredMap.Underlying, LayeredMap.Edited })
+        foreach (var part in new[] { false, true })
+        {
+            using var world = new ModObjectTests.Loaded();
+            var child = world.Building.Parts[0];
+            var target = part ? ModObjectTests.PartId(ModObjectTests.Part) : ModObjectTests.Id(ModObjectTests.Station);
+            Placement Now() =>
+                NotNull(
+                    part
+                        ? world.World.ObservePart(child).Part.Placement
+                        : world.World.Observe(world.Building).Root.Placement
+                );
+            double[] At(double x) => new[] { x, 9, 1473 };
+            var tools = new FakeEditorTools(LayeredMap.Edited) { Kind = EditorToolsKind.Structure };
+            tools.Finds(
+                "building",
+                part ? child : world.Building,
+                () => new EditorToolsEntry("building", Now()),
+                (placement, _) =>
+                {
+                    if (part)
+                        world.World.SetPartPlacement(child, placement);
+                    else
+                        world.World.SetPlacement(world.Building, placement);
+                }
+            );
+            tools.Files[top] = FakeEditorTools.Edits(new EditorToolsEntry("building", new Placement(At(1800), turn)));
+            var file = Doc(
+                "\"m\":{\"target\":"
+                    + LayeredMap.TargetJson(target)
+                    + ","
+                    + FixedPlacement(At(1850))
+                    + ",\"dependsOn\":[]}"
+            );
+            var map = new LayeredMap(world.Scene, null, file, editorTools: tools);
+            Opened(map, tools);
+            var expected = top == LayeredMap.Edited ? 1800 : 1850;
+            var what = top + (part ? " part" : " building");
+            Assert(Near(Now().Position, At(expected)), what + ": " + Vec(Now().Position));
+            Assert(map.Session.Remove(target).Applied, what + " is removed from the file");
+            Assert(Near(Now().Position, At(1800)), what + " after Remove modification: " + Vec(Now().Position));
+        }
+    }
+
+    static void AnUnknownVersionGivesOneWarningAndChangesNothing()
+    {
+        var (scene, box) = UnderlyingModTests.BoxScene();
+        var tools = new FakeEditorTools(LayeredMap.Edited);
+        tools.Finds("sign", box);
+        tools.Files[LayeredMap.Underlying] = new EditorToolsSection(new[] { FakeEditorTools.At("sign", 10) }, false);
+        tools.Files[LayeredMap.Edited] = FakeEditorTools.Edits(FakeEditorTools.At("sign", 12));
+        var map = new LayeredMap(scene, null, Patch(Fixed(30)), editorTools: tools);
+        map.Runtime.EditorToolsActed(tools.Kind);
+        map.Session.EditorToolsActed(tools.Kind);
+        Assert(box.X == 30 && map.Session.Remove(Target).Applied && box.X == 1, "The object isn't managed: " + box.X);
+        Assert(map.Warnings.Count == 1, "One warning: " + String.Join(" | ", map.Warnings));
+        tools.Files[LayeredMap.Edited] = new EditorToolsSection(new[] { FakeEditorTools.At("sign", 12) }, true);
+        map.Repeat();
+        Assert(map.Warnings.Count == 1, "A list with a known version on top is read");
+    }
+
+    static void AnOverriddenPlaceGivesNoOverlapNotice()
+    {
+        ModValue[] Noticed(string? mod)
+        {
+            var (scene, box) = UnderlyingModTests.BoxScene();
+            var tools = new FakeEditorTools(null);
+            tools.Finds("sign", box);
+            if (mod != null)
+                tools.Files[mod] = FakeEditorTools.Edits(FakeEditorTools.At("sign", 10));
+            var notices = new Notices();
+            _ = Played(
+                scene,
+                tools,
+                notices,
+                (LayeredMap.Underlying, Patch(Fixed(20) + ",\"active\":false")),
+                (LayeredMap.Edited, Patch(Fixed(30) + ",\"active\":true"))
+            );
+            return notices.Rows.SelectMany(row => row.Overlaps).Select(overlap => overlap.Value).ToArray();
+        }
+        Assert(Noticed(null).Contains(ModValue.Placement), "Two places without an edit give a notice");
+        foreach (var mod in new[] { LayeredMap.Overriding, Last })
+        {
+            var values = Noticed(mod);
+            Assert(values.SequenceEqual(new[] { ModValue.Activity }), mod + ": " + String.Join(", ", values));
+        }
+    }
+
+    sealed class Notices : IOverlapNotices
+    {
+        internal readonly List<OverlapNotice> Rows = new List<OverlapNotice>();
+
+        public void Notice(OverlapNotice notice) => Rows.Add(notice);
+    }
+
+    static PatchRuntime Played(
+        SceneTargetHandler scene,
+        FakeEditorTools tools,
+        params (string Mod, string File)[] mods
+    ) => Played(scene, tools, null, mods);
+
+    static PatchRuntime Played(
+        SceneTargetHandler scene,
+        FakeEditorTools tools,
+        Notices? notices,
+        params (string Mod, string File)[] mods
+    )
+    {
+        var runtime = new PatchRuntime(
+            new PatchEngine(scene) { EditorTools = new EditorToolsEdits(tools, (_, _) => { }) },
+            new TestDiagnostics(),
+            "0.6.0",
+            "game"
+        );
+        runtime.ApplyLoaded(
+            mods.Select(mod => LoadedMod.Read(mod.Mod, LayeredMap.Info(mod.Mod, LayeredMap.Patcher), mod.File)),
+            notices
+        );
+        tools.LoadWorld();
+        tools.PlaceAll();
+        runtime.EditorToolsActed(tools.Kind);
+        return runtime;
+    }
+}
