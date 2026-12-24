@@ -1,6 +1,6 @@
 # Railroader Scene Patcher
 
-Railroader Scene Patcher is a DLL mod for Railroader. Use it in Railroader's native map editor to edit scene objects that map data doesn't cover, or install it when a mod you play with requires it.
+Railroader Scene Patcher is a DLL mod for Railroader. Use it in Railroader's Map Editor to edit scene objects that map data doesn't cover, or install it when a mod you play with requires it.
 
 ## Download
 
@@ -8,16 +8,16 @@ Download the latest release package from [GitHub Releases](https://github.com/Cr
 
 ## What this mod does
 
-In Railroader's native map editor, map modders can move, rotate, disable, or duplicate supported scene objects such as signs, bridges, stations, spawn points, and grade crossings, and repair broken track bindings or crossing detection. The patcher saves those changes with the mod and applies them when a player loads the scene target map or a layered map that includes it. Use Railroader's native map editor for native map data such as track, terrain, and industry spans.
+In Railroader's Map Editor, map modders can move, rotate, disable, or duplicate supported scene objects such as signs, bridges, stations, spawn points, and grade crossings, and repair broken track bindings or crossing detection. The patcher saves those changes with the mod and applies them when a player loads the scene target map or a layered map that includes it. Use the Map Editor for native map data such as track, terrain, and industry spans.
 
 ## Compatibility
 
-- **Game version.** The patcher requires Railroader 0.6.3 or later. If Steam's default branch has an earlier version, switch to the Experimental branch. In your Steam Library, right-click Railroader and click **Properties**. Under **Game Versions & Betas**, select **experimental** and wait for Steam to finish downloading the update. See [Railroader's Experimental branch instructions](https://docs.railroadergame.com/experimental/#switching-to-experimental).
+- **Game version.** Built for Railroader's Experimental branch, version 0.6.3 or later. Railroader 0.6 can't load saves from 2025.1 or earlier. See [Railroader's Experimental branch documentation](https://docs.railroadergame.com/experimental/#saves).
 - **Platform.** Railroader's [Steam page](https://store.steampowered.com/app/1683150/Railroader/) lists 64-bit Windows. The installation steps below are for Windows.
 - **Dependencies.** The patcher requires no other mods. Mods that ship scene patches list Railroader Scene Patcher as a required dependency.
-- **Multiplayer.** The host and each client apply scene changes locally when they load the scene target map or a layered map that includes it. The host and each client must install the required versions of the mod and the patcher and enable DLL mods on their own computer. Multiplayer has been tested with a host and one client. See [how each peer applies changes](https://github.com/CrankyAnt/RailroaderScenePatcher/wiki/Scene-patch-file-v1#application-on-each-peer).
+- **Multiplayer.** The host and each player apply scene changes locally when they load the scene target map or a layered map that includes it. The host and all players must install the same versions of both the map mod and Scene Patcher and enable DLL mods on their own computer. Multiplayer has been tested with a host and one client. See [how each peer applies changes](https://github.com/CrankyAnt/RailroaderScenePatcher/wiki/Scene-patch-file-v1#application-on-each-peer).
 
-Scene edits have been tested on the base-game map (`rr/bushnell-whittier`, terrain tile set `rr/nc-bryson`) and maps that include it as a map layer. In a play test on Everett, the patcher warned that it was skipping a scene patch file for the base-game map. The Everett map and save stayed intact. Scene edits on maps with other terrain tile sets, including Everett, still need testing.
+Scene edits have been tested on the base-game map and on maps built on it. Maps with their own terrain, such as Everett, haven't been tested yet.
 
 ## Install and enable the patcher
 
@@ -38,7 +38,7 @@ To turn off the check, open **Preferences** and select the **Mods** tab. In the 
 
 ## For map modders
 
-See the [modder manual](https://github.com/CrankyAnt/RailroaderScenePatcher/wiki) for editing and distributing your own scene changes.
+See the [Wiki](https://github.com/CrankyAnt/RailroaderScenePatcher/wiki) for editing and distributing your own scene changes. The Wiki also covers installation and reporting problems for players.
 
 ## Limitations
 
@@ -54,7 +54,7 @@ For more detail, open **Preferences** and select the **Mods** tab. In the **Scen
 
 ## Report an issue
 
-Follow any instructions in the warning for reporting the issue. If a scene patch file contains an invalid definition, contact the author of the mod that supplied it. The warning may include the author's name and the mod's website. For a patcher fault or a failure with an unknown cause, report the issue through [GitHub Issues](https://github.com/CrankyAnt/RailroaderScenePatcher/issues). Warnings about scene patch files for a different map don't include reporting instructions.
+Follow any instructions in the warning for reporting the issue. If a scene patch file contains an invalid definition, contact the author of the mod that supplied it. The warning may include the author's name and the mod's website. For a patcher fault or a failure with an unknown cause, report the issue through [GitHub Issues](https://github.com/CrankyAnt/RailroaderScenePatcher/issues).
 
 Include the full warning. It names the supplying mod and gives its ID and version when available. It also shows the error, the patcher version, and the game version. If an operation failed, it identifies the operation and any object the patcher found.
 
