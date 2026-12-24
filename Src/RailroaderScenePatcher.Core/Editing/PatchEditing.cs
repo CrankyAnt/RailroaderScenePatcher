@@ -2578,11 +2578,20 @@ public sealed class PatchEditingSession : IPlacementEditor, IModificationReadout
         EditorToolsEdit edit
     )
     {
+        var visible =
+            edit.Active == null
+                ? null
+                : engine
+                    .Desired(
+                        InEffect(engine.EffectiveFor(Editable.Modifications, resolved, scenePatchFileKey)),
+                        resolved
+                    )
+                    .Active;
         var committed = CommitChange(
             outcome,
             target,
             inspected,
-            existing => WithPlacement(target, existing, FixedJson(Recorded(target, edit.Placement)), edit.Active),
+            existing => WithPlacement(target, existing, FixedJson(Recorded(target, edit.Placement)), visible),
             null,
             "place-",
             null,

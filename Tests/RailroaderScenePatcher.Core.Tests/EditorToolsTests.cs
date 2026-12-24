@@ -1165,16 +1165,26 @@ static class EditorToolsTests
     static void TakingOverAnUnderlyingEditChangesOnlyTheScenePatchFile()
     {
         const string stores = LayeredMap.Underlying + ": other, sign";
-        foreach (var shown in new bool?[] { null, true, false })
+        foreach (
+            var (shown, own) in new (bool?, bool?)[]
+            {
+                (null, null),
+                (true, null),
+                (false, null),
+                (true, false),
+                (false, true),
+            }
+        )
         {
             var world = new TakenOver(
-                null,
+                own is { } active ? Patch("\"active\":" + (active ? "true" : "false")) : null,
                 FakeEditorTools.At("sign", 10, shown),
                 LayeredMap.Underlying,
                 shown == null ? EditorToolsKind.Sign : EditorToolsKind.LightPole
             );
             world.Tools.Unknown = true;
-            var (map, session, visible) = (world.Map, world.Map.Session, shown != false);
+            var (map, session, visible) = (world.Map, world.Map.Session, own ?? shown ?? true);
+            world.Stands(10, visible, true, stores, "before taking over");
             Assert(session.TakeOver(Target).Applied, "An underlying edit is taken over");
             world.Stands(10, visible, false, stores, "after taking over");
             var entry = NotNull(map.Entry(Target));
@@ -1182,7 +1192,7 @@ static class EditorToolsTests
                 (double?)entry["placement"]?["position"]?[0] == 10
                     && (double?)entry["placement"]?["rrEditorToolsEdit"]?["position"]?[0] == 10
                     && (bool?)entry["placement"]?["rrEditorToolsEdit"]?["active"] == shown
-                    && (bool?)entry["active"] == shown,
+                    && (bool?)entry["active"] == (own ?? shown),
                 "The place is stored although it equals the underlying state: " + entry
             );
             Assert(!session.Outstanding(false).Contains(PatchEditingSession.NativeData), "The map data hasn't changed");
@@ -1192,7 +1202,7 @@ static class EditorToolsTests
             world.Stands(10, visible, false, stores, "Redo");
             Assert(session.Edit(Target, To(40), null).Applied, "The object is editable");
             Assert(session.Remove(Target).Applied, "Its modification can be removed");
-            world.Stands(10, visible, true, stores, "Remove modification");
+            world.Stands(10, shown != false, true, stores, "Remove modification");
             Assert(map.Entry(Target) == null, "Nothing is left in the file");
         }
     }
