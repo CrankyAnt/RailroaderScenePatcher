@@ -51,7 +51,7 @@ Use unaccented letters (A-Z and a-z) and digits (0-9) in a prefix you want to ke
 
 Scene Patcher writes the prefix to `settings.json` in its mod folder beside **Debug logging**. If it can't save the file, the footer explains why and generated IDs use your prefix only until you close the game.
 
-The marker keeps its track binding after the ID repair. If an enabled marker has a missing segment, the problem names the old ID and the missing segment. If it has no binding, the problem says so. Click **Repair with guided task**, or set an existing track on the **Connections** tab. See [repairing track bindings](repairing-track-bindings.md).
+The marker keeps its track binding after the ID repair. If an enabled marker has a missing segment, the problem names the old ID and the missing segment. An enabled crossing pad without a binding is a problem too. A Generic track marker or milepost can work without one. Click **Repair with guided task**, or set an existing track on the **Connections** tab. See [repairing track bindings](repairing-track-bindings.md).
 
 ## Give a replacement ID with a guided task
 

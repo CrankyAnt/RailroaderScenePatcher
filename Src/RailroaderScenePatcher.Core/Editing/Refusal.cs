@@ -55,6 +55,10 @@ public enum RefusalCode
     MarkerEnable,
     StaleInventory,
     StaticBatch,
+    FollowAnchor,
+    NoBindingToClear,
+    AddedPadBinding,
+    AddedMarkerBinding,
 }
 
 internal enum ReasonLabel

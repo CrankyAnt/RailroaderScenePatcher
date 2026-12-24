@@ -62,6 +62,9 @@ internal sealed class NativeTrackPoses : ITrackPoseScene, ISegmentGeometry, ICon
 
     public TrackPose TrackPose(FollowAnchor anchor) => PoseOf(anchor);
 
+    public bool HasNode(string node) =>
+        (Graph.Shared ?? throw new InvalidOperationException("The track graph is unavailable")).GetNode(node) != null;
+
     static TrackPose PoseOf(FollowAnchor anchor)
     {
         var shared = Graph.Shared ?? throw new InvalidOperationException("The track graph is unavailable");
@@ -75,19 +78,11 @@ internal sealed class NativeTrackPoses : ITrackPoseScene, ISegmentGeometry, ICon
         }
         var at = anchor.Location
             ?? throw new InvalidOperationException("Track " + anchor.Display + " has no track location");
-        var segment = shared.GetSegment(at.Segment)
-            ?? throw new InvalidPatchDefinitionException("Track " + anchor.Display + " refers to a missing segment");
-        var length = segment.GetLength();
-        if (at.Distance > length + 0.001)
-            throw new InvalidPatchDefinitionException(
-                "Track "
-                    + anchor.Display
-                    + " gives a distance of "
-                    + DisplayText.Number(at.Distance)
-                    + " m, beyond the segment's length of "
-                    + DisplayText.Number(length)
-                    + " m"
-            );
+        var segment = shared.GetSegment(at.Segment);
+        var lengths = segment == null ? Array.Empty<double>() : new double[] { segment.GetLength() };
+        if (TrackLocationRule.Problem(at, lengths) is { } problem)
+            throw new InvalidPatchDefinitionException(problem);
+        at = TrackLocationRule.InGame(at, lengths);
         var native = new Location(segment, (float)at.Distance, at.End == "a" ? TrackSegment.End.A : TrackSegment.End.B);
         var result = shared.GetPositionRotation(native);
         return Pose(result.Position, result.Rotation, anchor);

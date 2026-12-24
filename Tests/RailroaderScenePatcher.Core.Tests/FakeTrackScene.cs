@@ -15,11 +15,26 @@ sealed class FakeTrackScene : Scene, ITrackPoseScene
     public override bool IsLive(object target, TargetIdentity identity) => Live != null && Live(target, identity);
 
     public Dictionary<string, TrackPose> Poses = new Dictionary<string, TrackPose>();
+    public Dictionary<string, List<double>> Lengths = new Dictionary<string, List<double>>();
+    public Func<FollowAnchor, TrackPose?>? PoseAt;
+    public FollowAnchor? LastAnchor;
     public int PoseQueries;
+
+    public IReadOnlyList<double> SegmentLengths(string segment) =>
+        Lengths.TryGetValue(segment, out var lengths) ? lengths
+        : Poses.Keys.Any(key => key.StartsWith(segment + "|", StringComparison.Ordinal)) ? new[] { 1000.0 }
+        : Array.Empty<double>();
+
+    public bool HasNode(string node) => Poses.ContainsKey("node:" + node);
 
     public TrackPose TrackPose(FollowAnchor anchor)
     {
         PoseQueries++;
+        if (PoseAt?.Invoke(anchor) is { } placed)
+        {
+            LastAnchor = anchor;
+            return placed;
+        }
         if (!Poses.TryGetValue(anchor.ToString(), out var pose))
             throw new InvalidOperationException("Track anchor " + anchor + " does not resolve");
         return pose;

@@ -983,7 +983,10 @@ internal sealed class ScenePatcherUi
         var graphAvailable = trackBindings.GraphAvailable;
         if (graphAvailable)
         {
-            if (trackBindings.SegmentReaches(marker.Segment, marker.Distance))
+            if (
+                !selected.MarkerOffTrack
+                && !BindingRules.OffTrack(marker, trackBindings.SegmentLengths(marker.Segment), true)
+            )
                 return;
         }
         else if (selected.MarkerLocationStatus != ReferenceStatus.Missing)

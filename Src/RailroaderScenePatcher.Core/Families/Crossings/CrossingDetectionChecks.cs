@@ -32,6 +32,7 @@ public sealed class DetectionSpan
     public TrackLocation? Lower { get; }
     public TrackLocation? Upper { get; }
     public string? Error { get; }
+    public bool SetByFile { get; set; }
 }
 
 public interface IDetectionTrack
@@ -135,8 +136,6 @@ public sealed class DetectionFindings
 
 public static class CircuitSpanChecks
 {
-    const float EndTolerance = 0.0001f;
-
     public static bool Judges(
         bool controllerItself,
         string? structure,
@@ -204,7 +203,9 @@ public static class CircuitSpanChecks
             try
             {
                 faults.AddRange(
-                    SpanFaults(title, role, lower, upper, segments, track, (kind, length) => Found(kind, length))
+                    SpanFaults(title, role, lower, upper, span.SetByFile, segments, track, (kind, length) =>
+                        Found(kind, length)
+                    )
                 );
             }
             catch (Exception e)
@@ -238,6 +239,7 @@ public static class CircuitSpanChecks
         string role,
         TrackLocation lower,
         TrackLocation upper,
+        bool setByFile,
         ISet<string> segments,
         IDetectionTrack track,
         Action<DetectionFaultKind, double?> fault
@@ -254,7 +256,10 @@ public static class CircuitSpanChecks
         )
         {
             var at = end.Value;
-            if (!Measurable(at, segments, track, out var length) || Valid(at.Distance, length))
+            if (
+                !Measurable(at, segments, track, out var length)
+                || !BindingRules.OffTrack(at, new[] { length }, setByFile)
+            )
                 continue;
             fault(
                 ReferenceEquals(at, lower)
@@ -289,19 +294,13 @@ public static class CircuitSpanChecks
     static bool Measurable(TrackLocation at, ISet<string> segments, IDetectionTrack track, out double length)
     {
         length = 0;
-        if (String.IsNullOrWhiteSpace(at.Segment) || (at.End != "a" && at.End != "b") || !segments.Contains(at.Segment))
+        if (String.IsNullOrWhiteSpace(at.Segment) || !segments.Contains(at.Segment))
             return false;
         var found = track.SegmentLength(at.Segment);
         if (found == null)
             return false;
         length = found.Value;
         return true;
-    }
-
-    static bool Valid(double distance, double length)
-    {
-        var at = (float)distance;
-        return at >= -EndTolerance && at <= (float)length + EndTolerance;
     }
 
     static string Unavailable(string name, Exception e) =>

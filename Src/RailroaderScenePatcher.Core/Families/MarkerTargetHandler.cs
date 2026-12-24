@@ -4,6 +4,7 @@ using System;
 using System.Collections.Generic;
 using System.Diagnostics.CodeAnalysis;
 using System.Linq;
+using System.Runtime.CompilerServices;
 using RailroaderScenePatcher.Core.Editing;
 using RailroaderScenePatcher.Core.PatchFiles;
 using RailroaderScenePatcher.Core.Runtime;
@@ -60,6 +61,7 @@ internal sealed class MarkerStateEditor
     readonly ITrackMarkerWorld world;
     readonly string structure;
     readonly MarkerConsumer? consumer;
+    readonly ConditionalWeakTable<object, object> unregisteredOffTrack = new ConditionalWeakTable<object, object>();
 
     internal MarkerStateEditor(ITrackMarkerWorld world, string structure, MarkerConsumer? consumer)
     {
@@ -115,7 +117,23 @@ internal sealed class MarkerStateEditor
         var location = world.Location(target);
         if (world.Registers(target) && Resolvable(location) && !PeerOwnsBucket(target, location))
             world.Register(target);
+        NoteUnregistered(target, location);
     }
+
+    void NoteUnregistered(object target, TrackLocation? location)
+    {
+        unregisteredOffTrack.Remove(target);
+        if (location != null && !Resolvable(location))
+            unregisteredOffTrack.Add(target, target);
+    }
+
+    internal TrackLocation? UnregisteredBinding(object target) =>
+        unregisteredOffTrack.TryGetValue(target, out _)
+        && world.Location(target) is { } location
+        && world.Registers(target)
+        && (world.Registrations(target) ?? Array.Empty<MarkerRegistration>()).All(entry => !entry.HoldsMarker)
+            ? location
+            : null;
 
     bool PeerOwnsBucket(object target, TrackLocation location) =>
         (world.Registrations(target) ?? Array.Empty<MarkerRegistration>()).Any(entry =>
@@ -230,31 +248,13 @@ internal sealed class MarkerStateEditor
             throw new InvalidPatchDefinitionException(problem);
     }
 
-    internal string? Unresolved(TrackLocation location)
-    {
-        if (location.End != "a" && location.End != "b")
-            return "Track location end must be \"a\" or \"b\"";
-        var lengths = world.SegmentLengths(location.Segment) ?? Array.Empty<double>();
-        if (lengths.Count == 0)
-            return "Track segment " + location.Segment + " is missing";
-        if (lengths.Count > 1)
-            return "Track segment " + location.Segment + " is ambiguous";
-        if (
-            Double.IsNaN(location.Distance)
-            || location.Distance < 0
-            || location.Distance > lengths[0] + TrackLocation.DistanceTolerance
-        )
-            return "Distance "
-                + DisplayText.Number(location.Distance)
-                + " m lies outside segment "
-                + location.Segment
-                + " ("
-                + DisplayText.Number(lengths[0])
-                + " m)";
-        return null;
-    }
+    internal string? Unresolved(TrackLocation location) =>
+        TrackLocationRule.Problem(location, world.SegmentLengths(location.Segment));
 
-    bool Resolvable([NotNullWhen(true)] TrackLocation? location) => location != null && Unresolved(location) == null;
+    bool Resolvable([NotNullWhen(true)] TrackLocation? location) =>
+        location != null
+        && TrackLocationRule.Fault(location, world.SegmentLengths(location.Segment), TrackMargin.Game)
+            == TrackLocationFault.None;
 
     MarkerIdHolders? Holders(object target) => world.IdHolders(target)?.With(world.Registrations(target));
 
@@ -322,7 +322,7 @@ internal sealed class MarkerStateEditor
             location,
             state.Placement,
             active,
-            !TrackLocation.Same(before, location),
+            !TrackLocation.Same(before, location) || (Resolvable(location) && !Resolvable(before)),
             following,
             true,
             state.MarkerId
@@ -435,6 +435,7 @@ internal sealed class MarkerStateEditor
         {
             world.Unregister(target);
             world.SetLocation(target, location);
+            NoteUnregistered(target, location);
             if (world.Registers(target) && Resolvable(location))
                 world.Register(target);
             world.RefreshDependents(target);
@@ -538,7 +539,11 @@ internal sealed class MarkerStateEditor
         var entries = (world.Registrations(target) ?? Array.Empty<MarkerRegistration>())
             .Where(e => e.Owner == null || ReferenceEquals(e.Owner, target))
             .Where(e =>
-                !(leftBehind && e.HoldsMarker && (world.SegmentLengths(e.Bucket) ?? Array.Empty<double>()).Count == 0)
+                !(
+                    leftBehind
+                    && e.HoldsMarker
+                    && ((world.SegmentLengths(e.Bucket) ?? Array.Empty<double>()).Count == 0 || !Resolvable(e.Location))
+                )
             )
             .ToList();
         if (!world.Registers(target) || !Resolvable(location))
@@ -546,6 +551,8 @@ internal sealed class MarkerStateEditor
                 ? null
                 : "game still lists " + entries.Count + " track location(s) for this marker";
         if (acceptPeerBucket && entries.Count == 0 && PeerOwnsBucket(target, location))
+            return null;
+        if (leftBehind && entries.Count == 0 && unregisteredOffTrack.TryGetValue(target, out _))
             return null;
         if (entries.Count != 1)
             return "game lists " + entries.Count + " track location(s) for this marker (expected 1)";
@@ -634,6 +641,11 @@ public abstract class MarkerTargetHandler : SceneTargetHandler
         CheckShape(target);
         StateEditor.Preflight(target);
     }
+
+    internal override TrackLocation? UnregisteredBinding(object target) => StateEditor.UnregisteredBinding(target);
+
+    internal override IReadOnlyList<double>? SegmentLengths(object target, string segment) =>
+        World.SegmentLengths(segment);
 
     public override void PreflightPlacement(object target)
     {

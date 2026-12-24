@@ -112,6 +112,7 @@ internal sealed class PatcherBehaviour : MonoBehaviour, IDisposable
     Action? afterSteppedRefresh;
     (string Text, StatusTone Tone, bool FromMarkings)? selectionProblem;
     string? presentationSnapshot,
+        problemStamp,
         reloadRequirement,
         severalModifications;
     InspectorTab? worldEditActionTab;
@@ -317,6 +318,7 @@ internal sealed class PatcherBehaviour : MonoBehaviour, IDisposable
                 IsChanged: entry => Inspector.IsChanged(entry),
                 IsAdded: entry => Inspector.IsAdded(entry),
                 FailureOf: entry => Inspector.FailureOf(entry),
+                ProblemsOf: entry => Inspector.ProblemsOf(entry),
                 EditedModId: () => Inspector.EditedModId
             )
         );
@@ -892,7 +894,12 @@ internal sealed class PatcherBehaviour : MonoBehaviour, IDisposable
         if (prepared != null)
             return prepared;
         inMapEditor = ModScenePatchFiles.IsMapEditor;
-        var native = new NativeInventory(() => scene != null, () => crossingCoverageScene);
+        var native = new NativeInventory(
+            () => scene != null,
+            () => crossingCoverageScene,
+            target => prepared?.Capabilities.CheckStarterCut(target) ?? default,
+            target => attachment?.Session.SetsTrackLocation(target) == true
+        );
         OutlinerGrouping.Scene = new OutlinerScene();
         var modObjects = new ModObjectWorld();
         var capabilities = new SceneCapabilities(ModScenePatchFiles.MapIds, native)
@@ -1007,7 +1014,10 @@ internal sealed class PatcherBehaviour : MonoBehaviour, IDisposable
         {
             scenePatchFiles = parts.Runtime.ApplyLoaded(
                 ModScenePatchFiles.Discover(),
-                overlapNotices ?? (overlapNotices = new NativeOverlapNotices(() => LogWindow))
+                ModScenePatchFiles.IsMapEditor
+                    ? null
+                    : overlapNotices ?? (overlapNotices = new NativeOverlapNotices(() => LogWindow)),
+                ModScenePatchFiles.Requirements()
             );
         }
         catch (Exception e)
@@ -2080,7 +2090,10 @@ internal sealed class PatcherBehaviour : MonoBehaviour, IDisposable
         try
         {
             if (!attachment.Session.HasTrackUpdates)
+            {
+                problemStamp = null;
                 return;
+            }
             foreach (var item in attachment.Session.ReconcileFollowingAndPads())
                 if (item.Value.Applied)
                 {
@@ -2110,6 +2123,7 @@ internal sealed class PatcherBehaviour : MonoBehaviour, IDisposable
                     );
                     PatcherLog.Debug(() => PatchEditingSession.FollowLogLine(item.Key, item.Value));
                 }
+            problemStamp = attachment.Session.ProblemStamp();
         }
         catch (Exception e)
         {
@@ -2197,6 +2211,7 @@ internal sealed class PatcherBehaviour : MonoBehaviour, IDisposable
             Interaction.GizmoState,
             PadBinding.Shown,
             outstanding,
+            problemStamp,
             reloadRequirement,
             MapEditorReload.UnavailableReason,
             TerrainSnapshot(),

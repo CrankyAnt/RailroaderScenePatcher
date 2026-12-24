@@ -58,12 +58,7 @@ public sealed class LoadedMod
         {
             var metadata = JObject.Parse(info ?? throw new ArgumentNullException(nameof(info)));
             var required = metadata["dependencies"]?["required"] as JArray;
-            var dependencies = required
-                ?.Where(d => d.Type == JTokenType.String)
-                .Select(d => (string?)d)
-                .OfType<string>()
-                .Select(d => d.Split(VersionSeparator, StringSplitOptions.RemoveEmptyEntries).FirstOrDefault())
-                ?? Enumerable.Empty<string?>();
+            var dependencies = required?.Where(d => d.Type == JTokenType.String).Select(d => (string?)d);
             var source = new PatchSource(
                 identifier,
                 Text(metadata, "name") ?? identifier,
@@ -72,7 +67,7 @@ public sealed class LoadedMod
                 Text(metadata, "website"),
                 underlying
             );
-            return new LoadedMod(source, json, dependencies, editTarget);
+            return new LoadedMod(source, json, RequiredIds(dependencies), editTarget);
         }
         catch (Exception e) when (!(e is OutOfMemoryException))
         {
@@ -83,6 +78,40 @@ public sealed class LoadedMod
                 editTarget,
                 "Couldn't read the scene patch file or the supplying mod's details: " + e.GetType().Name
             );
+        }
+    }
+
+    public static IEnumerable<string> RequiredIds(IEnumerable<string?>? required) =>
+        (required ?? Enumerable.Empty<string?>())
+            .OfType<string>()
+            .Select(d => d.Split(VersionSeparator, StringSplitOptions.RemoveEmptyEntries).FirstOrDefault())
+            .OfType<string>();
+
+    public static Func<string, IEnumerable<string>> Requirements<TPack>(
+        Func<IEnumerable<TPack>> packs,
+        Func<TPack, string> identifier,
+        Func<TPack, IEnumerable<string?>?> required
+    )
+    {
+        var read = new Lazy<ILookup<string, string>>(() =>
+            packs().SelectMany(ReadPack).ToLookup(pair => pair.Key, pair => pair.Value, StringComparer.Ordinal)
+        );
+        return id => read.Value[id];
+
+        IReadOnlyList<KeyValuePair<string, string>> ReadPack(TPack pack)
+        {
+            try
+            {
+                var id = identifier(pack);
+                return RequiredIds(required(pack))
+                    .Select(requirement => new KeyValuePair<string, string>(id, requirement))
+                    .ToArray();
+            }
+            catch (Exception e) when (e is not OutOfMemoryException)
+            {
+                PatcherLog.Debug("Couldn't read the requirements of a loaded mod: " + PatcherLog.Reason(e));
+                return Array.Empty<KeyValuePair<string, string>>();
+            }
         }
     }
 
@@ -229,43 +258,50 @@ public interface IOverlapNotices
     void Notice(OverlapNotice notice);
 }
 
+public sealed class ModValueOverlap
+{
+    internal ModValueOverlap(string value, PatchSource unused, PatchSource used)
+    {
+        Value = value;
+        Unused = unused;
+        Used = used;
+    }
+
+    public string Value { get; }
+    public PatchSource Unused { get; }
+    public PatchSource Used { get; }
+}
+
 public sealed class OverlapNotice
 {
-    internal OverlapNotice(string key, TargetIdentity target, IReadOnlyList<LoadedMod> mods)
+    internal OverlapNotice(string key, TargetIdentity target, IReadOnlyList<ModValueOverlap> overlaps)
     {
         Key = key;
         Target = target;
-        Mods = mods.Select(p => p.Source).ToArray();
-        var dependencies = new List<string>();
-        foreach (var dependent in mods)
-        foreach (var prerequisite in mods)
-            if (
-                !ReferenceEquals(dependent, prerequisite)
-                && dependent.Dependencies.Contains(prerequisite.Source.Identifier, StringComparer.Ordinal)
-            )
-                dependencies.Add(Name(dependent.Source) + " declares a dependency on " + Name(prerequisite.Source));
-        Dependencies = dependencies;
+        Overlaps = overlaps;
         Message =
-            "Supplying mods "
-            + String.Join(", ", Mods.Select(Name))
-            + " each modify the existing target "
+            "Mods set different values for "
             + target.Label
             + ". "
-            + "These changes may be incompatible. "
-            + (
-                dependencies.Count == 0
-                    ? ""
-                    : String.Join("; ", dependencies)
-                        + "; a dependency does not establish that the changes are compatible. "
-            )
-            + "The patcher continued applying modifications in load order.";
+            + String.Join(
+                " ",
+                overlaps.Select(overlap =>
+                    Name(overlap.Unused)
+                    + " and "
+                    + Name(overlap.Used)
+                    + " both set its "
+                    + overlap.Value
+                    + ". The patcher uses the value of "
+                    + Name(overlap.Used)
+                    + "."
+                )
+            );
     }
 
     static string Name(PatchSource source) => (source.Name ?? source.Identifier) + " [" + source.Identifier + "]";
 
     public string Key { get; }
     public TargetIdentity Target { get; }
-    public IReadOnlyList<PatchSource> Mods { get; }
-    public IReadOnlyList<string> Dependencies { get; }
+    public IReadOnlyList<ModValueOverlap> Overlaps { get; }
     public string Message { get; }
 }

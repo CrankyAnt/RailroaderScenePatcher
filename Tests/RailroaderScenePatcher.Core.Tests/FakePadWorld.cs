@@ -139,6 +139,8 @@ sealed class FakePadWorld : FakeMarkerWorld, ICrossingPadWorld
             FailGenerate = false;
             throw new InvalidOperationException("generation injected");
         }
+        if (Location(m) is { } at && SegmentLengths(at.Segment) is { Count: > 0 } lengths && at.Distance > lengths[0])
+            throw new InvalidOperationException("Distance is greater than length");
         var text = EmptyGenerate ? null : Text(m);
         EmptyGenerate = false;
         meshes[m] = new Mesh

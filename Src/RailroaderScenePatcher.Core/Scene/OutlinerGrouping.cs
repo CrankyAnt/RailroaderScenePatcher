@@ -843,7 +843,8 @@ internal static class OutlinerGrouping
         string search,
         OutlinerFilter filter,
         Func<SceneObservation, bool>? changed,
-        Func<SceneObservation, double[]?>? trackPoint
+        Func<SceneObservation, double[]?>? trackPoint,
+        Func<SceneObservation, IReadOnlyList<InspectionProblem>>? problems = null
     )
     {
         if (inventory == null)
@@ -854,7 +855,7 @@ internal static class OutlinerGrouping
         return entries
             .Where(entry =>
                 !SceneObjectRules.SpanWithoutRow(entry)
-                && InventoryPresentationState.Passes(entry, filter, changed)
+                && InventoryPresentationState.Passes(entry, filter, changed, problems)
                 && (matched == null || matched.Contains(entry) || MatchesGrouping(entry, search, entries, trackPoint))
             )
             .ToArray();
@@ -1368,7 +1369,8 @@ internal static class OutlinerGrouping
         SceneObservation item,
         string label,
         bool changed,
-        FailureKind? failure
+        FailureKind? failure,
+        IReadOnlyList<InspectionProblem>? problems = null
     )
     {
         ShownGrouping? shown = result.Shown.TryGetValue(item, out var found) ? found : null;
@@ -1405,7 +1407,7 @@ internal static class OutlinerGrouping
             lines.Add(InventoryPresentationState.FailureTooltipLine(failure.Value));
         else if (changed)
             lines.Add(ChangedLine);
-        lines.AddRange(item.Problems.Select(problem => "Problem: " + problem));
+        lines.AddRange((problems ?? item.ProblemDetails).Select(problem => "Problem: " + problem.Text));
         return WithoutMarkup(String.Join("\n", lines));
     }
 

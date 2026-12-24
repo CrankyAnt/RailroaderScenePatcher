@@ -160,6 +160,14 @@ public static class ModObjects
 
     internal static ModObjectHost? Host(SceneTargetHandler? scene) => Scene(scene) as ModObjectHost;
 
+    internal static TargetIdentity PadOf(TargetIdentity crossing, string relativePath) =>
+        new TargetIdentity(
+            crossing.Scene,
+            crossing.Path + "/" + relativePath,
+            TargetKeys.MarkerComponent,
+            CrossingPadScene.Structure
+        );
+
     internal static ModObjectHost? MastScene(SceneTargetHandler? scene)
     {
         var host = Host(scene);

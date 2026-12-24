@@ -10,7 +10,7 @@ An isolated test on Railroader 0.6.2 build 26335745 checked the sign's placement
 
 Create `Data/scene-patches.json` in the mod that contains the map definition. Use one file for both the editor and play. Fixed placement requires patcher 0.1.0 or later. A location sign that uses the component pattern requires 0.5.0, except the legacy Sylva sign. The patcher checks the same pattern for that sign without raising the pattern-based minimum.
 
-You can also edit the sign in the native map editor. Native **Save** writes both the file and dependency. See [edit and save fixed placement in the native map editor](editing-placement-in-the-map-editor.md). When a world loads in play, the patcher reads the loaded mods in order. In the native map editor, it reads the edited mod's scene patch file.
+You can also edit the sign in the native map editor. Native **Save** writes both the file and dependency. See [edit and save fixed placement in the native map editor](editing-placement-in-the-map-editor.md). When a world loads in play, the patcher reads the loaded mods in order. In the native map editor, it reads the scene patch files of the edited mod and of the mods that own your map's layers.
 
 Save the file as strict UTF-8 JSON. For `mapId`, use the selected map definition or one of its resolved map layers, usually the bottom map layer. If the edited mod's definition is a map patch, use one of its map layers. **Copy ID** uses the scene target map from the existing file or the bottom map layer for a new file. See [scene patch file fields](scene-patch-file-v1.md#scene-patch-file-fields).
 

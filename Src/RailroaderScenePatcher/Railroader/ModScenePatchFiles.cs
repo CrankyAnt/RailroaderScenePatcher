@@ -114,6 +114,14 @@ internal static class ModScenePatchFiles
         LoadedMods,
     }
 
+    internal static Func<string, IEnumerable<string>> Requirements() =>
+        LoadedMod.Requirements(
+            () =>
+                AssetPackManager.Shared?.OrderedPacks ?? throw new InvalidOperationException("Load order unavailable"),
+            entry => entry.Store.Identifier,
+            entry => entry.Info?.Dependencies?.Required
+        );
+
     internal static IReadOnlyList<LoadedMod> Discover() => Discover(EditorSelection.EditedAndUnderlyingMods);
 
     internal static IReadOnlyList<LoadedMod> DiscoverEditedMod() => Discover(EditorSelection.EditedMod);

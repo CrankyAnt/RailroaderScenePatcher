@@ -703,7 +703,8 @@ internal static class NamedTargets
                 "System.String",
                 $"{CoreType}Scene.OutlinerFilter",
                 $"System.Func`2<{CoreType}Scene.SceneObservation, System.Boolean>",
-                $"System.Func`2<{CoreType}Scene.SceneObservation, System.Double[]>"
+                $"System.Func`2<{CoreType}Scene.SceneObservation, System.Double[]>",
+                $"System.Func`2<{CoreType}Scene.SceneObservation, System.Collections.Generic.IReadOnlyList`1<{CoreType}Scene.InspectionProblem>>"
             )
         ),
         NamedTarget.Core(
@@ -1076,7 +1077,7 @@ internal static class NamedTargets
             "RailroaderScenePatcher.Core.Editing.PatchEditingSession",
             "Commit",
             MethodShape.Instance(
-                $"System.Collections.Generic.List`1<{CoreType}Editing.PatchEditingSession+RecordedEntry>",
+                $"{CoreType}Editing.PatchEditingSession+BeforeCommit",
                 $"{CoreType}Runtime.TargetIdentity",
                 "System.Object",
                 $"{CoreType}Scene.InspectedTarget",
@@ -1084,7 +1085,7 @@ internal static class NamedTargets
                 "[Newtonsoft.Json]Newtonsoft.Json.Linq.JObject",
                 "[Newtonsoft.Json]Newtonsoft.Json.Linq.JObject",
                 "System.Action",
-                $"System.Collections.Generic.IReadOnlyList`1<{CoreType}Editing.PatchEditingSession+RecordedEntry>",
+                $"{CoreType}Editing.PatchEditingSession+BeforeCommit",
                 "System.Collections.Generic.ICollection`1<System.String>"
             )
         ),

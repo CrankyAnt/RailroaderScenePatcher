@@ -228,11 +228,10 @@ internal sealed class NativeMarkerWarnings
 
 public sealed class PatchRuntime
 {
-    sealed class Contribution(string key, TargetIdentity target)
+    sealed class Contribution(TargetIdentity target)
     {
-        internal readonly string Key = key;
         internal readonly TargetIdentity Target = target;
-        internal readonly List<LoadedMod> Mods = new();
+        internal readonly List<(LoadedScenePatchFile File, List<string> Keys)> Files = new();
     }
 
     sealed class EarlyTargetIndex(
@@ -254,7 +253,7 @@ public sealed class PatchRuntime
     readonly HashSet<string> reported = new(StringComparer.Ordinal),
         reportedMarkerConflicts = new(StringComparer.Ordinal),
         noticed = new(StringComparer.Ordinal);
-    readonly Dictionary<object, Contribution> contributions = new(ByIdentity.Instance);
+    readonly Dictionary<object, string> overlapKeys = new(ByIdentity.Instance);
     EarlyTargetIndex? earlyTargets;
     readonly HashSet<object> detached = new(ByIdentity.Instance);
 
@@ -297,7 +296,11 @@ public sealed class PatchRuntime
         return conflicts;
     }
 
-    public IReadOnlyList<LoadedScenePatchFile> ApplyLoaded(IEnumerable<LoadedMod> loadOrder, IOverlapNotices? notices)
+    public IReadOnlyList<LoadedScenePatchFile> ApplyLoaded(
+        IEnumerable<LoadedMod> loadOrder,
+        IOverlapNotices? notices,
+        Func<string, IEnumerable<string>>? requirements = null
+    )
     {
         if (loadOrder == null)
             throw new ArgumentNullException(nameof(loadOrder));
@@ -351,18 +354,9 @@ public sealed class PatchRuntime
                 scenePatchFile.PresentationError =
                     "Couldn't show a scene patch failure report: " + PatcherLog.Reason(e);
             }
-            try
-            {
-                ObserveOverlap(mod, scenePatchFile.Result, notices);
-            }
-            catch (Exception e)
-            {
-                scenePatchFile.PresentationError =
-                    (scenePatchFile.PresentationError == null ? "" : scenePatchFile.PresentationError + "; ")
-                    + "Couldn't show an overlap notice: "
-                    + PatcherLog.Reason(e);
-            }
         }
+        if (notices != null)
+            ObserveOverlap(scenePatchFiles, notices, requirements ?? DeclaredBy(mods));
         return scenePatchFiles;
     }
 
@@ -397,36 +391,86 @@ public sealed class PatchRuntime
         return PlacesAbove(marker).Any(files.ContainsKey);
     }
 
-    void ObserveOverlap(LoadedMod mod, ScenePatchFileResult result, IOverlapNotices? notices)
+    static Func<string, IEnumerable<string>> DeclaredBy(IEnumerable<LoadedMod> mods)
     {
-        Exception? fault = null;
-        foreach (var outcome in result.Outcomes.Values)
+        var declared = mods.OfType<LoadedMod>().ToLookup(mod => mod.Source.Identifier, StringComparer.Ordinal);
+        return id => declared[id].SelectMany(mod => mod.Dependencies);
+    }
+
+    static bool Requires(string dependent, string prerequisite, Func<string, IEnumerable<string>> requirements)
+    {
+        var seen = new HashSet<string>(StringComparer.Ordinal) { dependent };
+        var open = new Queue<string>(seen);
+        while (open.Count != 0)
+            foreach (var id in requirements(open.Dequeue()))
+            {
+                if (id == prerequisite)
+                    return true;
+                if (seen.Add(id))
+                    open.Enqueue(id);
+            }
+        return false;
+    }
+
+    void ObserveOverlap(
+        IEnumerable<LoadedScenePatchFile> files,
+        IOverlapNotices notices,
+        Func<string, IEnumerable<string>> requirements
+    )
+    {
+        var contributions = new Dictionary<object, Contribution>(ByIdentity.Instance);
+        var order = new List<object>();
+        foreach (var file in files)
+        foreach (var outcome in file.Result?.Outcomes ?? new Dictionary<string, Outcome>())
         {
-            if (outcome.ResolvedTarget is not { } resolved || outcome.Target is not { } target)
+            if (
+                outcome.Value is not { Applied: true, ResolvedTarget: { } resolved, Target: { } target }
+                || ModObjects.Within(target.Path)
+            )
                 continue;
             if (!contributions.TryGetValue(resolved, out var contribution))
-                contributions.Add(resolved, contribution = new Contribution("overlap/" + contributions.Count, target));
-            if (contribution.Mods.Any(p => p.Source.Identifier == mod.Source.Identifier))
-                continue;
-            contribution.Mods.Add(mod);
-            if (contribution.Mods.Count < 2 || notices == null)
-                continue;
-            var signature =
-                contribution.Key + "/" + String.Join("\n", contribution.Mods.Select(p => p.Source.Identifier));
-            if (noticed.Contains(signature))
+            {
+                contributions.Add(resolved, contribution = new Contribution(target));
+                order.Add(resolved);
+            }
+            if (contribution.Files.Count == 0 || contribution.Files.Last().File != file)
+                contribution.Files.Add((file, new List<string>()));
+            contribution.Files.Last().Keys.Add(outcome.Key);
+        }
+        foreach (var resolved in order)
+        {
+            var contribution = contributions[resolved];
+            if (contribution.Files.Count < 2)
                 continue;
             try
             {
-                notices.Notice(new OverlapNotice(contribution.Key, contribution.Target, contribution.Mods.ToArray()));
-                noticed.Add(signature);
+                var overlaps = ModValues.Overlaps(
+                    contribution
+                        .Files.Select(item =>
+                            (item.File.Mod.Source, engine.ModValuesOf(resolved, item.File, item.Keys))
+                        )
+                        .ToArray(),
+                    (dependent, prerequisite) => Requires(dependent, prerequisite, requirements)
+                );
+                if (overlaps.Count == 0)
+                    continue;
+                if (!overlapKeys.TryGetValue(resolved, out var key))
+                    overlapKeys.Add(resolved, key = "overlap/" + overlapKeys.Count);
+                var notice = new OverlapNotice(key, contribution.Target, overlaps);
+                if (noticed.Contains(key + "/" + notice.Message))
+                    continue;
+                notices.Notice(notice);
+                noticed.Add(key + "/" + notice.Message);
             }
             catch (Exception e)
             {
-                fault ??= e;
+                var file = contribution.Files.Last().File;
+                file.PresentationError =
+                    (file.PresentationError == null ? "" : file.PresentationError + "; ")
+                    + "Couldn't show an overlap notice: "
+                    + PatcherLog.Reason(e);
             }
         }
-        if (fault != null)
-            throw fault;
     }
 
     public ScenePatchFileResult BeforeNewGameStart(string json, PatchSource source)

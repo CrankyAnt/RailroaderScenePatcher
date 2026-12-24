@@ -486,6 +486,8 @@ internal sealed class InspectorLayout(
 
     internal FailureKind? FailureOf(SceneObservation? entry) => Inspected.Failure(entry);
 
+    internal IReadOnlyList<InspectionProblem> ProblemsOf(SceneObservation entry) => Inspected.Problems(entry);
+
     void DrawInspector(UIPanelBuilder builder)
     {
         builder.ConfigureLayout(4f);
@@ -654,7 +656,7 @@ internal sealed class InspectorLayout(
         var standsAlone = OutlinerGrouping.StandsAlone(Inspected.Inventory?.Entries, selected);
         var family = InventoryPresentationState.ShownFamily(selected, standsAlone);
         var badges = InventoryPresentationState.Badges(IsChanged(selected), IsAdded(selected), FailureOf(selected));
-        var problemCount = selected.Problems.Count;
+        var problemCount = ProblemsOf(selected).Count;
         var count = ProblemCount(problemCount);
         var inactive = selected.Active ? null : "Inactive";
         var inspectionOnly = selected.InspectionOnly == null ? null : "Inspection only";
@@ -900,22 +902,23 @@ internal sealed class InspectorLayout(
         ScenePatcherUi.Section(builder, "Detected problems");
         if (Stale)
             builder.AddLabel(ScenePatcherUi.Tint(ScenePatcherUi.Amber, InventoryPresentationState.StaleProblems));
+        var problems = ProblemsOf(selected);
         if (
-            selected.Problems.Count == 0
+            problems.Count == 0
             && ReplacementMarkerIdState.OffersDuplicateRepair(selected.Identity.Structure, selected.DuplicateMarkerId)
         )
             ScenePatcherUi.PlainLabel(builder, ReplacementMarkerIdState.NoDetectedProblems(true));
-        else if (selected.Problems.Count == 0)
+        else if (problems.Count == 0)
             ScenePatcherUi.Line(builder, ReplacementMarkerIdState.NoDetectedProblems(false), null, null);
-        var repaired = selected.Problems.Count != 0 ? markerIdPanel.RepairedMarkerId() : null;
-        foreach (var problem in selected.ProblemDetails)
+        var repaired = problems.Count != 0 ? markerIdPanel.RepairedMarkerId() : null;
+        foreach (var problem in problems)
             builder.AddLabel(
                 ScenePatcherUi.Tint(
                     ScenePatcherUi.Red,
                     ReplacementMarkerIdState.ProblemText(problem, repaired, selected.MarkerLocation?.Segment)
                 )
             );
-        if (selected.Problems.Count != 0)
+        if (problems.Count != 0)
             guidedPanel.DrawProblemTasks(builder);
         markerIdPanel.DrawDuplicateIdTasks(builder);
         if (selected.Information.Count != 0)
@@ -2926,7 +2929,7 @@ internal sealed class InspectorLayout(
             ScenePatcherUi.Slot(
                 ClearBinding,
                 "Clear this mod's binding and restore the one the marker would use without this setting.",
-                unavailable ?? EditReasons.ClearBindingReason(Inspected.HasTrackBinding),
+                unavailable ?? Inspected.ClearBindingRefusal,
                 () =>
                     EditTarget(identity, PatcherBehaviour.BindingPlace, "Clearing the binding's mod value", target =>
                         SessionEdits.Bind(target, null)

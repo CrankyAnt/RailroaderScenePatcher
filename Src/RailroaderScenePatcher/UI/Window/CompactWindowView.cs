@@ -205,15 +205,16 @@ internal sealed class CompactWindowView(
         if (partOf != null)
             ScenePatcherUi.Line(builder, ScenePatcherUi.Literal(partOf), "Group", groupPath, ScenePatcherUi.LineHeight);
         HonestPlacement(builder, selected);
-        if (selected.Problems.Count == 0)
+        var problems = inspector.ProblemsOf(selected);
+        if (problems.Count == 0)
             return;
-        var first = selected.Problems[0];
-        var suffix = selected.Problems.Count > 1 ? " (+" + (selected.Problems.Count - 1) + " more)" : "";
+        var first = problems[0].Text;
+        var suffix = problems.Count > 1 ? " (+" + (problems.Count - 1) + " more)" : "";
         ScenePatcherUi.Line(
             builder,
             "<color=" + ScenePatcherUi.Red + "><b>Problem</b></color> " + ScenePatcherUi.Literal(first + suffix),
             "Detected problems",
-            String.Join("\n", selected.Problems),
+            String.Join("\n", problems.Select(problem => problem.Text)),
             ScenePatcherUi.LineHeight
         );
     }

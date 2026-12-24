@@ -45,4 +45,4 @@ A scene patch file with an `active` value on a track-marker object needs patcher
 
 ## Limits
 
-The native map editor applies the edited mod's scene patch file and moves its following objects as you edit the track. In play, Scene Patcher applies all matching scene patch files and places their following objects when the world loads. Scene Patcher refuses activity edits if the track group activation switches a different object or another component has taken over that activation.
+In the native map editor, Scene Patcher applies the edited mod's scene patch file and the files of the mods that own your map's layers. It moves their following objects as you edit the track. In play, Scene Patcher applies all matching scene patch files and places their following objects when the world loads. Scene Patcher refuses activity edits if the track group activation switches a different object or another component has taken over that activation.

@@ -69,6 +69,10 @@ class FakeTrackPoses : ITrackPoseScene, IContinuousTrack
         Lookup = lookup;
     }
 
+    public IReadOnlyList<double> SegmentLengths(string segment) => new[] { 1000.0 };
+
+    public bool HasNode(string node) => true;
+
     public virtual TrackPose TrackPose(FollowAnchor anchor) =>
         Poses.TryGetValue(anchor.ToString(), out var pose)
             ? pose

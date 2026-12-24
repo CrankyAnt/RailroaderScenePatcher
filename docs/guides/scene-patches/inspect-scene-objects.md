@@ -72,7 +72,7 @@ The first message says what needs attention, such as a world choice, gizmo, or s
 
 Starting another action, using native Undo or Redo, or inspecting another object clears the previous result. A gizmo result keeps an earlier **Copy ID** result. Changing the tab or placement mode clears that tab action's result, but keeps **Remove modification** and **Recheck** results. During world selection the footer shows **Confirm**, **Cancel**, **Focus**, and **Details**, and tab actions pause. An active gizmo puts its **Cancel** button in the footer.
 
-With the exception of a starter placement marker, an object that is itself switched off appears under **Disabled** without a detected problem. An object hidden by a game culler because it is far away can still be active.
+For an object that is itself switched off, **Disabled** lists it and **Detected problems** shows only a modification that isn't applied, a lost follow anchor, or a crossing pad that can't be rebuilt. A starter placement marker shows its other problems too. An object hidden by a game culler because it is far away can still be active.
 
 - A crossing pad needs a binding to a segment that exists.
 - A starter placement marker needs a binding even when disabled because a new-game setup reads it. See [starter placement markers](#starter-placement-markers).
@@ -141,7 +141,7 @@ On the **Object** tab, **Used by** names the setups, car placements, cars, and w
 
 When you inspect a starter placement marker, the track point and direction ribbon turn gold. The point shows **Front of the car cut**. If Scene Patcher can't read the length, it shows only **Track point**. On the **Placement** tab, **Track point** gives its map coordinates.
 
-Click **Focus** to move the camera to the track point. If the segment is missing or the stored distance is past its end, check the **Focus** tooltip for the reason. The missing segment counts as a binding problem. A distance past the segment's end does not.
+Click **Focus** to move the camera to the track point. If the segment is missing or the stored distance is past its end, check the **Focus** tooltip for the reason. Both count as a binding problem. A car cut that doesn't fit on the track counts as a problem too.
 
 If Scene Patcher can't read the new-game setups, the inventory has no starter placement rows. After **Refresh**, check the markers' inspection notes or **Diagnostics** in **Session details**.
 
@@ -155,7 +155,7 @@ Scroll or drag inside the window to control the window. A drag that starts there
 
 **Stale** means Scene Patcher hasn't read the inventory or found a change in the scene or the edited mod's file. Save leaves the inventory current. Formatting-only changes such as spacing or member order keep the file's content equal.
 
-Check the lamp's tooltip, **Session details**, or the Player log for what changed or what Scene Patcher couldn't check. You can still inspect an outliner row and use **Focus**. Refresh before editing. Until then, **Detected problems** shows the results of the last refresh.
+Check the lamp's tooltip, **Session details**, or the Player log for what changed or what Scene Patcher couldn't check. You can still inspect an outliner row and use **Focus**. Refresh before editing. Until then, **Detected problems** shows the results of the last refresh, except for modifications that aren't applied, lost follow anchors, and crossing pads that can't be rebuilt, which stay up to date.
 
 **Runtime state** on the **Object** tab shows values the game manages while it runs, such as culling and audio references and the enabled flag of a crossing bell's audio player. These changes keep the inventory current.
 

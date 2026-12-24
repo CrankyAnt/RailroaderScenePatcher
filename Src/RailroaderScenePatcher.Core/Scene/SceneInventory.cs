@@ -181,6 +181,7 @@ public sealed class SceneObservationDetails
     public IEnumerable<string>? Information { get; set; }
     public IEnumerable<double>? GamePosition { get; set; }
     public TrackLocation? MarkerLocation { get; set; }
+    public bool MarkerOffTrack { get; set; }
     public string? MarkerType { get; set; }
     public ReferenceStatus MarkerLocationStatus { get; set; } = ReferenceStatus.Unverified;
     public IEnumerable<ObservedReference>? ConnectionReferences { get; set; }
@@ -228,6 +229,7 @@ public sealed class SceneObservation
     internal IndustryStorage IndustryStorage { get; }
     internal GroundMaskHolders? GroundMask { get; }
     public TrackLocation? MarkerLocation { get; }
+    public bool MarkerOffTrack { get; }
     public double? PadLength { get; }
     public string? MarkerType { get; }
     public ReferenceStatus MarkerLocationStatus { get; }
@@ -322,6 +324,7 @@ public sealed class SceneObservation
     {
         var d = details ?? new SceneObservationDetails();
         MarkerLocation = d.MarkerLocation;
+        MarkerOffTrack = d.MarkerOffTrack;
         PadLength = d.PadLength;
         OriginalPadMarkerId = d.OriginalPadMarkerId;
         MarkerType = d.MarkerType;
@@ -1243,9 +1246,14 @@ public enum InspectionProblemKind
 {
     Other,
     MarkerBinding,
+    MarkerDistance,
     SpanBinding,
     ConstructionSegments,
     CrossingDetection,
+    StarterCut,
+    FollowAnchor,
+    PadGeometry,
+    Modification,
 }
 
 public sealed class InspectionProblem
@@ -1264,6 +1272,7 @@ public sealed class InspectionProblem
     public string Text { get; }
     public InspectionProblemKind Kind { get; }
     public bool ReadsWhenDisabled { get; }
+    public PatchSource? Supplier { get; internal set; }
 
     public override string ToString() => Text;
 }

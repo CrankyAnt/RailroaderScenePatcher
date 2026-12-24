@@ -148,6 +148,7 @@ internal sealed class OutlinerPanel(
         Func<SceneObservation, bool> IsChanged,
         Func<SceneObservation, bool> IsAdded,
         Func<SceneObservation, FailureKind?> FailureOf,
+        Func<SceneObservation, IReadOnlyList<InspectionProblem>> ProblemsOf,
         Func<string?> EditedModId
     ) inspector
 )
@@ -413,7 +414,8 @@ internal sealed class OutlinerPanel(
                 filter,
                 outlinerFilter,
                 InventoryPresentationState.ChangedOrMade(inspector.IsChanged, inspector.EditedModId()),
-                TrackPoint
+                TrackPoint,
+                inspector.ProblemsOf
             );
             return OutlinerGrouping.Build(shown, current?.Entries, filter, narrowed, TrackPoint);
         }
@@ -470,7 +472,8 @@ internal sealed class OutlinerPanel(
                     changed,
                     changed ? inspector.FailureOf(item) : null
                 );
-                var markers = InventoryPresentationState.RowMarkers(item.Problems.Count != 0, changed, added, failure);
+                var problems = inspector.ProblemsOf(item);
+                var markers = InventoryPresentationState.RowMarkers(problems.Count != 0, changed, added, failure);
                 var mark = InventoryPresentationState.RowMark(item);
                 var context = mark == null ? "" : "  <alpha=#99>" + mark + "<alpha=#FF>";
                 var prefix =
@@ -486,7 +489,7 @@ internal sealed class OutlinerPanel(
                 var markup = prefix + text + context + (item.Active ? "" : "  <alpha=#99>inactive<alpha=#FF>");
                 return new UIOutlineItem(key, markup, item)
                 {
-                    Tooltip = OutlinerGrouping.Tooltip(built, item, label, changed, failure),
+                    Tooltip = OutlinerGrouping.Tooltip(built, item, label, changed, failure, problems),
                 };
             }
             void Nest(

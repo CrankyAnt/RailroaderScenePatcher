@@ -316,6 +316,7 @@ static class ModObjectCrossingTests
         public readonly Builder Builder;
         public readonly FakeTrackPoses Tracks = new FakeTrackPoses(TrackAt);
         public readonly PatchEngine Engine;
+        public readonly SceneCapabilities Scene;
         public readonly FakeSpan[] NativeSpans;
 
         public World()
@@ -362,6 +363,7 @@ static class ModObjectCrossingTests
             scene.Add(new CrossingObjectScene(Unprotected, Capability.Unchecked));
             scene.Add(new CrossingCoverageScene(Crossings, Capability.Unchecked));
             scene.Add(new CrossingPadScene(Pads, Capability.Unchecked));
+            Scene = scene;
             Engine = new PatchEngine(scene);
         }
 
@@ -387,11 +389,11 @@ static class ModObjectCrossingTests
             return own.Length == 0 ? "none" : String.Join(",", own);
         }
 
-        public PatchEditingSession Session(out Store store, out NativeMapEditor editor)
+        public PatchEditingSession Session(out Store store, out NativeMapEditor editor, string mod = "author/pack")
         {
             store = new Store();
             editor = new NativeMapEditor();
-            var session = new PatchEditingSession(Engine, editor, store, LoadedMod.PatcherId, "author/pack");
+            var session = new PatchEditingSession(Engine, editor, store, LoadedMod.PatcherId, mod);
             editor.Session = session;
             return session;
         }
@@ -450,6 +452,7 @@ static class ModObjectCrossingTests
         CrossingsAtOnePathAreToldApartByPadMarkerId();
         TheSuppliedDefinitionOfACopiedCrossingMatchesItsCopy();
         ACopyHoldsAGameStateIdOfItsOwn();
+        ACopiedPadIsKeptUpWithItsTrack();
         Console.WriteLine("PASS: mod object crossings");
     }
 
@@ -1830,5 +1833,100 @@ static class ModObjectCrossingTests
                 && ModObjects.OwnGlobalId("bryson-everett", CrossingPath) == "bryson-everett",
             "Copy global ID is scoped to its mod object"
         );
+    }
+
+    static readonly (string Name, Action<Dictionary<string, List<double>>> Apply)[] PadTrackEdits =
+    {
+        ("segment removed", segments => segments.Remove("S9sc")),
+        ("segment too short", segments => segments["S9sc"] = new List<double> { 10 }),
+    };
+
+    static void ACopiedPadIsKeptUpWithItsTrack()
+    {
+        foreach (var separate in new[] { false, true })
+        foreach (var underlying in new[] { false, true })
+        foreach (var (edit, apply) in PadTrackEdits)
+        foreach (var repair in new[] { false, true })
+        {
+            var when =
+                (underlying ? "underlying " : "edited ")
+                + (separate ? "copied pad, " : "copied crossing, ")
+                + edit
+                + (repair ? ", repaired" : "");
+            var maker = new World();
+            var making = maker.Session(out var store, out _, underlying ? LayeredMap.Underlying : LayeredMap.Edited);
+            var placed = separate
+                ? making.PlaceModObject(
+                    PadId(CrossingPath + "/" + PadNames[0]),
+                    new Placement(AtNewSiding, Upright),
+                    null,
+                    null,
+                    Draws()
+                )
+                : Place(maker, making);
+            Assert(placed.Applied, when + ", placed: " + placed.Error);
+            making.BeginSave();
+            making.CompleteNativeSave();
+            var world = new World();
+            var map = new LayeredMap(
+                world.Scene,
+                underlying ? store.Patch : null,
+                underlying ? Doc() : NotNull(store.Patch)
+            );
+            var path = NotNull(placed.Target).Path + (separate ? "" : "/" + PadNames[0]);
+            var id = PadId(path);
+            foreach (var outcome in map.Loaded.SelectMany(file => NotNull(file.Result).Outcomes.Values))
+                Assert(outcome.Applied, when + ", loaded: " + outcome.Error);
+            var pad = NotNull(world.Pad(path));
+            var supplier = underlying ? LayeredMap.Underlying : null;
+            void Reconcile()
+            {
+                for (var pass = 0; pass < 3 && map.Session.HasTrackUpdates; pass++)
+                    _ = map.Session.ReconcileFollowingAndPads();
+            }
+            void Off(string step)
+            {
+                Reconcile();
+                ListedProblemTests.Lists(map, id, InspectionProblemKind.PadGeometry, when + ", " + step, supplier);
+            }
+            void Stands(string segment, double distance, string step)
+            {
+                Reconcile();
+                ListedProblemTests.Lists(map, id, null, when + ", " + step);
+                Assert(
+                    world.Own(pad) == segment + "|a|" + distance
+                        && world.Pads.Geometry(pad).Source is { } source
+                        && source.Segment == segment
+                        && source.Distance == distance
+                        && map.Session.IncompleteOperation == null,
+                    when + ", " + step + ": " + world.Own(pad) + ", drawn at " + world.Pads.Geometry(pad).Source
+                );
+            }
+            Stands("S9sc", 20, "loaded");
+            apply(world.Pads.Segments);
+            Off("off the track");
+            if (repair)
+            {
+                var bound = map.Session.Bind(id, MarkerBinding.At(new TrackLocation("Nnew", "a", 60)));
+                Assert(bound.Applied, when + ": " + bound.Error);
+                Stands("Nnew", 60, "bound elsewhere");
+                map.MapEditor.Undo();
+                Off("Undo");
+                map.MapEditor.Redo();
+                Stands("Nnew", 60, "Redo");
+                Assert(map.MapEditor.Save() == null, when + " saves");
+                map.MapEditor.Undo();
+                Off("Undo after Save");
+            }
+            world.Pads.Segments["S9sc"] = new List<double> { 300 };
+            Stands("S9sc", 20, "the track is back");
+            if (repair && !underlying && !separate)
+            {
+                Assert(map.Session.Edit(id, null, false).Applied, when + " is disabled");
+                Assert(map.Session.Remove(NotNull(placed.Target)).Applied, when + " is removed");
+                Reconcile();
+                ListedProblemTests.Lists(map, id, null, when + ", removed");
+            }
+        }
     }
 }

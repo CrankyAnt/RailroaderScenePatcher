@@ -10,7 +10,7 @@ using RailroaderScenePatcher.Core.Runtime;
 
 static class MilepostTests
 {
-    const string T46 = "World/Mile Posts/T-46",
+    internal const string T46 = "World/Mile Posts/T-46",
         T47 = "World/Mile Posts/T-47";
 
     static string Target(string path = T46) =>
@@ -43,7 +43,7 @@ static class MilepostTests
 
     const string Detach = "{\"detach\":true}";
 
-    static (FakeMilepostWorld world, FakeMarker t46, FakeMarker t47, MilepostScene scene) Setup()
+    internal static (FakeMilepostWorld world, FakeMarker t46, FakeMarker t47, MilepostScene scene) Setup()
     {
         var world = new FakeMilepostWorld();
         world.Segments["Stvw"] = new List<double> { 120 };

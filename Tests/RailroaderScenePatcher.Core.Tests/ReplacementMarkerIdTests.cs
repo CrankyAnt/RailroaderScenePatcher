@@ -481,8 +481,9 @@ static class ReplacementMarkerIdTests
                 BindingRules.MarkerProblem(
                     BindingNeed.Optional,
                     m.Active,
-                    NotNull(m.Segment),
-                    w.Markers.Segments.ContainsKey(NotNull(m.Segment))
+                    new TrackLocation(NotNull(m.Segment), NotNull(m.End), m.Distance),
+                    w.Markers.Segments.TryGetValue(NotNull(m.Segment), out var lengths) ? lengths : new List<double>(),
+                    false
                 )
                 is InspectionProblem b
             )

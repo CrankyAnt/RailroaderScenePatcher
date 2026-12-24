@@ -130,6 +130,12 @@ internal static class EditReasons
                 return ObjectOperations.SharedPathBlock;
             case RefusalCode.NoTrackBinding:
                 return ObjectOperations.NoTrackBinding;
+            case RefusalCode.NoBindingToClear:
+                return NoBindingToClear;
+            case RefusalCode.AddedPadBinding:
+                return AddedPadBinding;
+            case RefusalCode.AddedMarkerBinding:
+                return AddedMarkerBinding;
             default:
                 return null;
         }
@@ -205,8 +211,10 @@ internal static class EditReasons
     internal static string? NothingToClear(bool hasValue, string subject) =>
         hasValue ? null : "This mod sets no " + subject + ".";
 
-    internal static string? ClearBindingReason(bool hasValue) =>
-        NothingToClear(hasValue, "track binding for this object");
+    internal const string NoBindingToClear = "This mod sets no track binding for this object.",
+        AddedPadBinding = "This mod adds this crossing pad, so there's no earlier binding to restore.",
+        AddedMarkerBinding =
+            "This mod adds this object, so there's no earlier binding to restore. To remove the binding, click Detach.";
 
     internal static string? ClearLocationReason(bool hasValue) =>
         NothingToClear(hasValue, "track location for this marker");

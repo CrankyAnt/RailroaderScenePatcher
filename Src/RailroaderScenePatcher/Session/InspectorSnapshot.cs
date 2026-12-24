@@ -197,7 +197,8 @@ internal sealed class InspectorSnapshot(
         readonly Func<SceneObservation?, ObjectMarkingGroupPiece?> groupPiece = reads.GroupPiece;
         Deferred<string?> focus,
             recordedBell,
-            cleanupState;
+            cleanupState,
+            clearBindingRefusal;
         Deferred<double[]?> point;
         Deferred<IReadOnlyList<string>> currentSegments;
         Deferred<ObjectMarkingGroupPiece?> piece;
@@ -215,7 +216,6 @@ internal sealed class InspectorSnapshot(
             holdsInactive,
             hasStarterTrack,
             hasConstructionSegments,
-            hasTrackBinding,
             cleanupNeedsReload;
         internal readonly SceneObservation? Selected = selected;
         internal readonly SceneInventory? Inventory = inventory;
@@ -308,8 +308,12 @@ internal sealed class InspectorSnapshot(
             hasConstructionSegments.Get(this, static s =>
                 s.Has(static (current, id) => current.Session.HasConstructionSegments(id))
             );
-        internal bool HasTrackBinding =>
-            hasTrackBinding.Get(this, static s => s.Has(static (current, id) => current.Session.HasTrackBinding(id)));
+        internal string? ClearBindingRefusal =>
+            clearBindingRefusal.Get(this, static s =>
+                s.Selected == null || s.attachment == null
+                    ? EditReasons.NoBindingToClear
+                    : s.attachment.Session.ClearBindingRefusal(s.Selected.Identity)?.ShortText
+            );
         internal bool CleanupNeedsReload =>
             cleanupNeedsReload.Get(this, static s =>
                 s.Selected != null && s.attachment?.Session.CleanupNeedsReload(s.Selected.Identity) == true
@@ -357,6 +361,28 @@ internal sealed class InspectorSnapshot(
             catch
             {
                 return null;
+            }
+        }
+
+        static readonly LogOnce problemFailures = new LogOnce();
+
+        internal IReadOnlyList<InspectionProblem> Problems(SceneObservation entry)
+        {
+            try
+            {
+                return InventoryPresentationState.Problems(attachment?.Session, Inventory?.Entries, entry);
+            }
+            catch (Exception e)
+            {
+                var reason = PatcherLog.Reason(e, useBaseException: true);
+                problemFailures.Warning(
+                    reason,
+                    "The patcher couldn't check an object for problems with its modifications: "
+                        + reason.TrimEnd('.')
+                        + ". "
+                        + PatcherLog.ReportToAuthor
+                );
+                return entry.ProblemDetails;
             }
         }
 

@@ -12,13 +12,11 @@ internal sealed class NativeTrackBindings : ITrackBindingScene
 {
     public bool GraphAvailable => Graph.Shared != null;
 
-    public bool SegmentReaches(string segment, double distance)
+    public IReadOnlyList<double> SegmentLengths(string segment)
     {
         var graph = Graph.Shared;
-        if (graph == null)
-            return false;
-        var found = graph.GetSegment(segment);
-        return found != null && distance <= found.GetLength() + TrackLocation.DistanceTolerance;
+        var found = graph == null ? null : graph.GetSegment(segment);
+        return found == null ? Array.Empty<double>() : new double[] { found.GetLength() };
     }
 
     public BindingProposal Propose(double[] mapPosition)

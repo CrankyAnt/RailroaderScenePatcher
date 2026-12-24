@@ -114,9 +114,6 @@ public sealed class CrossingPadScene : MarkerTargetHandler
 
     public override TrackLocation StoredBinding(object target, TrackLocation location) => StoredLocation(location);
 
-    internal override string? UnresolvedTrack(object target, TrackLocation location) =>
-        StateEditor.Unresolved(location);
-
     public override void CheckRelationships(object target, ObjectState state)
     {
         base.CheckRelationships(target, state);
@@ -137,11 +134,8 @@ public sealed class CrossingPadScene : MarkerTargetHandler
     {
         if (location.End != "b")
             return location;
-        var lengths = padWorld.SegmentLengths(location.Segment) ?? Array.Empty<double>();
-        return
-            lengths.Count == 1
-            && location.Distance >= 0
-            && location.Distance <= lengths[0] + TrackLocation.DistanceTolerance
+        var lengths = padWorld.SegmentLengths(location.Segment);
+        return TrackLocationRule.Fault(location, lengths, TrackMargin.File) == TrackLocationFault.None
             ? PadDistance.FromEndA(location, lengths[0])
             : location;
     }
@@ -240,7 +234,7 @@ public sealed class CrossingPadScene : MarkerTargetHandler
         string? Mismatch(object target, PadGeometry geometry, bool resolvable)
         {
             if (!resolvable)
-                return geometry.Generated
+                return geometry.Generated && !OnShortenedSegment(target)
                     ? "the pad still has generated geometry even though the patcher can't find the marker's location on the track"
                     : null;
             var location = world.Location(target);
@@ -259,6 +253,9 @@ public sealed class CrossingPadScene : MarkerTargetHandler
                 return "the pad's culling sphere does not follow its generated geometry";
             return null;
         }
+
+        bool OnShortenedSegment(object target) =>
+            world.Location(target) is { } location && world.SegmentLengths(location.Segment) is { Count: 1 };
 
         bool CurvesDiffer(object target, PadGeometry geometry)
         {

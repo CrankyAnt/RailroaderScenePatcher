@@ -23,6 +23,13 @@ public sealed class SpanRange
     public TrackLocation From { get; }
     public TrackLocation To { get; }
 
+    internal SpanRange At(Func<TrackLocation, TrackLocation> place)
+    {
+        var from = place(From);
+        var to = place(To);
+        return ReferenceEquals(from, From) && ReferenceEquals(to, To) ? this : new SpanRange(from, to);
+    }
+
     internal static bool Same(SpanRange? a, SpanRange? b) =>
         a == null ? b == null : b != null && TrackLocation.Same(a.From, b.From) && TrackLocation.Same(a.To, b.To);
 
@@ -278,6 +285,14 @@ public sealed class CircuitCoverage
             ? Detached
             : new CircuitCoverage(CircuitKind.Detached, null, null) { nativeRanges = spanRanges.ToArray() };
 
+    internal CircuitCoverage At(Func<TrackLocation, TrackLocation> place)
+    {
+        if (ranges == null)
+            return this;
+        var placed = ranges.Select(range => range.At(place)).ToArray();
+        return placed.Zip(ranges, ReferenceEquals).All(same => same) ? this : new CircuitCoverage(Kind, placed, null);
+    }
+
     SpanRange[]? nativeRanges;
     public IReadOnlyList<SpanRange>? Ranges => ranges;
     public IReadOnlyList<string>? SpanIds => spans;
@@ -353,6 +368,29 @@ public sealed class CrossingCoverage
     }
 
     internal bool Complete { get; private set; }
+
+    internal CrossingCoverage At(Func<TrackLocation, TrackLocation> place)
+    {
+        var changed = circuits
+            .Select(circuit => new KeyValuePair<CircuitKey, CircuitCoverage>(circuit.Key, circuit.Value.At(place)))
+            .ToArray();
+        return changed.Zip(circuits, (now, before) => ReferenceEquals(now.Value, before.Value)).All(same => same)
+            ? this
+            : new CrossingCoverage(changed, Residue, LostTrack) { Complete = Complete };
+    }
+
+    internal CrossingCoverage Where(Func<TrackLocation, bool> holds) =>
+        new CrossingCoverage(
+            circuits.Where(circuit =>
+                (circuit.Value.Ranges ?? circuit.Value.SpanRanges)?.All(range => holds(range.From) && holds(range.To))
+                != false
+            ),
+            Residue,
+            LostTrack
+        )
+        {
+            Complete = Complete,
+        };
 
     internal CrossingCoverage AsComplete()
     {
@@ -916,28 +954,15 @@ public sealed class CrossingCoverageScene : SceneTargetHandler, IDisposable
     string? Unresolved(SpanRange range)
     {
         foreach (var location in new[] { range.From, range.To })
-        {
-            if (location.End != "a" && location.End != "b")
-                return "end must be \"a\" or \"b\"";
-            var lengths = world.SegmentLengths(location.Segment) ?? Array.Empty<double>();
-            if (lengths.Count == 0)
-                return "track segment " + location.Segment + " is missing";
-            if (lengths.Count > 1)
-                return "track segment " + location.Segment + " is ambiguous";
-            if (
-                Double.IsNaN(location.Distance)
-                || location.Distance < 0
-                || location.Distance > lengths[0] + TrackLocation.DistanceTolerance
-            )
-                return "distance "
-                    + DisplayText.Number(location.Distance)
-                    + " lies outside segment "
-                    + location.Segment;
-        }
+            if (TrackLocationRule.Problem(location, world.SegmentLengths(location.Segment)) is { } problem)
+                return problem;
         if (TrackLocation.Same(range.From, range.To))
-            return "the selected track has no length";
+            return "The selected track has no length";
         return null;
     }
+
+    internal override IReadOnlyList<double>? SegmentLengths(object target, string segment) =>
+        world.SegmentLengths(segment);
 
     public override object Capture(object target)
     {

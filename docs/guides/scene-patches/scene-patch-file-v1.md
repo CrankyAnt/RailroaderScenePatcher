@@ -153,7 +153,7 @@ A mod object's behavior depends on its source family.
 - A mod object made from a station map icon appears on the map where you place it. It isn't linked to a station.
 - A mod object made from a spawn point uses its `teleportName` as its name in the game. The outliner and the inspector heading show that name.
 
-When you place a mod object made with **Duplicate** from a Generic track marker or milepost, the native map editor writes a generated `markerId` and a `relationships.trackMarker` value. It asks the game for the nearest track within 25 meters of the placement point and binds the mod object there. The editor uses the same radius to move a track-anchored object onto a track. If the game finds no track within that radius, the editor writes `{ "detach": true }` and the mod object has no binding. While the mod object is enabled, it has the problem `Marker has no segment in its track binding` until you set its binding on the **Connections** tab.
+When you place a mod object made with **Duplicate** from a Generic track marker or milepost, the native map editor writes a generated `markerId` and a `relationships.trackMarker` value. It asks the game for the nearest track within 25 meters of the placement point and binds the mod object there. The editor uses the same radius to move a track-anchored object onto a track. If the game finds no track within that radius, the editor writes `{ "detach": true }` and the mod object has no binding. That isn't a problem. You can set a binding on the **Connections** tab.
 
 On each world load, the patcher builds the mod object from its original if exactly one loaded map object matches `source`. If none matches, it looks in the same scene for a map object with the same component and `build`. It chooses by hierarchy path in ordinal order, then by position among siblings. Neither mod objects nor distance from the placement enter the search.
 
@@ -271,7 +271,7 @@ The object's position is the track position plus `offset` rotated by the track r
 
 If the segment or node is missing or the distance lies outside the segment, the modification fails before moving the object. The patcher uses only the stored anchor. Each application uses the track's current position and rotation with the stored `offset` and `rotation`.
 
-The editor applies the edited mod's scene patch file and moves its following objects when their track moves. See [Follow a track or endpoint](following-track.md). In play, the patcher evaluates the track for every applicable scene patch file at world load.
+In the native map editor, the patcher applies the edited mod's scene patch file and the files of the mods that own your map's layers. It moves their following objects when their track moves. See [Follow a track or endpoint](following-track.md). In play, the patcher evaluates the track for every applicable scene patch file at world load.
 
 ## Relationships
 
@@ -293,7 +293,7 @@ A `trackMarker` reference is an object with exactly these members:
 | --- | --- | --- |
 | `segment` | string | Required and non-empty. The ID of a track segment in the loaded track graph. |
 | `end` | string | Required. `a` or `b`: the segment end the distance is measured from. |
-| `distance` | number | Required. Finite, not negative, and at most the segment's length, in meters. |
+| `distance` | number | Required. Finite, from 0 to the segment's length, in meters. The patcher treats a value at most 1 mm outside that range as the segment end and leaves the value in the file unchanged. |
 
 A detach object contains only `detach` with the value `true`. `null`, `{}`, `false`, and a detach mixed with reference fields are invalid. Unknown relationship kinds and unknown fields inside `trackMarker` make the modification unsupported; the engine preserves and does not execute it. The target must resolve to an object whose adapter supports the relationship. The patcher refuses a relationship on any other object instead of ignoring it.
 
@@ -415,13 +415,13 @@ In play, the patcher looks for `Data/scene-patches.json` in each loaded mod. The
 
 The patcher skips a file whose `sourceMap.mapId` matches neither the selected map definition nor one of its resolved map layers. The warning names the supplying mod, its identifier and version, `Data/scene-patches.json`, and the two map contexts. No report is needed for a file meant for another map. When you click **Editor** on the main menu, the game first loads `rr/editor-default-map` and the patcher suppresses this warning for that load.
 
-With **Debug logging** on, the Player log has one debug line per scene patch file for each load attempt, such as `... map rr/bushnell-whittier (layers none): My mod [me/my-mod] scene patch file for rr/bushnell-whittier: 2 of 2 modifications applied, 0 failed, 0 unchanged`, or `... scene patch file for me/my-map skipped: not the loaded map or one of its layers`. A skipped scene patch file keeps its one **Log** window row, which is its only Player log line while **Debug logging** is off. In the native map editor, only the edited mod's scene patch file applies, as described above.
+With **Debug logging** on, the Player log has one debug line per scene patch file for each load attempt, such as `... map rr/bushnell-whittier (layers none): My mod [me/my-mod] scene patch file for rr/bushnell-whittier: 2 of 2 modifications applied, 0 failed, 0 unchanged`, or `... scene patch file for me/my-map skipped: not the loaded map or one of its layers`. A skipped scene patch file keeps its one **Log** window row, which is its only Player log line while **Debug logging** is off. In the native map editor, the patcher applies the edited mod's file and the files of the mods that own your map's layers.
 
 A failed scene patch file or modification leaves earlier changes in place and lets later files apply. If the patcher can't read a scene patch file or its `Info.json`, it skips that mod's scene changes.
 
-When scene patch files from different mods modify the same existing target, the runtime adds one informational game message for that object. It names the object as `scene/path [component]`, lists the mods and their identifiers in load order, and states any declared dependency among them. If another mod modifies the same object, the runtime updates the message.
+When scene patch files from different mods set different values for the same setting of an existing target, the runtime adds one informational game message for that object during play. It names the object as `scene/path [component]` and gives each setting, the mods that set it, and the mod whose value the patcher uses. The settings are `active`, the whole `placement`, the track binding, `padLength`, the bell sound, the construction segments, the starter track location, **Start derailed**, and each detection circuit.
 
-Scene patch files still apply in load order, with the later file's values applied last. The notice also appears for mods that declare a dependency on each other. It covers only existing targets resolved uniquely and changed by more than one mod.
+Scene patch files apply in load order, so the patcher uses the value of the mod that loads last. Equal values and modifications that aren't applied give no notice. A mod that requires the other mod, directly or through other enabled mods, gives none either. The native map editor shows no overlap notices.
 
 ## Runtime failure reports
 
@@ -693,7 +693,7 @@ A `trackMarker` reference on a pad moves the marker's stored track location and 
 
 The game builds the pad from End A. When `end` is `b`, the patcher subtracts `distance` from the loaded segment's length and registers the pad from End A. The file keeps the original values. Other binding families use `end` as written.
 
-When it builds a modified pad, the patcher records the curves within half the pad's length on either side of the marker location. In the native map editor, it checks those curves for pads in the active scene patch file, including after native Undo and Redo of a track edit. If the curves change, the patcher waits until two checks show the same curves, then rebuilds the pad at the same track location. Applying or removing a pad modification also rebuilds the pad if the recorded curves differ from the current track.
+When it builds a modified pad, the patcher records the curves within half the pad's length on either side of the marker location. In the native map editor, it checks those curves for pads in every scene patch file that it applied, including after native Undo and Redo of a track edit. If the curves change, the patcher waits until two checks show the same curves, then rebuilds the pad at the same track location. Applying or removing a pad modification also rebuilds the pad if the recorded curves differ from the current track.
 
 After a change, the patcher verifies the track-marker rules. It checks that the current mesh comes from the mod's location and the pad's current position, and that the culling sphere encloses it. If the game generated the pad before the patcher observed it, the patcher generates the same mesh once on the first application. Later applications leave the current geometry alone.
 

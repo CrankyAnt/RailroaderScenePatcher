@@ -131,7 +131,10 @@ internal sealed class StarterPlacementFamily : TrackMarkerFamily, IStarterPlacem
         }
         catch (Exception e)
         {
-            throw new StarterTrackException("The patcher couldn't trace the track for car placement: " + e.Message);
+            throw new StarterTrackException("The patcher couldn't trace the track for car placement: " + e.Message)
+            {
+                Unchecked = true,
+            };
         }
     }
 

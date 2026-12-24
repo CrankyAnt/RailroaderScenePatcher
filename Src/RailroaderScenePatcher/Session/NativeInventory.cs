@@ -45,12 +45,18 @@ internal sealed class NativeInventory : IInspectionScene
     internal static ReferenceScan? LastReferrers { get; private set; }
     readonly Func<bool>? locationSignAvailable;
     readonly Func<CrossingCoverageScene?>? coverageScene;
+    readonly Func<GameObject, StarterCutCheck>? starterCut;
+    readonly Func<GameObject, bool>? setsTrackLocation;
 
     internal NativeInventory(
         Func<bool>? locationSignAvailable = null,
-        Func<CrossingCoverageScene?>? coverageScene = null
+        Func<CrossingCoverageScene?>? coverageScene = null,
+        Func<GameObject, StarterCutCheck>? starterCut = null,
+        Func<GameObject, bool>? setsTrackLocation = null
     )
     {
+        this.starterCut = starterCut;
+        this.setsTrackLocation = setsTrackLocation;
         this.locationSignAvailable = locationSignAvailable;
         this.coverageScene = coverageScene;
     }
@@ -163,7 +169,7 @@ internal sealed class NativeInventory : IInspectionScene
         CrossingEquipmentWorld.InvalidateHolders();
         SceneObjectFamily.InvalidateStorage();
         SpawnPointFamily.InvalidateSetups();
-        var discovery = new Discovery(locationSignAvailable, coverageScene);
+        var discovery = new Discovery(locationSignAvailable, coverageScene, starterCut, setsTrackLocation);
         var walk = TrackMarkerFamily.ReferrerWalk(discovery.Record);
         NativeSceneObjects.RefreshPhotoMarkers();
         NativeSceneObjects.RefreshSeparateConstruction();
@@ -379,14 +385,23 @@ internal sealed class NativeInventory : IInspectionScene
         Component? lastOwner;
         TargetIdentity? lastOwnerIdentity;
 
-        internal Discovery(Func<bool>? locationSignAvailable, Func<CrossingCoverageScene?>? coverageScene)
+        internal Discovery(
+            Func<bool>? locationSignAvailable,
+            Func<CrossingCoverageScene?>? coverageScene,
+            Func<GameObject, StarterCutCheck>? starterCut,
+            Func<GameObject, bool>? setsTrackLocation
+        )
         {
+            StarterCut = starterCut;
+            SetsTrackLocation = setsTrackLocation;
             LocationSignAvailable = locationSignAvailable;
             CoverageScene = coverageScene;
         }
 
         internal Func<bool>? LocationSignAvailable { get; }
         internal Func<CrossingCoverageScene?>? CoverageScene { get; }
+        internal Func<GameObject, StarterCutCheck>? StarterCut { get; }
+        internal Func<GameObject, bool>? SetsTrackLocation { get; }
         internal Dictionary<UnityEngine.Object, List<HierarchyReference>> Incoming { get; } = new();
         internal Dictionary<UnityEngine.Object, List<HierarchyReference>> RuntimeHeld { get; } = new();
         internal Dictionary<GameObject, string> Culled { get; } = new();
@@ -697,7 +712,8 @@ internal sealed class NativeInventory : IInspectionScene
         readonly List<DetectionFault> detectionFaults = new();
         readonly List<InspectionFact> facts = new();
         bool enabled,
-            followsTrackGroup;
+            followsTrackGroup,
+            markerOffTrack;
         string[]? constructionIds;
         TrackLocation? markerLocation;
         double? markerSegmentLength;
@@ -839,6 +855,7 @@ internal sealed class NativeInventory : IInspectionScene
                     MarkerLocation = markerLocation,
                     MarkerId = markerId,
                     MarkerType = markerType,
+                    MarkerOffTrack = markerOffTrack,
                     MarkerLocationStatus = ReferenceReadout.Membership(markerLocation?.Segment, discovery.SegmentIds),
                     ConnectionReferences = connectionReferences,
                     DependencyReferences = dependencyReferences,
@@ -964,7 +981,7 @@ internal sealed class NativeInventory : IInspectionScene
                 markerBindings.Add(SceneObservation.MarkerIdBinding(id, kind));
                 var isPad = modFamily?.IsCrossingPad == true;
                 var reading = NativeSceneObjects.StarterReading(marker, kind, isPad);
-                var need = BindingRules.NeedAt(reading.Need, goPath);
+                var need = reading.Need;
                 if (reading.Note != null)
                 {
                     facts.Add(new InspectionFact(InspectionFactKind.CheckUnavailable, reading.Note));
@@ -973,7 +990,7 @@ internal sealed class NativeInventory : IInspectionScene
                 var follows = relative != null && TrackMarkerAccess.FollowsTrackGroup(relative);
                 var storedLocation = TrackMarkerAccess.SerializedLocation(marker);
                 markerLocation = StoredLocation(storedLocation);
-                markerSegmentLength = ReadMarkerLocation(storedLocation, need, follows, isPad);
+                markerSegmentLength = ReadMarkerLocation(markerLocation, need, follows, isPad);
                 setupReaders.AddRange(reading.Readers);
                 var registered = TrackMarkerFamily.RegistrationsOf(marker);
                 registrations = registered;
@@ -986,32 +1003,64 @@ internal sealed class NativeInventory : IInspectionScene
                 }
             });
 
-        double? ReadMarkerLocation(SerializableLocation location, BindingNeed need, bool followsGroup, bool pad)
+        double[]? LengthsOf(TrackLocation at) =>
+            discovery.SegmentIds == null ? null
+            : !discovery.SegmentIds.Contains(at.Segment) ? Array.Empty<double>()
+            : SegmentLength(at.Segment) is { } length ? new[] { length }
+            : null;
+
+        double? ReadMarkerLocation(TrackLocation at, BindingNeed need, bool followsGroup, bool pad)
         {
-            var segment = location.segmentId ?? "";
+            var segment = at.Segment;
+            var lengths = LengthsOf(at);
             var resolves =
                 String.IsNullOrWhiteSpace(segment) ? false
                 : discovery.SegmentIds == null ? (bool?)null
                 : discovery.SegmentIds.Contains(segment);
-            var length = pad && resolves == true ? SegmentLength(segment) : null;
+            var setByFile =
+                BindingRules.OffTrack(at, lengths, false)
+                && !BindingRules.OffTrack(at, lengths, true)
+                && (pad && ModObjects.Within(goPath) || discovery.SetsTrackLocation?.Invoke(go) == true);
+            markerOffTrack = BindingRules.OffTrack(at, lengths, setByFile);
+            var length = pad && lengths is { Length: 1 } ? lengths[0] : (double?)null;
             var values = new List<(string, string, FieldKind)>
             {
                 ("segment", segment, FieldKind.Segment),
-                ("end", Text(location.end), FieldKind.TrackEnd),
-                ("distance", Text(location.distance), FieldKind.Distance),
+                ("end", at.End.ToUpperInvariant(), FieldKind.TrackEnd),
+                ("distance", Text((float)at.Distance), FieldKind.Distance),
             };
             if (length != null)
                 values.Add(("segment length", Text(length.Value), FieldKind.Number));
             markerBindings.Add(ObservedBinding.Of("Marker", values.ToArray()));
             facts.Add(new InspectionFact(InspectionFactKind.MarkerSegment, segment, Flag(resolves)));
-            var problem = BindingRules.MarkerProblem(need, enabled, segment, resolves);
+            var problem = BindingRules.MarkerProblem(need, enabled, at, lengths, setByFile);
             if (problem != null)
                 problems.Add(problem);
-            var unavailable = BindingRules.Unknown(need, enabled, "Marker", segment, resolves, discovery.GraphError);
+            else if (need == BindingNeed.ReadAnyway && lengths != null)
+                CheckStarterCut();
+            var graphError = discovery.GraphError ?? "the length of the segment is unavailable";
+            var unavailable = BindingRules.Unknown(
+                need,
+                enabled,
+                "Marker",
+                segment,
+                lengths == null ? null : resolves,
+                graphError
+            );
             if (unavailable != null)
                 notes.Add(unavailable);
-            markerNote = BindingRules.Note(need, enabled, segment, resolves, followsGroup);
+            markerNote = BindingRules.Note(need, enabled, at, lengths, setByFile, followsGroup);
             return length;
+        }
+
+        void CheckStarterCut()
+        {
+            if (discovery.StarterCut?.Invoke(go) is not { } check)
+                return;
+            if (check.Problem is { } problem)
+                problems.Add(new InspectionProblem(problem, InspectionProblemKind.StarterCut, readsWhenDisabled: true));
+            if (check.Note is { } note)
+                notes.Add(note);
         }
 
         void ListMarkerReferences()
@@ -1051,10 +1100,19 @@ internal sealed class NativeInventory : IInspectionScene
 
         void CheckSpanEnd(SerializableLocation location, string role)
         {
-            var segment = location.segmentId ?? "";
+            var at = StoredLocation(location);
+            var segment = at.Segment;
+            var lengths = LengthsOf(at);
             var resolves = discovery.SegmentIds == null ? (bool?)null : discovery.SegmentIds.Contains(segment);
             facts.Add(new InspectionFact(InspectionFactKind.SpanEnd, role, segment, Flag(resolves)));
-            var problem = BindingRules.Problem(BindingNeed.Required, true, role, segment, resolves);
+            var problem = BindingRules.Problem(
+                BindingNeed.Required,
+                true,
+                role,
+                at,
+                lengths,
+                target is TrackSpan span && CrossingCoverageWorld.Owns(span)
+            );
             if (problem != null)
                 problems.Add(new InspectionProblem(problem, InspectionProblemKind.SpanBinding));
             var unavailable = BindingRules.Unknown(
@@ -1062,8 +1120,8 @@ internal sealed class NativeInventory : IInspectionScene
                 true,
                 role,
                 segment,
-                resolves,
-                discovery.GraphError
+                lengths == null ? null : resolves,
+                discovery.GraphError ?? "the length of the segment is unavailable"
             );
             if (unavailable != null)
                 notes.Add(unavailable);
@@ -1239,7 +1297,10 @@ internal sealed class NativeInventory : IInspectionScene
                                 span.id,
                                 StoredLocation(TrackMarkerAccess.SpanLower(span)),
                                 StoredLocation(TrackMarkerAccess.SpanUpper(span))
-                            );
+                            )
+                            {
+                                SetByFile = CrossingCoverageWorld.Owns(span),
+                            };
                         }
                         catch (Exception e)
                         {

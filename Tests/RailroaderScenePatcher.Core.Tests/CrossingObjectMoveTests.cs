@@ -310,6 +310,10 @@ static class CrossingObjectMoveTests
 
         public TrackPose? Pose;
 
+        public IReadOnlyList<double> SegmentLengths(string segment) => new[] { 1000.0 };
+
+        public bool HasNode(string node) => true;
+
         public TrackPose TrackPose(FollowAnchor anchor) => Pose ?? throw new NotSupportedException();
 
         public TrackLocation TrackAt(double[] position) => new TrackLocation("Nnew", "a", 20);

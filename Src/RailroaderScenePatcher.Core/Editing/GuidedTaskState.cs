@@ -36,7 +36,10 @@ internal sealed class GuidedTaskState
 {
     internal static bool OffersBindingRepair(IEnumerable<InspectionProblem> problems) =>
         problems.Any(problem =>
-            problem.Kind == InspectionProblemKind.MarkerBinding || problem.Kind == InspectionProblemKind.SpanBinding
+            problem.Kind
+                is InspectionProblemKind.MarkerBinding
+                    or InspectionProblemKind.MarkerDistance
+                    or InspectionProblemKind.SpanBinding
         );
 
     internal static readonly IReadOnlyList<GuidedTaskKind> Tasks = Array.AsReadOnly(

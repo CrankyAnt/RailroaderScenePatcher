@@ -22,6 +22,7 @@ public interface IModificationReadout
     bool IsChanged(TargetIdentity target);
     NotAppliedModification? NotApplied(TargetIdentity target);
     IReadOnlyList<string> Changes(TargetIdentity target, PositionName position = PositionName.Position);
+    IReadOnlyList<InspectionProblem> Problems(SceneObservation entry, TargetIdentity? group = null);
 }
 
 internal enum OutlinerFilter
@@ -156,10 +157,15 @@ internal sealed class InventoryPresentationState
     internal static Func<SceneObservation, bool> ChangedOrMade(Func<SceneObservation, bool>? changed, string? modId) =>
         entry => changed != null && changed(entry) || IsAdded(entry, modId);
 
-    internal static bool Passes(SceneObservation entry, OutlinerFilter filter, Func<SceneObservation, bool>? changed) =>
+    internal static bool Passes(
+        SceneObservation entry,
+        OutlinerFilter filter,
+        Func<SceneObservation, bool>? changed,
+        Func<SceneObservation, IReadOnlyList<InspectionProblem>>? problems = null
+    ) =>
         filter == OutlinerFilter.All
         || (
-            filter == OutlinerFilter.Problems ? entry.Problems.Count != 0
+            filter == OutlinerFilter.Problems ? (problems?.Invoke(entry) ?? entry.ProblemDetails).Count != 0
             : filter == OutlinerFilter.Disabled ? !entry.Enabled
             : changed != null && changed(entry)
         );
@@ -282,6 +288,12 @@ internal sealed class InventoryPresentationState
                         ? changes.NotApplied(group.Identity)
                         : null
                 );
+
+    internal static IReadOnlyList<InspectionProblem> Problems(
+        IModificationReadout? changes,
+        IReadOnlyList<SceneObservation>? entries,
+        SceneObservation entry
+    ) => changes?.Problems(entry, OutlinerGrouping.DissolvedGroupOf(entries, entry)?.Identity) ?? entry.ProblemDetails;
 
     internal static IReadOnlyList<string> ChangeLines(
         IModificationReadout? changes,

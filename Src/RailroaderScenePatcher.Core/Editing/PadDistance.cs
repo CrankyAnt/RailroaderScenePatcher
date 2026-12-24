@@ -33,7 +33,15 @@ public static class PadDistance
     public static TrackLocation FromEndA(TrackLocation location, double length) =>
         location.End != "b"
             ? location
-            : new TrackLocation(location.Segment, "a", Math.Round(length - location.Distance, Decimals));
+            : new TrackLocation(location.Segment, "a", Rounded(length - location.Distance, length));
+
+    static double Rounded(double fromA, double length)
+    {
+        var rounded = Math.Round(fromA, Decimals);
+        return TrackLocationRule.ReachesEnd(fromA, length) && !TrackLocationRule.ReachesEnd(rounded, length)
+            ? Math.Round(length, Decimals)
+            : rounded;
+    }
 
     public static TrackLocation Along(string segment, double fromA, double length) =>
         new TrackLocation(segment, "a", Math.Round(Math.Max(0, Math.Min(length, fromA)), Decimals));
@@ -59,10 +67,7 @@ public static class PadDistance
         if (
             entered != null
             && entered.Segment == id
-            && (entered.End == "a" || entered.End == "b")
-            && !Double.IsNaN(entered.Distance)
-            && entered.Distance >= 0
-            && entered.Distance <= length + TrackLocation.DistanceTolerance
+            && TrackLocationRule.Fault(entered, new[] { length }, TrackMargin.File) == TrackLocationFault.None
         )
             return entered;
         return new TrackLocation(id, "a", length / 2);
@@ -139,7 +144,9 @@ internal static class PadBindingWindow
         + ReferenceReadout.Id(ReferenceKind.Segment, segment, ReferenceStatus.Observed);
 
     static bool IsPadEndBOnSegment(string? end, double distance, double length) =>
-        end == "b" && distance >= 0 && distance <= length + 0.001;
+        end == "b"
+        && TrackLocationRule.Fault(new TrackLocation("", end, distance), new[] { length }, TrackMargin.File)
+            == TrackLocationFault.None;
 
     internal static string PadEndNote(IReadOnlyList<string>? fields, double? length)
     {

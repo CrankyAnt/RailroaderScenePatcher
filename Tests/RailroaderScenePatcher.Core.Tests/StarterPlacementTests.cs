@@ -28,6 +28,8 @@ static class StarterPlacementTests
         RetiredCars =  { "rr/ne-caboose01" },
         RetiredShedCars =  { "rr/xm-boxcar05" };
 
+    static readonly double[] SegmentLength = { 100 };
+
     static StarterSetups Setups() =>
         new StarterSetups(
             new[]
@@ -60,13 +62,17 @@ static class StarterPlacementTests
                     "Marker segment=" + segment + "; end=b; distance=45",
                 };
                 var reading = Setups.Reading(marker, "Generic", false);
-                var problem = BindingRules.Problem(reading.Need, enabled, "Marker", segment, resolves);
-                var problems = problem == null ? Array.Empty<string>() : new[] { problem };
-                var defects = BindingRules.Problems(
+                var problem = BindingRules.Problem(
+                    reading.Need,
                     enabled,
-                    problems,
-                    reading.Need == BindingNeed.ReadAnyway ? problems : Array.Empty<string>()
+                    "Marker",
+                    new TrackLocation(segment, "b", 45),
+                    resolves == null ? null
+                        : resolves.Value ? SegmentLength
+                        : Array.Empty<double>(),
+                    false
                 );
+                var defects = problem == null ? Array.Empty<string>() : new[] { problem };
                 yield return new SceneObservation(
                     marker,
                     new TargetIdentity(

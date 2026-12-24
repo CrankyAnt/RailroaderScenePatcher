@@ -6,6 +6,7 @@ using System.Linq;
 using Newtonsoft.Json.Linq;
 using RailroaderScenePatcher.Core.Editing;
 using RailroaderScenePatcher.Core.Families;
+using RailroaderScenePatcher.Core.Families.Crossings;
 using RailroaderScenePatcher.Core.PatchFiles;
 using RailroaderScenePatcher.Core.Runtime;
 using RailroaderScenePatcher.Core.Scene;
@@ -244,11 +245,15 @@ static class ModObjectMarkerTests
             return own.Length == 0 ? "none" : String.Join(",", own);
         }
 
-        public PatchEditingSession Session(out Store store, out NativeMapEditor editor)
+        public PatchEditingSession Session(
+            out Store store,
+            out NativeMapEditor editor,
+            string scenePatchFileKey = "author/pack"
+        )
         {
             store = new Store();
             editor = new NativeMapEditor();
-            var session = new PatchEditingSession(Engine, editor, store, LoadedMod.PatcherId, "author/pack");
+            var session = new PatchEditingSession(Engine, editor, store, LoadedMod.PatcherId, scenePatchFileKey);
             editor.Session = session;
             return session;
         }
@@ -275,9 +280,12 @@ static class ModObjectMarkerTests
             APlacedMarkerTakesAGeneratedIdWithTheSpPrefix(milepost);
             APlacedMarkerBindsToTheTrackTheGameFinds(milepost);
             AMarkerWithoutATrackStaysUnbound(milepost);
+            DetachRemovesTheBindingOfACopy(milepost);
+            ClearBindingOnAnUnderlyingCopyReturnsToThatModsBinding(milepost);
             SetReplacementMarkerIdChangesTheModObjectsId(milepost);
             AMarkerBuiltFromAnIdenticalInstanceKeepsItsOwnIdAndBinding(milepost);
         }
+        ClearBindingIsRefusedOnACopiedPadOnly();
         AMarkerPartIsDuplicatedBesideItsGroup();
         ACopyOfAnOriginMilepostIsNoOrigin();
         AMarkerModObjectNeedsAFreeMarkerIdOfItsOwn();
@@ -415,6 +423,107 @@ static class ModObjectMarkerTests
                 && world.Own(world.Source) == "Sjdl|a|10",
             "Unbound copy holds no binding or registration"
         );
+    }
+
+    static InspectionProblem? BindingProblem(FakeMarker marker) =>
+        BindingRules.MarkerProblem(
+            BindingRules.Need("Generic", false, false),
+            true,
+            new TrackLocation(marker.Segment ?? "", marker.End ?? "a", marker.Distance),
+            Array.Empty<double>(),
+            false
+        );
+
+    static void DetachRemovesTheBindingOfACopy(bool milepost)
+    {
+        var world = new World(milepost);
+        world.LayTrack();
+        var session = world.Session(out var store, out _);
+        var made = NotNull(
+            session
+                .PlaceModObject(world.Id(world.Path), new Placement(world.BesideTrack, Upright), null, null, Draws())
+                .Target
+        );
+        var refusal = session.ClearBindingRefusal(made);
+        Assert(
+            refusal?.Code == RefusalCode.AddedMarkerBinding,
+            Kind(milepost) + " copy can't clear its binding: " + refusal
+        );
+        var detached = session.Bind(made, MarkerBinding.Detached);
+        var copy = NotNull(world.Copy(made));
+        Assert(
+            detached.Applied
+                && copy.Segment == null
+                && world.Own(copy) == "none"
+                && BindingProblem(copy) == null
+                && session.ClearBindingRefusal(made) != null,
+            Kind(milepost) + " copy without a binding isn't a problem: " + detached.Error
+        );
+        session.BeginSave();
+        session.CompleteNativeSave();
+        var next = new World(milepost);
+        next.LayTrack();
+        var outcome = next.Engine.Apply(NotNull(store.Patch), "author/pack").Outcomes.Values.Single();
+        copy = NotNull(next.Copy(made));
+        Assert(
+            outcome.Applied && copy.Segment == null && BindingProblem(copy) == null,
+            Kind(milepost) + " copy stays detached after a reload: " + outcome.Error
+        );
+        Assert(session.Bind(world.Id(world.Path), MarkerBinding.Detached).Applied, "Detach the original");
+        Assert(session.ClearBindingRefusal(world.Id(world.Path)) == null, "The original can clear its binding");
+    }
+
+    static void ClearBindingOnAnUnderlyingCopyReturnsToThatModsBinding(bool milepost)
+    {
+        var world = new World(milepost);
+        world.LayTrack();
+        var session = world.Session(out var store, out _, LayeredMap.Underlying);
+        var made = NotNull(
+            session
+                .PlaceModObject(world.Id(world.Path), new Placement(world.BesideTrack, Upright), null, null, Draws())
+                .Target
+        );
+        session.BeginSave();
+        session.CompleteNativeSave();
+        var next = new World(milepost);
+        next.LayTrack();
+        var map = new LayeredMap(next.Scene, NotNull(store.Patch), Doc());
+        var copy = NotNull(next.Copy(made));
+        Assert(
+            copy.Segment == "S9sc" && map.Session.ClearBindingRefusal(made)?.Code == RefusalCode.NoBindingToClear,
+            "No binding to clear yet"
+        );
+        Assert(map.Session.Bind(made, MarkerBinding.Detached).Applied, "Detach an underlying mod's copy");
+        Assert(copy.Segment == null && map.Session.ClearBindingRefusal(made) == null, "The binding can be cleared");
+        Assert(
+            map.Session.Bind(made, null).Applied && next.Own(copy) == "S9sc|a|20" && map.Entries.Count == 0,
+            Kind(milepost) + " copy returns to the underlying mod's binding: " + next.Own(copy)
+        );
+    }
+
+    static void ClearBindingIsRefusedOnACopiedPadOnly()
+    {
+        var root = ModObjects.Path("World/Pad", "author/pack", "copy");
+        foreach (var (path, source, refused) in new[] { (root, true, true), (root + "/Pad", false, false) })
+        {
+            var pad = new TargetIdentity(Scene, path, MarkerComponent, CrossingPadScene.Structure);
+            var map = new LayeredMap(
+                UnderlyingModTests.PadWorld().Scene,
+                null,
+                Doc(
+                    "\"m\":{\"target\":"
+                        + LayeredMap.TargetJson(pad)
+                        + (source ? ",\"source\":{}" : "")
+                        + ",\"relationships\":{\"trackMarker\":{\"segment\":\"S9sc\",\"end\":\"a\",\"distance\":5}}"
+                        + ",\"dependsOn\":[]}"
+                )
+            );
+            var refusal = map.Session.ClearBindingRefusal(pad);
+            Assert(
+                refusal?.Code == (refused ? RefusalCode.AddedPadBinding : null),
+                "Clear binding on the pad " + path + ": " + refusal
+            );
+        }
     }
 
     static void SetReplacementMarkerIdChangesTheModObjectsId(bool milepost)

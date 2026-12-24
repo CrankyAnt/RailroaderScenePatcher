@@ -422,12 +422,17 @@ internal sealed class ModObjectWorld : ModObjectHost
     {
         var world = PadWorld ?? throw new InvalidOperationException(ModObjects.Unavailable);
         var lengths = world.SegmentLengths(location.Segment);
-        if (lengths.Count != 1 || location.Distance > lengths[0] + 0.001)
+        if (TrackLocationRule.Problem(location, lengths) is { } problem)
             throw new InvalidOperationException(
-                "The patcher can't place the crossing pad at its saved track location. In the scene patch file, use a unique segment ID from the map and a distance within that segment."
+                "The patcher can't place the crossing pad at its saved track location: "
+                    + problem
+                    + ". In the scene patch file, use a unique segment ID from the map and a distance within that segment."
             );
         var fromA = location.End == "a" ? location.Distance : lengths[0] - location.Distance;
-        world.SetLocation(pad, PadDistance.Along(location.Segment, fromA, lengths[0]));
+        world.SetLocation(
+            pad,
+            TrackLocationRule.InGame(PadDistance.Along(location.Segment, fromA, lengths[0]), lengths)
+        );
     }
 
     public override string? BuildOf(object source)

@@ -632,6 +632,10 @@ static class ChildObjectTests
     {
         public TrackPose Pose = new TrackPose(new[] { 1125.0, 10, 30 }, Identity);
 
+        public IReadOnlyList<double> SegmentLengths(string segment) => new[] { 1000.0 };
+
+        public bool HasNode(string node) => true;
+
         public TrackPose TrackPose(FollowAnchor anchor) => Pose;
 
         public TrackLocation? TrackAt(double[] position) => null;

@@ -96,7 +96,9 @@ public abstract class SceneTargetHandler
 
     public virtual TrackLocation StoredBinding(object target, TrackLocation location) => location;
 
-    internal virtual string? UnresolvedTrack(object target, TrackLocation location) => null;
+    internal virtual TrackLocation? UnregisteredBinding(object target) => null;
+
+    internal virtual IReadOnlyList<double>? SegmentLengths(object target, string segment) => null;
 
     public virtual bool SupportsSeparatePart => false;
     public virtual bool SupportsConstructionSegments => false;

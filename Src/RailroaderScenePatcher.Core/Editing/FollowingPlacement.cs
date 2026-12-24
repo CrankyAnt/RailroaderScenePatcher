@@ -129,6 +129,8 @@ public sealed class FollowingPlacement
 
 public interface ITrackPoseScene
 {
+    IReadOnlyList<double> SegmentLengths(string segment);
+    bool HasNode(string node);
     TrackPose TrackPose(FollowAnchor anchor);
     TrackLocation? TrackAt(double[] position);
 }
