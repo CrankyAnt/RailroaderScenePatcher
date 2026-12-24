@@ -37,3 +37,12 @@ Testing and profiling helpers under `Tools/`; keys in parentheses toggle a windo
 
 - **GameTestRuns** finds the `Runs` folder for every `Request-*.ps1` from `-RunsRoot` or `GAMETEST_DATAROOT`.
 - **ProbeTargetCheck** fails a PerformanceProbe build unless every patcher target resolves to one method.
+
+## Release package
+
+- **ReleasePackage** builds and checks `RailroaderScenePatcher.zip`. It needs PowerShell 7 and a clean checkout.
+  - `Build-ReleasePackage.ps1 -GameManaged <Railroader_Data/Managed> [-OutputDirectory <folder>]` builds the ZIP and prints its SHA-256. The default folder is `RailroaderScenePatcherRelease` in the temporary folder.
+  - The list under `archives` in `.github/ci-config.yml` is the only list of files in the ZIP. A file that the build adds or drops fails the check until that list follows.
+  - `Update-ReleaseNotes.ps1 -Version <version>` copies that version's entry in `CHANGELOG.md` to `.github/release-notes.md`, the body of the release. Run it after each change of the entry and commit both files.
+  - `verify-release.sh <folder> <tag>` runs the checks that CI runs before publication, on a ZIP in that folder.
+  - A new Harmony version can merge other code: compare `Harmony-merged-code.txt` with it.

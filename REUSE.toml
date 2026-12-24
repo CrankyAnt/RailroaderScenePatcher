@@ -7,3 +7,15 @@ version = 1
 path = ["**"]
 SPDX-FileCopyrightText = "2026 CrankyAnt"
 SPDX-License-Identifier = "MIT"
+
+[[annotations]]
+path = ["Tools/ReleasePackage/Harmony-merged-code.txt"]
+precedence = "override"
+SPDX-FileCopyrightText = [
+  "2015 - 2020 0x0ade",
+  "2008 - 2015 Jb Evain",
+  "2008 - 2011 Novell, Inc.",
+  "2018-present iced project and contributors",
+  ".NET Foundation and Contributors",
+]
+SPDX-License-Identifier = "MIT"
