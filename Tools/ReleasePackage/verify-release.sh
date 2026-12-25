@@ -7,7 +7,9 @@ set -euo pipefail
 
 files=$1
 tag=${2:-$(jq -er .inputs.tag "$GITHUB_EVENT_PATH")}
+version=${tag#beta-}
+version=${version#v}
 tools=$(dirname -- "${BASH_SOURCE[0]}")
 
-pwsh -NoProfile -File "$tools/Test-ReleasePackage.ps1" -Zip "$files/RailroaderScenePatcher.zip" -Version "${tag#v}"
-pwsh -NoProfile -File "$tools/Update-ReleaseNotes.ps1" -Version "${tag#v}" -Check
+pwsh -NoProfile -File "$tools/Test-ReleasePackage.ps1" -Zip "$files/RailroaderScenePatcher.zip" -Version "$version"
+pwsh -NoProfile -File "$tools/Update-ReleaseNotes.ps1" -Version "$version" -Check

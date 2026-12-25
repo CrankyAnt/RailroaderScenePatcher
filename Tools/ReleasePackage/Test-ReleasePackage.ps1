@@ -22,7 +22,7 @@ $problems = [Collections.Generic.List[string]]::new()
 $archive = [IO.Compression.ZipFile]::OpenRead($zipPath)
 try {
     $names = @($archive.Entries | ForEach-Object FullName)
-    foreach ($difference in Compare-Object $declared $names -CaseSensitive) {
+    foreach ($difference in Compare-Object ($declared | Select-Object -Unique) $names -CaseSensitive) {
         $problems.Add(($difference.SideIndicator -eq '=>' ? 'undeclared file: ' : 'missing file: ') + $difference.InputObject)
     }
     foreach ($entry in $archive.Entries) {

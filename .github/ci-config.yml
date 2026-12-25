@@ -56,6 +56,27 @@ parts:
           claims:
             - loads-and-applies-scene-patch
           verifier: Tools/ReleasePackage/verify-release.sh
+      - name: beta
+        tags: ["beta-v*"]
+        title: "Scene Patcher {tag}"
+        notes: .github/release-notes.md
+        prerelease: true
+        local-build:
+          files:
+            - RailroaderScenePatcher.zip
+          archives:
+            RailroaderScenePatcher.zip:
+              - RailroaderScenePatcher/0Harmony.dll
+              - RailroaderScenePatcher/Icons/SceneWrench.png
+              - RailroaderScenePatcher/Info.json
+              - RailroaderScenePatcher/LICENSE.md
+              - RailroaderScenePatcher/Licenses/Harmony-merged-code.txt
+              - RailroaderScenePatcher/Licenses/Harmony.txt
+              - RailroaderScenePatcher/RailroaderScenePatcher.Core.dll
+              - RailroaderScenePatcher/RailroaderScenePatcher.dll
+          claims:
+            - loads-and-applies-scene-patch
+          verifier: Tools/ReleasePackage/verify-release.sh
 dependabot:
   nuget:
     - /Src/RailroaderScenePatcher

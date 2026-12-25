@@ -43,7 +43,8 @@ Testing and profiling helpers under `Tools/`; keys in parentheses toggle a windo
 
 - **ReleasePackage** builds and checks `RailroaderScenePatcher.zip`. It needs PowerShell 7 and a clean checkout.
   - `Build-ReleasePackage.ps1 -GameManaged <Railroader_Data/Managed> [-OutputDirectory <folder>]` builds the ZIP and prints its SHA-256. The default folder is `RailroaderScenePatcherRelease` in the temporary folder.
-  - The list under `archives` in `.github/ci-config.yml` is the only list of files in the ZIP. A file that the build adds or drops fails the check until that list follows.
+  - The lists under `archives` in `.github/ci-config.yml` name the files in the ZIP. The release kinds `stable` and `beta` hold the same list. A file that the build adds or drops fails the check until both lists follow.
   - `Update-ReleaseNotes.ps1 -Version <version>` copies that version's entry in `CHANGELOG.md` to `.github/release-notes.md`, the body of the release. Run it after each change of the entry and commit both files.
+  - The tag `v<version>` publishes a stable release. The tag `beta-v<version>` publishes a beta as a prerelease on GitHub, which doesn't become the latest release. Each release, stable or beta, takes the next higher `major.minor.patch` number, because the game doesn't read a version such as `1.1.1-beta`.
   - `verify-release.sh <folder> <tag>` runs the checks that CI runs before publication, on a ZIP in that folder.
   - A new Harmony version can merge other code: compare `Harmony-merged-code.txt` with it.
