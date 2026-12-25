@@ -1012,7 +1012,7 @@ static class PatchEditingTests
     static void InterruptedFileWritesKeepThePreviousFile()
     {
         string Info(string minimum) =>
-            new Store().Info.Replace(
+            Store.UnlistedInfo.Replace(
                 "\"rr/game >=0.6.3\"",
                 "\"rr/game >=0.6.3\",\"crankyant/scene-patcher >=" + minimum + "\""
             );
@@ -1121,7 +1121,7 @@ static class PatchEditingTests
     static void ReplacementIsRetriedOnlyWhileTheFileIsHeld()
     {
         var saved = Doc(Mod("move-p", "p", Fixed(112)));
-        var info = new Store().Info.Replace(
+        var info = Store.UnlistedInfo.Replace(
             "\"rr/game >=0.6.3\"",
             "\"rr/game >=0.6.3\",\"crankyant/scene-patcher >=0.0.1\""
         );

@@ -171,12 +171,7 @@ class Store : IStorage
         "\"rr/game >=0.6.3\"",
         "\"rr/game >=0.6.3\",\"crankyant/scene-patcher >=0.5.0\""
     );
-    string? info;
-    public string Info
-    {
-        get => info ?? (Patch == null ? UnlistedInfo : ListedInfo);
-        set => info = value;
-    }
+    public string Info = ListedInfo;
     public bool FailPatch,
         FailInfo,
         FailRead,
