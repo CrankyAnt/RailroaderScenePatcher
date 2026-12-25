@@ -1635,30 +1635,17 @@ public sealed class PatchEditingSession : IPlacementEditor, IModificationReadout
         if (refused != null)
         {
             scenePatchFile = null;
-            try
-            {
-                storage.ReadModInfo();
-            }
-            catch (Exception)
-            {
-                blockedState = "The edited mod's Info.json cannot be read" + PatchFileVersionAndRecovery.MetadataState;
-                return;
-            }
-            versionRecovery.ScenePatchFileProblem = true;
             blockedState = ScenePatchFile.WithoutFinalPeriod(refused) + PatchFileVersionAndRecovery.ProtectedState;
-            blockedKind = RefusalKind.ProtectedFile;
         }
     }
 
     string? blockedState;
     public string? Blocked =>
-        blockedState == null ? null
-        : blockedKind == RefusalKind.ProtectedFile ? blockedState + PatchFileVersionAndRecovery.ProtectedGuidance
-        : blockedState + PatchFileVersionAndRecovery.MetadataGuidance;
+        blockedState == null ? null : blockedState + PatchFileVersionAndRecovery.ProtectedGuidance;
     public string? BlockedState => blockedState;
-    RefusalKind blockedKind;
 
-    RefusalKindException BlockedRefusal() => new RefusalKindException(blockedKind, Blocked ?? "Editing is unavailable");
+    RefusalKindException BlockedRefusal() =>
+        new RefusalKindException(RefusalKind.ProtectedFile, Blocked ?? "Editing is unavailable");
 
     ScenePatchFile Editable => scenePatchFile ?? throw BlockedRefusal();
 

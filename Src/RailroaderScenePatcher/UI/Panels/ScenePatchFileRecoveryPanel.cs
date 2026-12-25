@@ -307,6 +307,7 @@ internal sealed class ScenePatchFileRecoveryPanel(
             session.ReadPlacement();
             feedback.Report(RecoveryPlace, FilePanelState.RereadCompleted(current.LastReread));
         }
+        session.VersionChanged();
         try
         {
             attachment()?.RefreshChrome();
