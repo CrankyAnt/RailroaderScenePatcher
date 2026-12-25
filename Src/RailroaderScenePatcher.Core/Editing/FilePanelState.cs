@@ -13,7 +13,8 @@ internal readonly struct FilePanelSnapshot(
     FileVersionState versionState,
     string? observedVersion,
     bool versionFileMissing,
-    string? backupPreview
+    string? backupPreview,
+    RequirementProblem requirement
 )
 {
     internal bool HasImport => hasImport;
@@ -21,6 +22,7 @@ internal readonly struct FilePanelSnapshot(
     internal string? ObservedVersion => observedVersion;
     internal bool VersionFileMissing => versionFileMissing;
     internal string? BackupPreview => backupPreview;
+    internal RequirementProblem Requirement => requirement;
 }
 
 internal readonly struct WindowLock(FilePanelState.Kind file, bool duplicate)
@@ -40,6 +42,8 @@ internal static class FilePanelState
         VersionChoice,
         Repair,
         Import,
+        MissingRequirement,
+        UnreadableInfo,
     }
 
     internal static Kind Of(FilePanelSnapshot? snapshot) =>
@@ -47,6 +51,8 @@ internal static class FilePanelState
         : snapshot.Value.HasImport ? Kind.Import
         : snapshot.Value.VersionState == FileVersionState.Changed ? Kind.VersionChoice
         : snapshot.Value.VersionState == FileVersionState.Repair ? Kind.Repair
+        : snapshot.Value.Requirement == RequirementProblem.Missing ? Kind.MissingRequirement
+        : snapshot.Value.Requirement == RequirementProblem.Unreadable ? Kind.UnreadableInfo
         : Kind.None;
 
     internal static string? LateRefusal(Kind drawnFor, string? drawnVersion, FilePanelSnapshot? snapshot) =>
@@ -61,6 +67,8 @@ internal static class FilePanelState
         kind == Kind.VersionChoice ? "Version choice"
         : kind == Kind.Repair ? "Repair"
         : kind == Kind.Import ? "Import"
+        : kind == Kind.MissingRequirement ? "Scene Patcher isn't a required mod"
+        : kind == Kind.UnreadableInfo ? "Info.json can't be read"
         : null;
 
     internal static string Reason(Kind kind) =>
@@ -70,8 +78,17 @@ internal static class FilePanelState
             Kind.Repair =>
                 "Correct the scene patch file outside Scene Patcher, or click Keep editor version in the Repair panel.",
             Kind.Import => "Complete or cancel Import first.",
+            Kind.MissingRequirement => "Click Restore requirement to continue editing.",
+            Kind.UnreadableInfo => "Correct Info.json outside Scene Patcher.",
             _ => throw new ArgumentOutOfRangeException(nameof(kind), kind, "An unlocked file panel has no lock reason"),
         };
+
+    internal const string RequirementMissing =
+        "Info.json no longer lists Scene Patcher as a required mod. Players won't see any of the changes you made with Scene Patcher.";
+    internal const string RequirementChoices =
+        "To continue editing, click <b>Restore requirement</b>. To stop using Scene Patcher, restore the requirement, and then remove all modifications.";
+    internal const string InfoUnreadable =
+        "Scene Patcher can't check whether Info.json lists it as a required mod. To continue editing, correct Info.json outside Scene Patcher.";
 
     internal const string UseFile = "Use file version",
         KeepEditor = "Keep editor version",

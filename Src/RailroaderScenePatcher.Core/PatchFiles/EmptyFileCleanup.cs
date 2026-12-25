@@ -16,7 +16,7 @@ public enum EmptyFileChoice
     Cancel,
 }
 
-internal sealed class EmptyFileCleanupCoordinator(IStorage storage, string patcherId)
+internal sealed class EmptyFileCleanupCoordinator(IStorage storage, PatcherRequirement requirement)
 {
     sealed class EmptyFileRemoval
     {
@@ -222,117 +222,86 @@ internal sealed class EmptyFileCleanupCoordinator(IStorage storage, string patch
             emptyFileRemoval.Cancelled = true;
     }
 
-    internal readonly struct CleanupDeleteResult(bool cancelledByExternalChange, bool fileDeleted, bool clearSavedText)
+    internal readonly struct CleanupResult(bool cancelledByExternalChange, bool fileDeleted, bool requirementRemoved)
     {
         internal bool CancelledByExternalChange => cancelledByExternalChange;
         internal bool FileDeleted => fileDeleted;
-        internal bool ClearSavedText => clearSavedText;
+        internal bool RequirementRemoved => requirementRemoved;
     }
 
-    internal readonly struct CleanupMetadataResult(bool written, string? nextInfoText)
-    {
-        internal bool Written => written;
-        internal string? NextInfoText => nextInfoText;
-    }
-
-    internal CleanupDeleteResult DeleteEmptyFile(
+    internal CleanupResult RemoveFileAndRequirement(
         int modificationCount,
-        string? infoText,
         bool hasDiskFile,
         Func<string?, bool> changedOutside
     )
     {
-        if (!HasPending(modificationCount) || deletedForCleanup)
-            return default;
         try
         {
-            var fresh = ReadCleanupInfo();
-            if (String.Equals(infoText, fresh, StringComparison.Ordinal))
-                DependencyMetadata.Remove(fresh, patcherId, out _);
             CancelIfFileChanged(modificationCount, storage.ReadScenePatchFile(), changedOutside);
-            if (!HasPending(modificationCount))
-                return new CleanupDeleteResult(
-                    cancelledByExternalChange: true,
-                    fileDeleted: false,
-                    clearSavedText: false
-                );
-            if (hasDiskFile)
-                storage.DeleteScenePatchFile();
-            deletedForCleanup = hasDiskFile;
-            return new CleanupDeleteResult(
-                cancelledByExternalChange: false,
-                fileDeleted: hasDiskFile,
-                clearSavedText: true
-            );
         }
         catch (Exception e)
         {
-            throw new InvalidOperationException(
-                "The patcher couldn't remove the scene patch file. " + PatcherLog.Reason(e),
-                e
-            );
+            throw FileNotRemoved(e);
         }
-    }
-
-    internal CleanupMetadataResult RemoveCleanupDependency(int modificationCount, string? infoText)
-    {
         if (!HasPending(modificationCount))
-            return default;
+            return new CleanupResult(cancelledByExternalChange: true, fileDeleted: false, requirementRemoved: false);
+        string? removed;
         try
         {
-            var fresh = ReadCleanupInfo();
-            var wrote = false;
-            string? nextInfo = null;
-            if (String.Equals(infoText, fresh, StringComparison.Ordinal))
+            removed = requirement.Remove();
+        }
+        catch (Exception e)
+        {
+            throw new InvalidOperationException(RequirementNotRemoved + PatcherLog.Reason(e), e);
+        }
+        if (hasDiskFile)
+        {
+            try
             {
-                var next = DependencyMetadata.Remove(fresh, patcherId, out var removed);
-                if (next != null)
-                {
-                    storage.WriteModInfo(next);
-                    nextInfo = next;
-                    removedDependency = removed;
-                    wrote = true;
-                }
+                storage.DeleteScenePatchFile();
             }
-            if (emptyFileRemoval != null)
-                emptyFileRemoval.Completed = true;
-            return new CleanupMetadataResult(wrote, nextInfo);
+            catch (Exception e)
+            {
+                if (removed != null)
+                    PutBack(removed);
+                throw FileNotRemoved(e);
+            }
+            deletedForCleanup = true;
         }
-        catch (Exception e)
-        {
-            throw new InvalidOperationException(
-                "The patcher couldn't remove the Scene Patcher dependency. " + PatcherLog.Reason(e),
-                e
-            );
-        }
+        removedDependency = removed ?? removedDependency;
+        if (emptyFileRemoval != null)
+            emptyFileRemoval.Completed = true;
+        return new CleanupResult(
+            cancelledByExternalChange: false,
+            fileDeleted: hasDiskFile,
+            requirementRemoved: removed != null
+        );
     }
 
-    string? ReadCleanupInfo()
+    static InvalidOperationException FileNotRemoved(Exception e) =>
+        new("The patcher couldn't remove the scene patch file. " + PatcherLog.Reason(e), e);
+
+    internal const string RequirementNotRemoved = "The patcher couldn't remove the Scene Patcher dependency. ";
+
+    void PutBack(string removed)
     {
         try
         {
-            return storage.ReadModInfo();
+            requirement.Restore(removed);
         }
         catch (Exception e)
-            when (e is System.IO.IOException
-                || e is System.Text.DecoderFallbackException
-                || e is UnauthorizedAccessException
-            )
         {
-            return null;
+            PatcherLog.Warning("The patcher couldn't restore the Scene Patcher dependency.", e);
         }
     }
 
-    internal CleanupMetadataResult RestoreDependency(string removed)
+    internal bool RestoreDependency(string removed)
     {
         try
         {
-            var fresh = storage.ReadModInfo();
-            var next = DependencyMetadata.Restore(fresh, patcherId, removed);
-            if (next != null)
-                storage.WriteModInfo(next);
+            var written = requirement.Restore(removed);
             removedDependency = null;
-            return new CleanupMetadataResult(next != null, next ?? fresh);
+            return written;
         }
         catch (Exception e)
         {

@@ -631,7 +631,7 @@ internal sealed class PatchFileVersionAndRecovery(PatchEngine engine, IStorage s
         bool isBlocked,
         bool hasDocument,
         bool hasMapEdits,
-        Action<ScenePatchFile, string, string?> adoptRecovered
+        Action<ScenePatchFile, string> adoptRecovered
     )
     {
         var outcome = new Outcome();
@@ -663,10 +663,9 @@ internal sealed class PatchFileVersionAndRecovery(PatchEngine engine, IStorage s
                     ScenePatchFile.WithoutFinalPeriod(refusal) + ". The scene patch file stays protected."
                 );
             }
-            string? metadata;
             try
             {
-                metadata = storage.ReadModInfo();
+                storage.ReadModInfo();
             }
             catch (Exception e)
             {
@@ -674,7 +673,7 @@ internal sealed class PatchFileVersionAndRecovery(PatchEngine engine, IStorage s
                 PatcherLog.Debug(() => "Reading Info.json: " + PatcherLog.Reason(e));
                 throw new FileRefusal("Correct Info.json and click Read again.");
             }
-            adoptRecovered(loaded, text, metadata);
+            adoptRecovered(loaded, text);
             LastReread = engine.Apply(text, scenePatchFileKey);
             outcome.Applied = true;
         }

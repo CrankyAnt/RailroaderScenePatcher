@@ -4,9 +4,11 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
+using AssetPack.Common;
 using Game;
 using Model.Database;
 using Model.Definition.Data;
+using RailroaderScenePatcher.Core.Editing;
 using RailroaderScenePatcher.Core.PatchFiles;
 using RailroaderScenePatcher.Core.Runtime;
 
@@ -24,7 +26,34 @@ internal static class ModScenePatchFiles
         var root = ActiveRoot();
         if (root == null || !Directory.Exists(root))
             throw new InvalidOperationException("The patcher couldn't find a writable folder for the edited mod");
-        return new ModStorage(root, null, text => Written?.Invoke(text));
+        return new ModStorage(
+            root,
+            null,
+            text => Written?.Invoke(text),
+            infoWritten: info => UpdateGameRequirement(root, DependencyMetadata.Entry(info, PatcherId))
+        );
+    }
+
+    static void UpdateGameRequirement(string root, string? requirement)
+    {
+        var packs = AssetPackManager.Shared?.OrderedPacks
+            ?? throw new InvalidOperationException("Load order unavailable");
+        var info = packs
+            .FirstOrDefault(pack =>
+                String.Equals(Path.GetFullPath(pack.Store.BasePath), root, StringComparison.OrdinalIgnoreCase)
+            )
+            ?.Info;
+        if (info == null)
+            throw new InvalidOperationException("The game has no details of the edited mod");
+        if (requirement == null && info.Dependencies?.Required == null)
+            return;
+        info.Dependencies ??= new AssetPackDependencies();
+        var required = info.Dependencies.Required ??= new List<string>();
+        static bool NamesPatcher(string entry) => LoadedMod.RequiredIds(new[] { entry }).Contains(PatcherId);
+        var index = required.FindIndex(NamesPatcher);
+        required.RemoveAll(NamesPatcher);
+        if (requirement != null)
+            required.Insert(index < 0 ? required.Count : index, requirement);
     }
 
     internal static string[] MapIds()
@@ -183,12 +212,16 @@ internal static class ModScenePatchFiles
                     continue;
                 if (String.IsNullOrWhiteSpace(identifier))
                     throw new InvalidOperationException("Mod identifier unavailable");
-                string info,
-                    json;
+                string? info = null;
+                string json;
                 try
                 {
-                    info = ReadUtf8(Path.Combine(root, "Info.json"));
                     json = ReadUtf8(path);
+                    try
+                    {
+                        info = ReadUtf8(Path.Combine(root, "Info.json"));
+                    }
+                    catch (Exception) when (editTarget) { }
                 }
                 catch (Exception e)
                 {

@@ -128,6 +128,10 @@ static class MultipleModTests
             editedElsewhere.Rows.Count == 0 && undeclared.X == 7,
             "Edit target map mismatch emits no load diagnostic"
         );
+        Check(
+            LoadedMod.Read("e/edited", "{broken", Doc(Move("m", "declared", 9)), editTarget: true).Applicable,
+            "The edited mod's modifications apply with an unreadable Info.json"
+        );
         var unreadable = LoadedMod.Read("f/broken", "{broken", Doc(Move("m", "declared", 9)));
         Check(unreadable.Error != null && !unreadable.Applicable, "Unreadable metadata marks mod inapplicable");
     }

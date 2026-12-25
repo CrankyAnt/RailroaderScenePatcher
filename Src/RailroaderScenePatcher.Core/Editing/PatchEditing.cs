@@ -270,10 +270,34 @@ internal static class DependencyMetadata
         }
     }
 
+    internal static bool Lists(string? info, string modId)
+    {
+        if (info == null)
+            throw new SaveRefusalException(MissingInfo);
+        JObject root;
+        try
+        {
+            root = JObject.Parse(info);
+        }
+        catch (JsonException e)
+        {
+            throw new SaveRefusalException(UnreadableInfo + e.Message);
+        }
+        var required = (root["dependencies"] as JObject)?["required"] as JArray;
+        return LoadedMod
+            .RequiredIds(required?.Where(entry => entry.Type == JTokenType.String).Select(entry => (string?)entry))
+            .Contains(modId);
+    }
+
+    internal static string? Entry(string info, string modId) => Find(ExistingRequired(Read(info)), modId)?.Text;
+
+    const string MissingInfo = "The mod's Info.json is missing",
+        UnreadableInfo = "The mod's Info.json is unreadable: ";
+
     static PreservingJson Read(string? info)
     {
         if (info == null)
-            throw new SaveRefusalException("The mod's Info.json is missing");
+            throw new SaveRefusalException(MissingInfo);
         PreservingJson json;
         try
         {
@@ -281,7 +305,7 @@ internal static class DependencyMetadata
         }
         catch (Exception e) when (e is JsonException || e is ArgumentException)
         {
-            throw new SaveRefusalException("The mod's Info.json is unreadable: " + e.Message);
+            throw new SaveRefusalException(UnreadableInfo + e.Message);
         }
         if (!(json.Root is JObject) || !json.Exact)
             throw new SaveRefusalException("The mod's Info.json cannot be rewritten without changing its content");
@@ -330,8 +354,6 @@ internal static class DependencyMetadata
     internal static string? Remove(string? info, string modId, out string? removed)
     {
         removed = null;
-        if (info == null)
-            return null;
         var json = Read(info);
         if (Find(ExistingRequired(json), modId) is not { } entry)
             return null;
@@ -435,6 +457,7 @@ public sealed class PatchEditingSession : IPlacementEditor, IModificationReadout
     readonly PatchFileVersionAndRecovery versionRecovery;
     readonly PatchImportCoordinator imports;
     readonly EmptyFileCleanupCoordinator cleanup;
+    readonly PatcherRequirement requirement;
     bool historyExecuting,
         alignNativeCleanPending;
     readonly ConditionalWeakTable<Action, Action<StepEffect>> patchActions =
@@ -442,8 +465,7 @@ public sealed class PatchEditingSession : IPlacementEditor, IModificationReadout
     long savedNativeIdentity;
     ScenePatchFile? scenePatchFile;
     readonly List<string> written = new List<string>();
-    string? diskText,
-        info;
+    string? diskText;
     JToken? saved;
     (ScenePatchFile File, int Version)? compared;
     bool differs;
@@ -527,8 +549,8 @@ public sealed class PatchEditingSession : IPlacementEditor, IModificationReadout
     public string? VersionMessage => versionRecovery.VersionMessage;
     public bool VersionFileMissing => versionRecovery.VersionFileMissing;
     public ScenePatchFileResult? LastVersionApplication => versionRecovery.LastVersionApplication;
-    public bool CanSaveForReload => versionRecovery.CanSaveForReload;
-    public string? SaveRefusal => versionRecovery.SaveRefusal;
+    public bool CanSaveForReload => versionRecovery.CanSaveForReload && RequirementProblem == RequirementProblem.None;
+    public string? SaveRefusal => versionRecovery.SaveRefusal ?? RequirementRefusal;
     public string? BackupPreview => versionRecovery.BackupPreview;
     public bool CanStartFresh => versionRecovery.CanStartFresh(Blocked != null, scenePatchFile != null);
     public IReadOnlyList<ScenePatchFileDiagnostic> ScenePatchFileDiagnostics =>
@@ -546,6 +568,52 @@ public sealed class PatchEditingSession : IPlacementEditor, IModificationReadout
     public ScenePatchFileResult? LastReread => versionRecovery.LastReread;
     public string? LastBackup => versionRecovery.LastBackup;
     public bool FreshStartPending => versionRecovery.FreshStartPending;
+
+    public RequirementProblem RequirementProblem =>
+        versionRecovery.CanSaveForReload && Import == null ? requirement.Problem : RequirementProblem.None;
+
+    internal const string RestoreRequirementLabel = "Restore requirement";
+    string? RequirementRefusal =>
+        RequirementProblem switch
+        {
+            RequirementProblem.Missing => "Info.json no longer lists Scene Patcher as a required mod. Click "
+                + RestoreRequirementLabel
+                + " in Scene Patcher.",
+            RequirementProblem.Unreadable => ScenePatchFile.WithoutFinalPeriod(requirement.UnreadableReason)
+                + ". Correct Info.json outside Scene Patcher.",
+            _ => null,
+        };
+    internal string? InfoUnreadableReason => requirement.UnreadableReason;
+
+    public Outcome RestoreRequirement()
+    {
+        var outcome = new Outcome();
+        try
+        {
+            requirement.Raise(MinimumPatcherVersion);
+            outcome.Applied = true;
+        }
+        catch (Exception e)
+        {
+            outcome.Error = PatcherLog.Reason(e);
+        }
+        CheckFileVersion();
+        return outcome;
+    }
+
+    static bool HasModifications(JToken? root) => (root as JObject)?["modifications"] is JObject { Count: > 0 };
+
+    static bool HasModifications(string? text)
+    {
+        try
+        {
+            return text != null && HasModifications(PreservingJson.Parse(text).Root);
+        }
+        catch (Exception e) when (e is JsonException || e is ArgumentException)
+        {
+            return false;
+        }
+    }
 
     public void CheckFileVersion()
     {
@@ -566,6 +634,11 @@ public sealed class PatchEditingSession : IPlacementEditor, IModificationReadout
         {
             imports.ExpireIfStale(ObservedVersion);
         }
+        requirement.Check(
+            readFile
+                && !HasPendingEmptyFileCleanup
+                && (outcome == FileVersionCheckOutcome.Clean ? HasModifications(saved) : HasModifications(readText))
+        );
     }
 
     public Outcome KeepEditorVersion(string? shownVersion)
@@ -613,12 +686,12 @@ public sealed class PatchEditingSession : IPlacementEditor, IModificationReadout
             Blocked != null,
             scenePatchFile != null,
             HasMapEdits(nativeDirty),
-            (loaded, text, metadata) =>
+            (loaded, text) =>
             {
                 scenePatchFile = loaded;
-                info = metadata;
                 AdoptSavedText(text);
                 imports.ResetStartState(loaded);
+                requirement.Check(HasModifications(saved));
                 blockedState = null;
                 ResetApplied(loaded.Modifications);
             }
@@ -1329,9 +1402,23 @@ public sealed class PatchEditingSession : IPlacementEditor, IModificationReadout
     }
 
     internal FileVersionSnapshot FileVersionSnapshot =>
-        new FileVersionSnapshot(this, VersionState, VersionMessage, LastBackup, ScenePatchFileDiagnostics.Count != 0);
+        new FileVersionSnapshot(
+            this,
+            VersionState,
+            VersionMessage,
+            LastBackup,
+            ScenePatchFileDiagnostics.Count != 0,
+            RequirementRefusal
+        );
     internal FilePanelSnapshot FilePanelSnapshot =>
-        new FilePanelSnapshot(Import != null, VersionState, ObservedVersion, VersionFileMissing, BackupPreview);
+        new FilePanelSnapshot(
+            Import != null,
+            VersionState,
+            ObservedVersion,
+            VersionFileMissing,
+            BackupPreview,
+            RequirementProblem
+        );
 
     ReloadState ReloadStateFor(bool nativeDirty) =>
         new ReloadState(
@@ -1492,7 +1579,8 @@ public sealed class PatchEditingSession : IPlacementEditor, IModificationReadout
         engine.UseEdited(new EditedModifications(this.scenePatchFileKey, AppliedOverEdits));
         versionRecovery = new PatchFileVersionAndRecovery(engine, storage, this.scenePatchFileKey);
         imports = new PatchImportCoordinator(engine, this.scenePatchFileKey, versionRecovery);
-        cleanup = new EmptyFileCleanupCoordinator(storage, patcherId);
+        requirement = new PatcherRequirement(storage, patcherId);
+        cleanup = new EmptyFileCleanupCoordinator(storage, requirement);
         identity = new HistoryIdentity(history);
         savedIdentity = identity.Current;
         if (history is INativeHistoryActions)
@@ -1517,16 +1605,7 @@ public sealed class PatchEditingSession : IPlacementEditor, IModificationReadout
             PatcherLog.Debug(() => "Reading the scene patch file: " + PatcherLog.Reason(e));
             scenePatchFileError = "Check that the edited mod's scene patch file is readable.";
         }
-        try
-        {
-            info = storage.ReadModInfo();
-        }
-        catch (Exception e)
-        {
-            PatcherLog.Debug(() => "Reading Info.json: " + PatcherLog.Reason(e));
-            blockedState = "The edited mod's Info.json cannot be read" + PatchFileVersionAndRecovery.MetadataState;
-            return;
-        }
+        requirement.Check(false);
         var refused = scenePatchFileError;
         if (refused == null)
             try
@@ -1541,6 +1620,7 @@ public sealed class PatchEditingSession : IPlacementEditor, IModificationReadout
                 {
                     scenePatchFile = loaded;
                     AdoptSavedText(diskText);
+                    requirement.Check(HasModifications(saved));
                     imports.ResetStartState(loaded);
                     ResetApplied(loaded.Modifications);
                 }
@@ -1555,6 +1635,15 @@ public sealed class PatchEditingSession : IPlacementEditor, IModificationReadout
         if (refused != null)
         {
             scenePatchFile = null;
+            try
+            {
+                storage.ReadModInfo();
+            }
+            catch (Exception)
+            {
+                blockedState = "The edited mod's Info.json cannot be read" + PatchFileVersionAndRecovery.MetadataState;
+                return;
+            }
             versionRecovery.ScenePatchFileProblem = true;
             blockedState = ScenePatchFile.WithoutFinalPeriod(refused) + PatchFileVersionAndRecovery.ProtectedState;
             blockedKind = RefusalKind.ProtectedFile;
@@ -5326,16 +5415,10 @@ public sealed class PatchEditingSession : IPlacementEditor, IModificationReadout
                 || cleanup.RestoreDeletedFile(ModificationCount) && cleanup.RemovedDependency != null
             )
                 return true;
-            if (scenePatchFile == null || scenePatchFile.Modifications.Count == 0)
-                return false;
-            try
-            {
-                return DependencyMetadata.Raise(info, patcherId, MinimumPatcherVersion) != null;
-            }
-            catch (InvalidOperationException)
-            {
-                return true;
-            }
+            return scenePatchFile != null
+                && scenePatchFile.Modifications.Count != 0
+                && RequirementProblem == RequirementProblem.None
+                && requirement.Outstanding(MinimumPatcherVersion);
         }
     }
 
@@ -5401,11 +5484,21 @@ public sealed class PatchEditingSession : IPlacementEditor, IModificationReadout
 
     SaveCheck DependencyCheck(ScenePatchFile file)
     {
+        if (HasPendingEmptyFileCleanup)
+            try
+            {
+                requirement.CheckRemove();
+                return SaveCheck.Allow;
+            }
+            catch (Exception e) when (SaveFailures.Correctable(e))
+            {
+                return SaveCheck.Refuse(EmptyFileCleanupCoordinator.RequirementNotRemoved + PatcherLog.Reason(e));
+            }
         if (file.Modifications.Count == 0)
             return SaveCheck.Allow;
         try
         {
-            DependencyMetadata.Raise(storage.ReadModInfo(), patcherId, MinimumPatcherVersion);
+            requirement.CheckRaise(MinimumPatcherVersion);
             return SaveCheck.Allow;
         }
         catch (Exception e) when (SaveFailures.Correctable(e))
@@ -5432,23 +5525,15 @@ public sealed class PatchEditingSession : IPlacementEditor, IModificationReadout
         StoreOverriddenEdits();
         if (cleanup.RestoreDeletedFile(ModificationCount) && cleanup.RemovedDependency is { } removed)
         {
-            var restored = cleanup.RestoreDependency(removed);
-            if (restored.Written)
+            if (cleanup.RestoreDependency(removed))
                 written.Add(Metadata);
-            info = restored.NextInfoText;
         }
         if (scenePatchFile.Modifications.Count != 0)
         {
             try
             {
-                var fresh = storage.ReadModInfo();
-                var raised = DependencyMetadata.Raise(fresh, patcherId, MinimumPatcherVersion);
-                if (raised != null)
-                {
-                    storage.WriteModInfo(raised);
+                if (requirement.Raise(MinimumPatcherVersion))
                     written.Add(Metadata);
-                }
-                info = raised ?? fresh;
             }
             catch (Exception e)
             {
@@ -5539,8 +5624,8 @@ public sealed class PatchEditingSession : IPlacementEditor, IModificationReadout
 
     void SaveEmptyFileCleanup()
     {
-        var deletion = cleanup.DeleteEmptyFile(ModificationCount, info, diskText != null, ChangedOutside);
-        if (deletion.CancelledByExternalChange)
+        var removal = cleanup.RemoveFileAndRequirement(ModificationCount, diskText != null, ChangedOutside);
+        if (removal.CancelledByExternalChange)
         {
             try
             {
@@ -5557,18 +5642,13 @@ public sealed class PatchEditingSession : IPlacementEditor, IModificationReadout
                 );
             }
         }
-        if (deletion.FileDeleted)
-            written.Add(PatchData);
-        if (deletion.ClearSavedText)
-            AdoptSavedText(null);
-        var metadata = cleanup.RemoveCleanupDependency(ModificationCount, info);
-        if (metadata.Written)
-        {
-            info = metadata.NextInfoText;
+        AdoptSavedText(null);
+        if (removal.RequirementRemoved)
             written.Add(Metadata);
-        }
-        if (deletion.FileDeleted)
-            CheckFileVersion();
+        if (!removal.FileDeleted)
+            return;
+        written.Add(PatchData);
+        CheckFileVersion();
     }
 
     public void CompleteNativeSave()

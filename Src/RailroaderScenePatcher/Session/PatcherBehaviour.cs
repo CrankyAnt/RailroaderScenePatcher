@@ -2279,6 +2279,7 @@ internal sealed class PatcherBehaviour : MonoBehaviour, IDisposable
             Recovery.Snapshot(),
             attachment?.Session.VersionState,
             attachment?.Session.VersionMessage,
+            attachment?.Session.SaveRefusal,
             attachment?.Session.ObservedVersion,
             FilePanel.ImportSnapshot(),
             attachment?.Session.ModificationCount,

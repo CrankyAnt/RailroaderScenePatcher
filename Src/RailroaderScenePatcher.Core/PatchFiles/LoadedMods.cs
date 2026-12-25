@@ -77,7 +77,9 @@ public sealed class LoadedMod
                 json,
                 null,
                 editTarget,
-                "Couldn't read the scene patch file or the supplying mod's details: " + e.GetType().Name
+                editTarget
+                    ? null
+                    : "Couldn't read the scene patch file or the supplying mod's details: " + e.GetType().Name
             );
         }
     }

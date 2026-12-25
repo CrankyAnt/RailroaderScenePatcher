@@ -54,6 +54,14 @@ internal sealed class FilePanel(
                 case FilePanelState.Kind.Import:
                     DrawImport(content, editor);
                     break;
+                case FilePanelState.Kind.MissingRequirement:
+                    ScenePatcherUi.PlainLabel(content, FilePanelState.RequirementMissing);
+                    content.AddLabel(FilePanelState.RequirementChoices);
+                    break;
+                case FilePanelState.Kind.UnreadableInfo:
+                    ScenePatcherUi.PlainLabel(content, EditReasons.Sentence(editor.Session.InfoUnreadableReason));
+                    ScenePatcherUi.PlainLabel(content, FilePanelState.InfoUnreadable);
+                    break;
             }
         });
         ui.ActionRow(builder, Acts(kind, editor), null);
@@ -204,9 +212,38 @@ internal sealed class FilePanel(
                         CancelImport
                     ),
                 };
+            case FilePanelState.Kind.MissingRequirement:
+                return new[]
+                {
+                    Current(
+                        PatchEditingSession.RestoreRequirementLabel,
+                        "Add Scene Patcher to the required mods in Info.json now.",
+                        null,
+                        RestoreRequirement
+                    ),
+                };
             default:
                 return Array.Empty<UiAct>();
         }
+    }
+
+    void RestoreRequirement(MapEditorAttachment editor)
+    {
+        var result = editor.Session.RestoreRequirement();
+        feedback.ObserveFileVersion(editor.Session.FileVersionSnapshot);
+        if (!result.Applied)
+            feedback.Refuse(
+                ScenePatchFileRecoveryPanel.RecoveryPlace,
+                PatchEditingSession.RestoreRequirementLabel,
+                result.Error
+            );
+        else
+            feedback.Report(
+                ScenePatchFileRecoveryPanel.RecoveryPlace,
+                "Info.json lists Scene Patcher as a required mod again.",
+                StatusTone.Good
+            );
+        session.VersionChanged();
     }
 
     void OpenImport(MapEditorAttachment editor)
