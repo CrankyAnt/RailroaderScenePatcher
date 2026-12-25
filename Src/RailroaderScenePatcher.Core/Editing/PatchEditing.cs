@@ -3971,11 +3971,7 @@ public sealed class PatchEditingSession : IPlacementEditor, IModificationReadout
         value = WithMarkerGroupDependency(value, resolved, existing);
         if (value != null && ineffective is { Reason: { } reason } blocked)
             throw new InvalidOperationException(
-                "Modification "
-                    + blocked.Key
-                    + " is not effective because "
-                    + reason
-                    + ". Correct that first"
+                "Modification " + blocked.Key + " is not effective because " + reason + ". Correct that first"
             );
         if (value != null && existing != null)
         {
