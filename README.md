@@ -4,7 +4,7 @@ Railroader Scene Patcher is a DLL mod for Railroader. Use it in Railroader's Map
 
 ## Download
 
-Download the latest release package from [GitHub Releases](https://github.com/CrankyAnt/RailroaderScenePatcher/releases). Download the mod release package rather than a repository source archive; Railroader needs the built mod folder containing `Info.json` and `RailroaderScenePatcher.dll`.
+Download Scene Patcher from [Nexus Mods](https://www.nexusmods.com/railroader/mods/2760). You can also get the same ZIP file from [GitHub Releases](https://github.com/CrankyAnt/RailroaderScenePatcher/releases). On GitHub, choose `RailroaderScenePatcher.zip`. The files named **Source code** don't work as a mod.
 
 ## What this mod does
 
@@ -35,7 +35,7 @@ See Railroader's [mod installation guide](https://docs.railroadergame.com/moddin
 
 The patcher can check GitHub for a newer stable release each time the game starts. This check is off by default. To enable it, open **Preferences** and select the **Mods** tab. In the **Scene Patcher** section, enable **Check for updates**.
 
-If there is a newer release, the main menu shows a message with a button that opens the download page. You get the message once per version. The patcher never downloads or installs updates.
+If a newer release is available, the main menu shows a message with a button that opens the Nexus Mods page. You see this message once per version. The patcher never downloads or installs updates.
 
 The update check sends no information about you, your mods, or your saves, but GitHub sees your IP address, as any website does. While the check is off, the patcher doesn't contact GitHub.
 
@@ -68,5 +68,7 @@ In your report, include the map you loaded, your Railroader and patcher versions
 This repository records per-file license assignments in [REUSE.toml](REUSE.toml) according to the REUSE specification.
 
 Every tracked file is licensed under the [MIT License](LICENSE.md), free to use, modify, and redistribute. If you copy or build on this project, retain the original copyright and attribution to CrankyAnt as the MIT License requires.
+
+The mod's ZIP file also includes [Harmony](https://github.com/pardeike/Harmony) by Andreas Pardeike, which uses the MIT License as well. The `Licenses` folder in the ZIP file contains the license texts for Harmony and the code Harmony includes.
 
 ## [Changelog](CHANGELOG.md)

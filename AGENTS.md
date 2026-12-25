@@ -68,9 +68,11 @@ One line per validation or test command and per CI workflow the repository runs.
 - `dotnet build Tools/<tool> --configuration Release [-p:GameManaged=<Railroader_Data/Managed>]`: builds a development tool; `PerformanceProbe` builds also verify all product timing targets
 - `pwsh -NoProfile -File Tests/CodeChecks/Test-CodeHygiene.ps1`: checks logging, compile constants, native button text safety, source-scraping tests, reflection and Harmony seam, partial types, forbidden directives, null-forgiving operators, comment hygiene, God-locator coupling, mod layer seams, wrapped Railroader APIs, lowercase tracked extensions, and Dependabot project-list parity
 - `dotnet csharpier check .` (after `dotnet tool restore`): validates C# formatting; `dotnet csharpier format .` applies it
+- `pwsh -NoProfile -File Tools/ReleasePackage/Build-ReleasePackage.ps1 -GameManaged <Railroader_Data/Managed>`: builds the release ZIP from a clean checkout and validates its files, version and build type
+- `bash Tools/ReleasePackage/verify-release.sh <folder> <tag>`: validates a release ZIP and the release notes as CI does before publication
 - `ci` (shared, `v1`): runs repository hygiene and the configured CI parts and reports the one required check `ci / verdict`
 - `automation` (shared, `v1`): runs the configured parts that write, including Dependabot auto-merge, additions, full recording and issue-title normalisation
-- `release` (shared, `v1`): runs the configured release part on a pushed tag or a start by hand and publishes nothing without release configuration
+- `release` (shared, `v1`): verifies and publishes a locally built stable (`v*`) or beta (`beta-v*`) release from its signed draft on a start by hand
 
 ## Testing policy
 

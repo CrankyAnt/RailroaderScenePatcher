@@ -12,6 +12,7 @@
     <ProjectReference Include="../RailroaderScenePatcher.Core/RailroaderScenePatcher.Core.csproj" />
     <PackageReference Include="Lib.Harmony" Version="2.4.3" />
     <PackageReference Include="Krafs.Publicizer" Version="2.3.2" PrivateAssets="all" />
+    <PackageReference Include="Newtonsoft.Json" Version="13.0.2" ExcludeAssets="all" />
     <Reference Include="AssetPack.Common"><HintPath>$(GameManaged)/AssetPack.Common.dll</HintPath><Private>false</Private></Reference>
     <Reference Include="Railroader.Modding"><HintPath>$(GameManaged)/Railroader.Modding.dll</HintPath><Private>false</Private></Reference>
     <Reference Include="UnityEngine.CoreModule"><HintPath>$(GameManaged)/UnityEngine.CoreModule.dll</HintPath><Private>false</Private></Reference>
