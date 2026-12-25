@@ -1,0 +1,72 @@
+<!-- SPDX-FileCopyrightText: 2026 CrankyAnt -->
+<!-- SPDX-License-Identifier: MIT -->
+# Railroader game behavior
+
+Applies to Railroader 0.6.3.
+
+## Lifecycle and saving
+
+- `ApplyNewGameSetup` sets the spawn before `OnWorldLoad`.
+- `TrackConstructionScenery` resolves `segmentIds` once, in `OnEnableWithProperties` before `OnWorldLoad`.
+- `TrackConstructionScenery` caches null for a missing segment ID, and `UpdateVisibility` then throws on it. The patcher therefore fills `_cachedSegments` with existing segments only.
+- `JumpTo` snaps to `_targetHeight` above ground; a miss keeps the requested height.
+- `IsEditTarget` is true only after `RelaunchEditorWithMap`, never from the main menu.
+- Map Editor **Save** writes terrain first; terrain failure skips the map.
+- `MapEditorController` refreshes title and **Save** on `UndoManager.DidChange`, Undo and Redo included.
+- A throwing undo action blocks `UndoManager` until `RemoveAllActions`.
+- Pause-menu **Quit** and the editor menu leave through `ReturnToMainMenu`, skipping `ConfirmExitEditor` and `MapEditor.IsDirty`.
+- `LeaveAndJoin` and `TryLoadSave` call private `_ReturnToMainMenu`; errors and client disconnects call `ReturnToMainMenu` without user intent.
+- A mod pack reload calls `OnModUnload` and `OnModLoad` on the same assembly; static fields survive.
+
+## Track and crossings
+
+- `TrackMarker.OnEnable` registers only a resolved location, replacing that ID's segment entry.
+- For an unresolved location, `TrackMarker.OnEnable` only adds a warning to the **Log** window. `MessageLogWindow` opens on the next frame even if the warning is removed by then, so the check itself has to wait for the repair.
+- `TryGetLocationFromGamePoint` skips segments in disabled track groups.
+- Only the Map Editor's `TrackAnchorReposer` reapplies `TrackRelativePosition` after node changes.
+- Track edits never clear the `TrackSpan.Length` points cache.
+- `MapEditor.Save` writes no `circuitSets`.
+- `CurveMeshBuilderBase.Generate` destroys every `meshContainer` child, scene-saved ones too.
+- `TrackCurveMeshBuilder` regenerates on culling events while rendererless and visible or within band 1. Past the end of its track that throws, and the objects after it miss their culling event. An empty `_renderers` array stops the rebuild; null doesn't.
+- `IntegerLoopingPlayer.OnDisable` destroys its owned split clips.
+- `GradeCrossingController` configures its bell after async audio load, overwriting an earlier `Configure`.
+- A copied `globalObjectId` takes the source's state record; disabling the copy unregisters it.
+- `MilePost` caches an arbitrary `origin` post per prefix.
+- `GetCarsOnSpan` walks from `lower` away from `lower.end`; approach ETA runs to `lower`.
+
+## Scenery and terrain
+
+- A culled `SimpleCuller` deactivates its object, so `Update` stops following moves.
+- `RendererCuller.Awake` disables only enabled renderers, hiding them from nested cullers.
+- Touching `CullingManager` after `MapWillUnloadEvent` recreates destroyed managers.
+- `RendererCuller` and `CircleMapMask` ignore moves after enabling.
+- `PropInstance` loads its model within band 2 or while occupied, root `DontSave`.
+- `Pile.RebuildCollider` destroys the old collider object, not its mesh.
+- Within band 1, `Pile` and `LogPond` draw without renderers; only `Pile` adds a collider.
+- `NightLightController.Awake` records the current intensity as full brightness.
+- `WorldTransformer` shifts every `WorldTransformerTarget`, so nested targets move twice.
+
+## Input, UI, and logging
+
+- `ObjectPicker` claims the primary press during gizmo hover or drag; `MapEditorController` claims only presses it handles.
+- Wheel zoom checks screen bounds, then `WindowManager.HitTest` outside photo mode.
+- A Map Editor relaunch destroys windows under the old `WindowManager`.
+- A `UIPanel` rebuild keeps old children, before the new ones, until the frame ends.
+- `LazyScrollList` starts with ten rows, grows only when its pool is empty, never removes or reorders rows; reuse rewrites text, title, and colors.
+- UI tooltips need `UI`-layer hits; native UI builders leave rows on `Default`.
+- Mod logger `Debug` lines need the flag `-logLevelDebug`.
+- `MessageLog` rows also reach `Player.log`, except `RelayDiagnosticLog.Collect`.
+
+## RR Editor Tools 0.24.1
+
+- It loads after the patcher, records the place of every object it knows, and then places its own edits.
+- `ApplySerialized` places every object of a kind on each call, and puts an object without an edit back at its recorded place.
+- An object that it puts back also gets the game's own track position again, so a sign can end up at another height than in the map. That position snaps to the terrain only where the game has loaded it, so the height also depends on where the camera is.
+- It records and writes places in map coordinates. When a group has moved since then, putting back its parts, such as crossbucks, leaves them at their old place.
+- While its gizmo is open, `PoleGizmoEditor` moves the object itself. The place becomes an edit only when the modder applies it.
+- The `Map.json` of a mod on top holds only what differs from the layers below, so a section there can lack `Version`.
+- It edits the composed list of a kind. So a restore in the edited mod also removes an edit that comes from an underlying mod, and leaves that mod's own file as it is.
+- The private `ReplaceAndRegister` of its three stores writes and applies a list and registers the reverse, also inside an open Undo group. It checks neither the list before nor an open preview, and puts its list back when it fails. `Commit` opens a group of its own.
+- In the world it selects only an active object. A building can also be selected from the list on its **Structures** page.
+- **Restore hidden poles** shows every pole that it hides, not only the selected one.
+- `StructureCatalog.StablePath` adds the scene's root objects with the same name once for every earlier sibling with another name.

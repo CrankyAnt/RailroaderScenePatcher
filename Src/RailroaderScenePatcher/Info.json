@@ -1,0 +1,11 @@
+{
+  "identifier": "crankyant/scene-patcher",
+  "name": "Scene Patcher",
+  "author": "CrankyAnt",
+  "version": "0.5.0",
+  "url": "https://github.com/CrankyAnt/RailroaderScenePatcher/releases",
+  "assemblies": ["RailroaderScenePatcher.dll"],
+  "dependencies": {
+    "required": ["rr/game >=0.6.3"]
+  }
+}

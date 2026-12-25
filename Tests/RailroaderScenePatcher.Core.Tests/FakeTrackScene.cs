@@ -1,0 +1,46 @@
+// SPDX-FileCopyrightText: 2026 CrankyAnt
+// SPDX-License-Identifier: MIT
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using RailroaderScenePatcher.Core.Editing;
+using RailroaderScenePatcher.Core.PatchFiles;
+using RailroaderScenePatcher.Core.Runtime;
+
+sealed class FakeTrackScene : Scene, ITrackPoseScene
+{
+    public Func<object, TargetIdentity, bool>? Live;
+    public override bool HasLiveness => true;
+
+    public override bool IsLive(object target, TargetIdentity identity) => Live != null && Live(target, identity);
+
+    public Dictionary<string, TrackPose> Poses = new Dictionary<string, TrackPose>();
+    public Dictionary<string, List<double>> Lengths = new Dictionary<string, List<double>>();
+    public Func<FollowAnchor, TrackPose?>? PoseAt;
+    public FollowAnchor? LastAnchor;
+    public int PoseQueries;
+
+    public bool HasTrackGraph => true;
+
+    public IReadOnlyList<double> SegmentLengths(string segment) =>
+        Lengths.TryGetValue(segment, out var lengths) ? lengths
+        : Poses.Keys.Any(key => key.StartsWith(segment + "|", StringComparison.Ordinal)) ? new[] { 1000.0 }
+        : Array.Empty<double>();
+
+    public bool HasNode(string node) => Poses.ContainsKey("node:" + node);
+
+    public TrackPose TrackPose(FollowAnchor anchor)
+    {
+        PoseQueries++;
+        if (PoseAt?.Invoke(anchor) is { } placed)
+        {
+            LastAnchor = anchor;
+            return placed;
+        }
+        if (!Poses.TryGetValue(anchor.ToString(), out var pose))
+            throw new InvalidOperationException("Track anchor " + anchor + " does not resolve");
+        return pose;
+    }
+
+    public TrackLocation? TrackAt(double[] position) => null;
+}

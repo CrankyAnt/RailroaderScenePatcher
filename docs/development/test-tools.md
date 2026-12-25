@@ -1,0 +1,40 @@
+<!-- SPDX-FileCopyrightText: 2026 CrankyAnt -->
+<!-- SPDX-License-Identifier: MIT -->
+# Development tools
+
+Testing and profiling helpers under `Tools/`; keys in parentheses toggle a window. Build against `GameManaged` with `-p:BuildArtifactsRoot`; install only in a separate test home.
+
+## Helper mods
+
+- **NativeObservation** (`F11`) records patcher traces and live culling, collider, crossing and inventory state.
+  - Keep `Attempt trace: ` and its JSON payload unchanged; NativeObservation parses them from `Application.logMessageReceived`.
+  - `F4` writes a pointer readout: `hovered` is the topmost raycast hit under the pointer, `selected` the selected object.
+  - `Inventory dump` rows give `kind` (the scene kind), `structure` (the schema id) and, for listed objects kept out of the patcher's scope, `reason`.
+  - Its crossing readout avoids `TrackSpan.Length`, whose cache goes stale.
+- **SceneFaultSwitch** (`F9`) arms one-shot mutation and persistent read faults.
+  - Needs a `-p:SceneFaults=true` patcher build, output under `faults/`.
+  - Mutations before a fault change live state; **Recheck** can trip `between-addition-steps`.
+  - `after-taking-over` trips once Scene Patcher has taken an object over from RR Editor Tools, before the check of the result.
+- **SceneFactsDump** captures scene objects to `facts.jsonl.gz` via `Run-SceneFacts.ps1`.
+  - Needs PowerShell 7.5+, `py -3.13` and a disposable GameTest home.
+- **TerrainHeightReadout** (`F10`) reads terrain height at points **A**, **B** or the cursor.
+  - Wait for `Terrain updated` on **Changes**; only built tiles sample.
+- **VisualPartsViewer** (`Ctrl+F7`, Map Editor) lists renderers below a path, bounds in map coordinates.
+- **PerformanceProbe** measures frame, latency, geometry, audio and UI metrics via `Request-*.ps1`.
+  - Requests that read results with `ConvertFrom-Json -DateKind` need PowerShell 7.5+ (`Request-Camera`, `-Counters`, `-Geometry`, `-Handlers`, `-FlightCheck`, `-LagCheck`, `-MilePost`, `-PassengerStops`, `-TrackMarker`, `-UiStyle`); the others need 7.2+.
+  - p50 and p95 are nearest rank over the sorted samples: the value at index `ceiling(q × count) − 1`.
+  - `Request-FlightCheck.ps1 -FrameLimit off` lifts the frame limit and VSync for one window. It also records main thread, render thread and GPU time per frame, and focus.
+    - These counters lag a few frames behind the frame times: compare them over a flight, not frame by frame. A missing value is `null`, and so is GPU time whose median exceeds 1.5 times the frame time, the limit of the game's own overlay.
+  - `-Counters` of `Request-Window.ps1` and `Request-FlightCheck.ps1` records named counters of the game for every frame. `Request-Counters.ps1` lists the names in this build of the game.
+    - A name that starts with `loop:` is a step of Unity's frame loop, such as `loop:PostLateUpdate.PlayerUpdateCanvases`. Its value is the main thread's time in that step, waiting included.
+    - The result file `Performance-<id>.result.json` has the values under `counters.series`, one per row of `frames`, times in nanoseconds. A frame without a sample has `null`.
+  - `-Mode timed` gives per method the calls, the total time and the own time (`selfTicks`, without the timed methods it calls), also per second of the window (`perSecond`). Timing costs frame time, mostly in methods that call many timed methods.
+  - `Request-FlightCheck.ps1` plays a route file. A recording of `Request-Camera.ps1 -Record` is one too: it repeats the view and pointer place of every frame.
+  - A window takes at most 130 seconds, so a recording of 120 seconds fits.
+- **AudioCapture** records game audio via `Request-AudioCapture.ps1`.
+- **CameraHelper** (`F8`) and its MCP server **CameraMcp** set exact camera views; see [its README](../../Tools/CameraHelper/README.md).
+
+## Shared support
+
+- **GameTestRuns** finds the `Runs` folder for every `Request-*.ps1` from `-RunsRoot` or `GAMETEST_DATAROOT`.
+- **ProbeTargetCheck** fails a PerformanceProbe build unless every patcher target resolves to one method.
