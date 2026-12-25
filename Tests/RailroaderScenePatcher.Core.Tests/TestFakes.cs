@@ -178,7 +178,8 @@ class Store : IStorage
         FailInfoRead,
         NoInfo;
     public int PatchWrites,
-        InfoWrites;
+        InfoWrites,
+        MaxInfoWrites = Int32.MaxValue;
 
     public string? ReadScenePatchFile() => FailRead ? throw new IOException("read failed") : Patch;
 
@@ -199,7 +200,7 @@ class Store : IStorage
 
     public void WriteModInfo(string text)
     {
-        if (FailInfo)
+        if (FailInfo || InfoWrites == MaxInfoWrites)
             throw new IOException("metadata write injected");
         Info = text;
         InfoWrites++;

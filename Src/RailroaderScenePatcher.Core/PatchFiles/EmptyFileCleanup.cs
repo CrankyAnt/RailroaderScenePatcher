@@ -222,29 +222,8 @@ internal sealed class EmptyFileCleanupCoordinator(IStorage storage, PatcherDepen
             emptyFileRemoval.Cancelled = true;
     }
 
-    internal readonly struct CleanupResult(bool cancelledByExternalChange, bool fileDeleted, bool dependencyRemoved)
+    internal void RemoveFileAndDependency(bool hasDiskFile, Action dependencyRemoved)
     {
-        internal bool CancelledByExternalChange => cancelledByExternalChange;
-        internal bool FileDeleted => fileDeleted;
-        internal bool DependencyRemoved => dependencyRemoved;
-    }
-
-    internal CleanupResult RemoveFileAndDependency(
-        int modificationCount,
-        bool hasDiskFile,
-        Func<string?, bool> changedOutside
-    )
-    {
-        try
-        {
-            CancelIfFileChanged(modificationCount, storage.ReadScenePatchFile(), changedOutside);
-        }
-        catch (Exception e)
-        {
-            throw FileNotRemoved(e);
-        }
-        if (!HasPending(modificationCount))
-            return new CleanupResult(cancelledByExternalChange: true, fileDeleted: false, dependencyRemoved: false);
         string? removed;
         try
         {
@@ -262,36 +241,43 @@ internal sealed class EmptyFileCleanupCoordinator(IStorage storage, PatcherDepen
             }
             catch (Exception e)
             {
-                if (removed != null)
-                    PutBack(removed);
-                throw FileNotRemoved(e);
+                if (removed == null || PutBack(removed))
+                    throw new InvalidOperationException(
+                        "The patcher couldn't remove the scene patch file. " + PatcherLog.Reason(e),
+                        e
+                    );
+                removedDependency = removed;
+                dependencyRemoved();
+                throw new InvalidOperationException(
+                    "The patcher couldn't remove the scene patch file, and Info.json no longer lists Scene Patcher as a required mod. "
+                        + PatcherLog.Reason(e),
+                    e
+                );
             }
             deletedForCleanup = true;
         }
-        removedDependency = removed ?? removedDependency;
+        if (removed != null)
+        {
+            removedDependency = removed;
+            dependencyRemoved();
+        }
         if (emptyFileRemoval != null)
             emptyFileRemoval.Completed = true;
-        return new CleanupResult(
-            cancelledByExternalChange: false,
-            fileDeleted: hasDiskFile,
-            dependencyRemoved: removed != null
-        );
     }
-
-    static InvalidOperationException FileNotRemoved(Exception e) =>
-        new("The patcher couldn't remove the scene patch file. " + PatcherLog.Reason(e), e);
 
     internal const string DependencyNotRemoved = "The patcher couldn't remove the Scene Patcher dependency. ";
 
-    void PutBack(string removed)
+    bool PutBack(string removed)
     {
         try
         {
             dependency.Restore(removed);
+            return true;
         }
         catch (Exception e)
         {
             PatcherLog.Warning("The patcher couldn't restore the Scene Patcher dependency.", e);
+            return false;
         }
     }
 

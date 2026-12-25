@@ -397,6 +397,18 @@ static class CanonicalSaveTests
                 && NotNull(w.Session.LastSave).Completed.Count == 0,
             "A failed deletion puts the dependency back"
         );
+        w.Store.MaxInfoWrites = w.Store.InfoWrites + 1;
+        var failure = w.MapEditor.Save();
+        Assert(
+            failure != null
+                && failure.Contains("Info.json no longer lists Scene Patcher as a required mod")
+                && w.Store.Patch != null
+                && !w.Store.Info.Contains("crankyant/scene-patcher")
+                && w.Session.HasPendingEmptyFileCleanup
+                && NotNull(w.Session.LastSave).Completed.SequenceEqual(new[] { PatchEditingSession.Metadata })
+                && !NotNull(w.Session.LastSave).Outstanding.Contains(PatchEditingSession.Metadata),
+            "A failed deletion without the dependency put back reports the dependency as gone: " + failure
+        );
         w.Store.FailPatch = false;
         Assert(
             w.MapEditor.Save() == null

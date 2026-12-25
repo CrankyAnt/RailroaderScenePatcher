@@ -5611,28 +5611,28 @@ public sealed class PatchEditingSession : IPlacementEditor, IModificationReadout
 
     void SaveEmptyFileCleanup()
     {
-        var removal = cleanup.RemoveFileAndDependency(ModificationCount, diskText != null, ChangedOutside);
-        if (removal.CancelledByExternalChange)
+        try
         {
-            try
+            cleanup.CancelIfFileChanged(ModificationCount, storage.ReadScenePatchFile(), ChangedOutside);
+            if (!HasPendingEmptyFileCleanup)
             {
                 CheckFileVersion();
                 throw new InvalidOperationException(
                     "The patcher canceled removal because the scene patch file changed outside Scene Patcher."
                 );
             }
-            catch (Exception e)
-            {
-                throw new InvalidOperationException(
-                    "The patcher couldn't remove the scene patch file. " + PatcherLog.Reason(e),
-                    e
-                );
-            }
         }
+        catch (Exception e)
+        {
+            throw new InvalidOperationException(
+                "The patcher couldn't remove the scene patch file. " + PatcherLog.Reason(e),
+                e
+            );
+        }
+        var hasDiskFile = diskText != null;
+        cleanup.RemoveFileAndDependency(hasDiskFile, () => written.Add(Metadata));
         AdoptSavedText(null);
-        if (removal.DependencyRemoved)
-            written.Add(Metadata);
-        if (!removal.FileDeleted)
+        if (!hasDiskFile)
             return;
         written.Add(PatchData);
         CheckFileVersion();
@@ -5653,7 +5653,7 @@ public sealed class PatchEditingSession : IPlacementEditor, IModificationReadout
     {
         LastSave = new SaveReport(
             written,
-            Outstanding(true),
+            Outstanding(true).Except(written),
             PatcherLog.Reason(error),
             correctable: SaveFailures.Correctable(error)
         );
