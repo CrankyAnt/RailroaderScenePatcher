@@ -15,9 +15,19 @@ parts:
     paths:
       - Src/RailroaderScenePatcher.Core/
       - Tests/RailroaderScenePatcher.Core.Tests/
-      - Src/RailroaderScenePatcher/
       - Directory.Build.props
       - '**/.editorconfig'
+  dotnet-build:
+    projects:
+      - sdk-version: "10.0.x"
+        project: Tools/CameraMcp/CameraMcp.csproj
+        configuration: Release
+      - sdk-version: "10.0.x"
+        project: Tools/ProbeTargetCheck/ProbeTargetCheck.csproj
+        configuration: Release
+    paths:
+      - Tools/CameraMcp/
+      - Tools/ProbeTargetCheck/
   powershell-test:
     scripts:
       - script: Tests/CodeChecks/Test-CodeHygiene.ps1
