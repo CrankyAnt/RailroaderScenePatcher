@@ -12,18 +12,18 @@ In Railroader's Map Editor, map modders can move, rotate, disable, or duplicate 
 
 ## Compatibility
 
-- **Game version.** Built for Railroader's Experimental branch, version 0.6.3 or later. Railroader 0.6 can't load saves from 2025.1 or earlier. See [Railroader's Experimental branch documentation](https://docs.railroadergame.com/experimental/#saves).
+- **Game version.** Built for Railroader's Experimental branch, version 0.6.3 or later.
 - **Platform.** Railroader's [Steam page](https://store.steampowered.com/app/1683150/Railroader/) lists 64-bit Windows. The installation steps below are for Windows.
 - **Dependencies.** The patcher requires no other mods. Mods that ship scene patches list Railroader Scene Patcher as a required dependency.
-- **Multiplayer.** The host and each player apply scene changes locally when they load the scene target map or a layered map that includes it. The host and all players must install the same versions of both the map mod and Scene Patcher and enable DLL mods on their own computer. Multiplayer has been tested with a host and one client. See [how each peer applies changes](https://github.com/CrankyAnt/RailroaderScenePatcher/wiki/Scene-patch-file-v1#application-on-each-peer).
+- **Multiplayer.** The host and each player apply scene changes locally when they load the scene target map or a layered map that includes it. Everyone needs the same version of the map mod, and a version of Scene Patcher that is new enough for it. The game checks both when you join. It's best if everyone also uses the same version of Scene Patcher, because the game doesn't always check that. Each player must also enable DLL mods on their own computer. Multiplayer has been tested with a host and one client. See [how each peer applies changes](https://github.com/CrankyAnt/RailroaderScenePatcher/wiki/Scene-patch-file-v1#application-on-each-peer).
 - **RR Editor Tools.** Scene Patcher works together with RR Editor Tools, tested with version 0.24.1. See [Use Scene Patcher with RR Editor Tools](https://github.com/CrankyAnt/RailroaderScenePatcher/wiki/Use-RR-Editor-Tools).
 
-Scene edits have been tested on the base-game map and on maps built on it. Maps with their own terrain, such as Everett, haven't been tested yet.
+Scene Patcher works on the base-game map and on maps built on it. Maps with their own terrain usually have no built-in objects for Scene Patcher to change.
 
 ## Install and enable the patcher
 
 1. Install the mod you want to use and the version of Railroader Scene Patcher it requires. If either comes as a ZIP file, extract it first. Put each mod folder in `Documents\Railroader\Mods`, with `Info.json` directly inside the mod folder. If you changed [Railroader's home directory](https://docs.railroadergame.com/game/home-directory/), use its `Mods` folder.
-2. In Railroader, open **Preferences**, select **Features**, and find the **Experimental** section. Turn on **Allow DLL Mods** and confirm the change when prompted. This setting lets Railroader run DLL mods on your computer. Only install DLL mods from authors you trust.
+2. In Railroader, open **Preferences**, select **Features**, and find the **Experimental** section. Enable **Allow DLL Mods** and confirm the change when prompted. This setting lets Railroader run DLL mods on your computer. Only install DLL mods from authors you trust.
 3. Quit and reopen Railroader after installing the files, changing DLL permission, or replacing the patcher's DLL. Railroader needs a full restart to pick up those changes.
 4. On the main menu, click **Mods** to open **Manage Mods**. Enable the mod that requires the patcher and click **Apply**. Railroader enables its installed dependency automatically. To use the patcher on its own in the Map Editor, enable **Scene Patcher** directly. If a dependency is missing, incompatible, or blocked by DLL permission, check the reason shown in **Manage Mods**.
 
