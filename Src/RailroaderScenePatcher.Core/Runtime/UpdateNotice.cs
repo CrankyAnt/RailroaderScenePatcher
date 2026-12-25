@@ -19,7 +19,7 @@ public sealed class UpdateNotice
     {
         this.settings = settings ?? throw new ArgumentNullException(nameof(settings));
         installed = DependencyMetadata.Number(installedVersion);
-        On = settings.ReadSwitch(Key, Name, absent: true);
+        On = settings.ReadSwitch(Key, Name);
     }
 
     public bool On { get; private set; }

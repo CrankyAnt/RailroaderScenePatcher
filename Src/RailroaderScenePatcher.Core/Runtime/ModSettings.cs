@@ -15,7 +15,6 @@ public sealed class ModSettings
     readonly ISettingsStore store;
     readonly SettingsSession session;
     readonly JObject initial;
-    readonly bool unreadable;
 
     public ModSettings(ISettingsStore store, SettingsSession session)
     {
@@ -28,7 +27,6 @@ public sealed class ModSettings
         catch (Exception e)
         {
             initial = new JObject();
-            unreadable = true;
             Warn(FileName, "The patcher couldn't read " + FileName + ". " + PatcherLog.ReportToAuthor, e);
         }
     }
@@ -40,11 +38,11 @@ public sealed class ModSettings
 
     internal bool SaveFailed(string key) => session.Unsaved.ContainsKey(key);
 
-    internal bool ReadSwitch(string key, string name, bool absent)
+    internal bool ReadSwitch(string key, string name)
     {
         var value = InitialValue(key);
         if (value == null)
-            return absent && !unreadable;
+            return false;
         if (value.Type == JTokenType.Boolean)
             return (bool)value;
         Warn(

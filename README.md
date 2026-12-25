@@ -33,9 +33,11 @@ See Railroader's [mod installation guide](https://docs.railroadergame.com/moddin
 
 ## Updates
 
-When the game starts, the patcher checks GitHub for a newer stable release. If there is one, the main menu shows a message with a button that opens the download page. You get the message once per version. The patcher doesn't download or install updates. The request contains no information about you, your mods, or your saves, but GitHub sees your IP address, as any website does.
+The patcher can check GitHub for a newer stable release each time the game starts. This check is off by default. To enable it, open **Preferences** and select the **Mods** tab. In the **Scene Patcher** section, enable **Check for updates**.
 
-To turn off the check, open **Preferences** and select the **Mods** tab. In the **Scene Patcher** section, turn off **Check for updates**.
+If there is a newer release, the main menu shows a message with a button that opens the download page. You get the message once per version. The patcher never downloads or installs updates.
+
+The update check sends no information about you, your mods, or your saves, but GitHub sees your IP address, as any website does. While the check is off, the patcher doesn't contact GitHub.
 
 ## For map modders
 

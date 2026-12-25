@@ -14,7 +14,7 @@ public sealed class DebugOption
     {
         this.settings = settings ?? throw new ArgumentNullException(nameof(settings));
         Available = available;
-        stored = settings.ReadSwitch(Key, Name, absent: false);
+        stored = settings.ReadSwitch(Key, Name);
         Apply();
     }
 
