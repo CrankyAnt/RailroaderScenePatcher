@@ -3139,7 +3139,12 @@ public sealed class PatchEngine
                     problem: PatchDefinitionProblem.MastDestinationRequired
                 );
             if (owner != null && ModObjects.MarkOf(identity.Path) != ModObjects.Mark(owner, id ?? ""))
-                throw Invalid(ModObjects.TargetShape, problem: PatchDefinitionProblem.ModObjectOwnerMismatch);
+                throw Invalid(
+                    ModObjects.OtherMarkedModId(identity.Path, id ?? "") is { } marked
+                        ? ModObjects.ChangedModId(marked, owner)
+                        : ModObjects.TargetShape,
+                    problem: PatchDefinitionProblem.ModObjectOwnerMismatch
+                );
             if (item["placement"] == null)
                 throw Invalid(ModObjects.NeedsPlacement);
         }

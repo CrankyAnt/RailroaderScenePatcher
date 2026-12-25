@@ -173,6 +173,7 @@ static class ModObjectTests
         PlacedModObjectsKeepTheirNumbers();
         CanonicalSaveOrdersAModObject();
         ADroppedModObjectIsRemovedWithoutAbortingTheLoad();
+        ACopyFollowsAChangedModId();
         Console.WriteLine("PASS: mod objects");
     }
 
@@ -382,7 +383,8 @@ static class ModObjectTests
             var refused = test.Engine.Apply(Doc(items), mod).Outcomes[key];
             Assert(
                 !refused.Applied
-                    && refused.Error == ModObjects.TargetShape
+                    && refused.Error
+                        == (mod == second ? ModObjects.ChangedModId("author:pack", second) : ModObjects.TargetShape)
                     && refused.Cause == FailureCause.InvalidDefinition
                     && refused.Failure == FailureKind.Refused
                     && test.Builder.Builds == (prebuild ? 1 : 0),
@@ -1513,6 +1515,53 @@ static class ModObjectTests
                                 .Count() - (notApplied == null ? 0 : 1),
                     "Import counts what it applied"
                 );
+        }
+    }
+
+    static void ACopyFollowsAChangedModId()
+    {
+        const string before = "author/old-name",
+            after = "author/new-name",
+            key = "mod-object-depot";
+        static string Entry(string id, string path, double x, string extra) =>
+            "\""
+            + id
+            + "\":{\"target\":{\"scene\":\"s\",\"path\":\""
+            + path
+            + "\",\"component\":\"c\"},\"placement\":"
+            + FixedPlacement(new[] { x, 6, 3 }, "[0,0,0,1]")
+            + extra
+            + "}";
+        static string From(string path) =>
+            ",\"source\":{\"scene\":\"s\",\"path\":\"" + path + "\",\"component\":\"c\"},\"dependsOn\":[]";
+        var made = ModObjects.Path("Depot", before, key);
+        var text = Doc(
+            Entry(key, made, 400, From("Depot")),
+            Entry("clock", made + "/Clock", 401, ",\"dependsOn\":[\"" + key + "\"]")
+        );
+        foreach (var replaced in new[] { false, true })
+        {
+            var scene = new PlainScene { Maps = new[] { "map" } };
+            foreach (var path in new[] { "Depot", "Depot/Clock" })
+                scene.Objects[path] = new List<object>
+                {
+                    new Box { Position = new[] { 1.0, 2, 3 }, Rotation = new[] { 0.0, 0, 0, 1 } },
+                };
+            var outcomes = new PatchEngine(scene)
+                .Apply(replaced ? text.Replace("author:old-name", "author:new-name") : text, after)
+                .Outcomes;
+            Assert(
+                outcomes[key].Applied == replaced
+                    && outcomes["clock"].Applied == replaced
+                    && (
+                        replaced
+                        || NotNull(outcomes[key].Error).Contains(before)
+                            && NotNull(outcomes[key].Error).Contains(after)
+                            && NotNull(outcomes[key].Error).Contains("author:old-name")
+                            && NotNull(outcomes[key].Error).Contains("author:new-name")
+                    ),
+                "Replacing the old mod ID in the paths restores the copy and its part: " + outcomes[key].Error
+            );
         }
     }
 

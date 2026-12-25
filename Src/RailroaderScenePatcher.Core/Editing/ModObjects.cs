@@ -103,6 +103,31 @@ public static class ModObjects
     public const string NeedsPlacement = "Add a placement to the mod object's modification.";
     public const string TargetShape =
         "Invalid mod object. Use the source's scene, component, and structure in the target. If the source is a part, use scene-object-v1 for the structure. End the target path with [mod object <mod ID> <modification ID>]. Use the ID of the mod that supplies the scene patch file.";
+
+    public static string ChangedModId(string markedModId, string modId) =>
+        "This mod object belongs to the mod ID "
+        + markedModId.Replace(':', '/')
+        + ", but the mod's ID is now "
+        + modId
+        + ". Change the ID in Info.json back to "
+        + markedModId.Replace(':', '/')
+        + ", or replace "
+        + markedModId
+        + " with "
+        + Safe(modId)
+        + " in every object path in Data/scene-patches.json.";
+
+    internal static string? OtherMarkedModId(string path, string key)
+    {
+        var mark = MarkOf(path) ?? "";
+        var start = Open.Length - 1;
+        var length = mark.Length - start - (" " + Safe(key) + Close).Length;
+        return
+            length > 0 && mark == Mark(mark.Substring(start, length), key) && mark.IndexOf(' ', start) == start + length
+            ? mark.Substring(start, length)
+            : null;
+    }
+
     public const string SourceMissing = "The source of this mod object doesn't match any object in the loaded map.";
     public const string SourceAmbiguous =
         "The source of this mod object matches more than one object in the loaded map.";
