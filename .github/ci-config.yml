@@ -77,6 +77,15 @@ parts:
           claims:
             - loads-and-applies-scene-patch
           verifier: Tools/ReleasePackage/verify-release.sh
+  nexus-release:
+    mod-id: "25692494367432"
+    targets:
+      - release-kind: stable
+        file-id: "8698593"
+        asset: RailroaderScenePatcher.zip
+        display-name: Scene Patcher
+        category: main
+        update-mod-version: true
 dependabot:
   nuget:
     - /Src/RailroaderScenePatcher
