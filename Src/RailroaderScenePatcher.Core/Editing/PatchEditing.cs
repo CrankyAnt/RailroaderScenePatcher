@@ -3975,7 +3975,7 @@ public sealed class PatchEditingSession : IPlacementEditor, IModificationReadout
                     + blocked.Key
                     + " is not effective because "
                     + reason
-                    + ". Correct that first. Nothing was changed"
+                    + ". Correct that first"
             );
         if (value != null && existing != null)
         {
@@ -5123,7 +5123,7 @@ public sealed class PatchEditingSession : IPlacementEditor, IModificationReadout
             historyStep ? (count == 1 ? WindowGuidance.ImportDependentFirst : WindowGuidance.ImportDependentsFirst)
             : count == 1 ? WindowGuidance.ChangeDependentFirst
             : WindowGuidance.ChangeDependentsFirst;
-        return String.Join(", and ", clauses) + ". " + guidance + " Nothing was changed";
+        return String.Join(", and ", clauses) + ". " + guidance + (historyStep ? " Nothing was changed" : "");
     }
 
     List<(string Key, bool Names)> RemainingDependents(
