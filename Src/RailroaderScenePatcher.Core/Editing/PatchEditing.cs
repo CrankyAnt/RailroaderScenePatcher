@@ -283,13 +283,24 @@ internal static class DependencyMetadata
         {
             throw new SaveRefusalException(UnreadableInfo + e.Message);
         }
-        var required = (root["dependencies"] as JObject)?["required"] as JArray;
-        return LoadedMod
-            .RequiredIds(required?.Where(entry => entry.Type == JTokenType.String).Select(entry => (string?)entry))
-            .Contains(modId);
+        return RequiredEntries(root).Any(entry => IsFor(entry.Text, modId));
     }
 
-    internal static string? Entry(string info, string modId) => Find(ExistingRequired(Read(info)), modId)?.Text;
+    internal static string? ModId(string? entry) =>
+        entry?.Split(SpaceSeparator, StringSplitOptions.RemoveEmptyEntries).FirstOrDefault();
+
+    internal static bool IsFor(string? entry, string modId) => ModId(entry) == modId;
+
+    internal static IEnumerable<(JToken Token, string Text)> RequiredEntries(JObject info)
+    {
+        if ((info["dependencies"] as JObject)?["required"] is not JArray required)
+            yield break;
+        foreach (var token in required)
+            if (token is JValue { Value: string text })
+                yield return (token, text);
+    }
+
+    internal static string? Entry(string info, string modId) => Find(Read(info), modId)?.Text;
 
     const string MissingInfo = "The mod's Info.json is missing",
         UnreadableInfo = "The mod's Info.json is unreadable: ";
@@ -312,12 +323,6 @@ internal static class DependencyMetadata
         return json;
     }
 
-    static JArray? ExistingRequired(PreservingJson json) =>
-        json.Root["dependencies"] == null
-        || json.Root["dependencies"] is JObject dependencies && dependencies["required"] == null
-            ? null
-            : Required(json);
-
     static JArray Required(PreservingJson json)
     {
         var root = (JObject)json.Root;
@@ -334,28 +339,20 @@ internal static class DependencyMetadata
         return required;
     }
 
-    static (JToken Token, string Text)? Find(JArray? required, string modId)
+    static (JToken Token, string Text)? Find(PreservingJson json, string modId)
     {
-        (JToken Token, string Text)? found = null;
-        foreach (var token in required ?? Enumerable.Empty<JToken>())
-        {
-            if (
-                !((string?)token is string text)
-                || text.Split(SpaceSeparator, StringSplitOptions.RemoveEmptyEntries).FirstOrDefault() != modId
-            )
-                continue;
-            if (found != null)
-                throw new SaveRefusalException("Info.json lists " + modId + " more than once");
-            found = (token, text);
-        }
-        return found;
+        var found = RequiredEntries((JObject)json.Root).Where(entry => IsFor(entry.Text, modId)).ToArray();
+        if (found.Length > 1)
+            throw new SaveRefusalException("Info.json lists " + modId + " more than once");
+        return found.Length == 0 ? null : found[0];
     }
 
     internal static string? Remove(string? info, string modId, out string? removed)
     {
         removed = null;
         var json = Read(info);
-        if (Find(ExistingRequired(json), modId) is not { } entry)
+        Required(json);
+        if (Find(json, modId) is not { } entry)
             return null;
         removed = entry.Text;
         entry.Token.Remove();
@@ -366,7 +363,7 @@ internal static class DependencyMetadata
     {
         var json = Read(info);
         var required = Required(json);
-        if (Find(required, modId) != null)
+        if (Find(json, modId) != null)
             return null;
         required.Add(entry);
         return json.Write();
@@ -376,7 +373,7 @@ internal static class DependencyMetadata
     {
         var json = Read(info);
         var required = Required(json);
-        var existing = Find(required, modId);
+        var existing = Find(json, modId);
         var need = Number(minimum);
         var entry = modId + " >=" + minimum;
         if (existing is not { } found)
@@ -450,7 +447,6 @@ public sealed class PatchEditingSession : IPlacementEditor, IModificationReadout
     readonly SceneTargetHandler scene;
     readonly INativeHistory history;
     readonly IStorage storage;
-    readonly string patcherId;
     readonly string scenePatchFileKey;
     readonly HistoryIdentity identity;
     readonly HistoryIdentity? nativeIdentity;
@@ -776,8 +772,7 @@ public sealed class PatchEditingSession : IPlacementEditor, IModificationReadout
             return false;
         try
         {
-            return storage.ReadScenePatchFile() == null
-                && DependencyMetadata.Remove(storage.ReadModInfo(), patcherId, out _) == null;
+            return storage.ReadScenePatchFile() == null && !dependency.CanRemove();
         }
         catch (Exception e)
         {
@@ -1573,7 +1568,6 @@ public sealed class PatchEditingSession : IPlacementEditor, IModificationReadout
         this.engine = engine ?? throw new ArgumentNullException(nameof(engine));
         this.history = history ?? throw new ArgumentNullException(nameof(history));
         this.storage = storage ?? throw new ArgumentNullException(nameof(storage));
-        this.patcherId = patcherId;
         this.scenePatchFileKey = scenePatchFileKey ?? "";
         scene = engine.Scene;
         engine.UseEdited(new EditedModifications(this.scenePatchFileKey, AppliedOverEdits));
@@ -5474,7 +5468,7 @@ public sealed class PatchEditingSession : IPlacementEditor, IModificationReadout
         if (HasPendingEmptyFileCleanup)
             try
             {
-                dependency.CheckRemove();
+                dependency.CanRemove();
                 return SaveCheck.Allow;
             }
             catch (Exception e) when (SaveFailures.Correctable(e))

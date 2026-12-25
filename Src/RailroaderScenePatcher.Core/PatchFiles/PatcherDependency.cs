@@ -57,7 +57,7 @@ internal sealed class PatcherDependency(IStorage storage, string patcherId)
 
     internal void CheckRaise(string minimum) => DependencyMetadata.Raise(storage.ReadModInfo(), patcherId, minimum);
 
-    internal void CheckRemove() => DependencyMetadata.Remove(storage.ReadModInfo(), patcherId, out _);
+    internal bool CanRemove() => DependencyMetadata.Remove(storage.ReadModInfo(), patcherId, out _) != null;
 
     internal bool Raise(string minimum) => Change(info => DependencyMetadata.Raise(info, patcherId, minimum));
 
