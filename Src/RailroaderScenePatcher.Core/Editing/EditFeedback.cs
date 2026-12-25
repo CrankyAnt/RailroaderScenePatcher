@@ -30,14 +30,14 @@ internal readonly struct FileVersionSnapshot(
     string? message,
     string? lastBackup,
     bool hasDiagnostics,
-    string? requirementRefusal
+    string? dependencyRefusal
 )
 {
     internal object? Owner => owner;
     internal FileVersionState State => state;
     internal string? Message => message;
     internal string? LastBackup => lastBackup;
-    internal string? RequirementRefusal => requirementRefusal;
+    internal string? DependencyRefusal => dependencyRefusal;
     internal bool HasBackupNotice => lastBackup != null && message != null && hasDiagnostics;
 }
 
@@ -273,7 +273,7 @@ internal sealed class EditFeedback
         observedState = FileVersionState.None;
         observedMessage = null;
         observedBackup = null;
-        observedRequirement = null;
+        observedDependency = null;
     }
 
     FeedbackView? context;
@@ -343,7 +343,7 @@ internal sealed class EditFeedback
     FileVersionState observedState;
     string? observedMessage,
         observedBackup,
-        observedRequirement;
+        observedDependency;
 
     internal bool ObserveFileVersion(FileVersionSnapshot version)
     {
@@ -352,14 +352,14 @@ internal sealed class EditFeedback
             || observedState != version.State
             || observedMessage != version.Message
             || observedBackup != version.LastBackup
-            || observedRequirement != version.RequirementRefusal;
+            || observedDependency != version.DependencyRefusal;
         if (changed)
             messages.RemoveAll(m => m.Source.FileVersion);
         observedOwner = version.Owner;
         observedState = version.State;
         observedMessage = version.Message;
         observedBackup = version.LastBackup;
-        observedRequirement = version.RequirementRefusal;
+        observedDependency = version.DependencyRefusal;
         return changed;
     }
 

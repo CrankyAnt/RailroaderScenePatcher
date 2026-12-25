@@ -16,7 +16,7 @@ public enum EmptyFileChoice
     Cancel,
 }
 
-internal sealed class EmptyFileCleanupCoordinator(IStorage storage, PatcherRequirement requirement)
+internal sealed class EmptyFileCleanupCoordinator(IStorage storage, PatcherDependency dependency)
 {
     sealed class EmptyFileRemoval
     {
@@ -222,14 +222,14 @@ internal sealed class EmptyFileCleanupCoordinator(IStorage storage, PatcherRequi
             emptyFileRemoval.Cancelled = true;
     }
 
-    internal readonly struct CleanupResult(bool cancelledByExternalChange, bool fileDeleted, bool requirementRemoved)
+    internal readonly struct CleanupResult(bool cancelledByExternalChange, bool fileDeleted, bool dependencyRemoved)
     {
         internal bool CancelledByExternalChange => cancelledByExternalChange;
         internal bool FileDeleted => fileDeleted;
-        internal bool RequirementRemoved => requirementRemoved;
+        internal bool DependencyRemoved => dependencyRemoved;
     }
 
-    internal CleanupResult RemoveFileAndRequirement(
+    internal CleanupResult RemoveFileAndDependency(
         int modificationCount,
         bool hasDiskFile,
         Func<string?, bool> changedOutside
@@ -244,15 +244,15 @@ internal sealed class EmptyFileCleanupCoordinator(IStorage storage, PatcherRequi
             throw FileNotRemoved(e);
         }
         if (!HasPending(modificationCount))
-            return new CleanupResult(cancelledByExternalChange: true, fileDeleted: false, requirementRemoved: false);
+            return new CleanupResult(cancelledByExternalChange: true, fileDeleted: false, dependencyRemoved: false);
         string? removed;
         try
         {
-            removed = requirement.Remove();
+            removed = dependency.Remove();
         }
         catch (Exception e)
         {
-            throw new InvalidOperationException(RequirementNotRemoved + PatcherLog.Reason(e), e);
+            throw new InvalidOperationException(DependencyNotRemoved + PatcherLog.Reason(e), e);
         }
         if (hasDiskFile)
         {
@@ -274,20 +274,20 @@ internal sealed class EmptyFileCleanupCoordinator(IStorage storage, PatcherRequi
         return new CleanupResult(
             cancelledByExternalChange: false,
             fileDeleted: hasDiskFile,
-            requirementRemoved: removed != null
+            dependencyRemoved: removed != null
         );
     }
 
     static InvalidOperationException FileNotRemoved(Exception e) =>
         new("The patcher couldn't remove the scene patch file. " + PatcherLog.Reason(e), e);
 
-    internal const string RequirementNotRemoved = "The patcher couldn't remove the Scene Patcher dependency. ";
+    internal const string DependencyNotRemoved = "The patcher couldn't remove the Scene Patcher dependency. ";
 
     void PutBack(string removed)
     {
         try
         {
-            requirement.Restore(removed);
+            dependency.Restore(removed);
         }
         catch (Exception e)
         {
@@ -299,7 +299,7 @@ internal sealed class EmptyFileCleanupCoordinator(IStorage storage, PatcherRequi
     {
         try
         {
-            var written = requirement.Restore(removed);
+            var written = dependency.Restore(removed);
             removedDependency = null;
             return written;
         }

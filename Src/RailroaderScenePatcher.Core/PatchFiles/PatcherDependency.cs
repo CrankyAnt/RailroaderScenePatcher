@@ -7,23 +7,23 @@ using RailroaderScenePatcher.Core.Runtime;
 
 namespace RailroaderScenePatcher.Core.PatchFiles;
 
-public enum RequirementProblem
+public enum DependencyProblem
 {
     None,
     Missing,
     Unreadable,
 }
 
-internal sealed class PatcherRequirement(IStorage storage, string patcherId)
+internal sealed class PatcherDependency(IStorage storage, string patcherId)
 {
     string? known;
 
-    internal RequirementProblem Problem { get; private set; }
+    internal DependencyProblem Problem { get; private set; }
     internal string? UnreadableReason { get; private set; }
 
     internal void Check(bool needed)
     {
-        Problem = RequirementProblem.None;
+        Problem = DependencyProblem.None;
         UnreadableReason = null;
         try
         {
@@ -31,13 +31,13 @@ internal sealed class PatcherRequirement(IStorage storage, string patcherId)
             if (DependencyMetadata.Lists(info, patcherId) || !needed)
                 known = info;
             else
-                Problem = RequirementProblem.Missing;
+                Problem = DependencyProblem.Missing;
         }
         catch (Exception e)
         {
             if (!needed)
                 return;
-            Problem = RequirementProblem.Unreadable;
+            Problem = DependencyProblem.Unreadable;
             UnreadableReason =
                 e is DecoderFallbackException ? "The mod's Info.json is not valid UTF-8 text" : PatcherLog.Reason(e);
         }

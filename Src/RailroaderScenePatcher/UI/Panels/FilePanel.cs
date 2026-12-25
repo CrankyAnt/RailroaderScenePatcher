@@ -54,9 +54,9 @@ internal sealed class FilePanel(
                 case FilePanelState.Kind.Import:
                     DrawImport(content, editor);
                     break;
-                case FilePanelState.Kind.MissingRequirement:
-                    ScenePatcherUi.PlainLabel(content, FilePanelState.RequirementMissing);
-                    content.AddLabel(FilePanelState.RequirementChoices);
+                case FilePanelState.Kind.MissingDependency:
+                    ScenePatcherUi.PlainLabel(content, FilePanelState.DependencyMissing);
+                    content.AddLabel(FilePanelState.DependencyChoices);
                     break;
                 case FilePanelState.Kind.UnreadableInfo:
                     ScenePatcherUi.PlainLabel(content, EditReasons.Sentence(editor.Session.InfoUnreadableReason));
@@ -212,14 +212,14 @@ internal sealed class FilePanel(
                         CancelImport
                     ),
                 };
-            case FilePanelState.Kind.MissingRequirement:
+            case FilePanelState.Kind.MissingDependency:
                 return new[]
                 {
                     Current(
-                        PatchEditingSession.RestoreRequirementLabel,
+                        PatchEditingSession.RestoreDependencyLabel,
                         "Add Scene Patcher to the required mods in Info.json now.",
                         null,
-                        RestoreRequirement
+                        RestoreDependency
                     ),
                 };
             default:
@@ -227,14 +227,14 @@ internal sealed class FilePanel(
         }
     }
 
-    void RestoreRequirement(MapEditorAttachment editor)
+    void RestoreDependency(MapEditorAttachment editor)
     {
-        var result = editor.Session.RestoreRequirement();
+        var result = editor.Session.RestoreDependency();
         feedback.ObserveFileVersion(editor.Session.FileVersionSnapshot);
         if (!result.Applied)
             feedback.Refuse(
                 ScenePatchFileRecoveryPanel.RecoveryPlace,
-                PatchEditingSession.RestoreRequirementLabel,
+                PatchEditingSession.RestoreDependencyLabel,
                 result.Error
             );
         else

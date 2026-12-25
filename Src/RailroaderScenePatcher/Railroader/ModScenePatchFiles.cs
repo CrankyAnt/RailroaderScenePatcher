@@ -30,11 +30,11 @@ internal static class ModScenePatchFiles
             root,
             null,
             text => Written?.Invoke(text),
-            infoWritten: info => UpdateGameRequirement(root, DependencyMetadata.Entry(info, PatcherId))
+            infoWritten: info => UpdateGameDependency(root, DependencyMetadata.Entry(info, PatcherId))
         );
     }
 
-    static void UpdateGameRequirement(string root, string? requirement)
+    static void UpdateGameDependency(string root, string? dependency)
     {
         var packs = AssetPackManager.Shared?.OrderedPacks
             ?? throw new InvalidOperationException("Load order unavailable");
@@ -45,15 +45,15 @@ internal static class ModScenePatchFiles
             ?.Info;
         if (info == null)
             throw new InvalidOperationException("The game has no details of the edited mod");
-        if (requirement == null && info.Dependencies?.Required == null)
+        if (dependency == null && info.Dependencies?.Required == null)
             return;
         info.Dependencies ??= new AssetPackDependencies();
         var required = info.Dependencies.Required ??= new List<string>();
         static bool NamesPatcher(string entry) => LoadedMod.RequiredIds(new[] { entry }).Contains(PatcherId);
         var index = required.FindIndex(NamesPatcher);
         required.RemoveAll(NamesPatcher);
-        if (requirement != null)
-            required.Insert(index < 0 ? required.Count : index, requirement);
+        if (dependency != null)
+            required.Insert(index < 0 ? required.Count : index, dependency);
     }
 
     internal static string[] MapIds()

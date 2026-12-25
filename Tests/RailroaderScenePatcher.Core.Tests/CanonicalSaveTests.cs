@@ -97,8 +97,8 @@ static class CanonicalSaveTests
         CleanupChecksDocumentAgainOnSave();
         CleanupFailureChangesNothingAndCanRetry();
         CleanupIsRefusedWhenInfoCannotChange();
-        TheCheckLocksWhenTheRequirementIsGone();
-        RestoreRequirementWritesTheEntryAtOnce();
+        TheCheckLocksWhenTheDependencyIsGone();
+        RestoreDependencyWritesTheEntryAtOnce();
         CleanupIsOnlyForWhatIsOnDisk();
         DependenciesCompareAsSortedLists();
         EqualContentOfTexts();
@@ -336,7 +336,7 @@ static class CanonicalSaveTests
                     JObject.Parse(infoChanged.Store.Info),
                     JObject.Parse(Store.UnlistedInfo.Replace("1.0.0", "1.2.0"))
                 ),
-            "Cleanup keeps the outside Info.json change and removes only the requirement"
+            "Cleanup keeps the outside Info.json change and removes only the dependency"
         );
 
         var reformatted = new World(text);
@@ -395,7 +395,7 @@ static class CanonicalSaveTests
                 && JToken.DeepEquals(JObject.Parse(w.Store.Info), JObject.Parse(info))
                 && w.Session.HasPendingEmptyFileCleanup
                 && NotNull(w.Session.LastSave).Completed.Count == 0,
-            "A failed deletion puts the requirement back"
+            "A failed deletion puts the dependency back"
         );
         w.Store.FailPatch = false;
         Assert(
@@ -433,29 +433,23 @@ static class CanonicalSaveTests
                     && w.Store.Patch == text
                     && w.Store.InfoWrites == 0
                     && w.Session.HasPendingEmptyFileCleanup
-                    && w.Session.RequirementProblem == RequirementProblem.None,
+                    && w.Session.DependencyProblem == DependencyProblem.None,
                 scenario + ": Save refuses the cleanup before it deletes anything"
             );
         }
     }
 
-    static void TheCheckLocksWhenTheRequirementIsGone()
+    static void TheCheckLocksWhenTheDependencyIsGone()
     {
-        const RequirementProblem none = RequirementProblem.None,
-            missing = RequirementProblem.Missing,
-            unreadable = RequirementProblem.Unreadable;
+        const DependencyProblem none = DependencyProblem.None,
+            missing = DependencyProblem.Missing,
+            unreadable = DependencyProblem.Unreadable;
         const string patcher = "crankyant/scene-patcher";
         static string Info(string dependencies) => "{\"version\":\"1.0.0\",\"dependencies\":" + dependencies + "}";
         var changed = Doc(Mod("move-p", "p", "[112,2,3]"));
         var listed = Info("{\"required\":[\"" + patcher + " >=0.5.0\"]}");
         foreach (
-            var (scenario, patch, info, failRead, expected) in new (
-                string,
-                string?,
-                string?,
-                bool,
-                RequirementProblem
-            )[]
+            var (scenario, patch, info, failRead, expected) in new (string, string?, string?, bool, DependencyProblem)[]
             {
                 ("listed", changed, listed, false, none),
                 ("listed without a version", changed, Info("{\"required\":[\"" + patcher + "\"]}"), false, none),
@@ -486,10 +480,10 @@ static class CanonicalSaveTests
                 session.CheckFileVersion();
             Assert(
                 session.Blocked == null
-                    && session.RequirementProblem == expected
+                    && session.DependencyProblem == expected
                     && session.CanSaveForReload == (expected == none)
                     && session.VersionState == FileVersionState.None,
-                scenario + ": lock, opening " + opening + ": " + session.RequirementProblem
+                scenario + ": lock, opening " + opening + ": " + session.DependencyProblem
             );
             if (opening || expected == none)
                 continue;
@@ -505,7 +499,7 @@ static class CanonicalSaveTests
             w.Store.FailInfoRead = w.Store.NoInfo = false;
             session.CheckFileVersion();
             Assert(
-                session.RequirementProblem == none && w.MapEditor.ClickSave() == null && w.Store.InfoWrites == 0,
+                session.DependencyProblem == none && w.MapEditor.ClickSave() == null && w.Store.InfoWrites == 0,
                 scenario + ": the lock ends when the file is right again"
             );
         }
@@ -516,10 +510,10 @@ static class CanonicalSaveTests
         both.Session.CheckFileVersion();
         Assert(
             both.Session.VersionState == FileVersionState.Changed
-                && both.Session.RequirementProblem == none
+                && both.Session.DependencyProblem == none
                 && both.Session.KeepEditorVersion(both.Session.ObservedVersion).Applied
-                && both.Session.RequirementProblem == missing,
-            "The version choice comes before the missing requirement"
+                && both.Session.DependencyProblem == missing,
+            "The version choice comes before the missing dependency"
         );
 
         var pending = new World(changed);
@@ -531,21 +525,21 @@ static class CanonicalSaveTests
         );
     }
 
-    static void RestoreRequirementWritesTheEntryAtOnce()
+    static void RestoreDependencyWritesTheEntryAtOnce()
     {
         var w = new World(Doc(Mod("move-p", "p", "[112,2,3]")));
         w.Store.Info = "{\"version\":\"3.0.0\",\"future\":[1.50]}";
         w.Session.CheckFileVersion();
-        Assert(!w.MapEditor.IsDirty, "A missing requirement is no unsaved change");
+        Assert(!w.MapEditor.IsDirty, "A missing dependency is no unsaved change");
         w.Store.FailInfo = true;
         Assert(
-            !w.Session.RestoreRequirement().Applied && w.Session.RequirementProblem == RequirementProblem.Missing,
+            !w.Session.RestoreDependency().Applied && w.Session.DependencyProblem == DependencyProblem.Missing,
             "A failed write keeps the lock"
         );
         w.Store.FailInfo = false;
         Assert(
-            w.Session.RestoreRequirement().Applied
-                && w.Session.RequirementProblem == RequirementProblem.None
+            w.Session.RestoreDependency().Applied
+                && w.Session.DependencyProblem == DependencyProblem.None
                 && JToken.DeepEquals(
                     JObject.Parse(w.Store.Info),
                     JObject.Parse(
@@ -554,7 +548,7 @@ static class CanonicalSaveTests
                 )
                 && !w.MapEditor.CanUndo
                 && !w.MapEditor.IsDirty,
-            "Restore requirement writes only the entry, without an Undo step or unsaved work"
+            "Restore dependency writes only the entry, without an Undo step or unsaved work"
         );
     }
 
