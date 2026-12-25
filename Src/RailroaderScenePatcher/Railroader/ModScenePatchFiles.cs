@@ -213,7 +213,10 @@ internal static class ModScenePatchFiles
                     {
                         info = ReadUtf8(Path.Combine(root, "Info.json"));
                     }
-                    catch (Exception) when (editTarget) { }
+                    catch (Exception e) when (editTarget)
+                    {
+                        PatcherLog.Debug(() => "Reading the edited mod's Info.json: " + PatcherLog.Reason(e));
+                    }
                 }
                 catch (Exception e)
                 {

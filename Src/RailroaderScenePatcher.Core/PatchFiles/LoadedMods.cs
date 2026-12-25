@@ -71,6 +71,8 @@ public sealed class LoadedMod
         }
         catch (Exception e) when (!(e is OutOfMemoryException))
         {
+            if (editTarget && info != null)
+                PatcherLog.Debug(() => "Reading the edited mod's Info.json: " + PatcherLog.Reason(e));
             return new LoadedMod(
                 new PatchSource(identifier, identifier, null, underlying: underlying),
                 json,
