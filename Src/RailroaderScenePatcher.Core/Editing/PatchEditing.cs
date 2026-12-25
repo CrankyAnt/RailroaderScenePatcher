@@ -568,12 +568,11 @@ public sealed class PatchEditingSession : IPlacementEditor, IModificationReadout
     public DependencyProblem DependencyProblem =>
         versionRecovery.CanSaveForReload && Import == null ? dependency.Problem : DependencyProblem.None;
 
-    internal const string RestoreDependencyLabel = "Restore dependency";
     string? DependencyRefusal =>
         DependencyProblem switch
         {
             DependencyProblem.Missing => "Info.json no longer lists Scene Patcher as a required mod. Click "
-                + RestoreDependencyLabel
+                + FilePanelState.RestoreDependency
                 + " in Scene Patcher.",
             DependencyProblem.Unreadable => ScenePatchFile.WithoutFinalPeriod(dependency.UnreadableReason)
                 + ". Correct Info.json outside Scene Patcher.",

@@ -78,7 +78,7 @@ internal static class FilePanelState
             Kind.Repair =>
                 "Correct the scene patch file outside Scene Patcher, or click Keep editor version in the Repair panel.",
             Kind.Import => "Complete or cancel Import first.",
-            Kind.MissingDependency => "Click Restore dependency to continue editing.",
+            Kind.MissingDependency => "Click " + RestoreDependency + " to continue editing.",
             Kind.UnreadableInfo => "Correct Info.json outside Scene Patcher.",
             _ => throw new ArgumentOutOfRangeException(nameof(kind), kind, "An unlocked file panel has no lock reason"),
         };
@@ -86,7 +86,9 @@ internal static class FilePanelState
     internal const string DependencyMissing =
         "Info.json no longer lists Scene Patcher as a required mod. Players won't see any of the changes you made with Scene Patcher.";
     internal const string DependencyChoices =
-        "To continue editing, click <b>Restore dependency</b>. To stop using Scene Patcher, restore the dependency, and then remove all modifications.";
+        "To continue editing, click <b>"
+        + RestoreDependency
+        + "</b>. To stop using Scene Patcher, restore the dependency, and then remove all modifications.";
     internal const string InfoUnreadable =
         "Scene Patcher can't check whether Info.json lists it as a required mod. To continue editing, correct Info.json outside Scene Patcher.";
 
@@ -95,7 +97,8 @@ internal static class FilePanelState
         Import = "Import",
         Details = "Details",
         Copy = "Copy to clipboard",
-        Cancel = "Cancel";
+        Cancel = "Cancel",
+        RestoreDependency = "Restore dependency";
     internal const string UseFileEffect =
         "Applies the file immediately and discards your unsaved scene patch edits. Their Undo and Redo steps have no effect. You can still undo and redo other map edits.";
     internal const string KeepEditorEffect = "The next Save replaces the file with the editor version.";

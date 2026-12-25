@@ -216,7 +216,7 @@ internal sealed class FilePanel(
                 return new[]
                 {
                     Current(
-                        PatchEditingSession.RestoreDependencyLabel,
+                        FilePanelState.RestoreDependency,
                         "Add Scene Patcher to the required mods in Info.json now.",
                         null,
                         RestoreDependency
@@ -232,11 +232,7 @@ internal sealed class FilePanel(
         var result = editor.Session.RestoreDependency();
         feedback.ObserveFileVersion(editor.Session.FileVersionSnapshot);
         if (!result.Applied)
-            feedback.Refuse(
-                ScenePatchFileRecoveryPanel.RecoveryPlace,
-                PatchEditingSession.RestoreDependencyLabel,
-                result.Error
-            );
+            feedback.Refuse(ScenePatchFileRecoveryPanel.RecoveryPlace, FilePanelState.RestoreDependency, result.Error);
         else
             feedback.Report(
                 ScenePatchFileRecoveryPanel.RecoveryPlace,

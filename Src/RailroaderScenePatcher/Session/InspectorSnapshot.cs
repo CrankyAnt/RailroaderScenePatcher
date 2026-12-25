@@ -149,7 +149,8 @@ internal sealed class InspectorSnapshot(
         )
         {
             var reason =
-                dependency == DependencyProblem.Missing ? "Click Restore dependency before saving."
+                dependency == DependencyProblem.Missing
+                    ? "Click " + FilePanelState.RestoreDependency + " before saving."
                 : dependency == DependencyProblem.Unreadable ? "Correct Info.json before saving."
                 : version == FileVersionState.Changed ? "Choose a file version before saving."
                 : version != FileVersionState.Repair ? null
