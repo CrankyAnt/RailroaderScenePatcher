@@ -5,6 +5,7 @@ using System.Collections.Generic;
 using System.Diagnostics.CodeAnalysis;
 using System.Linq;
 using Newtonsoft.Json.Linq;
+using RailroaderScenePatcher.Core.Editing;
 using RailroaderScenePatcher.Core.Families.Crossings;
 using RailroaderScenePatcher.Core.Runtime;
 
@@ -14,7 +15,6 @@ public sealed class LoadedMod
 {
     public const string PatcherId = "crankyant/scene-patcher";
     const string Unreadable = "Cannot read scene patch file";
-    static readonly char[] VersionSeparator = { ' ' };
 
     public LoadedMod(
         PatchSource source,
@@ -58,8 +58,7 @@ public sealed class LoadedMod
         try
         {
             var metadata = JObject.Parse(info ?? throw new ArgumentNullException(nameof(info)));
-            var required = metadata["dependencies"]?["required"] as JArray;
-            var dependencies = required?.Where(d => d.Type == JTokenType.String).Select(d => (string?)d);
+            var dependencies = DependencyMetadata.RequiredEntries(metadata).Select(entry => entry.Text);
             var source = new PatchSource(
                 identifier,
                 Text(metadata, "name") ?? identifier,
@@ -72,21 +71,22 @@ public sealed class LoadedMod
         }
         catch (Exception e) when (!(e is OutOfMemoryException))
         {
+            if (editTarget && info != null)
+                PatcherLog.Debug(() => "Reading the edited mod's Info.json: " + PatcherLog.Reason(e));
             return new LoadedMod(
                 new PatchSource(identifier, identifier, null, underlying: underlying),
                 json,
                 null,
                 editTarget,
-                "Couldn't read the scene patch file or the supplying mod's details: " + e.GetType().Name
+                editTarget
+                    ? null
+                    : "Couldn't read the scene patch file or the supplying mod's details: " + e.GetType().Name
             );
         }
     }
 
     public static IEnumerable<string> RequiredIds(IEnumerable<string?>? required) =>
-        (required ?? Enumerable.Empty<string?>())
-            .OfType<string>()
-            .Select(d => d.Split(VersionSeparator, StringSplitOptions.RemoveEmptyEntries).FirstOrDefault())
-            .OfType<string>();
+        (required ?? Enumerable.Empty<string?>()).OfType<string>().Select(DependencyMetadata.ModId).OfType<string>();
 
     public static Func<string, IEnumerable<string>> Requirements<TPack>(
         Func<IEnumerable<TPack>> packs,

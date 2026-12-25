@@ -149,11 +149,8 @@ sealed class EditSessionWorld
         Store.Patch = patch;
         if (info != null)
             Store.Info = info;
-        else if (patch != null)
-            Store.Info = Store.Info.Replace(
-                "\"rr/game >=0.6.3\"",
-                "\"rr/game >=0.6.3\",\"crankyant/scene-patcher >=0.5.0\""
-            );
+        else
+            Store.Info = patch == null ? Store.UnlistedInfo : Store.ListedInfo;
         Engine = new PatchEngine(Scene);
         if (patch != null)
             Engine.Apply(patch, "author/pack");
@@ -168,13 +165,21 @@ sealed class EditSessionWorld
 class Store : IStorage
 {
     public string? Patch;
-    public string Info =
+    public const string UnlistedInfo =
         "{\"identifier\":\"author/pack\",\"version\":\"1.0.0\",\"dependencies\":{\"required\":[\"rr/game >=0.6.3\"]}}";
+    public static readonly string ListedInfo = UnlistedInfo.Replace(
+        "\"rr/game >=0.6.3\"",
+        "\"rr/game >=0.6.3\",\"crankyant/scene-patcher >=0.5.0\""
+    );
+    public string Info = ListedInfo;
     public bool FailPatch,
         FailInfo,
-        FailRead;
+        FailRead,
+        FailInfoRead,
+        NoInfo;
     public int PatchWrites,
-        InfoWrites;
+        InfoWrites,
+        MaxInfoWrites = Int32.MaxValue;
 
     public string? ReadScenePatchFile() => FailRead ? throw new IOException("read failed") : Patch;
 
@@ -188,11 +193,14 @@ class Store : IStorage
 
     public void DeleteScenePatchFile() => WriteScenePatchFile(null);
 
-    public string ReadModInfo() => Info;
+    public string? ReadModInfo() =>
+        FailInfoRead ? throw new IOException("metadata read injected")
+        : NoInfo ? null
+        : Info;
 
     public void WriteModInfo(string text)
     {
-        if (FailInfo)
+        if (FailInfo || InfoWrites == MaxInfoWrites)
             throw new IOException("metadata write injected");
         Info = text;
         InfoWrites++;

@@ -54,6 +54,14 @@ internal sealed class FilePanel(
                 case FilePanelState.Kind.Import:
                     DrawImport(content, editor);
                     break;
+                case FilePanelState.Kind.MissingDependency:
+                    ScenePatcherUi.PlainLabel(content, FilePanelState.DependencyMissing);
+                    content.AddLabel(FilePanelState.DependencyChoices);
+                    break;
+                case FilePanelState.Kind.UnreadableInfo:
+                    ScenePatcherUi.PlainLabel(content, EditReasons.Sentence(editor.Session.InfoUnreadableReason));
+                    ScenePatcherUi.PlainLabel(content, FilePanelState.InfoUnreadable);
+                    break;
             }
         });
         ui.ActionRow(builder, Acts(kind, editor), null);
@@ -204,9 +212,34 @@ internal sealed class FilePanel(
                         CancelImport
                     ),
                 };
+            case FilePanelState.Kind.MissingDependency:
+                return new[]
+                {
+                    Current(
+                        FilePanelState.RestoreDependency,
+                        "Add Scene Patcher to the required mods in Info.json now.",
+                        null,
+                        RestoreDependency
+                    ),
+                };
             default:
                 return Array.Empty<UiAct>();
         }
+    }
+
+    void RestoreDependency(MapEditorAttachment editor)
+    {
+        var result = editor.Session.RestoreDependency();
+        feedback.ObserveFileVersion(editor.Session.FileVersionSnapshot);
+        if (!result.Applied)
+            feedback.Refuse(ScenePatchFileRecoveryPanel.RecoveryPlace, FilePanelState.RestoreDependency, result.Error);
+        else
+            feedback.Report(
+                ScenePatchFileRecoveryPanel.RecoveryPlace,
+                "Info.json lists Scene Patcher as a required mod again.",
+                StatusTone.Good
+            );
+        session.VersionChanged();
     }
 
     void OpenImport(MapEditorAttachment editor)

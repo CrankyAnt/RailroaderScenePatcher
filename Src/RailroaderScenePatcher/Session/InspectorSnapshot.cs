@@ -130,7 +130,8 @@ internal sealed class InspectorSnapshot(
                         : SaveNotice(
                             outstanding,
                             attachment.Session.VersionState,
-                            attachment.Session.VersionFileMissing
+                            attachment.Session.VersionFileMissing,
+                            attachment.Session.DependencyProblem
                         )
                 );
             }
@@ -140,10 +141,18 @@ internal sealed class InspectorSnapshot(
             }
         }
 
-        static string SaveNotice(IReadOnlyList<string> outstanding, FileVersionState version, bool fileMissing)
+        static string SaveNotice(
+            IReadOnlyList<string> outstanding,
+            FileVersionState version,
+            bool fileMissing,
+            DependencyProblem dependency
+        )
         {
             var reason =
-                version == FileVersionState.Changed ? "Choose a file version before saving."
+                dependency == DependencyProblem.Missing
+                    ? "Click " + FilePanelState.RestoreDependency + " before saving."
+                : dependency == DependencyProblem.Unreadable ? "Correct Info.json before saving."
+                : version == FileVersionState.Changed ? "Choose a file version before saving."
                 : version != FileVersionState.Repair ? null
                 : fileMissing ? "Restore the scene patch file or click Keep editor version before saving."
                 : "Resolve the scene patch file issue before saving.";

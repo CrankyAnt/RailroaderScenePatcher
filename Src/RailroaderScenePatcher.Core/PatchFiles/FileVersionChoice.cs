@@ -51,8 +51,6 @@ internal sealed class PatchFileVersionAndRecovery(PatchEngine engine, IStorage s
     internal const string ProtectedState = ". The scene patch file is protected from overwrite.";
     internal const string ProtectedGuidance =
         " Correct it outside Scene Patcher and click Read again, or click Start fresh to back up and replace it.";
-    internal const string MetadataState = ". You can't edit or save the scene patch file.";
-    internal const string MetadataGuidance = " Correct Info.json outside Scene Patcher and read it again.";
     internal const string InvalidUtf8Message = "The scene patch file is not valid UTF-8 text.";
     internal const string ChangedSinceShown =
         "The file changed while you were choosing a version. " + WindowGuidance.ReviewUpdatedChoice;
@@ -61,8 +59,7 @@ internal sealed class PatchFileVersionAndRecovery(PatchEngine engine, IStorage s
     bool acceptedVersion,
         versionBackup,
         lastVersionBackup,
-        observedMissing,
-        scenePatchFileProblem;
+        observedMissing;
     string? backedVersionFingerprint,
         backupPreview,
         observedVersion,
@@ -71,11 +68,6 @@ internal sealed class PatchFileVersionAndRecovery(PatchEngine engine, IStorage s
 
     internal int VersionGeneration => versionGeneration;
     internal bool AcceptedVersion => acceptedVersion;
-    internal bool ScenePatchFileProblem
-    {
-        get => scenePatchFileProblem;
-        set => scenePatchFileProblem = value;
-    }
     internal FileVersionState VersionState { get; private set; }
     internal string? ObservedVersion => observedVersion;
     internal string? VersionMessage { get; private set; }
@@ -89,7 +81,7 @@ internal sealed class PatchFileVersionAndRecovery(PatchEngine engine, IStorage s
             : null;
 
     internal bool CanStartFresh(bool isBlocked, bool hasDocument) =>
-        isBlocked && !hasDocument && scenePatchFileProblem && storage is IVersionBackupStorage;
+        isBlocked && !hasDocument && storage is IVersionBackupStorage;
 
     internal IReadOnlyList<ScenePatchFileDiagnostic> ScenePatchFileDiagnostics { get; private set; } =
         Array.Empty<ScenePatchFileDiagnostic>();
@@ -631,7 +623,7 @@ internal sealed class PatchFileVersionAndRecovery(PatchEngine engine, IStorage s
         bool isBlocked,
         bool hasDocument,
         bool hasMapEdits,
-        Action<ScenePatchFile, string, string?> adoptRecovered
+        Action<ScenePatchFile, string> adoptRecovered
     )
     {
         var outcome = new Outcome();
@@ -657,24 +649,10 @@ internal sealed class PatchFileVersionAndRecovery(PatchEngine engine, IStorage s
                     "The scene patch file no longer exists. Restore the file and read it again, or reopen the Map Editor to start a new one."
                 );
             if (!Accepts(ScenePatchFile.Load(text), text, out var loaded, out var refusal))
-            {
-                scenePatchFileProblem = true;
                 throw new InvalidOperationException(
                     ScenePatchFile.WithoutFinalPeriod(refusal) + ". The scene patch file stays protected."
                 );
-            }
-            string? metadata;
-            try
-            {
-                metadata = storage.ReadModInfo();
-            }
-            catch (Exception e)
-            {
-                scenePatchFileProblem = false;
-                PatcherLog.Debug(() => "Reading Info.json: " + PatcherLog.Reason(e));
-                throw new FileRefusal("Correct Info.json and click Read again.");
-            }
-            adoptRecovered(loaded, text, metadata);
+            adoptRecovered(loaded, text);
             LastReread = engine.Apply(text, scenePatchFileKey);
             outcome.Applied = true;
         }
@@ -701,10 +679,6 @@ internal sealed class PatchFileVersionAndRecovery(PatchEngine engine, IStorage s
                     "The scene patch file is unchanged. To use Fresh start, confirm that you want to remove its contents."
                 );
             CheckRecoverable(isBlocked, hasDocument, hasMapEdits);
-            if (!scenePatchFileProblem)
-                throw new FileRefusal(
-                    "Scene patch editing is blocked by Info.json, not by the scene patch file. Correct Info.json and read it again."
-                );
             if (!(storage is IVersionBackupStorage recovery))
                 throw new InvalidOperationException("The patcher can't back up the original scene patch file here");
             if (!ScenePatchFileExists())

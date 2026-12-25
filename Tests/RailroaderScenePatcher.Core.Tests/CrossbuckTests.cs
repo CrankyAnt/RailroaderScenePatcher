@@ -627,7 +627,7 @@ static class CrossbuckTests
         var fixture = new Fixture();
         var buck = fixture.Bucks[IdentityKey];
         var position = buck.Position.ToArray();
-        var store = new Store();
+        var store = new Store { Info = Store.UnlistedInfo };
         var mapEditor = new NativeMapEditor();
         var session = new PatchEditingSession(new PatchEngine(fixture.Scene), mapEditor, store);
         mapEditor.Session = session;

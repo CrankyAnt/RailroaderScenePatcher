@@ -636,16 +636,37 @@ static class RecoveryTests
             File.WriteAllBytes(Path.Combine(folder.Root, "Info.json"), new byte[] { 0x7b, 0xff, 0x7d });
             var m = new World(new ModStorage(folder.Root));
             Assert(
-                m.Session.Blocked != null
-                    && !m.Session.CanStartFresh
-                    && !m.Session.FreshStart(true).Applied
-                    && folder.Backups.Length == 0,
-                "Unreadable Info.json disallows fresh start"
+                m.Session.Blocked != null && m.Session.CanStartFresh,
+                "An unreadable Info.json leaves the recovery of the scene patch file available"
+            );
+            File.WriteAllText(folder.PatchPath, Doc(Mod("move", "p", Fixed(120))));
+            Assert(
+                m.Session.Reread(true).Applied
+                    && m.Session.Blocked == null
+                    && m.Session.DependencyProblem == DependencyProblem.Unreadable
+                    && !m.Session.CheckBeforeSave().Allowed,
+                "After Read again, the unreadable Info.json locks"
             );
             File.WriteAllText(Path.Combine(folder.Root, "Info.json"), Info(Patcher));
+            m.Session.CheckFileVersion();
             Assert(
-                !m.Session.Reread(true).Applied && m.Session.CanStartFresh,
-                "Once Info.json reads, fresh start becomes available"
+                m.Session.DependencyProblem == DependencyProblem.None && m.Session.CheckBeforeSave().Allowed,
+                "The lock ends once Info.json reads"
+            );
+        }
+        using (var folder = new Folder(Utf8("{broken")))
+        {
+            var infoPath = Path.Combine(folder.Root, "Info.json");
+            File.WriteAllText(infoPath, "{ not json");
+            var m = new World(new ModStorage(folder.Root));
+            Assert(
+                m.Session.FreshStart(true).Applied
+                    && m.Session.DependencyProblem == DependencyProblem.None
+                    && m.Session.Edit(P, new Placement(new[] { 120.0, 2, 3 }, new[] { 0.0, 0, 0, 1 }), null).Applied
+                    && !m.Session.CheckBeforeSave().Allowed
+                    && folder.Bytes.SequenceEqual(Utf8("{broken"))
+                    && File.ReadAllText(infoPath) == "{ not json",
+                "After Start fresh, Save refuses before it writes anything"
             );
         }
     }

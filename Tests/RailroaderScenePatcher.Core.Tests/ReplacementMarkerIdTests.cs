@@ -1244,7 +1244,7 @@ static class ReplacementMarkerIdTests
 
     static void ScenePatchEditingAppliesUndoesRemovesAndSaves()
     {
-        var w = new FakeMarkerIdWorld();
+        var w = new FakeMarkerIdWorld(new Store { Info = Store.UnlistedInfo });
         var all = new[] { PatchEditingSession.NativeData, PatchEditingSession.PatchData, PatchEditingSession.Metadata };
         void Persistence(bool dirty, string[] outstanding, string step) =>
             Assert(

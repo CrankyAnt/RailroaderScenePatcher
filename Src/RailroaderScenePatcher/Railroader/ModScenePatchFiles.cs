@@ -4,9 +4,11 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
+using AssetPack.Common;
 using Game;
 using Model.Database;
 using Model.Definition.Data;
+using RailroaderScenePatcher.Core.Editing;
 using RailroaderScenePatcher.Core.PatchFiles;
 using RailroaderScenePatcher.Core.Runtime;
 
@@ -24,8 +26,34 @@ internal static class ModScenePatchFiles
         var root = ActiveRoot();
         if (root == null || !Directory.Exists(root))
             throw new InvalidOperationException("The patcher couldn't find a writable folder for the edited mod");
-        return new ModStorage(root, null, text => Written?.Invoke(text));
+        return new ModStorage(
+            root,
+            null,
+            text => Written?.Invoke(text),
+            infoWritten: info => UpdateGameDependency(root, DependencyMetadata.Entry(info, PatcherId))
+        );
     }
+
+    static void UpdateGameDependency(string root, string? dependency)
+    {
+        var info = PackAt(root)?.Info;
+        if (info == null)
+            throw new InvalidOperationException("The game has no details of the edited mod");
+        if (dependency == null && info.Dependencies?.Required == null)
+            return;
+        info.Dependencies ??= new AssetPackDependencies();
+        var required = info.Dependencies.Required ??= new List<string>();
+        static bool NamesPatcher(string entry) => DependencyMetadata.IsFor(entry, PatcherId);
+        var index = required.FindIndex(NamesPatcher);
+        required.RemoveAll(NamesPatcher);
+        if (dependency != null)
+            required.Insert(index < 0 ? required.Count : index, dependency);
+    }
+
+    static AssetPackManager.PackEntry? PackAt(string root) =>
+        AssetPackManager.Shared?.OrderedPacks?.FirstOrDefault(pack =>
+            String.Equals(Path.GetFullPath(pack.Store.BasePath), root, StringComparison.OrdinalIgnoreCase)
+        );
 
     internal static string[] MapIds()
     {
@@ -95,15 +123,8 @@ internal static class ModScenePatchFiles
 
     internal static string EditedModId()
     {
-        var root = ActiveRoot();
-        var manager = AssetPackManager.Shared;
-        if (root != null && manager?.OrderedPacks != null)
-            foreach (var entry in manager.OrderedPacks)
-            {
-                var store = entry.Store;
-                if (String.Equals(Path.GetFullPath(store.BasePath), root, StringComparison.OrdinalIgnoreCase))
-                    return store.Identifier;
-            }
+        if (ActiveRoot() is { } root && PackAt(root) is { } pack)
+            return pack.Store.Identifier;
         throw new InvalidOperationException("The patcher couldn't identify which mod owns the selected map definition");
     }
 
@@ -183,12 +204,19 @@ internal static class ModScenePatchFiles
                     continue;
                 if (String.IsNullOrWhiteSpace(identifier))
                     throw new InvalidOperationException("Mod identifier unavailable");
-                string info,
-                    json;
+                string? info = null;
+                string json;
                 try
                 {
-                    info = ReadUtf8(Path.Combine(root, "Info.json"));
                     json = ReadUtf8(path);
+                    try
+                    {
+                        info = ReadUtf8(Path.Combine(root, "Info.json"));
+                    }
+                    catch (Exception e) when (editTarget)
+                    {
+                        PatcherLog.Debug(() => "Reading the edited mod's Info.json: " + PatcherLog.Reason(e));
+                    }
                 }
                 catch (Exception e)
                 {

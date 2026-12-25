@@ -3252,9 +3252,12 @@ internal sealed class InspectorLayout(
         builder.AddLabel(
             ScenePatcherUi.PathBreaks(
                 ScenePatcherUi.Literal(
-                    String.IsNullOrEmpty(Save.EditingStatus)
-                        ? "Editing is unavailable."
-                        : PatcherLog.WithoutAbsolutePaths(Save.EditingStatus)
+                    Save.WindowLock.Reason
+                        ?? (
+                            String.IsNullOrEmpty(Save.EditingStatus)
+                                ? "Editing is unavailable."
+                                : PatcherLog.WithoutAbsolutePaths(Save.EditingStatus)
+                        )
                 )
             )
         );

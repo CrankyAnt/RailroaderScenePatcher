@@ -63,6 +63,7 @@ public sealed class ModStorage : IStorage, IVersionBackupStorage
     public static readonly Encoding Utf8 = new UTF8Encoding(false, true);
     readonly IModFiles files;
     readonly Action<string?>? patchWritten;
+    readonly Action<string>? infoWritten;
     readonly Action<int> pause;
     public const int ReplaceAttempts = 5;
 
@@ -70,12 +71,14 @@ public sealed class ModStorage : IStorage, IVersionBackupStorage
         string root,
         IModFiles? files = null,
         Action<string?>? patchWritten = null,
-        Action<int>? pause = null
+        Action<int>? pause = null,
+        Action<string>? infoWritten = null
     )
     {
         Root = root ?? throw new ArgumentNullException(nameof(root));
         this.files = files ?? new DiskFiles();
         this.patchWritten = patchWritten;
+        this.infoWritten = infoWritten;
         this.pause = pause ?? SafeFileWriter.Sleep;
     }
 
@@ -109,6 +112,14 @@ public sealed class ModStorage : IStorage, IVersionBackupStorage
     public void WriteModInfo(string text)
     {
         SafeFileWriter.Write(files, InfoPath, text, pause);
+        try
+        {
+            infoWritten?.Invoke(text);
+        }
+        catch (Exception e)
+        {
+            PatcherLog.Warning(StaleGameCopy, e);
+        }
     }
 
     public void DeleteScenePatchFile()
@@ -121,6 +132,8 @@ public sealed class ModStorage : IStorage, IVersionBackupStorage
     string? pendingText;
     public const string UnrecordedSave =
         "Scene Patcher saved the file but couldn't record the save. It will try again before it checks for outside changes.";
+    const string StaleGameCopy =
+        "Scene Patcher saved Info.json but couldn't update the game's copy of it. Restart the game before you use Edit Info.json.";
     internal bool WritePending => pending;
 
     void Announce(string? text)

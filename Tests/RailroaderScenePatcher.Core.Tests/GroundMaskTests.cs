@@ -789,7 +789,7 @@ static class GroundMaskTests
     static void EditingHistorySaveAndReload(bool flattens)
     {
         var f = new Stop(flattens: flattens);
-        var (store, mapEditor, session) = Session(f);
+        var (store, mapEditor, session) = Session(f, new Store { Info = Store.UnlistedInfo });
         var all = new[] { PatchEditingSession.NativeData, PatchEditingSession.PatchData, PatchEditingSession.Metadata };
         var none = Array.Empty<string>();
         void Persistence(bool dirty, string[] outstanding, string step) =>

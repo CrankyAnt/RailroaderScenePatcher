@@ -113,7 +113,9 @@ internal static class ReloadAdvisor
         var choices =
             state.VersionState == FileVersionState.Repair
                 ? warning + " " + FilePanelState.Reason(FilePanelState.Kind.Repair)
-            : !state.CanSaveForReload ? warning + " Choose which version of the scene patch file to keep before saving."
+            : state.VersionState == FileVersionState.Changed
+                ? warning + " Choose which version of the scene patch file to keep before saving."
+            : !state.CanSaveForReload ? warning
             : changes == null ? warning
             : state.HistoryUnrecovered ? warning + " " + SaveThenDiscard
             : "Click Save and Reload to save changes to the " + changes + " before reloading. " + warning;
@@ -138,7 +140,7 @@ internal static class ReloadAdvisor
     internal static ExitCheck CheckExit(ReloadState state)
     {
         var unsaved = state.Outstanding.Count != 0;
-        if (!unsaved && state.CanSaveForReload)
+        if (!unsaved && state.VersionState == FileVersionState.None)
             return ExitCheck.Free;
         var incomplete =
             unsaved && state.IncompleteOperation != null

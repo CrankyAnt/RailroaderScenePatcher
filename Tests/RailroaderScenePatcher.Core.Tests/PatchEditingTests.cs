@@ -90,6 +90,7 @@ static class PatchEditingTests
         InterruptedFileWritesKeepThePreviousFile();
         AnUnrecordedOwnSaveIsLoggedAndAnnouncedAgain();
         AnUnrecordedOwnSaveStaysTheEditorsOwn();
+        AnInfoWriteIsAnnouncedAndCannotFailTheSave();
         ReplacementIsRetriedOnlyWhileTheFileIsHeld();
         DependencyMinimumRisesOnlyWhenRequired();
         PruningAndHistoryErrorsStayTruthful();
@@ -208,9 +209,10 @@ static class PatchEditingTests
                 "Dependency refusal precedes writes"
             );
         }
-        var missing = NewWorld(Doc(Mod("move-p", "p", Fixed(112))), info: Info("{\"required\":[\"rr/game >=0.6.3\"]}"));
+        var missing = NewWorld(info: Info("{\"required\":[\"rr/game >=0.6.3\"]}"));
         Assert(
-            missing.Session.CheckBeforeSave().Allowed
+            missing.Session.Edit(P, PlacementAt(120), null).Applied
+                && missing.Session.CheckBeforeSave().Allowed
                 && missing.MapEditor.ClickSave() == null
                 && missing.Store.InfoWrites == 1,
             "Missing dependency added on Save"
@@ -878,7 +880,7 @@ static class PatchEditingTests
     static void AnUnrecordedOwnSaveIsLoggedAndAnnouncedAgain()
     {
         var saved = Doc(Mod("move-p", "p", Fixed(112)));
-        WithFolder(saved, new Store().Info, root =>
+        WithFolder(saved, Store.ListedInfo, root =>
         {
             var announced = new List<string?>();
             var failures = 2;
@@ -921,10 +923,40 @@ static class PatchEditingTests
         });
     }
 
+    static void AnInfoWriteIsAnnouncedAndCannotFailTheSave()
+    {
+        WithFolder(Doc(), Store.UnlistedInfo, root =>
+        {
+            var announced = new List<string>();
+            var storage = new ModStorage(root, infoWritten: text =>
+            {
+                announced.Add(text);
+                throw new InvalidOperationException("the game's copy is unavailable");
+            });
+            var previous = PatcherLog.Output;
+            PatcherLog.Output = new RecordingLog();
+            try
+            {
+                var w = NewWorld(Doc(), Store.UnlistedInfo, storage);
+                Assert(
+                    w.Session.Edit(P, PlacementAt(130), null).Applied
+                        && w.MapEditor.Save() == null
+                        && !w.MapEditor.IsDirty
+                        && announced.SequenceEqual(new[] { storage.ReadModInfo() }),
+                    "Save announces the written Info.json once and succeeds while the announcement fails"
+                );
+            }
+            finally
+            {
+                PatcherLog.Output = previous;
+            }
+        });
+    }
+
     static void AnUnrecordedOwnSaveStaysTheEditorsOwn()
     {
         var saved = Doc(Mod("move-p", "p", Fixed(112)));
-        WithFolder(saved, new Store().Info, root =>
+        WithFolder(saved, Store.ListedInfo, root =>
         {
             var announced = new List<string?>();
             var recorderAvailable = false;
@@ -938,7 +970,7 @@ static class PatchEditingTests
             PatcherLog.Output = new RecordingLog();
             try
             {
-                var w = NewWorld(saved, new Store().Info, storage);
+                var w = NewWorld(saved, Store.ListedInfo, storage);
                 Assert(
                     w.Session.Edit(P, PlacementAt(130), null).Applied
                         && w.MapEditor.Save() == null
@@ -980,7 +1012,7 @@ static class PatchEditingTests
     static void InterruptedFileWritesKeepThePreviousFile()
     {
         string Info(string minimum) =>
-            new Store().Info.Replace(
+            Store.UnlistedInfo.Replace(
                 "\"rr/game >=0.6.3\"",
                 "\"rr/game >=0.6.3\",\"crankyant/scene-patcher >=" + minimum + "\""
             );
@@ -1089,7 +1121,7 @@ static class PatchEditingTests
     static void ReplacementIsRetriedOnlyWhileTheFileIsHeld()
     {
         var saved = Doc(Mod("move-p", "p", Fixed(112)));
-        var info = new Store().Info.Replace(
+        var info = Store.UnlistedInfo.Replace(
             "\"rr/game >=0.6.3\"",
             "\"rr/game >=0.6.3\",\"crankyant/scene-patcher >=0.0.1\""
         );

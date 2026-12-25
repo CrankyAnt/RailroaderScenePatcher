@@ -67,11 +67,7 @@ static class CanonicalSaveTests
             Scene.Objects["q"] = new List<object> { Other };
             Scene.Objects["r"] = new List<object> { Third };
             Store.Patch = patch;
-            if (dependency ?? patch != null)
-                Store.Info = Store.Info.Replace(
-                    "\"rr/game >=0.6.3\"",
-                    "\"rr/game >=0.6.3\",\"crankyant/scene-patcher >=0.5.0\""
-                );
+            Store.Info = dependency ?? patch != null ? Store.ListedInfo : Store.UnlistedInfo;
             var engine = new PatchEngine(Scene);
             if (patch != null)
                 applied = engine.Apply(patch, "author/pack");
@@ -99,7 +95,10 @@ static class CanonicalSaveTests
         EmptyFileCleanupNamesUnknownContent();
         OutsideChangesProtectEachFile();
         CleanupChecksDocumentAgainOnSave();
-        CleanupReportsPartialSaveAndCanRetry();
+        CleanupFailureChangesNothingAndCanRetry();
+        CleanupIsRefusedWhenInfoCannotChange();
+        TheCheckLocksWhenTheDependencyIsGone();
+        RestoreDependencyWritesTheEntryAtOnce();
         CleanupIsOnlyForWhatIsOnDisk();
         DependenciesCompareAsSortedLists();
         EqualContentOfTexts();
@@ -329,14 +328,15 @@ static class CanonicalSaveTests
 
         var infoChanged = new World(text);
         Assert(infoChanged.Session.Remove(P, null, EmptyFileChoice.Remove).Applied, "Queues cleanup");
-        var outsideInfo = infoChanged.Store.Info.Replace("0.5.0", "0.5.1").Replace("1.0.0", "1.2.0");
-        infoChanged.Store.Info = outsideInfo;
+        infoChanged.Store.Info = infoChanged.Store.Info.Replace("0.5.0", "0.5.1").Replace("1.0.0", "1.2.0");
         Assert(
             infoChanged.MapEditor.Save() == null
                 && infoChanged.Store.Patch == null
-                && infoChanged.Store.Info == outsideInfo
-                && infoChanged.Store.InfoWrites == 0,
-            "Outside Info.json change keeps its bytes while deleting patch"
+                && JToken.DeepEquals(
+                    JObject.Parse(infoChanged.Store.Info),
+                    JObject.Parse(Store.UnlistedInfo.Replace("1.0.0", "1.2.0"))
+                ),
+            "Cleanup keeps the outside Info.json change and removes only the dependency"
         );
 
         var reformatted = new World(text);
@@ -370,54 +370,197 @@ static class CanonicalSaveTests
         );
     }
 
-    static void CleanupReportsPartialSaveAndCanRetry()
+    static void CleanupFailureChangesNothingAndCanRetry()
     {
         var w = new World(Doc(""));
         Assert(
             w.Session.ChooseEmptyFileCleanup(EmptyFileChoice.Remove, ShownFile.Version(w.Session)).Applied,
             "Confirm cleanup"
         );
+        var info = w.Store.Info;
         w.Store.FailInfo = true;
         Assert(
             w.MapEditor.Save() != null
-                && w.Store.Patch == null
-                && w.Store.Info.Contains("crankyant/scene-patcher")
-                && !w.PatchOutstanding
+                && w.Store.Patch != null
+                && w.Store.Info == info
                 && w.Session.HasPendingEmptyFileCleanup
-                && NotNull(w.Session.LastSave).Completed.Contains(PatchEditingSession.PatchData)
-                && NotNull(w.Session.LastSave).Outstanding.Contains(PatchEditingSession.Metadata),
-            "Failed metadata write reports completed deletion"
+                && NotNull(w.Session.LastSave).Completed.Count == 0,
+            "A failed Info.json write deletes nothing"
+        );
+        w.Store.FailInfo = false;
+        w.Store.FailPatch = true;
+        Assert(
+            w.MapEditor.Save() != null
+                && w.Store.Patch != null
+                && JToken.DeepEquals(JObject.Parse(w.Store.Info), JObject.Parse(info))
+                && w.Session.HasPendingEmptyFileCleanup
+                && NotNull(w.Session.LastSave).Completed.Count == 0,
+            "A failed deletion puts the dependency back"
+        );
+        w.Store.MaxInfoWrites = w.Store.InfoWrites + 1;
+        var failure = w.MapEditor.Save();
+        Assert(
+            failure != null
+                && failure.Contains("Info.json no longer lists Scene Patcher as a required mod")
+                && w.Store.Patch != null
+                && !w.Store.Info.Contains("crankyant/scene-patcher")
+                && w.Session.HasPendingEmptyFileCleanup
+                && NotNull(w.Session.LastSave).Completed.SequenceEqual(new[] { PatchEditingSession.Metadata })
+                && !NotNull(w.Session.LastSave).Outstanding.Contains(PatchEditingSession.Metadata),
+            "A failed deletion without the dependency put back reports the dependency as gone: " + failure
+        );
+        w.Store.FailPatch = false;
+        Assert(
+            w.MapEditor.Save() == null
+                && w.Store.Patch == null
+                && !w.Store.Info.Contains("crankyant/scene-patcher")
+                && !w.Session.HasPendingEmptyFileCleanup,
+            "Retry completes the cleanup"
+        );
+    }
+
+    static void CleanupIsRefusedWhenInfoCannotChange()
+    {
+        const string twice =
+            "{\"dependencies\":{\"required\":[\"crankyant/scene-patcher >=0.5.0\",\"crankyant/scene-patcher\"]}}";
+        foreach (
+            var (scenario, info, failRead) in new (string, string?, bool)[]
+            {
+                ("missing", null, false),
+                ("unreadable", Store.ListedInfo, true),
+                ("not JSON", "{ not json", false),
+                ("listed twice", twice, false),
+            }
+        )
+        {
+            var text = Doc(Mod("move-p", "p", "[112,2,3]"));
+            var w = new World(text);
+            Assert(w.Session.Remove(P, null, EmptyFileChoice.Remove).Applied, scenario + ": cleanup queued");
+            w.Store.Info = info ?? "";
+            w.Store.NoInfo = info == null;
+            w.Store.FailInfoRead = failRead;
+            Assert(
+                w.MapEditor.ClickSave() != null
+                    && w.MapEditor.TerrainWrites == 0
+                    && w.Store.Patch == text
+                    && w.Store.InfoWrites == 0
+                    && w.Session.HasPendingEmptyFileCleanup
+                    && w.Session.DependencyProblem == DependencyProblem.None,
+                scenario + ": Save refuses the cleanup before it deletes anything"
+            );
+        }
+    }
+
+    static void TheCheckLocksWhenTheDependencyIsGone()
+    {
+        const DependencyProblem none = DependencyProblem.None,
+            missing = DependencyProblem.Missing,
+            unreadable = DependencyProblem.Unreadable;
+        const string patcher = "crankyant/scene-patcher";
+        static string Info(string dependencies) => "{\"version\":\"1.0.0\",\"dependencies\":" + dependencies + "}";
+        var changed = Doc(Mod("move-p", "p", "[112,2,3]"));
+        var listed = Info("{\"required\":[\"" + patcher + " >=0.5.0\"]}");
+        foreach (
+            var (scenario, patch, info, failRead, expected) in new (string, string?, string?, bool, DependencyProblem)[]
+            {
+                ("listed", changed, listed, false, none),
+                ("listed without a version", changed, Info("{\"required\":[\"" + patcher + "\"]}"), false, none),
+                ("another Info.json change", changed, listed.Replace("1.0.0", "2.0.0"), false, none),
+                ("removed", changed, Info("{\"required\":[]}"), false, missing),
+                ("no dependencies", changed, "{}", false, missing),
+                ("mistyped", changed, Info("{\"required\":[\"crankyant/scene-patchr\"]}"), false, missing),
+                ("only optional", changed, Info("{\"optional\":[\"" + patcher + "\"]}"), false, missing),
+                ("no Info.json", changed, null, false, unreadable),
+                ("not JSON", changed, "{ not json", false, unreadable),
+                ("read failure", changed, listed, true, unreadable),
+                ("new mod", null, "{}", false, none),
+                ("empty scene patch file", Doc(""), "{}", false, none),
+                ("empty scene patch file and no Info.json", Doc(""), null, false, none),
+            }
+        )
+        foreach (var opening in new[] { false, true })
+        {
+            var w = new World(patch);
+            Assert(w.Session.Edit(Q, PlacementAt(130), null).Applied, scenario + ": unsaved edit");
+            w.Store.Info = info ?? "";
+            w.Store.NoInfo = info == null;
+            w.Store.FailInfoRead = failRead;
+            var session = w.Session;
+            if (opening)
+                session = new PatchEditingSession(new PatchEngine(w.Scene), new NativeMapEditor(), w.Store);
+            else
+                session.CheckFileVersion();
+            Assert(
+                session.Blocked == null
+                    && session.DependencyProblem == expected
+                    && session.CanSaveForReload == (expected == none)
+                    && session.VersionState == FileVersionState.None,
+                scenario + ": lock, opening " + opening + ": " + session.DependencyProblem
+            );
+            if (opening || expected == none)
+                continue;
+            Assert(
+                w.MapEditor.ClickSave() != null
+                    && w.Store.InfoWrites == 0
+                    && w.Store.PatchWrites == 0
+                    && w.Other.X == 30
+                    && w.MapEditor.CanUndo,
+                scenario + ": Save refuses and the edit stays"
+            );
+            w.Store.Info = listed;
+            w.Store.FailInfoRead = w.Store.NoInfo = false;
+            session.CheckFileVersion();
+            Assert(
+                session.DependencyProblem == none && w.MapEditor.ClickSave() == null && w.Store.InfoWrites == 0,
+                scenario + ": the lock ends when the file is right again"
+            );
+        }
+
+        var both = new World(changed);
+        both.Store.Info = "{}";
+        both.Store.Patch = changed.Replace("112", "120");
+        both.Session.CheckFileVersion();
+        Assert(
+            both.Session.VersionState == FileVersionState.Changed
+                && both.Session.DependencyProblem == none
+                && both.Session.KeepEditorVersion(both.Session.ObservedVersion).Applied
+                && both.Session.DependencyProblem == missing,
+            "The version choice comes before the missing dependency"
+        );
+
+        var pending = new World(changed);
+        Assert(pending.Session.Remove(P, null, EmptyFileChoice.Remove).Applied, "Queues cleanup");
+        pending.Store.Info = "{}";
+        Assert(
+            pending.MapEditor.ClickSave() == null && pending.Store.Patch == null && pending.Store.Info == "{}",
+            "Pending cleanup doesn't lock"
+        );
+    }
+
+    static void RestoreDependencyWritesTheEntryAtOnce()
+    {
+        var w = new World(Doc(Mod("move-p", "p", "[112,2,3]")));
+        w.Store.Info = "{\"version\":\"3.0.0\",\"future\":[1.50]}";
+        w.Session.CheckFileVersion();
+        Assert(!w.MapEditor.IsDirty, "A missing dependency is no unsaved change");
+        w.Store.FailInfo = true;
+        Assert(
+            !w.Session.RestoreDependency().Applied && w.Session.DependencyProblem == DependencyProblem.Missing,
+            "A failed write keeps the lock"
         );
         w.Store.FailInfo = false;
         Assert(
-            w.MapEditor.Save() == null
-                && w.Store.PatchWrites == 1
-                && !w.Store.Info.Contains("crankyant/scene-patcher")
-                && !w.Session.HasPendingEmptyFileCleanup,
-            "Retry completes remaining metadata removal"
-        );
-
-        var undone = new World(Doc(""));
-        Assert(
-            undone.Session.ChooseEmptyFileCleanup(EmptyFileChoice.Remove, ShownFile.Version(undone.Session)).Applied,
-            "Confirm cleanup for undo recovery"
-        );
-        undone.Store.FailInfo = true;
-        Assert(
-            undone.MapEditor.Save() != null
-                && undone.Store.Patch == null
-                && NotNull(undone.Session.LastSave).Completed.Contains(PatchEditingSession.PatchData),
-            "Partial cleanup deletes patch before metadata failure"
-        );
-        undone.Store.FailInfo = false;
-        undone.MapEditor.Undo();
-        Assert(
-            undone.MapEditor.Save() == null
-                && undone.Store.Patch != null
-                && undone.Store.PatchWrites == 2
-                && undone.Store.InfoWrites == 0
-                && undone.Store.Info.Contains("crankyant/scene-patcher"),
-            "Undo after partial failure restores deleted file without rewriting untouched metadata"
+            w.Session.RestoreDependency().Applied
+                && w.Session.DependencyProblem == DependencyProblem.None
+                && JToken.DeepEquals(
+                    JObject.Parse(w.Store.Info),
+                    JObject.Parse(
+                        "{\"version\":\"3.0.0\",\"future\":[1.5],\"dependencies\":{\"required\":[\"crankyant/scene-patcher >=0.1.0\"]}}"
+                    )
+                )
+                && !w.MapEditor.CanUndo
+                && !w.MapEditor.IsDirty,
+            "Restore dependency writes only the entry, without an Undo step or unsaved work"
         );
     }
 
