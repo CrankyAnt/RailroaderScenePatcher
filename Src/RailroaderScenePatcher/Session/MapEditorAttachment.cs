@@ -36,6 +36,8 @@ internal sealed class NativeHistory : INativeHistory, INativeHistoryActions
     {
         manager.RegisterUndo(inverse, name);
     }
+
+    public void Group(string name, Action edit) => MapEditorAccess.UndoGroup(manager, name, edit);
 }
 
 internal sealed class MapEditorAttachment : IDisposable, IMapEditorEvents

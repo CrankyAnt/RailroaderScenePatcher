@@ -39,6 +39,7 @@ static class FaultPoints
         FaultInjection.AfterMutation,
         FaultInjection.DuringRestoration,
         FaultInjection.BetweenAdditionSteps,
+        FaultInjection.AfterTakingOver,
     };
 
     internal static bool Loaded()

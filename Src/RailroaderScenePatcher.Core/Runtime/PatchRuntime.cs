@@ -255,6 +255,7 @@ public sealed class PatchRuntime
         noticed = new(StringComparer.Ordinal);
     readonly Dictionary<object, string> overlapKeys = new(ByIdentity.Instance);
     EarlyTargetIndex? earlyTargets;
+    LoadedScenePatchFile? editedFile;
     readonly HashSet<object> detached = new(ByIdentity.Instance);
 
     public PatchRuntime(PatchEngine engine, IPatchDiagnostics diagnostics, string patcherVersion, string gameVersion)
@@ -312,6 +313,7 @@ public sealed class PatchRuntime
             layered
         );
         engine.ResetUnderlying(mods);
+        editedFile = null;
         var scenePatchFiles = new List<LoadedScenePatchFile>();
         foreach (var mod in mods)
         {
@@ -319,6 +321,8 @@ public sealed class PatchRuntime
                 continue;
             var scenePatchFile = new LoadedScenePatchFile(mod);
             scenePatchFiles.Add(scenePatchFile);
+            if (mod.EditTarget)
+                editedFile = scenePatchFile;
             if (mod.Error != null)
             {
                 scenePatchFile.Skipped = mod.Error;
@@ -333,8 +337,10 @@ public sealed class PatchRuntime
                 mod.EditTarget && (layered || markerConflicts.Count == 0)
                     ? engine.Apply(mod.Json, mod.Source.Identifier)
                     : engine.ApplyLoaded(mod.Json, mod.Source.Identifier, markerConflicts);
-            if (mod.Source.Underlying)
+            if (mod.Source.Underlying || engine.EditorTools != null && !mod.EditTarget)
                 engine.AddUnderlying(mod.Source, scenePatchFile.Result);
+            if (mod.EditTarget)
+                engine.UseEdited(new EditedModifications(mod.Source.Identifier, () => Applied(scenePatchFile.Result)));
             ObserveOffTrack(scenePatchFile.Result);
             try
             {
@@ -359,6 +365,29 @@ public sealed class PatchRuntime
             ObserveOverlap(scenePatchFiles, notices, requirements ?? DeclaredBy(mods));
         return scenePatchFiles;
     }
+
+    public void EditorToolsActed(EditorToolsKind kind)
+    {
+        if (editedFile is not { Result: { Modifications: { } modifications } result } file)
+        {
+            engine.SettleEditorTools(kind, _ => Array.Empty<PatchEngine.Modification>());
+            return;
+        }
+        var effective = new PatchEngine.EffectiveModifications(
+            engine,
+            modifications,
+            file.Mod.Source.Identifier
+        ).ByTarget();
+        engine.SettleEditorTools(kind, target =>
+            effective[target].Where(own => result.Outcomes.TryGetValue(own.Id, out var o) && o.Applied).ToArray()
+        );
+    }
+
+    static IEnumerable<JObject> Applied(ScenePatchFileResult result) =>
+        result
+            .Outcomes.Where(outcome => outcome.Value.Applied)
+            .Select(outcome => result.Modifications?[outcome.Key])
+            .OfType<JObject>();
 
     void ObserveOffTrack(ScenePatchFileResult result)
     {

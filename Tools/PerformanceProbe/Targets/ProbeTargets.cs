@@ -196,6 +196,9 @@ internal static class ProductTargets
                 "RailroaderScenePatcher.Core.Editing.PatchEditingSession.ReconcileFollowingAndPads/0",
                 () => Instance<PatchEditingSession>(x => x.ReconcileFollowingAndPads())
             ),
+            ProbeTarget.Typed("RailroaderScenePatcher.Core.Editing.PatchEditingSession.EditorToolsActed/1", () =>
+                Instance<PatchEditingSession>(x => x.EditorToolsActed(Arg<EditorToolsKind>()))
+            ),
             ProbeTarget.Typed("RailroaderScenePatcher.Core.Scene.SceneInventory.PinCompared/1", () =>
                 Instance<SceneInventory>(x => x.PinCompared(Arg<SceneObservation>()))
             ),

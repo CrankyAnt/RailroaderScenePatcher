@@ -344,6 +344,6 @@ internal sealed class ModObjectChanges
         engine.Underlying(target);
         var desired = engine.Desired(document, target, scenePatchFileKey);
         if (!ObjectState.Same(engine.Scene.Read(target), desired))
-            PatchEditingSession.ApplyAndVerify(engine.Scene, target, desired);
+            PatchEditingSession.ApplyAndVerify(engine, target, desired);
     }
 }

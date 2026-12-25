@@ -10,8 +10,8 @@
     <Reference Include="KeyValue.Runtime"><HintPath>$(GameManaged)/KeyValue.Runtime.dll</HintPath><Private>false</Private></Reference>
     <Reference Include="Unity.TextMeshPro"><HintPath>$(GameManaged)/Unity.TextMeshPro.dll</HintPath><Private>false</Private></Reference>
     <ProjectReference Include="../RailroaderScenePatcher.Core/RailroaderScenePatcher.Core.csproj" />
-    <PackageReference Include="Lib.Harmony" Version="2.4.2" />
-    <PackageReference Include="Krafs.Publicizer" Version="2.3.0" PrivateAssets="all" />
+    <PackageReference Include="Lib.Harmony" Version="2.4.3" />
+    <PackageReference Include="Krafs.Publicizer" Version="2.3.2" PrivateAssets="all" />
     <PackageReference Include="Newtonsoft.Json" Version="13.0.2" ExcludeAssets="all" />
     <Reference Include="AssetPack.Common"><HintPath>$(GameManaged)/AssetPack.Common.dll</HintPath><Private>false</Private></Reference>
     <Reference Include="Railroader.Modding"><HintPath>$(GameManaged)/Railroader.Modding.dll</HintPath><Private>false</Private></Reference>
@@ -36,6 +36,7 @@
   <ItemGroup>
     <Publicize Include="Railroader:Track.Graph._segmentsLookup" />
     <Publicize Include="Railroader:Track.Graph._namedLocationsBySegmentId" />
+    <Publicize Include="Railroader:Track.Data.MapDTO._extraSections" />
     <Publicize Include="Railroader:Track.TrackMarker._location" />
     <Publicize Include="Railroader:Track.TrackMarker.OnEnable" />
     <Publicize Include="Railroader:Track.TrackSpan._lower" />
@@ -58,6 +59,7 @@
     <Publicize Include="Railroader:UI.Map.MapBuilder.TrackGroupIdFor" />
     <Publicize Include="Core:Core.UndoManager._undoStack" />
     <Publicize Include="Core:Core.UndoManager._redoStack" />
+    <Publicize Include="Core:Core.UndoManager._currentGroup" />
     <Publicize Include="Core:Core.UndoManager+UndoGroup" />
     <Publicize Include="Railroader:Helpers.WorldTransformer.Shared" />
     <Publicize Include="Railroader:Game.MapEditor.MapEditor._cleanChangeCount" />

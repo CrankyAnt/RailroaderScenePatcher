@@ -18,6 +18,8 @@ static class FaultInjectionTests
         FileImportTests.InjectedImportFaultIsHandledOnce();
         RecoveryCoverageTests.RunInjectedInterruption();
         RoadBridgeTests.RunFailureAfterRebuild();
+        foreach (var point in new[] { FaultInjection.AfterMutation, FaultInjection.AfterTakingOver })
+            EditorToolsTests.FailedTakeOver(null, _ => FaultInjection.Arm(point), point + ": ");
         Console.WriteLine("PASS: fault build arms each injected failure once and handles it as a real failure");
     }
 

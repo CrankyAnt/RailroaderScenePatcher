@@ -423,15 +423,18 @@ public sealed class SceneObservation
 
     public const double PositionTolerance = 0.02;
 
-    bool SamePosition(SceneObservation other)
+    bool SamePosition(IReadOnlyList<double> position)
     {
-        if (Position.Count != other.Position.Count)
+        if (Position.Count != position.Count)
             return false;
         for (var i = 0; i < Position.Count; i++)
-            if (Math.Abs(Position[i] - other.Position[i]) > PositionTolerance)
+            if (Math.Abs(Position[i] - position[i]) > PositionTolerance)
                 return false;
         return true;
     }
+
+    internal bool StandsAt(IReadOnlyList<double> position, IReadOnlyList<double> rotation) =>
+        SamePosition(position) && SameDoubles(Rotation, rotation);
 
     public string Difference(SceneObservation other)
     {
@@ -439,7 +442,7 @@ public sealed class SceneObservation
             return "missing";
         if (Active != other.Active)
             return "activity";
-        if (!SamePosition(other))
+        if (!SamePosition(other.Position))
             return "position";
         if (!Rotation.SequenceEqual(other.Rotation))
             return "rotation";
@@ -581,7 +584,7 @@ public sealed class SceneObservation
         return true;
     }
 
-    bool SameContent(SceneObservation other) =>
+    internal bool SameContent(SceneObservation other) =>
         Identity.Scene == other.Identity.Scene
         && Identity.Path == other.Identity.Path
         && Identity.Component == other.Identity.Component
@@ -594,7 +597,6 @@ public sealed class SceneObservation
         && Crossbuck == other.Crossbuck
         && BatchedLake == other.BatchedLake
         && SameRefusal(other)
-        && SameDoubles(Rotation, other.Rotation)
         && SameMarkerBindings(other)
         && SameReaders(other)
         && ObservedNumbers.Same(OtherBindings, other.OtherBindings, ObservedBinding.Same)
@@ -621,7 +623,10 @@ public sealed class SceneObservation
         && SameProblemKinds(ProblemDetails, other.ProblemDetails);
 
     public bool Matches(SceneObservation? current) =>
-        current != null && ReferenceEquals(Handle, current.Handle) && SamePosition(current) && SameContent(current);
+        current != null
+        && ReferenceEquals(Handle, current.Handle)
+        && StandsAt(current.Position, current.Rotation)
+        && SameContent(current);
 
     public bool MatchesItself(string? text) =>
         String.IsNullOrEmpty(text) || SearchText.IndexOf(text, StringComparison.OrdinalIgnoreCase) >= 0;
@@ -937,6 +942,33 @@ public sealed class SceneInventory
         entries.AddRange(current.Where(o => !taken.Contains(o)));
         Entries = entries.AsReadOnly();
         return observed;
+    }
+
+    public IReadOnlyList<(SceneObservation Before, SceneObservation Now)> TakePlaces(
+        Func<SceneObservation, bool> placed
+    )
+    {
+        var entries = Entries.ToArray();
+        var taken = new List<(SceneObservation Before, SceneObservation Now)>();
+        for (var i = 0; i < entries.Length; i++)
+        {
+            var before = entries[i];
+            if (
+                !placed(before)
+                || scene.Observe(before.Handle, before.Identity) is not { } now
+                || before.StandsAt(now.Position, now.Rotation)
+                || !before.SameContent(now)
+            )
+                continue;
+            entries[i] = now;
+            taken.Add((before, now));
+        }
+        if (taken.Count == 0)
+            return taken;
+        CancelFreshnessCheck();
+        CancelRefresh();
+        Entries = Array.AsReadOnly(entries);
+        return taken;
     }
 
     public InspectedTarget Pin(SceneObservation entry)

@@ -507,6 +507,62 @@ static class ModObjectTests
         );
     }
 
+    internal static void BesideEditorTools()
+    {
+        var world = new Loaded();
+        var tools = new FakeEditorTools("author/pack") { Kind = EditorToolsKind.Structure };
+        world.Engine.EditorTools = new EditorToolsEdits(tools, (_, message) =>
+            throw new InvalidOperationException(message)
+        );
+        var session = Session(world, out _, out var editor);
+        void Finds(string id, FakeGroup group) =>
+            tools.Finds(
+                id,
+                group,
+                () => new EditorToolsEntry(id, new Placement(world.At(group), Upright)),
+                (placement, _) => world.World.SetPlacement(group, placement)
+            );
+        Finds("station", world.Building);
+        Assert(session.PlaceModObject(Id(Station), new Placement(AtBryson, Upright)).Applied, "The object is added");
+        var added = NotNull(world.ModObject);
+        Finds("added", added);
+        var moved = new[] { 4500.0, 12, 5400 };
+        Assert(session.Edit(Id(Made), new Placement(moved, Upright), null).Applied, "The added object moves");
+        void Acts(double[] expected, string when, params EditorToolsEntry[] edits)
+        {
+            tools.Files["author/pack"] = FakeEditorTools.Edits(edits);
+            tools.PlaceAll();
+            session.EditorToolsActed(tools.Kind);
+            Assert(
+                Near(world.At(added), expected),
+                "The added object " + when + ": " + String.Join(",", world.At(added))
+            );
+        }
+        var other = new EditorToolsEntry("station", new Placement(new[] { 700.0, 9, 1400 }, Upright));
+        Acts(moved, "stays after an edit of another object", other);
+        Acts(moved, "stays after its restore");
+        var edited = new[] { 4600.0, 12, 5400 };
+        Acts(edited, "is placed by its own edit", new EditorToolsEntry("added", new Placement(edited, Upright)));
+        Assert(
+            !session.Remove(Id(Made)).Applied && ReferenceEquals(world.ModObject, added),
+            "A managed added object isn't removed"
+        );
+        tools.Registers = editor.Register;
+        tools.Acted = kind => session.EditorToolsActed(kind);
+        var taken = session.TakeOver(Id(Made));
+        Assert(
+            taken.Applied && Near(world.At(added), edited) && !session.IsManaged(Id(Made)),
+            "A managed added object is taken over: " + taken.Error
+        );
+        editor.Undo();
+        Assert(session.IsManaged(Id(Made)), "Undo of taking over");
+        Acts(moved, "returns after the restore of its own edit");
+        editor.Undo();
+        Acts(AtBryson, "shows its first place after Undo", other);
+        editor.Redo();
+        Acts(moved, "shows its last place after Redo");
+    }
+
     static void EditsOfTheFamilyApplyToAModObject()
     {
         var world = new Loaded();

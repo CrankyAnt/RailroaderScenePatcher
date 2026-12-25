@@ -189,6 +189,14 @@ _Avoid_: Active edited MapMod
 **Underlying mod**:
 A **supplying mod**, other than the **edited mod**, that owns a **map layer** of the edited **map definition**, at any depth.
 
+**Managed object**:
+A **scene object** whose place comes from an edit by RR Editor Tools, another mod for the **native map editor**, instead of from the map or a **scene patch**. The patcher can't edit it until RR Editor Tools restores it or the patcher **takes it over**.
+_Avoid_: Blocked object, locked object
+
+**Take over**:
+To replace the RR Editor Tools edit that places a **managed object** with a **modification** of the **edited mod** that gives the object the same place, at the modder's request.
+_Avoid_: Convert, import, adopt
+
 **Load attempt**:
 One pass in which a player's game applies its **scene patches** to the loaded world. Loading the same **map** again starts a new load attempt, which checks each **modded object** and **added object** again by its identity.
 

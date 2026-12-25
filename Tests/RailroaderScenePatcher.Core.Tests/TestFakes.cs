@@ -247,15 +247,15 @@ sealed class FaultyFiles : DiskFiles
 
 class NativeMapEditor : INativeHistory
 {
-    sealed class Group
+    sealed class Steps
     {
         public required string Name;
         public List<Action> Actions = new List<Action>();
     }
 
-    readonly List<Group> undo = new List<Group>(),
-        redo = new List<Group>();
-    Group? current;
+    readonly List<Steps> undo = new List<Steps>(),
+        redo = new List<Steps>();
+    Steps? current;
     bool undoing,
         redoing;
     PatchEditingSession? session;
@@ -279,7 +279,7 @@ class NativeMapEditor : INativeHistory
     public IReadOnlyList<object> UndoGroups => undo;
     public IReadOnlyList<object> RedoGroups => redo;
 
-    protected static IReadOnlyList<Action> ActionsOf(object group) => ((Group)group).Actions.ToArray();
+    protected static IReadOnlyList<Action> ActionsOf(object group) => ((Steps)group).Actions.ToArray();
 
     public bool CanUndo => undo.Count > 0;
     public bool CanRedo => redo.Count > 0;
@@ -287,11 +287,29 @@ class NativeMapEditor : INativeHistory
     public void Register(Action inverse, string name)
     {
         var own = current == null;
-        var group = current ?? new Group { Name = name };
+        var group = current ?? new Steps { Name = name };
         current = group;
         group.Actions.Add(inverse);
         if (own)
             End();
+    }
+
+    public void Group(string name, Action edit)
+    {
+        current = new Steps { Name = name };
+        try
+        {
+            edit();
+        }
+        catch
+        {
+            current.Actions.Clear();
+            throw;
+        }
+        finally
+        {
+            End();
+        }
     }
 
     void End()
@@ -316,7 +334,7 @@ class NativeMapEditor : INativeHistory
         current = null;
     }
 
-    void Execute(List<Group> source, ref bool flag, int delta)
+    void Execute(List<Steps> source, ref bool flag, int delta)
     {
         if (source.Count == 0)
             return;
@@ -331,7 +349,7 @@ class NativeMapEditor : INativeHistory
         {
             var group = source[source.Count - 1];
             source.RemoveAt(source.Count - 1);
-            current = new Group { Name = group.Name };
+            current = new Steps { Name = group.Name };
             for (var i = group.Actions.Count - 1; i >= 0; i--)
                 group.Actions[i]();
             ChangeCount += delta;

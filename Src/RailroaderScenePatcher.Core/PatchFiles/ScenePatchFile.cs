@@ -317,12 +317,14 @@ internal sealed class PreservingJson
                     : new[] { "type" },
         };
         static readonly Shape LastPlace = new Shape { Known = ScenePatchSchema.LastPlace };
+        static readonly Shape OverriddenEdit = new Shape { Known = ScenePatchSchema.OverriddenEdit };
         static readonly Shape Placement = new Shape
         {
             Known = ScenePatchSchema.Placement,
             Member = name =>
                 name == "anchor" ? Anchor
                 : name == Editing.FollowingPlacement.LastPlaceMember ? LastPlace
+                : name == Runtime.OverriddenEdit.Member ? OverriddenEdit
                 : Unknown,
         };
         static readonly Shape SegmentIds = new Shape { SortedStrings = true };

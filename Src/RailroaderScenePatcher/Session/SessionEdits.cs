@@ -99,6 +99,9 @@ internal static class SessionEdits
     internal static SessionEdit StopFollowing(TargetIdentity target) =>
         (session, inspection) => session.StopFollowing(target, inspection);
 
+    internal static SessionEdit TakeOver(TargetIdentity target) =>
+        (session, inspection) => session.TakeOver(target, inspection);
+
     internal static SessionEdit RemoveModification(TargetIdentity target, EmptyFileChoice? choice) =>
         (session, inspection) => session.Remove(target, inspection, choice);
 
@@ -183,7 +186,8 @@ internal sealed class InspectorActions(
             ? current.Session.CopyId(entry)
             : PatchEditingSession.CopyId(ModScenePatchFiles.MapIds(), entry);
 
-    internal bool Changed(TargetIdentity target) => attachment()?.Session.IsChanged(target) == true;
+    internal bool Removable(TargetIdentity target) =>
+        attachment() is { } current && current.Session.IsChanged(target) && !current.Session.IsManaged(target);
 
     internal SpatialCandidate? Find(SelectionCandidate? candidate) => worldInteraction.Selection?.Find(candidate);
 

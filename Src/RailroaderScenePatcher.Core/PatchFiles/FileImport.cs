@@ -629,7 +629,7 @@ internal sealed class PatchImportCoordinator(
                 engine.GuardMutation(identity, resolved, context, null);
                 mutationStarted = true;
                 PatchEditingSession.ApplyAndVerify(
-                    scene,
+                    engine,
                     resolved,
                     desired,
                     tripFault: true,

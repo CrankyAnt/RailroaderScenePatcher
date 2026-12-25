@@ -285,7 +285,7 @@ internal sealed class EmptyFileCleanupPanel(
                     return;
                 }
                 session.RemovedAll(drafts);
-                feedback.Report(RecoveryPlace, "All modifications removed.", StatusTone.Plain);
+                feedback.Report(RecoveryPlace, outcome.Notice ?? "All modifications removed.", StatusTone.Plain);
                 editor.RefreshChrome();
             }
             catch (Exception e)

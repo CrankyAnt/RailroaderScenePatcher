@@ -33,6 +33,10 @@ internal static class MapEditorAccess
             "Actions",
             typeof(IEnumerable<Action>)
         );
+    static readonly bool hasCurrentUndoGroup = MemberCheck.Field<UndoManager>(
+        "_currentGroup",
+        typeof(UndoManager).GetNestedType("UndoGroup", BindingFlags.Public | BindingFlags.NonPublic)
+    );
     static readonly bool hasSessionAlerts =
         MemberCheck.Field<ModalAlertController>("_sessionAlerts", typeof(List<ModalAlert>))
         && MemberCheck.Method<ModalAlert>("Dismiss", typeof(void));
@@ -126,6 +130,29 @@ internal static class MapEditorAccess
             throw new InvalidOperationException("Native undo group actions unavailable");
         return typed.Actions.ToArray();
     }
+
+    internal static void UndoGroup(UndoManager manager, string name, Action edit)
+    {
+        MemberCheck.Require(hasCurrentUndoGroup, typeof(UndoManager), "_currentGroup");
+        manager.BeginUndoGrouping();
+        try
+        {
+            manager.SetActionName(name);
+            edit();
+        }
+        catch
+        {
+            ClearCurrentUndoGroup(manager);
+            throw;
+        }
+        finally
+        {
+            manager.EndUndoGrouping();
+        }
+    }
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    static void ClearCurrentUndoGroup(UndoManager manager) => manager._currentGroup.Actions.Clear();
 
     static List<object> Oldest(IEnumerable stack)
     {

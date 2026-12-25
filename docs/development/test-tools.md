@@ -14,6 +14,7 @@ Testing and profiling helpers under `Tools/`; keys in parentheses toggle a windo
 - **SceneFaultSwitch** (`F9`) arms one-shot mutation and persistent read faults.
   - Needs a `-p:SceneFaults=true` patcher build, output under `faults/`.
   - Mutations before a fault change live state; **Recheck** can trip `between-addition-steps`.
+  - `after-taking-over` trips once Scene Patcher has taken an object over from RR Editor Tools, before the check of the result.
 - **SceneFactsDump** captures scene objects to `facts.jsonl.gz` via `Run-SceneFacts.ps1`.
   - Needs PowerShell 7.5+, `py -3.13` and a disposable GameTest home.
 - **TerrainHeightReadout** (`F10`) reads terrain height at points **A**, **B** or the cursor.

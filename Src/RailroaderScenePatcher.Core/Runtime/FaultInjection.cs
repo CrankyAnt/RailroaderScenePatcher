@@ -9,7 +9,8 @@ public static class FaultInjection
 {
     public const string AfterMutation = "after-mutation",
         DuringRestoration = "during-restoration",
-        BetweenAdditionSteps = "between-addition-steps";
+        BetweenAdditionSteps = "between-addition-steps",
+        AfterTakingOver = "after-taking-over";
     static readonly object gate = new object();
     static string? armed;
     static bool failRestoration;
@@ -25,7 +26,12 @@ public static class FaultInjection
 
     public static void Arm(string point)
     {
-        if (point != AfterMutation && point != DuringRestoration && point != BetweenAdditionSteps)
+        if (
+            point != AfterMutation
+            && point != DuringRestoration
+            && point != BetweenAdditionSteps
+            && point != AfterTakingOver
+        )
             throw new ArgumentException("Unknown fault point: " + point);
         lock (gate)
         {
@@ -136,6 +142,18 @@ public static class FaultInjection
             armed = null;
         }
         throw new InjectedFault("Injected interruption between the steps of a detection addition", true);
+    }
+
+    internal static void TripAfterTakingOver()
+    {
+        lock (gate)
+        {
+            if (armed != AfterTakingOver)
+                return;
+            LastTrip = "Tripped " + armed + " at " + DateTime.UtcNow.ToString("O");
+            armed = null;
+        }
+        throw new InjectedFault("Injected fault at the " + AfterTakingOver + " fault point", false);
     }
 
     internal static void TripRestoration()

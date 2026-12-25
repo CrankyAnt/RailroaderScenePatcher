@@ -9,6 +9,7 @@ static class UpdateNoticeTests
 
     internal static void Run()
     {
+        TheCheckRunsOnlyWhenEnabled();
         OnlyANewerReleaseIsAnnounced();
         EachVersionIsAnnouncedOnce();
         Console.WriteLine("PASS: a newer release is announced once");
@@ -18,6 +19,23 @@ static class UpdateNoticeTests
         new UpdateNotice(new ModSettings(file, new SettingsSession()), Installed);
 
     static string Release(string tag) => "{\"tag_name\":\"" + tag + "\",\"name\":\"Scene Patcher\",\"assets\":[]}";
+
+    static void TheCheckRunsOnlyWhenEnabled()
+    {
+        foreach (
+            var (stored, expected) in new (string?, bool)[]
+            {
+                (null, false),
+                ("{\"debugLogging\":true}", false),
+                ("{\"checkForUpdates\":false}", false),
+                ("{\"checkForUpdates\":true}", true),
+            }
+        )
+            Assert(
+                Start(new SettingsFile { Text = stored }).On == expected,
+                "The update check is " + (expected ? "on" : "off") + " for " + (stored ?? "no settings file")
+            );
+    }
 
     static void OnlyANewerReleaseIsAnnounced()
     {

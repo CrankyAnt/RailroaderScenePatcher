@@ -50,6 +50,7 @@ internal static class ScenePatchSchema
         "rotation",
         Editing.FollowingPlacement.LastPlaceMember,
         Runtime.Placement.SeparatePartMember,
+        Runtime.OverriddenEdit.Member,
     };
     internal static readonly string[] FixedPlacement =
     {
@@ -57,6 +58,7 @@ internal static class ScenePatchSchema
         "position",
         "rotation",
         Runtime.Placement.SeparatePartMember,
+        Runtime.OverriddenEdit.Member,
     };
     internal static readonly string[] FollowingPlacementMembers =
     {
@@ -65,8 +67,10 @@ internal static class ScenePatchSchema
         "offset",
         "rotation",
         Editing.FollowingPlacement.LastPlaceMember,
+        Runtime.OverriddenEdit.Member,
     };
     internal static readonly string[] LastPlace = { "position", "rotation" };
+    internal static readonly string[] OverriddenEdit = { "position", "rotation", "active" };
     internal static readonly string[] FollowAnchor = { "type", "segment", "end", "distance", "node" };
     internal static readonly string[] TrackLocationAnchor = { "type", "segment", "end", "distance" };
     internal static readonly string[] TrackNodeAnchor = { "type", "node" };

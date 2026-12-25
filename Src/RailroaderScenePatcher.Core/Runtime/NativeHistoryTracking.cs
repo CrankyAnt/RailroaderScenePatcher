@@ -34,6 +34,8 @@ internal sealed class NativeOnlyHistory : INativeHistory
     public IReadOnlyList<object> RedoGroups => NativeGroups(history.RedoGroups);
 
     public void Register(Action inverse, string name) => history.Register(inverse, name);
+
+    public void Group(string name, Action edit) => history.Group(name, edit);
 }
 
 public sealed class NativeDirtyTracker
