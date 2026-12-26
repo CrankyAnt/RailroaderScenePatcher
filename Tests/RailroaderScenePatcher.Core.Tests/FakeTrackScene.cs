@@ -57,6 +57,14 @@ sealed class FakeTrackScene : Scene, ITrackPoseScene, INativeObjectScene, IMiles
 
     public readonly Dictionary<string, MilestoneUnlock> Unlocks = new Dictionary<string, MilestoneUnlock>();
 
+    public IReadOnlyList<(string Id, string Title)> DeliveryMilestones =>
+        Unlocks.Keys.Select(id => (id, "Title " + id)).ToArray();
+
+    public readonly Dictionary<string, TrackMilestone> TrackMilestones = new Dictionary<string, TrackMilestone>();
+
+    public TrackMilestone? MilestoneOf(string segment) =>
+        TrackMilestones.TryGetValue(segment, out var milestone) ? milestone : (TrackMilestone?)null;
+
     public MilestoneUnlock? UnlockOf(string deliveryMilestone) =>
         Unlocks.TryGetValue(deliveryMilestone, out var unlock) ? unlock : (MilestoneUnlock?)null;
 }

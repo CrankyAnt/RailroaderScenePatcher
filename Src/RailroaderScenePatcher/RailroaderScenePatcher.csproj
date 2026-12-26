@@ -133,6 +133,7 @@
     <Publicize Include="Railroader:Scenery.Pile.maxHeight" />
     <Publicize Include="Railroader:Scenery.LogPond.width" />
     <Publicize Include="Railroader:Scenery.LogPond.length" />
+    <Publicize Include="Railroader:Game.Mow.TrackConditionController.profile" />
     <Publicize Include="Railroader:Game.Mow.TrackConstructionScenery._cachedSegments" />
     <Publicize Include="Railroader:Game.Mow.TrackConstructionScenery.UpdateVisibility" />
     <Publicize Include="Railroader:AutoTrestle.AutoTrestle._beamMatrices" />

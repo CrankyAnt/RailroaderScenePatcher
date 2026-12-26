@@ -151,10 +151,12 @@ static class MilestoneLinkTests
         ALinkKeepsThePlaceAndEndsWithTheLoad();
         HidingALinkedObjectIsNoEdit();
         EditedLinksTakeEffectAtOnce();
+        ASegmentOffersTheMomentsThatItHas();
         ALinkWithoutItsTrackIsListed();
         ALinkOfANativeObjectWithoutEffectIsListed();
         OnlyAFileWithALinkNeedsTheNewerPatcher();
         LinksSurviveReadingEditingAndSaving();
+        EditedLinksAreUndoneRedoneAndSaved();
         LinksTakePartInImportAndFileChoice();
         AFileWithOnlyNativeLinksIsNotEmpty();
         UnreadableLinksAreRefused();
@@ -429,6 +431,46 @@ static class MilestoneLinkTests
         Hides("after loading the map again", box);
     }
 
+    static void ASegmentOffersTheMomentsThatItHas()
+    {
+        var (scene, _) = UnderlyingModTests.BoxScene();
+        var session = new LayeredMap(scene, null, Doc()).Session;
+        foreach (
+            var (milestone, moments) in new[]
+            {
+                (
+                    new TrackMilestone("M", true),
+                    new[] { Appears, Rails, Rails.Replace("rails", "ties"), Wood, Complete }
+                ),
+                (new TrackMilestone("M", false), new[] { Appears }),
+                ((TrackMilestone?)null, Array.Empty<string>()),
+            }
+        )
+        foreach (var build in new[] { Absent, Halfway, Built })
+        {
+            scene.Builds["S1"] = NotNull(build);
+            scene.TrackMilestones.Clear();
+            if (milestone is { } known)
+                scene.TrackMilestones["S1"] = known;
+            var offered = NotNull(session.LinkableSegment("S1")).Moments;
+            Assert(
+                offered.Count == moments.Length
+                    && offered.Zip(moments, (link, json) => Sets(session, link, json)).All(same => same),
+                "The moments of a segment: " + String.Join(", ", offered.Select(link => link.Describe()))
+            );
+        }
+        Assert(session.LinkableSegment("gone") == null, "A missing segment offers nothing");
+    }
+
+    static bool Sets(PatchEditingSession session, MilestoneLink link, string json) =>
+        session.SetMilestoneLink(P, link).Applied
+        && JToken.DeepEquals(
+            JObject
+                .Parse(NotNull(session.ScenePatchFileText))
+                .SelectToken("modifications.*.relationships.milestoneLink"),
+            JObject.Parse(json)
+        );
+
     static void ALinkWithoutItsTrackIsListed()
     {
         foreach (var underlying in new[] { false, true })
@@ -578,6 +620,67 @@ static class MilestoneLinkTests
         history.Undo();
         history.Save();
         Assert(JToken.DeepEquals(LinkIn(store), JObject.Parse(Replacement)), "The link survives Undo");
+    }
+
+    static void EditedLinksAreUndoneRedoneAndSaved()
+    {
+        var links = new Dictionary<string, MilestoneLink>
+        {
+            [Wood] = MilestoneLink.BuildPhase("S1", "bridgeWood"),
+            [Steel] = MilestoneLink.BuildPhase("S1", "bridgeSteel"),
+            [Complete] = MilestoneLink.FullyBuilt("S1"),
+            [Replacement] = MilestoneLink.Completed("M1", "old"),
+        };
+        foreach (
+            var (what, underlying, edited, set) in new (string, string?, string?, string?)[]
+            {
+                ("Adding", null, null, Wood),
+                ("Changing", null, Steel, Replacement),
+                ("Removing", null, Wood, null),
+                ("Adding over another mod", Complete, null, Wood),
+                ("Removing over another mod", Complete, Wood, null),
+                ("Returning to the link of another mod", Wood, Complete, Wood),
+            }
+        )
+        {
+            var (scene, _) = UnderlyingModTests.BoxScene();
+            scene.Builds["S1"] = NotNull(Built);
+            scene.Unlocks["M1"] = Unlock(false);
+            var map = new LayeredMap(
+                scene,
+                underlying == null ? null : Doc(Item("u", underlying)),
+                edited == null ? Doc() : Doc(Item("a", edited))
+            );
+            void Holds(string? own, string when)
+            {
+                var json = own ?? underlying;
+                Assert(
+                    map.Session.MilestoneLinkOf(P)?.Describe() == (json == null ? null : links[json].Describe())
+                        && map.Session.HasMilestoneLink(P) == (own != null),
+                    what + " " + when + ": " + map.Session.ScenePatchFileText
+                );
+            }
+            Assert(map.Session.SetMilestoneLink(P, set == null ? null : links[set]).Applied, what);
+            var result = set == underlying ? null : set;
+            Holds(result, "a link");
+            map.MapEditor.Undo();
+            Holds(edited, "a link, after Undo");
+            map.MapEditor.Redo();
+            Assert(map.MapEditor.Save() == null, what + " a link, Save");
+            Assert(
+                result == null
+                    ? !NotNull(map.Store.Patch).Contains(MilestoneLink.Member)
+                    : JToken.DeepEquals(
+                        JObject
+                            .Parse(NotNull(map.Store.Patch))
+                            .SelectToken("modifications.*.relationships.milestoneLink"),
+                        JObject.Parse(result)
+                    ),
+                what + " a link, saved: " + map.Store.Patch
+            );
+            map.Repeat();
+            Holds(result, "a link, after reopening the map");
+        }
     }
 
     static void LinksTakePartInImportAndFileChoice()

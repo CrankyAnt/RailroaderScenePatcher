@@ -34,6 +34,7 @@ internal sealed class InspectorLayout(
     GuidedTaskPanel guidedPanel,
     CrossingConnectionsPanel crossingPanel,
     ReplacementMarkerIdPanel markerIdPanel,
+    MilestoneLinkPanel milestoneLinkPanel,
     PadBindingController padBinding,
     EmptyFileCleanupPanel cleanupPanel,
     ScenePatchFileRecoveryPanel recoveryPanel,
@@ -990,6 +991,9 @@ internal sealed class InspectorLayout(
             );
         if (problems.Count != 0)
             guidedPanel.DrawProblemTasks(builder);
+        if (problems.Any(problem => problem.Kind == InspectionProblemKind.MilestoneLink))
+            ui.ProblemButton(builder, MilestoneLinkPanel.RepairLink, () => ActiveTab = InspectorTab.Connections)
+                .Tooltip(MilestoneLinkPanel.RepairLink, MilestoneLinkPanel.RepairLinkTip);
         markerIdPanel.DrawDuplicateIdTasks(builder);
         if (selected.Information.Count != 0)
         {
@@ -1633,24 +1637,15 @@ internal sealed class InspectorLayout(
                 : current ?? "Unavailable"
             );
         }
-        var picker = builder
-            .AddDropdown(labels, currentIndex, index =>
-            {
-                if (index >= options.Count || index == currentIndex)
-                    return;
-                ui.LivePresentation.Action(() =>
-                    act.Edit(
-                        BellSoundPlace,
-                        SupportedEdits.NameOf(EditKind.BellSound),
-                        SessionEdits.SetCrossingBell(identity, options[index].Identifier)
-                    )
-                )();
-            })
-            .Tooltip(BellSound, EditReasons.Tooltip(BellSoundTip, block));
-        var dropdown = picker.GetComponent<TMP_Dropdown>();
-        dropdown.interactable = block == null;
-        dropdown.captionText.richText = dropdown.itemText.richText = false;
-        dropdown.onValueChanged.AddListener(_ => dropdown.SetValueWithoutNotify(currentIndex));
+        ui.Dropdown(builder, labels, currentIndex, BellSound, BellSoundTip, block, index =>
+        {
+            if (index < options.Count)
+                act.Edit(
+                    BellSoundPlace,
+                    SupportedEdits.NameOf(EditKind.BellSound),
+                    SessionEdits.SetCrossingBell(identity, options[index].Identifier)
+                );
+        });
     }
 
     static string BellOptionLabel(CrossingBellOption option, bool sharedName) =>
@@ -1674,6 +1669,14 @@ internal sealed class InspectorLayout(
     {
         if (Inspected.Selected is not { } selected)
             return;
+        DrawBindings(builder, selected);
+        var editsCircuit = ObjectOperations.EditsCoverage(selected.Identity) && crossingPanel.EditorOpen;
+        if (!editsCircuit && Unavailable(EditKind.MilestoneLink) == null)
+            milestoneLinkPanel.Draw(builder, selected, Inspected.Following, Save.EditBlock, CoveragePickBlock);
+    }
+
+    void DrawBindings(UIPanelBuilder builder, SceneObservation selected)
+    {
         if (IsStarter)
         {
             DrawStarterLocation(builder, selected);

@@ -137,7 +137,8 @@ internal static class HelpCatalog
         [HelpRegion.Connections] = new HelpText
         {
             Title = "Connections",
-            Intro = "Edit track bindings, crossing coverage, bell sounds, marker IDs, and construction segments.",
+            Intro =
+                "Edit track bindings, crossing coverage, bell sounds, marker IDs, construction segments, and milestone links.",
             Terms = new[]
             {
                 new[]
@@ -159,6 +160,11 @@ internal static class HelpCatalog
                 {
                     "Marker IDs & segments",
                     "Set a replacement ID to fix a duplicate. Update construction segments after rebuilding track.",
+                },
+                new[]
+                {
+                    "Milestone link",
+                    "Choose a track segment and a moment, or a delivery milestone. Players see the object from that moment on.",
                 },
             },
             GuideLabel = "Connections guide",

@@ -131,7 +131,7 @@ internal sealed class LinkedObjects
             linked.Failed = true;
             PatcherLog.Warning(
                 "The patcher couldn't show an object only from when "
-                    + linked.Link.Display
+                    + linked.Link.Describe()
                     + ". The object stays visible. "
                     + PatcherLog.ReportToAuthor,
                 e

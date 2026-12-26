@@ -26,6 +26,8 @@ Applies to Railroader 0.6.3.
 - Only the Map Editor's `TrackAnchorReposer` reapplies `TrackRelativePosition` after node changes.
 - Track edits never clear the `TrackSpan.Length` points cache.
 - Enabling a track group raises no `OnConstructionStateChanged` for segments without build phases. `TrackSegment.ConstructionState` means nothing while `GroupEnabled` is false.
+- The values of `TrackConstructionState` aren't in build order. `TrackMaintenanceProfile.constructionRequirements` is.
+- The track groups of a `TrackActivationMilestone` are enabled and complete from the start. The milestone changes only `Available`.
 - `MapEditor.Save` writes no `circuitSets`.
 - `CurveMeshBuilderBase.Generate` destroys every `meshContainer` child, scene-saved ones too.
 - `TrackCurveMeshBuilder` regenerates on culling events while rendererless and visible or within band 1. Past the end of its track that throws, and the objects after it miss their culling event. An empty `_renderers` array stops the rebuild; null doesn't.

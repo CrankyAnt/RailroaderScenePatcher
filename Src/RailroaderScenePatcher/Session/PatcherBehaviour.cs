@@ -204,6 +204,7 @@ internal sealed class PatcherBehaviour : MonoBehaviour, IDisposable
         GuidedTaskPanel guided,
         CrossingConnectionsPanel crossingConnections,
         ReplacementMarkerIdPanel markerIds,
+        MilestoneLinkPanel milestoneLinks,
         PadBindingController padBinding
     )
     {
@@ -219,6 +220,7 @@ internal sealed class PatcherBehaviour : MonoBehaviour, IDisposable
         internal GuidedTaskPanel Guided { get; } = guided;
         internal CrossingConnectionsPanel CrossingConnections { get; } = crossingConnections;
         internal ReplacementMarkerIdPanel MarkerIds { get; } = markerIds;
+        internal MilestoneLinkPanel MilestoneLinks { get; } = milestoneLinks;
         internal PadBindingController PadBinding { get; } = padBinding;
     }
 
@@ -237,6 +239,7 @@ internal sealed class PatcherBehaviour : MonoBehaviour, IDisposable
     GuidedTaskPanel Guided => Parts.Guided;
     CrossingConnectionsPanel CrossingConnections => Parts.CrossingConnections;
     ReplacementMarkerIdPanel MarkerIds => Parts.MarkerIds;
+    MilestoneLinkPanel MilestoneLinks => Parts.MilestoneLinks;
     PadBindingController PadBinding => Parts.PadBinding;
 
     void Awake() => EnsureCollaborators();
@@ -439,6 +442,13 @@ internal sealed class PatcherBehaviour : MonoBehaviour, IDisposable
                 StartGuided: kind => Guided.Start(kind)
             )
         );
+        var milestoneLinks = new MilestoneLinkPanel(
+            ui,
+            () => attachment,
+            SubmitEdit,
+            () => BeginSelection(SelectionKind.TrackSegment, Selected, trackPurpose: TrackPickPurpose.MilestoneLink),
+            NativeTrackPoses.SegmentsAt
+        );
         var guided = new GuidedTaskPanel(
             ui,
             () => Selected,
@@ -553,6 +563,7 @@ internal sealed class PatcherBehaviour : MonoBehaviour, IDisposable
             guided,
             crossingConnections,
             markerIds,
+            milestoneLinks,
             padBinding,
             emptyFileCleanup,
             recovery,
@@ -593,6 +604,7 @@ internal sealed class PatcherBehaviour : MonoBehaviour, IDisposable
             guided,
             crossingConnections,
             markerIds,
+            milestoneLinks,
             padBinding
         );
     }
@@ -2728,6 +2740,7 @@ internal sealed class PatcherBehaviour : MonoBehaviour, IDisposable
             }
             selection.Begin(kind, origin, origin == null && kind == SelectionKind.SceneObject, excluded, purpose);
             CrossingConnections.Choosing = coveragePick;
+            MilestoneLinks.Picking = trackPurpose == TrackPickPurpose.MilestoneLink;
             selectionProblem = null;
             if (selection.Pending?.InspectOnly == false)
                 BeginWorldEditAction();
@@ -2953,7 +2966,9 @@ internal sealed class PatcherBehaviour : MonoBehaviour, IDisposable
             var picked = selection.Confirmed;
             CrossingConnections.HandleConfirmedPick(picked);
             var fillsBinding = false;
-            if (
+            if (MilestoneLinks.TakePick(picked))
+                selection.Consume();
+            else if (
                 !snapping
                 && picked is { Identity: { Kind: SelectionKind.TrackSegment, Identifier: { } segment } }
                 && Inspector.ActiveTab == InspectorTab.Connections

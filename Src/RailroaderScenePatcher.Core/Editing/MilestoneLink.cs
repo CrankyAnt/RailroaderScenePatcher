@@ -3,6 +3,7 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using System.Text.RegularExpressions;
 using Newtonsoft.Json.Linq;
 
 namespace RailroaderScenePatcher.Core.Editing;
@@ -28,9 +29,44 @@ public readonly struct MilestoneUnlock(bool completed, IReadOnlyList<string> obj
     public IReadOnlyList<string> Objects { get; } = objects;
 }
 
+public readonly struct TrackMilestone(string title, bool constructs)
+{
+    public string Title { get; } = title;
+    public bool Constructs { get; } = constructs;
+}
+
 public interface IMilestoneScene
 {
+    IReadOnlyList<(string Id, string Title)> DeliveryMilestones { get; }
     MilestoneUnlock? UnlockOf(string deliveryMilestone);
+    TrackMilestone? MilestoneOf(string segment);
+}
+
+public sealed class LinkableSegment
+{
+    internal LinkableSegment(string id, SegmentBuild build, TrackMilestone? milestone)
+    {
+        Label = id + " · " + Kind(build.Phases) + " · " + (milestone?.Title ?? "always present");
+        Moments = milestone switch
+        {
+            null => Array.Empty<MilestoneLink>(),
+            { Constructs: false } => new[] { MilestoneLink.TrackAppears(id) },
+            _ => build
+                .Phases.Select(phase => MilestoneLink.BuildPhase(id, phase))
+                .Prepend(MilestoneLink.TrackAppears(id))
+                .Append(MilestoneLink.FullyBuilt(id))
+                .ToArray(),
+        };
+    }
+
+    public string Label { get; }
+    public IReadOnlyList<MilestoneLink> Moments { get; }
+
+    static string Kind(IReadOnlyList<string> phases) =>
+        phases.Contains("bridgeSteel", StringComparer.Ordinal) ? "steel bridge"
+        : phases.Contains("bridgeWood", StringComparer.Ordinal) ? "trestle"
+        : phases.Contains("blasting", StringComparer.Ordinal) ? "tunnel"
+        : "track";
 }
 
 internal readonly struct LinkState(bool reached, string? problem = null)
@@ -66,19 +102,32 @@ public sealed class MilestoneLink
     public string? Phase { get; }
     public string? Replaces { get; }
 
-    public string Display =>
+    static string Words(string? phase) => Regex.Replace(phase ?? "", "(?<=.)[A-Z]", " $0").ToLowerInvariant();
+
+    public string MomentLabel =>
+        Moment switch
+        {
+            LinkMoment.TrackAppears => "Track appears",
+            LinkMoment.BuildPhase => EditReasons.Sentence(Words(Phase) + " finished").TrimEnd('.'),
+            LinkMoment.FullyBuilt => "Segment fully built",
+            _ => "Delivery milestone completed",
+        };
+
+    public string Describe(Func<string, string>? milestoneName = null) =>
         Moment switch
         {
             LinkMoment.TrackAppears => "track segment " + Source + " appears",
-            LinkMoment.BuildPhase => "build phase " + Phase + " of track segment " + Source + " is finished",
+            LinkMoment.BuildPhase => "build phase " + Words(Phase) + " of track segment " + Source + " is finished",
             LinkMoment.FullyBuilt => "track segment " + Source + " is fully built",
             _ => "delivery milestone "
-                + Source
+                + (milestoneName?.Invoke(Source) ?? Source)
                 + " is completed"
                 + (Replaces == null ? "" : ", in place of native object " + Replaces),
         };
 
     internal static bool IsIn(JObject item) => (item["relationships"] as JObject)?[Member] != null;
+
+    internal bool SameMoment(MilestoneLink? other) => Moment == other?.Moment && Phase == other.Phase;
 
     internal static bool Same(MilestoneLink? a, MilestoneLink? b) =>
         a?.Source == b?.Source && a?.Moment == b?.Moment && a?.Phase == b?.Phase && a?.Replaces == b?.Replaces;
@@ -94,7 +143,7 @@ public sealed class MilestoneLink
         if (build is not { } segment)
             return new LinkState(false, "track segment " + Source + " is missing.");
         if (Phase != null && !segment.Phases.Contains(Phase, StringComparer.Ordinal))
-            return new LinkState(false, "track segment " + Source + " has no build phase " + Phase + ".");
+            return new LinkState(false, "track segment " + Source + " has no build phase " + Words(Phase) + ".");
         return new LinkState(
             segment.Appeared
                 && Moment switch

@@ -1987,7 +1987,8 @@ public sealed class PatchEditingSession : IPlacementEditor, IModificationReadout
                 placement,
                 createsObject ? null : state.Following,
                 added,
-                position
+                position,
+                MilestoneName
             );
             if (state.CrossingBell != null)
             {
@@ -3389,6 +3390,77 @@ public sealed class PatchEditingSession : IPlacementEditor, IModificationReadout
             "segments-"
         );
 
+    public Outcome SetMilestoneLink(TargetIdentity target, MilestoneLink? link, InspectedTarget? inspected = null) =>
+        Change(
+            link == null ? "Clear milestone link" : "Edit milestone link",
+            target,
+            inspected,
+            existing =>
+                SetRelationship(
+                    target,
+                    existing,
+                    MilestoneLink.Member,
+                    link == null ? null : LinkJson(link),
+                    "This mod doesn't set a milestone link for this object."
+                ),
+            null,
+            "link-"
+        );
+
+    static JObject LinkJson(MilestoneLink link)
+    {
+        var value = new JObject
+        {
+            [link.Moment == LinkMoment.Completed ? "milestone" : "segment"] = link.Source,
+            ["moment"] = link.Moment switch
+            {
+                LinkMoment.TrackAppears => "trackAppears",
+                LinkMoment.BuildPhase => "buildPhase",
+                LinkMoment.FullyBuilt => "fullyBuilt",
+                _ => "completed",
+            },
+        };
+        if (link.Phase != null)
+            value["phase"] = link.Phase;
+        if (link.Replaces != null)
+            value["replaces"] = link.Replaces;
+        return value;
+    }
+
+    public bool HasMilestoneLink(TargetIdentity target) => AnyEntryFor(target, MilestoneLink.IsIn);
+
+    public MilestoneLink? MilestoneLinkOf(TargetIdentity target)
+    {
+        if (Resolve(target) is not { } resolved)
+            return null;
+        var own = scenePatchFile == null ? null : Own(resolved).FirstOrDefault(MilestoneLink.IsIn);
+        return own == null ? engine.UnderlyingSettings(resolved)?.Link : PatchEngine.Parse(own).State.Link;
+    }
+
+    public string? LinkProblem(MilestoneLink link) => engine.LinkProblem(link);
+
+    public LinkableSegment? LinkableSegment(string id) =>
+        engine.SceneTracks?.BuildOf(id) is { } build
+            ? new LinkableSegment(id, build, engine.Milestones?.MilestoneOf(id))
+            : null;
+
+    public IReadOnlyList<(string Id, string Name)> DeliveryMilestones()
+    {
+        var listed = engine.Milestones?.DeliveryMilestones ?? Array.Empty<(string, string)>();
+        var titles = listed.ToLookup(milestone => milestone.Title, StringComparer.OrdinalIgnoreCase);
+        return listed
+            .Select(milestone =>
+                (
+                    milestone.Id,
+                    titles[milestone.Title].Count() > 1 ? milestone.Title + " (" + milestone.Id + ")" : milestone.Title
+                )
+            )
+            .ToArray();
+    }
+
+    public string MilestoneName(string id) =>
+        DeliveryMilestones().FirstOrDefault(milestone => milestone.Id == id).Name ?? id;
+
     public Outcome Cover(
         TargetIdentity target,
         string circuit,
@@ -4368,19 +4440,19 @@ public sealed class PatchEditingSession : IPlacementEditor, IModificationReadout
             && state.PadLength == under.PadLength
         )
             result.Remove(CrossingPadScene.LengthMember);
-        var relationships = result["relationships"] as JObject;
-        if (
-            relationships != null
-            && Changed(existing?["relationships"]?["trackMarker"], relationships["trackMarker"])
-            && state.Marker != null
-            && under.Marker != null
-            && MarkerBinding.Same(state.Marker, under.Marker)
-        )
+        void DropRelationship(string relation, bool matchesUnderlying)
         {
-            relationships.Remove("trackMarker");
+            if (
+                !matchesUnderlying
+                || result["relationships"] is not JObject relationships
+                || !Changed(existing?["relationships"]?[relation], relationships[relation])
+            )
+                return;
+            relationships.Remove(relation);
             if (!relationships.HasValues)
                 result.Remove("relationships");
         }
+        DropRelationship("trackMarker", under.Marker != null && MarkerBinding.Same(state.Marker, under.Marker));
         var starter = result["starterPlacement"] as JObject;
         if (
             starter != null
@@ -4399,31 +4471,18 @@ public sealed class PatchEditingSession : IPlacementEditor, IModificationReadout
             starter.Remove("wreck");
         if (starter != null && !starter.Properties().Any(p => p.Name != "setup"))
             result.Remove("starterPlacement");
-        relationships = result["relationships"] as JObject;
-        if (
-            relationships != null
-            && Changed(existing?["relationships"]?["constructionSegments"], relationships["constructionSegments"])
-            && state.Segments != null
-            && under.Segments != null
-            && ConstructionSegments.Same(state.Segments, under.Segments)
-        )
-        {
-            relationships.Remove("constructionSegments");
-            if (!relationships.HasValues)
-                result.Remove("relationships");
-        }
-        if (
-            underlyingMods?.CrossingBell != null
-            && result["relationships"] is JObject sounding
-            && Changed(existing?["relationships"]?[CrossingBellChoice.Member], sounding[CrossingBellChoice.Member])
-            && state.CrossingBell != null
-            && state.CrossingBell == under.CrossingBell
-        )
-        {
-            sounding.Remove(CrossingBellChoice.Member);
-            if (!sounding.HasValues)
-                result.Remove("relationships");
-        }
+        DropRelationship(
+            "constructionSegments",
+            under.Segments != null && ConstructionSegments.Same(state.Segments, under.Segments)
+        );
+        DropRelationship(
+            CrossingBellChoice.Member,
+            underlyingMods?.CrossingBell != null && state.CrossingBell == under.CrossingBell
+        );
+        DropRelationship(
+            MilestoneLink.Member,
+            underlyingMods?.Link != null && MilestoneLink.Same(state.Link, underlyingMods.Link)
+        );
         if (
             result["relationships"] is JObject linked
             && linked["crossingCoverage"] is JObject coverage
