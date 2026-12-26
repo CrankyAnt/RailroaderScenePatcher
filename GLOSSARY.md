@@ -225,6 +225,22 @@ A named set of track that the map enables or makes available as a whole, for exa
 **Progression**:
 The game's unlocking of stations and industries as play advances. A progression controller switches the **scene objects** of a station on or off from the station's progression state.
 
+**Milestone**:
+A step in the game's **progression** that the player starts and that the game completes, such as building a branch, reopening existing track or installing a diesel fueling stand.
+
+**Construction milestone**:
+A **milestone** that lays out one or more **track groups** and completes when every segment in them is built.
+
+**Delivery milestone**:
+A **milestone** that completes when the player has delivered its goods, after which the game unlocks its **map features**.
+
+**Build phase**:
+A step in the construction of a track segment, such as abutments, ties or rails. The kind of segment determines its build phases, so segments of one **construction milestone** can have different ones.
+_Avoid_: Construction phase, stage
+
+**Milestone link**:
+The connection, made in a **scene patch file**, of a **scene object** or a native object to the moment from which it shows: a **build phase** of one track segment, the appearance of that segment, or the completion of a **delivery milestone**. It is distinct from a **following placement**, which sets where a **scene object** stands.
+
 **Map feature**:
 A part of the map that the game unlocks as a whole, such as a branch, a facility or a signal system, switching on the tracks and **scene objects** it names.
 
