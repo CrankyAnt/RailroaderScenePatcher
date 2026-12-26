@@ -518,15 +518,19 @@ _Avoid_: Object list
 One of the two arrangements of the **outliner**, By **category** or By **place**, which hold the same rows.
 _Avoid_: Mode
 
+**Milestone list**:
+The searchable tree of **construction milestones** and **delivery milestones** in **scene patch editing**, with the objects that have a **milestone link** to each and the objects that each unlocks. It takes the place of the **outliner**; the window calls it Milestones.
+_Avoid_: Milestone view, outliner view
+
 **Inspection only**:
 The state of an **inventory** **scene object** that no supported **family** covers and that the **native map editor** does not edit.
 _Avoid_: Inspection only category
 
 **Problems filter**:
-The **outliner** filter that limits the list to **scene objects** with a detected **problem**.
+The filter of the **outliner** and the **milestone list** that limits that list to the objects with one of its detected **problems**.
 
 **Problem**:
-A defect of one **scene object**, or of the edited **mod**'s **modification** of it, that the modder can repair with the patcher for that object, such as a **duplicate marker ID**, a **broken binding** or a **modification** that isn't applied.
+A defect of one **scene object**, or of the edited **mod**'s **modification** of it, that the modder can repair with the patcher for that object, such as a **duplicate marker ID**, a **broken binding** or a **modification** that isn't applied. A **milestone link** or **removed mark** without effect, and a missing object that a **delivery milestone** unlocks, are problems of the **milestone list**.
 
 **Recheck**:
 The explicit action that compares an inspected **scene object** with the **scene patch file** again, applies the file's state where they differ, and lifts the block of an **incomplete cleanup** once they agree. A refresh of the **inventory** alone applies nothing.
