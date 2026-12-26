@@ -152,23 +152,29 @@ public sealed class LocationSigns : PlacementTargetHandler<BoardObservation>, ID
             ?? throw new InvalidOperationException(MapCoordinatesUnavailable);
         if (active && !wasActive)
         {
-            output.Track(target, currentPosition);
+            Track(currentPosition);
             World.SetActive(target, true);
         }
         if (placement != null)
         {
             if (active || wasActive)
             {
-                output.Track(target, currentPosition);
-                output.Track(target, placement.Position);
+                Track(currentPosition);
+                Track(placement.Position);
             }
             World.SetPlacement(target, placement);
             currentPosition = placement.Position;
         }
         if (!active && wasActive)
         {
-            output.Track(target, currentPosition);
+            Track(currentPosition);
             World.SetActive(target, false);
+        }
+
+        void Track(double[] position)
+        {
+            if (!before.Registration.MaskHeld)
+                output.Track(target, position);
         }
     }
 
