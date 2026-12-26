@@ -241,6 +241,9 @@ _Avoid_: Construction phase, stage
 **Milestone link**:
 The connection, made in a **scene patch file**, of a **scene object** or a native object to the moment from which it shows: a **build phase** of one track segment, the appearance of that segment, or the completion of a **delivery milestone**. It is distinct from a **following placement**, which sets where a **scene object** stands.
 
+**Removed mark**:
+The statement in a **scene patch file** that a native object, which a **delivery milestone** unlocks, is absent from the **mod**'s map on purpose.
+
 **Map feature**:
 A part of the map that the game unlocks as a whole, such as a branch, a facility or a signal system, switching on the tracks and **scene objects** it names.
 
