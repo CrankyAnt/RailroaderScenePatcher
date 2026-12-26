@@ -2,7 +2,9 @@
 // SPDX-License-Identifier: MIT
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using System.Reflection;
+using System.Runtime.CompilerServices;
 using Game.Progression;
 using HarmonyLib;
 using RailroaderScenePatcher.Core.Runtime;
@@ -17,6 +19,9 @@ internal static class MissingObjectWarnings
     static Func<string, bool>? accountsFor;
     static bool worldLoaded;
     static readonly List<object[]> deferred = new();
+    static readonly Dictionary<(MapFeature Feature, string Key), bool> accounted = new();
+    static readonly NativeCurrentWarnings warnings = new();
+    static readonly LogOnce failures = new();
 
     internal static HookInstall Installation { get; private set; } = HookInstall.NotInstalled;
 
@@ -53,23 +58,62 @@ internal static class MissingObjectWarnings
         var checks = deferred.ToArray();
         deferred.Clear();
         foreach (var arguments in checks)
-            try
-            {
-                check?.Invoke(null, arguments);
-            }
-            catch (Exception e)
-            {
-                PatcherLog.Warning(
-                    "The game's check for missing objects of a map feature failed: "
-                        + PatcherLog.Reason(e, useBaseException: true)
-                );
-            }
+            RunCheck(arguments);
+    }
+
+    static void RunCheck(params object[] arguments)
+    {
+        try
+        {
+            check?.Invoke(null, arguments);
+        }
+        catch (Exception e)
+        {
+            PatcherLog.Warning(
+                "The game's check for missing objects of a map feature failed: "
+                    + PatcherLog.Reason(e, useBaseException: true)
+            );
+        }
+    }
+
+    internal static void FollowEdits()
+    {
+        foreach (var pair in accounted.ToArray())
+        {
+            var (feature, key) = pair.Key;
+            if (feature == null || Accounts(key) is var now && now == pair.Value)
+                continue;
+            accounted[pair.Key] = now;
+            if (now)
+                try
+                {
+                    Withdraw(feature, key);
+                }
+                catch (Exception e)
+                {
+                    PatcherLog.Warning(
+                        "The patcher couldn't remove the warning about a missing object of a map feature: "
+                            + PatcherLog.Reason(e, useBaseException: true)
+                    );
+                }
+            else
+                RunCheck(feature, key);
+        }
+    }
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    static void Withdraw(MapFeature feature, string key)
+    {
+        var shown = "map-feature-object/" + feature.identifier + "/" + key;
+        foreach (var warning in warnings.Current.Where(row => row.Source == "System" && row.Key == shown))
+            warnings.Remove(warning);
     }
 
     internal static void Reset()
     {
         worldLoaded = false;
         deferred.Clear();
+        accounted.Clear();
     }
 
     internal static void Remove()
@@ -89,14 +133,21 @@ internal static class MissingObjectWarnings
             deferred.Add(new object[] { feature, key });
             return false;
         }
+        return !(accounted[(feature, key)] = Accounts(key));
+    }
+
+    static bool Accounts(string key)
+    {
         try
         {
-            return accountsFor?.Invoke(key) != true;
+            return accountsFor?.Invoke(key) == true;
         }
         catch (Exception e)
         {
-            PatcherLog.Debug("Couldn't check whether a missing object is replaced or removed: " + PatcherLog.Reason(e));
-            return true;
+            failures.Debug(key, () =>
+                "Couldn't check whether a missing object is replaced or removed: " + PatcherLog.Reason(e)
+            );
+            return false;
         }
     }
 }

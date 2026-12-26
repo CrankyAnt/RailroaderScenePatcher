@@ -157,6 +157,10 @@ static class MilestoneLinkTests
         OnlyAFileWithALinkNeedsTheNewerPatcher();
         LinksSurviveReadingEditingAndSaving();
         EditedLinksAreUndoneRedoneAndSaved();
+        EditedNativeEntriesAreUndoneRedoneAndSaved();
+        AnUnlockedObjectIsMissingUntilItIsReplacedOrMarked();
+        AMarkWithoutItsMilestoneAndAnUnreadableEntryAreListed();
+        ImportNeverDropsUnsavedNativeEntries();
         LinksTakePartInImportAndFileChoice();
         AFileWithOnlyNativeLinksIsNotEmpty();
         UnreadableLinksAreRefused();
@@ -439,10 +443,10 @@ static class MilestoneLinkTests
             var (milestone, moments) in new[]
             {
                 (
-                    new TrackMilestone("M", true),
+                    new TrackMilestone("m", "M", true),
                     new[] { Appears, Rails, Rails.Replace("rails", "ties"), Wood, Complete }
                 ),
-                (new TrackMilestone("M", false), new[] { Appears }),
+                (new TrackMilestone("m", "M", false), new[] { Appears }),
                 ((TrackMilestone?)null, Array.Empty<string>()),
             }
         )
@@ -452,14 +456,14 @@ static class MilestoneLinkTests
             scene.TrackMilestones.Clear();
             if (milestone is { } known)
                 scene.TrackMilestones["S1"] = known;
-            var offered = NotNull(session.LinkableSegment("S1")).Moments;
+            var offered = NotNull(session.Milestones.LinkableSegment("S1")).Moments;
             Assert(
                 offered.Count == moments.Length
                     && offered.Zip(moments, (link, json) => Sets(session, link, json)).All(same => same),
                 "The moments of a segment: " + String.Join(", ", offered.Select(link => link.Describe()))
             );
         }
-        Assert(session.LinkableSegment("gone") == null, "A missing segment offers nothing");
+        Assert(session.Milestones.LinkableSegment("gone") == null, "A missing segment offers nothing");
     }
 
     static bool Sets(PatchEditingSession session, MilestoneLink link, string json) =>
@@ -527,7 +531,7 @@ static class MilestoneLinkTests
             scene.Unlocks["M1"] = Unlock(false);
             var file = DocWith("", Natives((name, link)));
             var map = underlying ? new LayeredMap(scene, file, Doc()) : new LayeredMap(scene, null, file);
-            var problems = map.Session.NativeObjectProblems();
+            var problems = map.Session.Milestones.Problems();
             Assert(
                 problems.Count == (listed ? 1 : 0)
                     && problems.All(found =>
@@ -681,6 +685,206 @@ static class MilestoneLinkTests
             map.Repeat();
             Holds(result, "a link, after reopening the map");
         }
+    }
+
+    static readonly MilestoneLink Replaces = MilestoneLink.Completed("M1", "old");
+
+    static void EditedNativeEntriesAreUndoneRedoneAndSaved()
+    {
+        const string marked = "{\"removed\":true}",
+            unreadable = "{\"milestoneLink\":{\"segment\":\"S1\",\"moment\":\"futureMoment\",\"x\":1.50}}";
+        string Linked(string link, string more = "") => "{\"milestoneLink\":" + link + more + "}";
+        foreach (
+            var (what, name, before, edit, after, accounts) in new (
+                string,
+                string,
+                string?,
+                Func<MilestoneEditing, Outcome>,
+                string?,
+                bool
+            )[]
+            {
+                (
+                    "Linking a replacement",
+                    "n",
+                    null,
+                    session => session.SetNativeLink("n", Replaces),
+                    Linked(Replacement),
+                    true
+                ),
+                (
+                    "Changing a link",
+                    "n",
+                    Linked(Complete),
+                    session => session.SetNativeLink("n", MilestoneLink.BuildPhase("S1", "bridgeWood")),
+                    Linked(Wood),
+                    false
+                ),
+                ("Clearing a link", "n", Linked(Replacement), session => session.ClearNativeLink("n"), null, false),
+                ("Marking", "old", null, session => session.MarkRemoved("old"), marked, true),
+                ("Clearing a mark", "old", marked, session => session.ClearRemoved("old"), null, false),
+                (
+                    "Linking a marked object",
+                    "old",
+                    marked,
+                    session => session.SetNativeLink("old", MilestoneLink.FullyBuilt("S1")),
+                    Linked(Complete, ",\"removed\":true"),
+                    true
+                ),
+                ("Removing an unreadable entry", "n", unreadable, session => session.ClearNativeLink("n"), null, false),
+            }
+        )
+        {
+            string File(string? entry) =>
+                DocWith("", entry == null ? "" : "\"nativeObjects\":{\"" + name + "\":" + entry + "},");
+            var map = InMapEditor(Built, null, File(before)).Map;
+            void Holds(string? entry, string when, bool? accounted = null)
+            {
+                Assert(
+                    JToken.DeepEquals(
+                        JObject.Parse(NotNull(map.Session.ScenePatchFileText))["nativeObjects"],
+                        JObject.Parse(File(entry))["nativeObjects"]
+                    ),
+                    what + when + ": " + map.Session.ScenePatchFileText
+                );
+                if (accounted is { } expected)
+                    Assert(map.Runtime.AccountsForMissing("old") == expected, what + when + ", in effect");
+            }
+            var accountedBefore = map.Runtime.AccountsForMissing("old");
+            Assert(edit(map.Session.Milestones).Applied, what);
+            Holds(after, "", accounts);
+            map.MapEditor.Undo();
+            Holds(before, " after Undo", accountedBefore);
+            Assert(before != unreadable || NotNull(map.Session.ScenePatchFileText).Contains("1.50"), "Exact number");
+            map.MapEditor.Redo();
+            Holds(after, " after Redo", accounts);
+            Assert(map.MapEditor.Save() == null && !map.MapEditor.IsDirty, what + ", Save");
+            map.Repeat();
+            Holds(after, " after reopening the map", accounts);
+        }
+        var refused = InMapEditor(Built, null, DocWith("", "\"nativeObjects\":true,")).Map.Session;
+        var text = refused.ScenePatchFileText;
+        Assert(
+            !refused.Milestones.MarkRemoved("old").Applied && refused.ScenePatchFileText == text,
+            "Unreadable native entries are never replaced"
+        );
+    }
+
+    static void AnUnlockedObjectIsMissingUntilItIsReplacedOrMarked()
+    {
+        foreach (
+            var (what, natives, items, state, marked) in new[]
+            {
+                ("no entry", "", "", UnlockedState.Missing, false),
+                ("a mark", Removed, "", UnlockedState.Removed, true),
+                ("a native replacement", Natives(("n", Replacement)), "", UnlockedState.Replaced, false),
+                ("a missing replacement", Natives(("gone", Replacement)), "", UnlockedState.Missing, false),
+                ("a scene object as replacement", "", Item("a", Replacement), UnlockedState.Replaced, false),
+                ("a link that replaces nothing", Natives(("n", Delivered)), "", UnlockedState.Missing, false),
+                ("a replacement of another object", Natives(("n", WrongReplacement)), "", UnlockedState.Missing, false),
+            }
+        )
+        foreach (var underlying in new[] { false, true })
+        {
+            var (scene, _) = UnderlyingModTests.BoxScene();
+            scene.Natives["n"] = scene.Natives["kept"] = null;
+            scene.Unlocks["M1"] = Unlock(false);
+            var file = DocWith(items, natives);
+            var map = underlying ? new LayeredMap(scene, file, Doc()) : new LayeredMap(scene, null, file);
+            var unlocked = map.Session.Milestones.UnlockedBy("M1");
+            Assert(
+                unlocked.Select(found => found.Name).SequenceEqual(Unlocked)
+                    && unlocked[0].State == state
+                    && unlocked[0].Marked == (marked && !underlying)
+                    && unlocked[1].State == UnlockedState.InMap,
+                what + (underlying ? ", underlying: " : ": ") + unlocked[0].State
+            );
+            Assert(
+                map.Runtime.AccountsForMissing("old") == (state != UnlockedState.Missing),
+                "The game's warning agrees with " + what
+            );
+        }
+    }
+
+    static void AMarkWithoutItsMilestoneAndAnUnreadableEntryAreListed()
+    {
+        foreach (
+            var (natives, listed) in new[]
+            {
+                (Removed, false),
+                (Removed.Replace("old", "other"), true),
+                ("\"nativeObjects\":{\"n\":{\"active\":false}},", true),
+            }
+        )
+            Assert(
+                InMapEditor(Built, null, DocWith("", natives)).Map.Session.Milestones.Problems().Count
+                    == (listed ? 1 : 0),
+                natives
+            );
+    }
+
+    static void ImportNeverDropsUnsavedNativeEntries()
+    {
+        var other = Natives(("other", Wood));
+        var changed = Natives(("n", Rails));
+        foreach (
+            var (what, start, file, conflict, useFile, expected) in new[]
+            {
+                ("The file leaves the edited entry alone", Doc(), DocWith("", other), false, false, Wood),
+                ("The file adds the same entry", Doc(), DocWith("", changed), true, false, Wood),
+                ("The file adds the same entry", Doc(), DocWith("", changed), true, true, Rails),
+                (
+                    "The file changes the edited entry",
+                    DocWith("", Natives(("n", Complete))),
+                    DocWith("", changed),
+                    true,
+                    false,
+                    Wood
+                ),
+                ("The file removes the edited entry", DocWith("", Natives(("n", Complete))), Doc(), true, false, Wood),
+                ("The file removes the edited entry", DocWith("", Natives(("n", Complete))), Doc(), true, true, null),
+            }
+        )
+        {
+            var (session, history, store, _) = Editing(start);
+            Assert(
+                session.Milestones.SetNativeLink("n", MilestoneLink.BuildPhase("S1", "bridgeWood")).Applied,
+                "Fixture link"
+            );
+            store.Patch = file;
+            session.CheckFileVersion();
+            Assert(session.OpenImport().Applied, what + ": " + session.VersionMessage);
+            var import = NotNull(session.Import);
+            Assert(import.Conflicts.Count == (conflict ? 1 : 0) && import.Changes.Count == (conflict ? 0 : 1), what);
+            Assert(!conflict || !session.ApplyImport().Applied, what + " needs a choice");
+            if (conflict)
+                session.ChooseImportVersion(1, useFile);
+            Assert(session.ApplyImport().Applied && history.Save() == null, what + ", import");
+            var saved = JObject.Parse(NotNull(store.Patch))["nativeObjects"];
+            Assert(
+                JToken.DeepEquals(saved?["n"]?["milestoneLink"], expected == null ? null : JObject.Parse(expected))
+                    && saved?["other"] != null == (file == DocWith("", other)),
+                what + ": " + store.Patch
+            );
+            history.Undo();
+            var undone = JObject.Parse(NotNull(session.ScenePatchFileText))["nativeObjects"]?["n"];
+            Assert(
+                useFile
+                    ? JToken.DeepEquals(undone, saved?["n"])
+                    : JToken.DeepEquals(undone, JObject.Parse(start)["nativeObjects"]?["n"]),
+                what + ", Undo: " + undone
+            );
+        }
+        var (unread, _, damaged, _) = Editing(Doc());
+        Assert(unread.Milestones.MarkRemoved("old").Applied, "Fixture mark");
+        damaged.Patch = DocWith("", "\"nativeObjects\":true,");
+        unread.CheckFileVersion();
+        Assert(
+            unread.OpenImport().Applied
+                && !unread.ApplyImport().Applied
+                && NotNull(unread.ScenePatchFileText).Contains("removed"),
+            "A file with unreadable native entries can't replace an unsaved mark"
+        );
     }
 
     static void LinksTakePartInImportAndFileChoice()

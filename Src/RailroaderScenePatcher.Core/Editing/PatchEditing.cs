@@ -430,7 +430,8 @@ public sealed class PatchEditingSession : IPlacementEditor, IModificationReadout
     public const string DetectionIdCodeLetter = "P";
     public const string SeveralModifications =
         "This scene patch file has more than one modification for this object. Combine them into one modification in the file.";
-    const string RemoveAllName = "Remove all modifications";
+    const string RemoveAllName = "Remove all modifications",
+        DiscardedStep = "This Undo or Redo step has no effect because you discarded the edit.";
 
     public static string TerrainTiles(int count) =>
         count.ToString(CultureInfo.InvariantCulture) + (count == 1 ? " terrain tile" : " terrain tiles");
@@ -468,6 +469,8 @@ public sealed class PatchEditingSession : IPlacementEditor, IModificationReadout
     long savedIdentity;
     bool uncertain;
     string? unrecovered;
+
+    public MilestoneEditing Milestones { get; }
 
     public string ModId => scenePatchFileKey;
     public string ScenePatchFileKey => scenePatchFileKey;
@@ -559,7 +562,7 @@ public sealed class PatchEditingSession : IPlacementEditor, IModificationReadout
         && scenePatchFile != null
         && Blocked == null
         && VersionState == FileVersionState.None
-        && !refused.HeldBy(scenePatchFile.Modifications);
+        && !refused.HeldBy(scenePatchFile);
 
     public ScenePatchFileResult? LastReread => versionRecovery.LastReread;
     public string? LastBackup => versionRecovery.LastBackup;
@@ -1358,7 +1361,7 @@ public sealed class PatchEditingSession : IPlacementEditor, IModificationReadout
                 name,
                 step => ModObjectEffect(step, key, entries, owned, generation, keyGeneration)
             );
-            NotifyHistory("This Undo or Redo step has no effect because you discarded the edit.", StatusTone.Plain);
+            NotifyHistory(DiscardedStep, StatusTone.Plain);
             return;
         }
         List<KeyValuePair<string, JObject>>? inverse;
@@ -1575,6 +1578,11 @@ public sealed class PatchEditingSession : IPlacementEditor, IModificationReadout
         scene = engine.Scene;
         engine.UseEdited(
             new EditedModifications(this.scenePatchFileKey, () => scenePatchFile, id => NotAppliedOf(id) == null)
+        );
+        Milestones = new MilestoneEditing(
+            engine,
+            () => Blocked == null && scenePatchFile != null ? scenePatchFile.NativeEntries : Array.Empty<NativeEntry>(),
+            ChangeNative
         );
         versionRecovery = new PatchFileVersionAndRecovery(engine, storage, this.scenePatchFileKey);
         imports = new PatchImportCoordinator(engine, this.scenePatchFileKey, versionRecovery);
@@ -1988,7 +1996,7 @@ public sealed class PatchEditingSession : IPlacementEditor, IModificationReadout
                 createsObject ? null : state.Following,
                 added,
                 position,
-                MilestoneName
+                Milestones.NameOf
             );
             if (state.CrossingBell != null)
             {
@@ -2045,7 +2053,9 @@ public sealed class PatchEditingSession : IPlacementEditor, IModificationReadout
                 || MilestoneLink.IsIn(m)
                 || MayTargetPad(m["target"] as JObject)
                 || BindsPads(m)
-            );
+            )
+        || engine.UnderlyingNativeLinks.Count != 0
+        || Blocked == null && scenePatchFile is { NativeObjectCount: not 0 };
 
     static bool BindsPads(JObject item) => item[ModObjects.PartTrackLocationsMember] != null;
 
@@ -3400,32 +3410,12 @@ public sealed class PatchEditingSession : IPlacementEditor, IModificationReadout
                     target,
                     existing,
                     MilestoneLink.Member,
-                    link == null ? null : LinkJson(link),
+                    link == null ? null : link.ToJson(),
                     "This mod doesn't set a milestone link for this object."
                 ),
             null,
             "link-"
         );
-
-    static JObject LinkJson(MilestoneLink link)
-    {
-        var value = new JObject
-        {
-            [link.Moment == LinkMoment.Completed ? "milestone" : "segment"] = link.Source,
-            ["moment"] = link.Moment switch
-            {
-                LinkMoment.TrackAppears => "trackAppears",
-                LinkMoment.BuildPhase => "buildPhase",
-                LinkMoment.FullyBuilt => "fullyBuilt",
-                _ => "completed",
-            },
-        };
-        if (link.Phase != null)
-            value["phase"] = link.Phase;
-        if (link.Replaces != null)
-            value["replaces"] = link.Replaces;
-        return value;
-    }
 
     public bool HasMilestoneLink(TargetIdentity target) => AnyEntryFor(target, MilestoneLink.IsIn);
 
@@ -3437,29 +3427,53 @@ public sealed class PatchEditingSession : IPlacementEditor, IModificationReadout
         return own == null ? engine.UnderlyingSettings(resolved)?.Link : PatchEngine.Parse(own).State.Link;
     }
 
-    public string? LinkProblem(MilestoneLink link) => engine.LinkProblem(link);
-
-    public LinkableSegment? LinkableSegment(string id) =>
-        engine.SceneTracks?.BuildOf(id) is { } build
-            ? new LinkableSegment(id, build, engine.Milestones?.MilestoneOf(id))
-            : null;
-
-    public IReadOnlyList<(string Id, string Name)> DeliveryMilestones()
+    Outcome ChangeNative(string action, string name, string member, JToken? value)
     {
-        var listed = engine.Milestones?.DeliveryMilestones ?? Array.Empty<(string, string)>();
-        var titles = listed.ToLookup(milestone => milestone.Title, StringComparer.OrdinalIgnoreCase);
-        return listed
-            .Select(milestone =>
-                (
-                    milestone.Id,
-                    titles[milestone.Title].Count() > 1 ? milestone.Title + " (" + milestone.Id + ")" : milestone.Title
-                )
-            )
-            .ToArray();
+        var outcome = new Outcome();
+        try
+        {
+            var before = Editable.Native(name);
+            var error = Editable.NativeEntries.FirstOrDefault(native => native.Name == name)?.Error;
+            if (error != null && value != null)
+                throw new InvalidOperationException(error);
+            var after = error == null && before is JObject entry ? PreservingJson.Copy(entry) : new JObject();
+            if (value == null)
+                after.Remove(member);
+            else
+                after[member] = value;
+            var next = after.Count == 0 ? null : after;
+            outcome.Unchanged = PreservingJson.SameValue(before, next);
+            if (!outcome.Unchanged)
+            {
+                Editable.ReplaceNative(name, next);
+                RecordStep(
+                    action,
+                    NativeEntry.Key(name),
+                    (generation, keyGeneration) => ReplayNative(action, name, before, generation, keyGeneration),
+                    (_, _, _) => { }
+                );
+            }
+            outcome.Applied = true;
+        }
+        catch (Exception e)
+        {
+            Fail(outcome, e);
+        }
+        return outcome;
     }
 
-    public string MilestoneName(string id) =>
-        DeliveryMilestones().FirstOrDefault(milestone => milestone.Id == id).Name ?? id;
+    void ReplayNative(string action, string name, JToken? value, int generation, int keyGeneration)
+    {
+        var inverse = value;
+        if (StepIsCurrent(NativeEntry.Key(name), generation, keyGeneration))
+        {
+            inverse = Editable.Native(name);
+            Editable.ReplaceNative(name, value);
+        }
+        else
+            NotifyHistory(DiscardedStep, StatusTone.Plain);
+        RegisterPatchAction(() => ReplayNative(action, name, inverse, generation, keyGeneration), action, _ => { });
+    }
 
     public Outcome Cover(
         TargetIdentity target,
@@ -4608,7 +4622,7 @@ public sealed class PatchEditingSession : IPlacementEditor, IModificationReadout
                 name,
                 step => ReplayEffect(step, slot, value, before.Dependents, generation, keyGeneration)
             );
-            NotifyHistory("This Undo or Redo step has no effect because you discarded the edit.", StatusTone.Plain);
+            NotifyHistory(DiscardedStep, StatusTone.Plain);
             return;
         }
         var file = Editable;
@@ -4746,6 +4760,7 @@ public sealed class PatchEditingSession : IPlacementEditor, IModificationReadout
         String.Join(
             "\n",
             ProblemsOf(scenePatchFile == null ? Array.Empty<JObject>() : scenePatchFile.Items, _ => true)
+                .Concat(Milestones.Problems().Select(native => native.Problem))
                 .Select(problem => problem.Text)
         );
 
@@ -4862,40 +4877,6 @@ public sealed class PatchEditingSession : IPlacementEditor, IModificationReadout
                         + " can't be rebuilt at its bound track location: "
                         + pad.Error,
                     pad.Supplier
-                );
-        return found;
-    }
-
-    public IReadOnlyList<(string Name, InspectionProblem Problem)> NativeObjectProblems()
-    {
-        var found = new List<(string, InspectionProblem)>();
-        void Check(string name, MilestoneLink link, string whose, PatchSource? supplier)
-        {
-            if (engine.NativeLinkProblem(name, link) is { } reason)
-                found.Add(
-                    (
-                        name,
-                        new InspectionProblem(
-                            whose + " has no effect on native object " + name + ": " + reason,
-                            InspectionProblemKind.MilestoneLink
-                        )
-                        {
-                            Supplier = supplier,
-                        }
-                    )
-                );
-        }
-        var own = Blocked == null && scenePatchFile != null ? scenePatchFile.NativeEntries : Array.Empty<NativeEntry>();
-        foreach (var native in own)
-            if (native.Link is { } link)
-                Check(native.Name, link, "This mod's milestone link", null);
-        foreach (var pair in engine.UnderlyingNativeLinks)
-            if (!own.Any(native => native.Link != null && native.Name == pair.Key))
-                Check(
-                    pair.Key,
-                    pair.Value.Link,
-                    "The milestone link from " + pair.Value.Supplier.DisplayName,
-                    pair.Value.Supplier
                 );
         return found;
     }

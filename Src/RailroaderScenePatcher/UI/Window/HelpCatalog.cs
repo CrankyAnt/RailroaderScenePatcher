@@ -77,6 +77,11 @@ internal static class HelpCatalog
                     "Views",
                     "In the By category view, objects are grouped by category, then kind, then place. In the By place view, they're grouped by place, then category, then kind.",
                 },
+                new[]
+                {
+                    "Milestones",
+                    "Click Milestones to link Props and structures of the Map Editor to milestones, and to repair delivery milestones whose object is missing.",
+                },
                 new[] { "Markers", "* changed, + added, × refused or not applied, ! detected problem." },
                 new[]
                 {

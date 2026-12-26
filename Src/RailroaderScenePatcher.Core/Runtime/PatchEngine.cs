@@ -662,6 +662,7 @@ public sealed class PatchEngine
     Dictionary<string, List<PatchSource>> underlyingMarkerIds = new(StringComparer.Ordinal);
     List<(object Target, UnderlyingModification Modification)>? underlyingTrackUsers;
     UnderlyingModification[]? underlyingLinks;
+    readonly HashSet<string> underlyingRemoved = new(StringComparer.Ordinal);
     readonly Dictionary<string, (PatchSource Supplier, MilestoneLink Link)> underlyingNativeLinks = new(
         StringComparer.Ordinal
     );
@@ -1864,6 +1865,7 @@ public sealed class PatchEngine
         underlyingTrackUsers = null;
         underlyingLinks = null;
         underlyingNativeLinks.Clear();
+        underlyingRemoved.Clear();
         lostFollowers.Clear();
         editedModifications = null;
         EditorTools?.BeginLoad();
@@ -1878,8 +1880,12 @@ public sealed class PatchEngine
     internal void AddUnderlying(PatchSource supplier, ScenePatchFileResult result)
     {
         foreach (var native in result.NativeEntries)
+        {
             if (native.Link is { } link)
                 underlyingNativeLinks[native.Name] = (supplier, link);
+            if (native.Removed)
+                underlyingRemoved.Add(native.Name);
+        }
         foreach (var outcome in result.Outcomes)
         {
             var lost = outcome.Value is { Applied: false, RefusalCode: RefusalCode.FollowAnchor };
@@ -1988,6 +1994,8 @@ public sealed class PatchEngine
 
     internal IReadOnlyDictionary<string, (PatchSource Supplier, MilestoneLink Link)> UnderlyingNativeLinks =>
         underlyingNativeLinks;
+
+    internal bool RemovedByUnderlying(string native) => underlyingRemoved.Contains(native);
 
     static UnderlyingModification? Placing(TargetRecord record) =>
         record.Underlying.LastOrDefault(modification => modification.Modification.State.HasPlacement);
@@ -3464,10 +3472,7 @@ public sealed class PatchEngine
         {
             null => Array.Empty<NativeEntry>(),
             JObject objects => objects.Properties().Select(ParseNativeEntry).ToArray(),
-            var other => new[]
-            {
-                new NativeEntry("", other, error: "Set nativeObjects to a JSON object keyed by map object name."),
-            },
+            var other => new[] { new NativeEntry("", other, error: NativeEntry.Unreadable) },
         };
 
     static NativeEntry ParseNativeEntry(JProperty entry)

@@ -9,6 +9,7 @@ using RailroaderScenePatcher.Core.PatchFiles;
 using RailroaderScenePatcher.Core.Runtime;
 using RailroaderScenePatcher.Core.Scene;
 using RailroaderScenePatcher.Session;
+using RailroaderScenePatcher.UI.Panels;
 using RailroaderScenePatcher.UI.Window;
 using TMPro;
 using UI.Builder;
@@ -143,6 +144,7 @@ internal sealed class OutlinerPanel(
         Action ReadPlacement,
         Func<SceneObservation, double[][]?> TrackPoints
     ) session,
+    MilestonesPanel milestones,
     (
         Action<UIPanelBuilder> DrawLeftBand,
         Func<SceneObservation, bool> IsChanged,
@@ -278,6 +280,7 @@ internal sealed class OutlinerPanel(
     internal void SelectCrossingNode(string key, OutlinerGrouping.GroupNode node) =>
         session.LeaveCircuitEditor(() =>
         {
+            milestones.Close();
             if (selected() != null)
                 session.ClearInspection();
             if (selected() != null)
@@ -395,6 +398,7 @@ internal sealed class OutlinerPanel(
         );
         rows = results;
         builder.AddHRule();
+        milestones.DrawCommand(builder);
         builder.Spacer(4f);
         ScenePatcherUi.Line(builder, "<style=Footnote>Use Save, Undo, and Redo in the Map Editor</style>", null, null);
         ScenePatcherUi.Line(builder, "<style=Footnote>" + WindowGuidance.RefreshAfterEdits + "</style>", null, null);
@@ -587,6 +591,27 @@ internal sealed class OutlinerPanel(
                 foreach (var top in tree.Tops)
                     Nest(tree, null, top, Array.Empty<string>(), named);
             }
+            var nativeRows = new Dictionary<string, string>();
+            if (outlinerFilter == OutlinerFilter.Problems)
+                foreach (var (name, problem) in milestones.Problems())
+                    if (name.IndexOf(filter, StringComparison.OrdinalIgnoreCase) >= 0)
+                    {
+                        var key = "native/" + nativeRows.Count.ToString(CultureInfo.InvariantCulture);
+                        nativeRows[key] = name;
+                        rows.Add(
+                            new UIOutlineItem(
+                                key,
+                                "<color="
+                                    + ScenePatcherUi.Red
+                                    + "><b>!</b></color> "
+                                    + ScenePatcherUi.Literal(name)
+                                    + "  <alpha=#99>native object<alpha=#FF>"
+                            )
+                            {
+                                Tooltip = name + "\n" + problem.Text + "\nClick to open Milestones.",
+                            }
+                        );
+                    }
             var next = expansion.Update(filter, selectedKey, selectedPath, outlinerFilter, OutlinerGrouping.ByPlace);
             if (next.ResetScroll)
                 state.ScrollOffset = 0f;
@@ -599,6 +624,12 @@ internal sealed class OutlinerPanel(
                 clickedCrossingNodeKey = null;
                 if (session.FileLock().Locked)
                 {
+                    RebuildRows();
+                    return;
+                }
+                if (nativeRows.TryGetValue(key, out var native))
+                {
+                    ui.LivePresentation.Action(() => milestones.OpenAt(native))();
                     RebuildRows();
                     return;
                 }

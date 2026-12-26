@@ -48,6 +48,12 @@ sealed class FakeTrackScene : Scene, ITrackPoseScene, INativeObjectScene, IMiles
 
     public bool Lacks(string name) => !Natives.ContainsKey(name);
 
+    public bool Has(string name) => Natives.ContainsKey(name);
+
+    public IReadOnlyList<(string Name, string Kind)> Linkable => Natives.Keys.Select(name => (name, "Prop")).ToArray();
+
+    public string? Selected => null;
+
     public object? Find(string name) => Natives.TryGetValue(name, out var spawned) ? spawned : null;
 
     public readonly Dictionary<string, SegmentBuild> Builds = new Dictionary<string, SegmentBuild>();
@@ -59,6 +65,12 @@ sealed class FakeTrackScene : Scene, ITrackPoseScene, INativeObjectScene, IMiles
 
     public IReadOnlyList<(string Id, string Title)> DeliveryMilestones =>
         Unlocks.Keys.Select(id => (id, "Title " + id)).ToArray();
+
+    public IReadOnlyList<(string Id, string Title)> ConstructionMilestones =>
+        TrackMilestones.Values.Select(milestone => (milestone.Id, milestone.Title)).Distinct().ToArray();
+
+    public IReadOnlyList<string> SegmentsOf(string constructionMilestone) =>
+        TrackMilestones.Where(pair => pair.Value.Id == constructionMilestone).Select(pair => pair.Key).ToArray();
 
     public readonly Dictionary<string, TrackMilestone> TrackMilestones = new Dictionary<string, TrackMilestone>();
 

@@ -5,6 +5,7 @@ using System.Collections.Generic;
 using System.Linq;
 using System.Text.RegularExpressions;
 using Newtonsoft.Json.Linq;
+using RailroaderScenePatcher.Core.Runtime;
 
 namespace RailroaderScenePatcher.Core.Editing;
 
@@ -29,15 +30,18 @@ public readonly struct MilestoneUnlock(bool completed, IReadOnlyList<string> obj
     public IReadOnlyList<string> Objects { get; } = objects;
 }
 
-public readonly struct TrackMilestone(string title, bool constructs)
+public readonly struct TrackMilestone(string id, string title, bool constructs)
 {
+    public string Id { get; } = id;
     public string Title { get; } = title;
     public bool Constructs { get; } = constructs;
 }
 
 public interface IMilestoneScene
 {
+    IReadOnlyList<(string Id, string Title)> ConstructionMilestones { get; }
     IReadOnlyList<(string Id, string Title)> DeliveryMilestones { get; }
+    IReadOnlyList<string> SegmentsOf(string constructionMilestone);
     MilestoneUnlock? UnlockOf(string deliveryMilestone);
     TrackMilestone? MilestoneOf(string segment);
 }
@@ -46,7 +50,10 @@ public sealed class LinkableSegment
 {
     internal LinkableSegment(string id, SegmentBuild build, TrackMilestone? milestone)
     {
-        Label = id + " · " + Kind(build.Phases) + " · " + (milestone?.Title ?? "always present");
+        Id = id;
+        Special = Kind(build.Phases) != Track;
+        Name = id + " · " + Kind(build.Phases);
+        Label = Name + " · " + (milestone?.Title ?? "always present");
         Moments = milestone switch
         {
             null => Array.Empty<MilestoneLink>(),
@@ -59,14 +66,43 @@ public sealed class LinkableSegment
         };
     }
 
+    const string Track = "track";
+
+    public string Id { get; }
+    public string Name { get; }
     public string Label { get; }
+    internal bool Special { get; }
     public IReadOnlyList<MilestoneLink> Moments { get; }
 
     static string Kind(IReadOnlyList<string> phases) =>
         phases.Contains("bridgeSteel", StringComparer.Ordinal) ? "steel bridge"
         : phases.Contains("bridgeWood", StringComparer.Ordinal) ? "trestle"
         : phases.Contains("blasting", StringComparer.Ordinal) ? "tunnel"
-        : "track";
+        : Track;
+}
+
+public readonly struct LinkedObject(MilestoneLink link, string? native, TargetIdentity? target, PatchSource? supplier)
+{
+    public MilestoneLink Link { get; } = link;
+    public string? Native { get; } = native;
+    public TargetIdentity? Target { get; } = target;
+    public PatchSource? Supplier { get; } = supplier;
+}
+
+public enum UnlockedState
+{
+    InMap,
+    Missing,
+    Replaced,
+    Removed,
+}
+
+public readonly struct UnlockedObject(string name, UnlockedState state, bool marked, LinkedObject? replacement)
+{
+    public string Name { get; } = name;
+    public UnlockedState State { get; } = state;
+    public bool Marked { get; } = marked;
+    public LinkedObject? Replacement { get; } = replacement;
 }
 
 internal readonly struct LinkState(bool reached, string? problem = null)
@@ -125,6 +161,26 @@ public sealed class MilestoneLink
                 + (Replaces == null ? "" : ", in place of native object " + Replaces),
         };
 
+    internal JObject ToJson()
+    {
+        var value = new JObject
+        {
+            [Moment == LinkMoment.Completed ? "milestone" : "segment"] = Source,
+            ["moment"] = Moment switch
+            {
+                LinkMoment.TrackAppears => "trackAppears",
+                LinkMoment.BuildPhase => "buildPhase",
+                LinkMoment.FullyBuilt => "fullyBuilt",
+                _ => "completed",
+            },
+        };
+        if (Phase != null)
+            value["phase"] = Phase;
+        if (Replaces != null)
+            value["replaces"] = Replaces;
+        return value;
+    }
+
     internal static bool IsIn(JObject item) => (item["relationships"] as JObject)?[Member] != null;
 
     internal bool SameMoment(MilestoneLink? other) => Moment == other?.Moment && Phase == other.Phase;
@@ -179,7 +235,10 @@ internal sealed class NativeEntry(
 )
 {
     internal const string Section = "nativeObjects",
-        RemovedMember = "removed";
+        RemovedMember = "removed",
+        Unreadable = "Set nativeObjects to a JSON object keyed by map object name.";
+
+    internal static string Key(string name) => Section + "/" + name;
 
     internal string Name { get; } = name;
     internal JToken Source { get; } = source;

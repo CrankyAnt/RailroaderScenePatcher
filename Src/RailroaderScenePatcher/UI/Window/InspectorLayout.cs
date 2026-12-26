@@ -35,6 +35,7 @@ internal sealed class InspectorLayout(
     CrossingConnectionsPanel crossingPanel,
     ReplacementMarkerIdPanel markerIdPanel,
     MilestoneLinkPanel milestoneLinkPanel,
+    MilestonesPanel milestonesPanel,
     PadBindingController padBinding,
     EmptyFileCleanupPanel cleanupPanel,
     ScenePatchFileRecoveryPanel recoveryPanel,
@@ -500,6 +501,12 @@ internal sealed class InspectorLayout(
         if (duplicatePanel.Open && !filePanel.Locked)
         {
             duplicatePanel.Draw(builder);
+            DrawFooter(builder);
+            return;
+        }
+        if (milestonesPanel.Open && !filePanel.Locked)
+        {
+            milestonesPanel.Draw(builder);
             DrawFooter(builder);
             return;
         }
@@ -2191,8 +2198,9 @@ internal sealed class InspectorLayout(
         );
         ui.ActionRow(
             builder,
-            guidedPanel.Enabled && !filePanel.Locked && !duplicatePanel.Open && World.Pending == null
-                ? guidedPanel.Acts()
+            filePanel.Locked || duplicatePanel.Open || World.Pending != null ? FooterActs()
+                : milestonesPanel.Open ? milestonesPanel.Acts()
+                : guidedPanel.Enabled ? guidedPanel.Acts()
                 : FooterActs(),
             Save.WindowLock.Reason
         );

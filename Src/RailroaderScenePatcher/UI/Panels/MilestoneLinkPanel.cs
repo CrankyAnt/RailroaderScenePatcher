@@ -22,27 +22,18 @@ internal sealed class MilestoneLinkPanel(
 )
 {
     internal const string RepairLink = "Repair milestone link",
+        OtherStates =
+            "In the Map Editor, everything is built by default. To see another state, use the game's Track window (Shift+Ctrl+T) or View.",
         RepairLinkTip = "Open the Connections tab to choose another segment or milestone, or to clear the link.";
     const string ClearLink = "Clear milestone link";
     static readonly FeedbackPlace LinkPlace = new("Milestone link");
 
     object? draftOf;
-    MilestoneLink? draftFrom,
-        moment;
+    MilestoneLink? draftFrom;
     bool? completion;
-    string? segment,
-        delivery;
+    string? delivery;
 
-    internal bool Picking { get; set; }
-
-    internal bool TakePick(ConfirmedSelection? picked)
-    {
-        if (!Picking)
-            return false;
-        Picking = false;
-        segment = picked?.Identity.Identifier ?? segment;
-        return true;
-    }
+    internal SegmentMomentChoice Track { get; } = new(ui, beginPick);
 
     void ReadDraft(object handle, MilestoneLink? current)
     {
@@ -50,9 +41,9 @@ internal sealed class MilestoneLinkPanel(
             return;
         draftOf = handle;
         draftFrom = current;
-        moment = null;
         completion = null;
-        segment = delivery = null;
+        delivery = null;
+        Track.Clear();
     }
 
     internal void Draw(
@@ -74,34 +65,34 @@ internal sealed class MilestoneLinkPanel(
         string? problem;
         string shown;
         IReadOnlyList<(string Id, string Name)> deliveries;
-        (string Id, LinkableSegment? Track)[] segments;
-        int chosenSegment;
+        (string Id, string Label, LinkableSegment? Track)[] segments;
+        string? chosen;
         try
         {
             current = session.MilestoneLinkOf(identity);
             ReadDraft(inspected.Handle, current);
-            problem = current == null ? null : session.LinkProblem(current);
+            problem = current == null ? null : session.Milestones.LinkProblem(current);
             shown =
                 current == null
                     ? "This object has no milestone link, so it doesn't wait for a milestone."
                     : "This object shows when "
-                        + current.Describe(session.MilestoneName)
+                        + current.Describe(session.Milestones.NameOf)
                         + "."
                         + (session.HasMilestoneLink(identity) ? "" : " Another mod sets this link.");
-            deliveries = session.DeliveryMilestones();
+            deliveries = session.Milestones.DeliveryMilestones();
             var followed =
                 following?.Anchor.Node is { } node ? segmentsAt(node)
                 : following?.Anchor.Location is { } at ? new[] { at.Segment }
                 : Array.Empty<string>();
             var linked = current is { Moment: not LinkMoment.Completed } ? current.Source : null;
-            segments = new[] { segment, linked }
+            segments = new[] { Track.Segment, linked }
                 .OfType<string>()
                 .Concat(followed)
                 .Distinct(StringComparer.Ordinal)
-                .Select(id => (id, session.LinkableSegment(id)))
+                .Select(id => (Id: id, Track: session.Milestones.LinkableSegment(id)))
+                .Select(option => (option.Id, option.Track?.Label ?? option.Id + " · missing", option.Track))
                 .ToArray();
-            var chosen = segment ?? linked ?? (followed.Count == 1 ? followed[0] : null);
-            chosenSegment = Array.FindIndex(segments, option => option.Id == chosen);
+            chosen = Track.Segment ?? linked ?? (followed.Count == 1 ? followed[0] : null);
         }
         catch (Exception e)
         {
@@ -139,7 +130,7 @@ internal sealed class MilestoneLinkPanel(
         );
         var link = completes
             ? DrawDelivery(builder, deliveries, current, problem != null, block)
-            : DrawSegment(builder, segments, chosenSegment, current, block, pickBlock);
+            : Track.Draw(builder, segments, chosen, current, block, pickBlock);
         ui.ActionRow(
             builder,
             new[]
@@ -179,10 +170,7 @@ internal sealed class MilestoneLinkPanel(
             },
             null
         );
-        Note(
-            builder,
-            "In the Map Editor, everything is built by default. To see another state, use the game's Track window (Shift+Ctrl+T) or View."
-        );
+        Note(builder, OtherStates);
         if (
             identity.Structure
             is StarterPlacementScene.Structure
@@ -208,7 +196,7 @@ internal sealed class MilestoneLinkPanel(
         var kept = current?.Moment == LinkMoment.Completed ? current : null;
         var id = delivery ?? kept?.Source;
         var chosen = deliveries.ToList().FindIndex(option => option.Id == id);
-        Choice(
+        ui.Choice(
             builder,
             "Delivery milestone",
             "The object shows when the player completes this milestone.",
@@ -222,85 +210,6 @@ internal sealed class MilestoneLinkPanel(
             : MilestoneLink.Completed(deliveries[chosen].Id, null);
     }
 
-    MilestoneLink? DrawSegment(
-        UIPanelBuilder builder,
-        (string Id, LinkableSegment? Track)[] segments,
-        int chosen,
-        MilestoneLink? current,
-        string? block,
-        string? pickBlock
-    )
-    {
-        var labels = segments.Select(option => option.Track?.Label ?? option.Id + " · missing").ToArray();
-        if (segments.Length < 2)
-            ScenePatcherUi.Field(builder, "Track segment", labels.FirstOrDefault() ?? "None");
-        else
-            Choice(
-                builder,
-                "Track segment",
-                "The object follows the construction of this segment.",
-                labels,
-                chosen,
-                block,
-                index => segment = segments[index].Id
-            );
-        ui.ActionRow(
-            builder,
-            new[]
-            {
-                ScenePatcherUi.Slot(
-                    "Track",
-                    "Select a track segment in the world and click Confirm.",
-                    pickBlock,
-                    beginPick,
-                    "Choose a track segment"
-                ),
-            },
-            null
-        );
-        if (chosen < 0 || segments[chosen].Track is not { } track)
-            return null;
-        if (track.Moments.Count == 0)
-        {
-            ScenePatcherUi.PlainLabel(
-                builder,
-                "This segment is always present, so it has no moment to choose. Choose a segment that appears or is built during a milestone."
-            );
-            return null;
-        }
-        var link = track.Moments.FirstOrDefault(option => option.SameMoment(moment ?? current))
-            ?? (track.Moments.Count == 1 ? track.Moments[0] : null);
-        Choice(
-            builder,
-            "Moment",
-            "The object shows from this moment. The moments are listed in the order in which the game builds the segment.",
-            track.Moments.Select(option => option.MomentLabel),
-            track.Moments.ToList().FindIndex(option => ReferenceEquals(option, link)),
-            block,
-            index => moment = track.Moments[index]
-        );
-        return link;
-    }
-
-    void Choice(
-        UIPanelBuilder builder,
-        string caption,
-        string tip,
-        IEnumerable<string> options,
-        int chosen,
-        string? block,
-        Action<int> choose
-    )
-    {
-        var unchosen = chosen < 0 ? new[] { "None selected" } : Array.Empty<string>();
-        ScenePatcherUi.FieldLabel(builder, caption);
-        ui.Dropdown(builder, unchosen.Concat(options).ToList(), Math.Max(chosen, 0), caption, tip, block, index =>
-        {
-            if (index >= unchosen.Length)
-                choose(index - unchosen.Length);
-        });
-    }
-
-    static void Note(UIPanelBuilder builder, string text) =>
+    internal static void Note(UIPanelBuilder builder, string text) =>
         ScenePatcherUi.WrappedLine(builder, "<style=Footnote>" + ScenePatcherUi.Literal(text) + "</style>");
 }

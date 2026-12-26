@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: MIT
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using System.Runtime.CompilerServices;
 using Game;
 using Game.Builtins;
@@ -27,7 +28,25 @@ internal sealed class NativeMapObjects : INativeObjectScene
             typeof(GameObject).MakeByRefType()
         );
 
+    static readonly bool hasSelection =
+        MemberCheck.Property<MapEditor>("Selection", typeof(MapEditorSelection))
+        && MemberCheck.Property<MapEditorSelection>("SelectedMapObjects", typeof(IEnumerable<MapObjectDTO>))
+        && MemberCheck.Method<ObjectsEditor>(
+            "TryGetKey",
+            typeof(bool),
+            typeof(MapObjectDTO),
+            typeof(string).MakeByRefType()
+        );
+
+    static readonly Dictionary<string, bool> structures = new(StringComparer.Ordinal);
     readonly Dictionary<string, MapObjectActivation> found = new(StringComparer.Ordinal);
+
+    public IReadOnlyList<(string Name, string Kind)> Linkable =>
+        hasMapObjects && MapObjects() is { } objects ? ReadLinkable(objects) : Array.Empty<(string, string)>();
+
+    public string? Selected => hasMapObjects && hasSelection ? ReadSelected() : null;
+
+    public bool Has(string name) => !hasMapObjects || MapObjects() is not { } objects || objects.ContainsKey(name);
 
     public bool Lacks(string name) => hasMapObjects && MapObjects() is { } objects && !HasLinkable(objects, name);
 
@@ -66,14 +85,50 @@ internal sealed class NativeMapObjects : INativeObjectScene
 
     [MethodImpl(MethodImplOptions.NoInlining)]
     static bool HasLinkable(IReadOnlyDictionary<string, MapObjectDTO> objects, string name) =>
-        objects.TryGetValue(name, out var data)
-        && (data is PropPlacementDTO || data is BuiltinDTO builtin && IsStructure(builtin.BuiltinId));
+        objects.TryGetValue(name, out var data) && KindOf(data) != null;
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    static (string, string)[] ReadLinkable(IReadOnlyDictionary<string, MapObjectDTO> objects) =>
+        objects
+            .Select(pair => (pair.Key, Kind: KindOf(pair.Value)))
+            .Where(native => native.Kind != null)
+            .Select(native => (native.Key, native.Kind ?? ""))
+            .OrderBy(native => native.Key, StringComparer.OrdinalIgnoreCase)
+            .ToArray();
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    static string? ReadSelected()
+    {
+        var controller = MapEditorController.Shared;
+        if (controller == null || controller.MapEditor is not { } editor)
+            return null;
+        var selected = editor.Selection.SelectedMapObjects.Take(2).ToArray();
+        return
+            selected.Length == 1
+            && KindOf(selected[0]) != null
+            && editor.ObjectsEditor.TryGetKey(selected[0], out var name)
+            ? name
+            : null;
+    }
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    static string? KindOf(MapObjectDTO data) =>
+        data switch
+        {
+            PropPlacementDTO prop => "Prop " + prop.Identifier,
+            BuiltinDTO { BuiltinId.Length: > 0 } builtin when IsStructure(builtin.BuiltinId) => builtin.BuiltinId,
+            _ => null,
+        };
 
     static bool IsStructure(string builtin)
     {
+        if (structures.TryGetValue(builtin, out var known))
+            return known;
         var catalog = BuiltinCatalog.Shared;
-        return catalog != null
-            && catalog.TryGetPrefab(builtin, out var prefab)
+        if (catalog == null)
+            return false;
+        return structures[builtin] =
+            catalog.TryGetPrefab(builtin, out var prefab)
             && prefab.GetComponentInChildren<CarLoaderBuiltin>(true) != null;
     }
 }

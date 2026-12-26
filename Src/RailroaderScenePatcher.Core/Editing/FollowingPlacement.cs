@@ -145,6 +145,9 @@ public interface ITrackPoseScene
 
 public interface INativeObjectScene
 {
+    IReadOnlyList<(string Name, string Kind)> Linkable { get; }
+    string? Selected { get; }
+    bool Has(string name);
     bool Lacks(string name);
     object? Find(string name);
 }

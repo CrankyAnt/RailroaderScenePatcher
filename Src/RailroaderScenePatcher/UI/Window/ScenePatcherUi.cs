@@ -302,6 +302,25 @@ internal sealed class ScenePatcherUi
         dropdown.onValueChanged.AddListener(_ => dropdown.SetValueWithoutNotify(current));
     }
 
+    internal void Choice(
+        UIPanelBuilder builder,
+        string caption,
+        string tip,
+        IEnumerable<string> options,
+        int chosen,
+        string? block,
+        Action<int> choose
+    )
+    {
+        var unchosen = chosen < 0 ? new[] { "None selected" } : Array.Empty<string>();
+        FieldLabel(builder, caption);
+        Dropdown(builder, unchosen.Concat(options).ToList(), Math.Max(chosen, 0), caption, tip, block, index =>
+        {
+            if (index >= unchosen.Length)
+                choose(index - unchosen.Length);
+        });
+    }
+
     internal static void PlainLabel(UIPanelBuilder builder, string value) => builder.AddLabel(Literal(value));
 
     internal static RectTransform FieldLabel(UIPanelBuilder builder, string label) =>

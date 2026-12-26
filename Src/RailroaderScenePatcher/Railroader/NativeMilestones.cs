@@ -24,6 +24,13 @@ internal sealed class NativeMilestones : IMilestoneScene
             typeof(IEnumerable<Milestone>),
             typeof(TrackSegment)
         )
+        && MemberCheck.Field<TrackConstructionMilestone>("constructTrackGroups", typeof(List<string>))
+        && MemberCheck.Method<Graph>(
+            "SegmentsInGroups",
+            typeof(IEnumerable<TrackSegment>),
+            typeof(IReadOnlyList<string>),
+            typeof(bool)
+        )
         && MemberCheck.Field<TrackActivationMilestone>("trackGroups", typeof(List<string>))
         && MemberCheck.Field<MapFeature>("trackGroupsEnableOnUnlock", typeof(string[]))
         && MemberCheck.Property<MapFeature>("Unlocked", typeof(bool))
@@ -35,13 +42,28 @@ internal sealed class NativeMilestones : IMilestoneScene
     readonly Dictionary<string, (MapFeature[] Features, string[] Objects)> deliveries = new(StringComparer.Ordinal);
     MapFeatureManager? map;
 
+    public IReadOnlyList<(string Id, string Title)> ConstructionMilestones
+    {
+        get
+        {
+            MemberCheck.Require(hasMilestones, Unavailable);
+            return Listed<TrackConstructionMilestone>();
+        }
+    }
+
     public IReadOnlyList<(string Id, string Title)> DeliveryMilestones
     {
         get
         {
             MemberCheck.Require(hasMilestones, Unavailable);
-            return ReadDeliveries();
+            return Listed<DeliveryMilestone>();
         }
+    }
+
+    public IReadOnlyList<string> SegmentsOf(string constructionMilestone)
+    {
+        MemberCheck.Require(hasMilestones, Unavailable);
+        return ReadSegments(constructionMilestone);
     }
 
     public TrackMilestone? MilestoneOf(string segment)
@@ -81,15 +103,39 @@ internal sealed class NativeMilestones : IMilestoneScene
         String.IsNullOrWhiteSpace(milestone.Title) ? milestone.Identifier : milestone.Title;
 
     [MethodImpl(MethodImplOptions.NoInlining)]
-    (string, string)[] ReadDeliveries()
+    (string, string)[] Listed<T>()
+        where T : Milestone
     {
         ReadMap();
         return milestones
-            .OfType<DeliveryMilestone>()
+            .OfType<T>()
             .Select(milestone => (milestone.Identifier, Title: TitleOf(milestone)))
             .OrderBy(milestone => milestone.Title, StringComparer.OrdinalIgnoreCase)
             .ToArray();
     }
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    string[] ReadSegments(string constructionMilestone)
+    {
+        ReadMap();
+        var graph = Graph.Shared ?? throw new InvalidOperationException("The track graph is unavailable");
+        var groups = milestones
+            .OfType<TrackConstructionMilestone>()
+            .Where(milestone => milestone.Identifier == constructionMilestone)
+            .SelectMany(milestone => milestone.constructTrackGroups.Concat(EnabledGroups(milestone)))
+            .ToArray();
+        return graph
+            .SegmentsInGroups(groups, includeGroupDisabled: true)
+            .Select(segment => segment.id)
+            .Where(segment => ReadMilestoneOf(segment)?.Id == constructionMilestone)
+            .ToArray();
+    }
+
+    static IEnumerable<string> EnabledGroups(Milestone milestone) =>
+        milestone
+            .enableFeaturesOnStart.Concat(milestone.enableFeaturesOnComplete)
+            .Where(feature => feature != null)
+            .SelectMany(feature => feature.trackGroupsEnableOnUnlock ?? Array.Empty<string>());
 
     [MethodImpl(MethodImplOptions.NoInlining)]
     TrackMilestone? ReadMilestoneOf(string segment)
@@ -101,15 +147,11 @@ internal sealed class NativeMilestones : IMilestoneScene
             return null;
         var constructing = TrackConstructionMilestone.FindForSegment(milestones, track);
         if (constructing != null)
-            return new TrackMilestone(TitleOf(constructing), true);
+            return new TrackMilestone(constructing.Identifier, TitleOf(constructing), true);
         if (milestones.OfType<TrackActivationMilestone>().Any(opens => opens.trackGroups.Contains(track.groupId)))
             return null;
-        var enabling = milestones.FirstOrDefault(milestone =>
-            milestone
-                .enableFeaturesOnStart.Concat(milestone.enableFeaturesOnComplete)
-                .Any(feature => feature != null && feature.trackGroupsEnableOnUnlock?.Contains(track.groupId) == true)
-        );
-        return enabling == null ? null : new TrackMilestone(TitleOf(enabling), false);
+        var enabling = milestones.FirstOrDefault(milestone => EnabledGroups(milestone).Contains(track.groupId));
+        return enabling == null ? null : new TrackMilestone(enabling.Identifier, TitleOf(enabling), false);
     }
 
     [MethodImpl(MethodImplOptions.NoInlining)]

@@ -206,9 +206,13 @@ internal sealed class PreservingJson
         return a.Type == b.Type && JToken.DeepEquals(a, b);
     }
 
-    internal static JObject Copy(JObject source)
+    [return: NotNullIfNotNull(nameof(source))]
+    internal static T? Copy<T>(T? source)
+        where T : JToken
     {
-        var copy = (JObject)source.DeepClone();
+        if (source == null)
+            return null;
+        var copy = (T)source.DeepClone();
         KeepLiterals(source, copy);
         return copy;
     }
@@ -628,7 +632,10 @@ public sealed class ScenePatchFile : ScenePatchFileReading
                             native.Source.Path,
                             WithoutFinalPeriod(error),
                             "\"nativeObjects\": { \"<map object name>\": { \"milestoneLink\": { ... } } }, or \"removed\": true instead of the link. Keep any content that needs a newer patcher",
-                            native.Source
+                            native.Source,
+                            modification: native.Source is JProperty { Value: var content }
+                                ? new ModificationEntry(native.Name, content, native: true)
+                                : null
                         )
                     );
             return loaded;
@@ -826,6 +833,11 @@ public sealed class ScenePatchFile : ScenePatchFileReading
 
     internal IReadOnlyList<NativeEntry> NativeEntries => PatchEngine.ParseNativeEntries(Root);
 
+    internal static JObject NativesOf(JToken? root) =>
+        (root as JObject)?[NativeEntry.Section] as JObject ?? new JObject();
+
+    internal JToken? Native(string name) => NativesOf(Root)[name];
+
     internal static string Key(JObject item) =>
         KeyOrNull(item) ?? throw new InvalidOperationException("The modification isn't in the scene patch file");
 
@@ -837,11 +849,30 @@ public sealed class ScenePatchFile : ScenePatchFileReading
     {
         if (String.IsNullOrWhiteSpace(key))
             throw new InvalidOperationException("Give the modification an ID");
-        var property = Modifications.Property(key);
+        Put(Modifications, key, value);
+        Edited();
+    }
+
+    internal void ReplaceNative(string name, JToken? value)
+    {
+        if (Root[NativeEntry.Section] is not (null or JObject))
+            throw new InvalidOperationException(NativeEntry.Unreadable + " Correct it outside Scene Patcher.");
+        var natives = NativesOf(Root);
+        Put(natives, name, value);
+        if (natives.Count == 0)
+            Root.Remove(NativeEntry.Section);
+        else if (natives.Parent == null)
+            Root.Add(NativeEntry.Section, natives);
+        Edited();
+    }
+
+    static void Put(JObject entries, string key, JToken? value)
+    {
+        var property = entries.Property(key);
         if (property == null)
         {
             if (value != null)
-                Modifications.Add(key, value);
+                entries.Add(key, value);
         }
         else if (value == null)
         {
@@ -850,6 +881,10 @@ public sealed class ScenePatchFile : ScenePatchFileReading
         }
         else
             property.Value = value;
+    }
+
+    void Edited()
+    {
         edited = true;
         serialized = null;
         Version++;
