@@ -142,6 +142,7 @@ internal sealed class PatcherBehaviour : MonoBehaviour, IDisposable
         nextDefinitionCheck,
         nextReloadCheck,
         nextTrackUpdate,
+        nextLinkUpdate,
         comparedAt,
         nextFileVersionCheck,
         outstandingUntil;
@@ -203,6 +204,8 @@ internal sealed class PatcherBehaviour : MonoBehaviour, IDisposable
         GuidedTaskPanel guided,
         CrossingConnectionsPanel crossingConnections,
         ReplacementMarkerIdPanel markerIds,
+        MilestoneLinkPanel milestoneLinks,
+        MilestonesPanel milestones,
         PadBindingController padBinding
     )
     {
@@ -218,6 +221,8 @@ internal sealed class PatcherBehaviour : MonoBehaviour, IDisposable
         internal GuidedTaskPanel Guided { get; } = guided;
         internal CrossingConnectionsPanel CrossingConnections { get; } = crossingConnections;
         internal ReplacementMarkerIdPanel MarkerIds { get; } = markerIds;
+        internal MilestoneLinkPanel MilestoneLinks { get; } = milestoneLinks;
+        internal MilestonesPanel Milestones { get; } = milestones;
         internal PadBindingController PadBinding { get; } = padBinding;
     }
 
@@ -236,6 +241,8 @@ internal sealed class PatcherBehaviour : MonoBehaviour, IDisposable
     GuidedTaskPanel Guided => Parts.Guided;
     CrossingConnectionsPanel CrossingConnections => Parts.CrossingConnections;
     ReplacementMarkerIdPanel MarkerIds => Parts.MarkerIds;
+    MilestoneLinkPanel MilestoneLinks => Parts.MilestoneLinks;
+    MilestonesPanel Milestones => Parts.Milestones;
     PadBindingController PadBinding => Parts.PadBinding;
 
     void Awake() => EnsureCollaborators();
@@ -293,6 +300,43 @@ internal sealed class PatcherBehaviour : MonoBehaviour, IDisposable
                 BeginNumericEdit: BeginNumericWorldEdit
             )
         );
+        var milestoneLinks = new MilestoneLinkPanel(
+            ui,
+            () => attachment,
+            SubmitEdit,
+            () => BeginSelection(SelectionKind.TrackSegment, Selected, trackPurpose: TrackPickPurpose.MilestoneLink),
+            NativeTrackPoses.SegmentsAt
+        );
+        var milestones = new MilestonesPanel(
+            ui,
+            () => attachment,
+            () => inventory,
+            feedback,
+            milestoneLinks,
+            (
+                OpenBlock: () => Guided.Enabled ? "Finish or exit the guided task first." : WindowLock.Reason,
+                EditBlock: () => EmptyFileCleanup.CleanupCommandBlock(),
+                PickBlock: () => Interaction.Selection == null ? "World selection is unavailable." : null,
+                Open: OpenMilestones,
+                CancelPick: () =>
+                {
+                    if (MilestoneLinks.Picking && Interaction.Selection?.Pending != null)
+                        CancelSelection();
+                },
+                BeginEdit: BeginEdit,
+                Queue: QueueRun,
+                EditEntry: (entry, place, action, change, result, completed) =>
+                    Edit(place, action, change, completed: completed, result: result, entry: entry),
+                Edited: OwnChange,
+                OpenInOutliner: entry =>
+                {
+                    Outliner.RevealNextSelection();
+                    SelectEntry(entry);
+                    Inspector.ActiveTab = InspectorTab.Connections;
+                },
+                RevealRow: () => Outliner.RevealMilestoneRow()
+            )
+        );
         var outliner = new OutlinerPanel(
             ui,
             () => Selected,
@@ -315,6 +359,7 @@ internal sealed class PatcherBehaviour : MonoBehaviour, IDisposable
                 ReadPlacement: ReadPlacement,
                 TrackPoints: TrackPoints
             ),
+            milestones,
             (
                 DrawLeftBand: builder => Inspector.DrawLeftBandSection(builder),
                 IsChanged: entry => Inspector.IsChanged(entry),
@@ -397,7 +442,8 @@ internal sealed class PatcherBehaviour : MonoBehaviour, IDisposable
                 ShowTab: tab => Inspector.ActiveTab = tab,
                 ChoiceBlock: () => Inspector.ChoiceBlock,
                 PickBlock: () => Inspector.CoveragePickBlock,
-                DrawBell: builder => Inspector.DrawCrossingBell(builder)
+                DrawBell: builder => Inspector.DrawCrossingBell(builder),
+                DrawMilestoneLink: (builder, crossing) => Inspector.DrawMilestoneLink(builder, crossing)
             ),
             interaction,
             (
@@ -435,7 +481,11 @@ internal sealed class PatcherBehaviour : MonoBehaviour, IDisposable
                 },
                 ShowTab: tab => Inspector.ActiveTab = tab,
                 GuidedBlock: kind => Guided.Block(kind),
-                StartGuided: kind => Guided.Start(kind)
+                StartGuided: kind =>
+                {
+                    Milestones.Close();
+                    Guided.Start(kind);
+                }
             )
         );
         var guided = new GuidedTaskPanel(
@@ -552,6 +602,8 @@ internal sealed class PatcherBehaviour : MonoBehaviour, IDisposable
             guided,
             crossingConnections,
             markerIds,
+            milestoneLinks,
+            milestones,
             padBinding,
             emptyFileCleanup,
             recovery,
@@ -592,6 +644,8 @@ internal sealed class PatcherBehaviour : MonoBehaviour, IDisposable
             guided,
             crossingConnections,
             markerIds,
+            milestoneLinks,
+            milestones,
             padBinding
         );
     }
@@ -708,6 +762,17 @@ internal sealed class PatcherBehaviour : MonoBehaviour, IDisposable
             }
         );
 
+    void OpenMilestones() =>
+        CrossingConnections.LeaveCircuitEditor(() =>
+        {
+            if (Selected != null)
+                ClearInspection();
+            if (Selected != null)
+                return;
+            Outliner.ClearCrossingNode();
+            Milestones.Show();
+        });
+
     void InspectOn(SceneObservation entry, InspectorTab tab)
     {
         Interaction.ClearSnap();
@@ -733,6 +798,8 @@ internal sealed class PatcherBehaviour : MonoBehaviour, IDisposable
         set
         {
             inspected = value;
+            if (value != null)
+                Milestones.Close();
             Interaction.Selection?.Inspect(value);
         }
     }
@@ -913,6 +980,8 @@ internal sealed class PatcherBehaviour : MonoBehaviour, IDisposable
             Keys = TargetKeyCache.Of,
             Resolved = target => TargetKeyCache.Of(target),
             ModObjectWorld = modObjects,
+            NativeObjects = new NativeMapObjects(),
+            Milestones = new NativeMilestones(),
         };
         var early = new FamilyRegistrationContext(capabilities, trackPlaced)
         {
@@ -963,6 +1032,8 @@ internal sealed class PatcherBehaviour : MonoBehaviour, IDisposable
     internal bool SettledByModification(Track.TrackMarker marker) =>
         prepared is { } parts && parts.Runtime.SettlesOffTrack(marker.gameObject);
 
+    internal bool AccountsForMissing(string nativeObject) => prepared?.Runtime.AccountsForMissing(nativeObject) == true;
+
     internal int BeforeNewGameStart()
     {
         var parts = PrepareRuntime();
@@ -995,6 +1066,7 @@ internal sealed class PatcherBehaviour : MonoBehaviour, IDisposable
         if (prepared is not { } parts)
             return;
         earlyRepairsFinished = true;
+        parts.Runtime.HideUntilLinked(new HiddenMembers(drawingOnly: inMapEditor));
         if (terrainWorld != null)
         {
             try
@@ -1385,6 +1457,7 @@ internal sealed class PatcherBehaviour : MonoBehaviour, IDisposable
         reloadRequirement = null;
         var parts = collaborators;
         parts?.Duplicate.Detach();
+        parts?.Milestones.Reset();
         presentation?.SetFileLock(FilePanelState.Kind.None);
         parts?.Guided.Cancel();
         parts?.Interaction.Detach();
@@ -1504,10 +1577,10 @@ internal sealed class PatcherBehaviour : MonoBehaviour, IDisposable
         inventory?.CancelFreshnessCheck();
     }
 
-    void RefreshAfterEdit(EditDrafts? drafts, FeedbackPlace? placementPlace = null)
+    void RefreshAfterEdit(EditDrafts? drafts, FeedbackPlace? placementPlace = null, SceneObservation? entry = null)
     {
         refreshFrame = Time.frameCount + 2;
-        refreshTarget = Selected;
+        refreshTarget = entry ?? Selected;
         pendingEditDrafts = drafts;
         placementFeedbackPlace = placementPlace;
         Requests.WaitForRefresh();
@@ -1704,6 +1777,13 @@ internal sealed class PatcherBehaviour : MonoBehaviour, IDisposable
             return;
         GroupWorld.Tick();
         GroupWorld.ReportCulling();
+        if (Time.unscaledTime >= nextLinkUpdate)
+        {
+            nextLinkUpdate = Time.unscaledTime + 0.25f;
+            prepared.Runtime.UpdateLinkedObjects();
+            if (attachment != null)
+                MissingObjectWarnings.FollowEdits();
+        }
         var focused = Application.isFocused;
         if (focused && !applicationFocused)
             fileCheckAfterFocus = true;
@@ -2282,6 +2362,7 @@ internal sealed class PatcherBehaviour : MonoBehaviour, IDisposable
             attachment?.Session.SaveRefusal,
             attachment?.Session.ObservedVersion,
             FilePanel.ImportSnapshot(),
+            Milestones.Snapshot(),
             attachment?.Session.ModificationCount,
             attachment?.Session.HasPendingEmptyFileCleanup,
             attachment?.Session.CanOfferEmptyFileCleanup,
@@ -2454,7 +2535,10 @@ internal sealed class PatcherBehaviour : MonoBehaviour, IDisposable
     {
         EditorToolsAccess.Remove();
         if (prepared != null)
+        {
+            prepared.Runtime.SuspendLinkedObjects();
             prepared.Engine.EditorTools = null;
+        }
         presentation?.Dispose();
         presentation = null;
         attachedMapEditor = null;
@@ -2564,6 +2648,7 @@ internal sealed class PatcherBehaviour : MonoBehaviour, IDisposable
             router.Release();
         inputRouter = null;
         collaborators?.Interaction.Release();
+        prepared?.Runtime.ReleaseLinkedObjects();
         prepared?.Capabilities.Dispose();
         groundMasks?.Dispose();
         groundMasks = null;
@@ -2713,6 +2798,7 @@ internal sealed class PatcherBehaviour : MonoBehaviour, IDisposable
             }
             selection.Begin(kind, origin, origin == null && kind == SelectionKind.SceneObject, excluded, purpose);
             CrossingConnections.Choosing = coveragePick;
+            MilestoneLinks.Picking = trackPurpose == TrackPickPurpose.MilestoneLink;
             selectionProblem = null;
             if (selection.Pending?.InspectOnly == false)
                 BeginWorldEditAction();
@@ -2938,7 +3024,9 @@ internal sealed class PatcherBehaviour : MonoBehaviour, IDisposable
             var picked = selection.Confirmed;
             CrossingConnections.HandleConfirmedPick(picked);
             var fillsBinding = false;
-            if (
+            if (MilestoneLinks.TakePick(picked))
+                selection.Consume();
+            else if (
                 !snapping
                 && picked is { Identity: { Kind: SelectionKind.TrackSegment, Identifier: { } segment } }
                 && Inspector.ActiveTab == InspectorTab.Connections
@@ -2959,7 +3047,7 @@ internal sealed class PatcherBehaviour : MonoBehaviour, IDisposable
                 PadBinding.UseFields();
                 PlaceAtClick(picked, segment);
             }
-            if (Inspector.ActiveTab == InspectorTab.Connections && !fillsBinding)
+            if ((Inspector.ActiveTab == InspectorTab.Connections || Milestones.Open) && !fillsBinding)
                 EndWorldEditAction();
         }
         catch (Exception e)
@@ -3324,7 +3412,8 @@ internal sealed class PatcherBehaviour : MonoBehaviour, IDisposable
         string[]? submitted = null,
         string? result = null,
         RequestKind kind = RequestKind.Other,
-        PlacementEffect effect = PlacementEffect.None
+        PlacementEffect effect = PlacementEffect.None,
+        SceneObservation? entry = null
     )
     {
         BeginEdit();
@@ -3335,7 +3424,8 @@ internal sealed class PatcherBehaviour : MonoBehaviour, IDisposable
             {
                 var fixedPlacement = effect == PlacementEffect.Fixes;
                 var completion = PadBindingWindow.Completion(IsPad && effect != PlacementEffect.None, action, result);
-                var target = Selected?.Identity;
+                var edited = entry ?? Selected;
+                var target = edited?.Identity;
                 Func<Outcome?>? guard = guarded && target != null ? () => attached.Session.GuardOutcome(target) : null;
                 var drafts = ReadEditDrafts(submitted);
                 var applied = feedback.Run(
@@ -3343,7 +3433,7 @@ internal sealed class PatcherBehaviour : MonoBehaviour, IDisposable
                     action,
                     null,
                     inventory,
-                    Selected,
+                    edited,
                     inspection => change(attached.Session, inspection),
                     pin,
                     completion.Text,
@@ -3355,7 +3445,7 @@ internal sealed class PatcherBehaviour : MonoBehaviour, IDisposable
                     if (consumes)
                         Interaction.Selection?.Consume();
                     OwnChange();
-                    RefreshAfterEdit(drafts, fixedPlacement ? place : null);
+                    RefreshAfterEdit(drafts, fixedPlacement ? place : null, entry);
                 }
                 completed?.Invoke(applied);
             },

@@ -138,7 +138,8 @@ sealed class FakeBoardWorld : FakeTargetWorld<BoardObservation>, ITerrainWorld
         var reg = new BoardRegistration(
             b.Sphere == null ? null : (double[])b.Sphere.Clone(),
             b.Keys.Where(MaskStore.ContainsKey).Select(k => (double[])MaskStore[k].Clone()),
-            b.Keys.Count(k => !MaskStore.ContainsKey(k))
+            b.Keys.Count(k => !MaskStore.ContainsKey(k)),
+            maskHeld: false
         );
         return new BoardObservation(root, Facts(b), reg);
     }

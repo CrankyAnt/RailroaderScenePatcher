@@ -733,6 +733,12 @@ internal sealed class ModObjectWorld : ModObjectHost
             }
         }
         string? TypeOf(Component? component) => component == null ? null : component.GetType().FullName;
+        Step("hidden members", () =>
+        {
+            for (var i = 0; paired && i < copies.Length; i++)
+                if (copies[i] != null)
+                    HiddenMembers.ShowCopy(sources[i], copies[i]);
+        });
         Step("renderer cullers", () =>
         {
             void Restore(RendererCuller culler)

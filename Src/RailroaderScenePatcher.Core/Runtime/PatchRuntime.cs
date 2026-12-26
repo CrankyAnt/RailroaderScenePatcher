@@ -258,6 +258,49 @@ public sealed class PatchRuntime
     LoadedScenePatchFile? editedFile;
     readonly HashSet<object> detached = new(ByIdentity.Instance);
 
+    readonly LinkedObjects linkedObjects = new();
+    MilestoneLinks loadedLinks = new();
+    (ScenePatchFile?, int, int)? followedRevision;
+    bool linksSuspended;
+
+    public void HideUntilLinked(IObjectVisibility visibility) => linkedObjects.Visibility ??= visibility;
+
+    public void UpdateLinkedObjects()
+    {
+        if (linksSuspended)
+            return;
+        FollowLinks();
+        if (engine.SceneTracks is { HasTrackGraph: true } tracks)
+            linkedObjects.Update(tracks, engine.NativeObjects, engine.Milestones);
+    }
+
+    public bool AccountsForMissing(string nativeObject) =>
+        linkedObjects.AccountsFor(nativeObject, engine.NativeObjects, engine.Milestones);
+
+    void FollowLinks()
+    {
+        var edited = engine.Edited;
+        var revision = edited?.LinkRevision ?? default;
+        if (followedRevision == revision)
+            return;
+        followedRevision = revision;
+        var links = new MilestoneLinks(loadedLinks);
+        foreach (var modification in edited?.Linked() ?? Enumerable.Empty<PatchEngine.Modification>())
+            if (modification.State.Link is { } link && engine.ResolveOrNull(modification.Identity) is { } target)
+                links.Objects[target] = link;
+        links.Add(edited?.NativeEntries ?? Array.Empty<NativeEntry>());
+        linkedObjects.Follow(links);
+    }
+
+    public void SuspendLinkedObjects() => linksSuspended = true;
+
+    public void ReleaseLinkedObjects()
+    {
+        loadedLinks = new MilestoneLinks();
+        followedRevision = null;
+        linkedObjects.Follow(loadedLinks);
+    }
+
     public PatchRuntime(PatchEngine engine, IPatchDiagnostics diagnostics, string patcherVersion, string gameVersion)
     {
         this.engine = engine ?? throw new ArgumentNullException(nameof(engine));
@@ -312,6 +355,7 @@ public sealed class PatchRuntime
             logOnce: true,
             layered
         );
+        ReleaseLinkedObjects();
         engine.ResetUnderlying(mods);
         editedFile = null;
         var scenePatchFiles = new List<LoadedScenePatchFile>();
@@ -340,8 +384,16 @@ public sealed class PatchRuntime
             if (mod.Source.Underlying || engine.EditorTools != null && !mod.EditTarget)
                 engine.AddUnderlying(mod.Source, scenePatchFile.Result);
             if (mod.EditTarget)
-                engine.UseEdited(new EditedModifications(mod.Source.Identifier, () => Applied(scenePatchFile.Result)));
+                engine.UseEdited(
+                    new EditedModifications(
+                        mod.Source.Identifier,
+                        () => scenePatchFile.Result.File,
+                        id => scenePatchFile.Result.Outcomes.TryGetValue(id, out var outcome) && outcome.Applied
+                    )
+                );
             ObserveOffTrack(scenePatchFile.Result);
+            if (!mod.EditTarget)
+                ObserveLinks(scenePatchFile.Result, mod.Source);
             try
             {
                 ReportResult(scenePatchFile.Result, mod.Source);
@@ -361,6 +413,8 @@ public sealed class PatchRuntime
                     "Couldn't show a scene patch failure report: " + PatcherLog.Reason(e);
             }
         }
+        linksSuspended = false;
+        UpdateLinkedObjects();
         if (notices != null)
             ObserveOverlap(scenePatchFiles, notices, requirements ?? DeclaredBy(mods));
         return scenePatchFiles;
@@ -383,12 +437,6 @@ public sealed class PatchRuntime
         );
     }
 
-    static IEnumerable<JObject> Applied(ScenePatchFileResult result) =>
-        result
-            .Outcomes.Where(outcome => outcome.Value.Applied)
-            .Select(outcome => result.Modifications?[outcome.Key])
-            .OfType<JObject>();
-
     void ObserveOffTrack(ScenePatchFileResult result)
     {
         foreach (var item in result.Outcomes)
@@ -402,6 +450,19 @@ public sealed class PatchRuntime
             )
                 detached.Add(target);
         }
+    }
+
+    void ObserveLinks(ScenePatchFileResult result, PatchSource source)
+    {
+        foreach (var item in result.Outcomes)
+            if (
+                item.Value is { Applied: true, ResolvedTarget: { } target }
+                && result.Modifications?[item.Key] is JObject entry
+                && MilestoneLink.IsIn(entry)
+                && PatchEngine.Parse(entry, source.Identifier, item.Key).State.Link is { } link
+            )
+                loadedLinks.Objects[target] = link;
+        loadedLinks.Add(result.NativeEntries);
     }
 
     public bool SettlesOffTrack(object marker) => detached.Contains(marker);
@@ -601,6 +662,18 @@ public sealed class PatchRuntime
                         WithRemaining(item.Value),
                         item.Value.Cause,
                         withoutReport: item.Value.ErrorWithoutReport
+                    )
+                );
+        foreach (var native in result.NativeEntries)
+            if (native.Error is { } error)
+                Deliver(() =>
+                    Report(
+                        source,
+                        NativeEntry.Section + "/" + native.Name,
+                        null,
+                        error,
+                        FailureCause.InvalidDefinition,
+                        scenePatchFile: true
                     )
                 );
         if (fault != null)

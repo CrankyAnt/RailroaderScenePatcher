@@ -320,6 +320,8 @@ static class CrossingObjectMoveTests
 
         public TrackLocation TrackAt(double[] position) => new TrackLocation("Nnew", "a", 20);
 
+        public SegmentBuild? BuildOf(string segment) => null;
+
         public override double[] PlacedPadPosition(object crossing, object pad, Placement placement) =>
             At(placement.Position, placement.Rotation, ((Node)pad).Position);
 

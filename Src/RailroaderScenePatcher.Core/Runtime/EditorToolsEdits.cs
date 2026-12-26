@@ -81,10 +81,35 @@ internal sealed class OverriddenEdit(Placement placement, bool? active)
         && PatchEditingSession.SameRotation(placement.Rotation, edit.Placement.Rotation);
 }
 
-internal sealed class EditedModifications(string mod, Func<IEnumerable<JObject>> inUse)
+internal sealed class EditedModifications(string mod, Func<ScenePatchFile?> file, Func<string, bool> applied)
 {
+    IEnumerable<JObject> InUse(Func<JObject, bool> wanted) =>
+        file()?.Items.Where(item => wanted(item) && applied(ScenePatchFile.Key(item))) ?? Enumerable.Empty<JObject>();
+
     internal bool HoldRecordOf(EditorToolsEdit edit, Func<JObject, bool> isOfItsObject) =>
-        edit.Overrides(mod) && inUse().Any(item => OverriddenEdit.IsIn(item, edit) && isOfItsObject(item));
+        edit.Overrides(mod) && InUse(item => OverriddenEdit.IsIn(item, edit)).Any(isOfItsObject);
+
+    internal (ScenePatchFile? File, int Version, int Links) LinkRevision =>
+        (file(), file()?.Version ?? 0, InUse(MilestoneLink.IsIn).Count());
+
+    internal IEnumerable<PatchEngine.Modification> Linked()
+    {
+        foreach (var item in InUse(MilestoneLink.IsIn).OrderBy(ScenePatchFile.Key, StringComparer.Ordinal))
+        {
+            PatchEngine.Modification modification;
+            try
+            {
+                modification = PatchEngine.Parse(item, mod, ScenePatchFile.Key(item));
+            }
+            catch (InvalidOperationException)
+            {
+                continue;
+            }
+            yield return modification;
+        }
+    }
+
+    internal IReadOnlyList<NativeEntry> NativeEntries => file()?.NativeEntries ?? Array.Empty<NativeEntry>();
 }
 
 public sealed class EditorToolsSection(IReadOnlyList<EditorToolsEntry>? entries, bool? supported = null)

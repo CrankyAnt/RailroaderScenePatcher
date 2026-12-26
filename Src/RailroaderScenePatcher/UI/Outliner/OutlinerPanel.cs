@@ -9,6 +9,7 @@ using RailroaderScenePatcher.Core.PatchFiles;
 using RailroaderScenePatcher.Core.Runtime;
 using RailroaderScenePatcher.Core.Scene;
 using RailroaderScenePatcher.Session;
+using RailroaderScenePatcher.UI.Panels;
 using RailroaderScenePatcher.UI.Window;
 using TMPro;
 using UI.Builder;
@@ -127,6 +128,23 @@ internal sealed class OutlineRowLock : OutlineRowSetup
     }
 }
 
+internal sealed class OutlineRows
+{
+    internal readonly List<UIOutlineItem> Rows = new();
+    internal string Summary = "";
+    internal string? EmptyReason;
+    internal Func<string, bool> Click = _ => true;
+
+    internal string? SelectedKey { get; private set; }
+    internal string[] SelectedPath { get; private set; } = Array.Empty<string>();
+
+    internal void Select(string key, params string[] path)
+    {
+        SelectedKey = key;
+        SelectedPath = path;
+    }
+}
+
 internal sealed class OutlinerPanel(
     ScenePatcherUi ui,
     Func<SceneObservation?> selected,
@@ -143,6 +161,7 @@ internal sealed class OutlinerPanel(
         Action ReadPlacement,
         Func<SceneObservation, double[][]?> TrackPoints
     ) session,
+    MilestonesPanel milestones,
     (
         Action<UIPanelBuilder> DrawLeftBand,
         Func<SceneObservation, bool> IsChanged,
@@ -155,9 +174,6 @@ internal sealed class OutlinerPanel(
 {
     internal const float OutlinerWidth = 296,
         OutlinerLeastHeight = 120;
-    internal const string SearchTitle = "Search objects",
-        SearchTip =
-            "Show only the objects whose name, number, category, kind, place, path, or marker ID contains the text you type.";
     internal const float DefaultWidth = OutlinerWidth,
         MinimumWidth = OutlinerWidth,
         RowDecoration = 80,
@@ -165,11 +181,17 @@ internal sealed class OutlinerPanel(
     const string OutlinerWidthKey = "window." + ScenePatchWindow.WindowIdentifier + ".outliner-width";
     static readonly FeedbackPlace FitPlace = new("Fit", general: true);
 
-    UIOutlineViewState state = new UIOutlineViewState();
-    readonly OutlinerExpansion expansion = new OutlinerExpansion();
-    OutlinerFilter outlinerFilter;
-    string filter = "";
-    string drawnSearch = "";
+    sealed class OutlineList
+    {
+        internal readonly OutlinerExpansion Expansion = new();
+        internal UIOutlineViewState State = new();
+        internal OutlinerFilter Filter;
+        internal string Search = "",
+            DrawnSearch = "";
+    }
+
+    readonly OutlineList objectList = new(),
+        milestoneList = new();
     float width = DefaultWidth;
     string? crossingNodeKey;
     OutlinerGrouping.GroupNode? crossingNode;
@@ -177,9 +199,11 @@ internal sealed class OutlinerPanel(
     string? clickedCrossingNodeKey;
     UIPanel? rows;
 
-    internal OutlinerFilter Filter => outlinerFilter;
-    internal string SearchText => filter;
-    internal string DrawnSearch => drawnSearch;
+    OutlineList Shown => ShowsMilestones ? milestoneList : objectList;
+    internal bool ShowsMilestones => milestones.Open && !ui.LivePresentation.Compact;
+    internal OutlinerFilter Filter => Shown.Filter;
+    internal string SearchText => Shown.Search;
+    internal string DrawnSearch => Shown.DrawnSearch;
     internal float Width
     {
         get => width;
@@ -212,20 +236,24 @@ internal sealed class OutlinerPanel(
 
     internal void ForgetSelection()
     {
-        expansion.ForgetSelection();
-        state.ScrollOffset = 0f;
+        objectList.Expansion.ForgetSelection();
+        objectList.State.ScrollOffset = 0f;
     }
 
-    internal void ScrollToNextSelection() => expansion.ScrollToNextSelection();
+    internal void ScrollToNextSelection() => objectList.Expansion.ScrollToNextSelection();
 
-    internal bool ScrollRequested => expansion.ScrollRequested;
+    internal void RevealNextSelection()
+    {
+        objectList.Search = "";
+        objectList.Filter = OutlinerFilter.All;
+        ScrollToNextSelection();
+    }
+
+    internal void RevealMilestoneRow() => milestoneList.Expansion.ScrollToNextSelection();
+
+    internal bool ScrollRequested => Shown.Expansion.ScrollRequested;
 
     internal void RebuildRows() => rows?.SetNeedsRebuild();
-
-    void CollapseAll()
-    {
-        state = new UIOutlineViewState();
-    }
 
     internal void LoadStoredWidth()
     {
@@ -278,6 +306,7 @@ internal sealed class OutlinerPanel(
     internal void SelectCrossingNode(string key, OutlinerGrouping.GroupNode node) =>
         session.LeaveCircuitEditor(() =>
         {
+            milestones.Close();
             if (selected() != null)
                 session.ClearInspection();
             if (selected() != null)
@@ -305,15 +334,18 @@ internal sealed class OutlinerPanel(
     {
         builder.ConfigureLayout(4f);
         inspector.DrawLeftBand(builder);
+        var list = Shown;
+        var ofMilestones = ShowsMilestones;
         UIPanel? results = null;
+        TMP_Text? measure = null;
         builder
             .HStack(row =>
             {
                 var search = row.AddFilterField(
-                    filter,
+                    list.Search,
                     value =>
                     {
-                        filter = value ?? "";
+                        list.Search = value ?? "";
                         results?.SetNeedsRebuild();
                     },
                     null,
@@ -322,59 +354,73 @@ internal sealed class OutlinerPanel(
                 var searchInput = search.GetComponentInChildren<TMP_InputField>(true);
                 (searchInput != null ? searchInput.gameObject : search.gameObject)
                     .Ensure<global::UI.Tooltips.UITooltipProvider>()
-                    .TooltipInfo = new TooltipInfo(SearchTitle, SearchTip);
+                    .TooltipInfo = ofMilestones
+                    ? new TooltipInfo(
+                        "Search milestones",
+                        "Show only the milestones and objects whose names contain the text you type."
+                    )
+                    : new TooltipInfo(
+                        "Search objects",
+                        "Show only the objects whose name, number, category, kind, place, path, or marker ID contains the text you type."
+                    );
                 var searchWidth = search.Ensure<LayoutElement>();
                 searchWidth.minWidth = 0;
                 searchWidth.preferredWidth = 0;
                 searchWidth.flexibleWidth = 1;
                 searchWidth.layoutPriority = 2;
                 ui.HelpButton(row, HelpRegion.Outliner, "Outliner");
-                IConfigurableElement? fit = null;
-                fit = ui.Button(row, "Fit", () => Fit(fit?.RectTransform.GetComponentInChildren<TMP_Text>(true)));
-                fit.Tooltip("Fit names", "Fit the column to most names. Drag the divider to adjust the width.");
+                ui.Button(row, "Fit", () => Fit(measure))
+                    .Tooltip("Fit names", "Fit the column to most names. Drag the divider to adjust the width.");
             })
             .Height(30);
         builder.AddSegmentedControlCompact(segments =>
         {
             var filters = new[]
             {
-                (OutlinerFilter.All, InventoryPresentationState.AllFilter, "Show all objects."),
+                (
+                    OutlinerFilter.All,
+                    InventoryPresentationState.AllFilter,
+                    ofMilestones ? "Show all milestones." : "Show all objects."
+                ),
                 (
                     OutlinerFilter.Changed,
                     InventoryPresentationState.ChangedFilter,
-                    "Show the objects this mod changes."
+                    ofMilestones
+                        ? "Show objects with a link or removed mark from this mod."
+                        : "Show the objects this mod changes."
                 ),
                 (
                     OutlinerFilter.Disabled,
                     InventoryPresentationState.DisabledFilter,
-                    "Show disabled objects. Exclude objects that are inactive only because their parent is disabled."
+                    ofMilestones
+                        ? "Show objects that are disabled or marked as removed."
+                        : "Show disabled objects. Exclude objects that are inactive only because their parent is disabled."
                 ),
                 (
                     OutlinerFilter.Problems,
                     InventoryPresentationState.ProblemsFilter,
-                    "Show objects with detected problems."
+                    ofMilestones
+                        ? "Show missing objects and objects with link or mark problems."
+                        : "Show objects with detected problems. Click Milestones to see milestone problems."
                 ),
             };
             foreach (var (kind, caption, tip) in filters)
             {
                 var target = kind;
                 segments
-                    .AddSegment(
-                        caption,
-                        outlinerFilter == target,
-                        ui.LivePresentation.Action(() => outlinerFilter = target)
-                    )
+                    .AddSegment(caption, list.Filter == target, ui.LivePresentation.Action(() => list.Filter = target))
                     .Tooltip(caption, tip);
             }
         });
-        TMP_Text? measure = null;
         ScenePatcherUi.HRow(builder, countRow =>
         {
             var countLine = ScenePatcherUi.Line(
                 countRow,
                 "<style=Footnote></style>",
-                "Objects",
-                "Inactive loaded objects are included.",
+                ofMilestones ? "Milestones" : "Objects",
+                ofMilestones
+                    ? "This count includes linked objects from all enabled mods."
+                    : "Inactive loaded objects are included.",
                 ScenePatcherUi.RowHeight
             );
             measure = countLine.GetComponent<TMP_Text>();
@@ -385,15 +431,17 @@ internal sealed class OutlinerPanel(
             grow.minWidth = 0;
             OutlinerViewIcons.DrawCollapseAll(countRow, ui, () =>
             {
-                CollapseAll();
+                list.State = new UIOutlineViewState();
                 results?.SetNeedsRebuild();
             });
-            OutlinerViewIcons.DrawSwitch(countRow, ui);
+            if (!ofMilestones)
+                OutlinerViewIcons.DrawSwitch(countRow, ui);
         });
         results = DrawRows(builder, measure, summary =>
             "<style=Footnote>" + ScenePatcherUi.Literal(summary) + "</style>"
         );
         rows = results;
+        milestones.DrawSwitch(builder);
         builder.AddHRule();
         builder.Spacer(4f);
         ScenePatcherUi.Line(builder, "<style=Footnote>Use Save, Undo, and Redo in the Map Editor</style>", null, null);
@@ -405,14 +453,15 @@ internal sealed class OutlinerPanel(
     internal OutlinerGrouping.Result? BuildTree(out IReadOnlyList<SceneObservation> shown)
     {
         shown = Array.Empty<SceneObservation>();
-        var narrowed = !String.IsNullOrEmpty(filter) || outlinerFilter != OutlinerFilter.All;
+        var filter = objectList.Search;
+        var narrowed = !String.IsNullOrEmpty(filter) || objectList.Filter != OutlinerFilter.All;
         try
         {
             var current = inventory();
             shown = OutlinerGrouping.Rows(
                 current,
                 filter,
-                outlinerFilter,
+                objectList.Filter,
                 InventoryPresentationState.ChangedOrMade(inspector.IsChanged, inspector.EditedModId()),
                 TrackPoint,
                 inspector.ProblemsOf
@@ -435,140 +484,13 @@ internal sealed class OutlinerPanel(
     {
         return builder.AddRebuildableSection(items =>
         {
-            drawnSearch = filter;
+            var list = Shown;
+            list.DrawnSearch = list.Search;
             items.ConfigureLayout(4f);
-            var rows = new List<UIOutlineItem>();
-            var byKey = new Dictionary<string, SceneObservation>();
-            var crossingKeys = new Dictionary<string, string>();
-            string? selectedKey = null;
-            var selectedPath = Array.Empty<string>();
-            var indices = new Dictionary<SceneObservation, int>();
-            var listed = inventory();
-            if (listed != null)
-                for (var i = 0; i < listed.Entries.Count; i++)
-                    indices[listed.Entries[i]] = i;
-            var tree = BuildTree(out var shown);
-            var summary = Summary(tree);
+            var listing = ShowsMilestones ? MilestoneRows.List(milestones, list.Search, list.Filter) : ListObjects();
             if (countLine != null)
-                countLine.text = countMarkup(summary);
-            if (tree != null && OutlinerGrouping.LogPending && inventory() is { } logged && logged.Entries.Count > 0)
-            {
-                OutlinerGrouping.LogPending = false;
-                OutlinerGrouping.Log(tree, shown.Count, filter, outlinerFilter.ToString());
-            }
-            var view = OutlinerGrouping.ByPlace ? "place/" : "category/";
-            UIOutlineItem Row(
-                OutlinerGrouping.Result built,
-                string key,
-                SceneObservation item,
-                string label,
-                bool dimmed
-            )
-            {
-                byKey[key] = item;
-                var changed = inspector.IsChanged(item);
-                var added = inspector.IsAdded(item);
-                var failure = InventoryPresentationState.ShownFailure(
-                    changed,
-                    changed ? inspector.FailureOf(item) : null
-                );
-                var problems = inspector.ProblemsOf(item);
-                var markers = InventoryPresentationState.RowMarkers(problems.Count != 0, changed, added, failure);
-                var mark = InventoryPresentationState.RowMark(item);
-                var context = mark == null ? "" : "  <alpha=#99>" + mark + "<alpha=#FF>";
-                var prefix =
-                    markers
-                        .Replace("!", "<color=" + ScenePatcherUi.Red + "><b>!</b></color>")
-                        .Replace("*", "<color=" + ScenePatcherUi.Amber + "><b>*</b></color>")
-                        .Replace("+", "<color=" + ScenePatcherUi.Green + "><b>+</b></color>")
-                        .Replace("×", "<color=" + ScenePatcherUi.Red + "><b>×</b></color>")
-                    + (markers.Length == 0 ? "" : " ");
-                var text = item.Active ? ScenePatcherUi.Literal(label) : "<i>" + ScenePatcherUi.Literal(label) + "</i>";
-                if (dimmed)
-                    text = "<alpha=#99>" + text + "<alpha=#FF>";
-                var markup = prefix + text + context + (item.Active ? "" : "  <alpha=#99>inactive<alpha=#FF>");
-                return new UIOutlineItem(key, markup, item)
-                {
-                    Tooltip = OutlinerGrouping.Tooltip(built, item, label, changed, failure, problems),
-                };
-            }
-            void Nest(
-                OutlinerGrouping.Result built,
-                UIOutlineItem? holder,
-                OutlineNode node,
-                string[] above,
-                IReadOnlyDictionary<OutlineNode, string> distinct
-            )
-            {
-                UIOutlineItem made;
-                string key;
-                if (node.Row == null)
-                {
-                    key = view + node.Key;
-                    made = new UIOutlineItem(
-                        key,
-                        "<alpha=#99>("
-                            + node.Count.ToString(CultureInfo.InvariantCulture)
-                            + ")<alpha=#FF> "
-                            + ScenePatcherUi.Literal(node.Label)
-                    )
-                    {
-                        Tooltip = OutlinerGrouping.FolderTooltip(node),
-                    };
-                    if (node.Key is string folderKey && built.GroupNodes.ContainsKey(folderKey))
-                    {
-                        crossingKeys[key] = folderKey;
-                        if (selected() == null && crossingNodeKey == folderKey)
-                        {
-                            selectedKey = key;
-                            selectedPath = above;
-                            crossingNode = built.GroupNodes[folderKey];
-                        }
-                    }
-                }
-                else
-                {
-                    var item = node.Row;
-                    var index = indices[item].ToString(CultureInfo.InvariantCulture);
-                    key = item.Handle is UnityEngine.Object handle
-                        ? "row/"
-                            + handle.GetInstanceID().ToString(CultureInfo.InvariantCulture)
-                            + "/"
-                            + item.Identity.Component
-                            + "/"
-                            + item.Family
-                        : "index/" + index;
-                    if (byKey.ContainsKey(key))
-                        key += "/" + index;
-                    if (ReferenceEquals(selected(), item))
-                    {
-                        selectedKey = key;
-                        selectedPath = above;
-                    }
-                    made = Row(
-                        built,
-                        key,
-                        item,
-                        distinct.TryGetValue(node, out var shownLabel) ? shownLabel : node.Label,
-                        node.Context
-                    );
-                }
-                if (holder == null)
-                    rows.Add(made);
-                else
-                    holder.AddChild(made);
-                if (node.Children.Count == 0)
-                    return;
-                var below = new string[above.Length + 1];
-                if (above.Length != 0)
-                    Array.Copy(above, below, above.Length);
-                below[above.Length] = key;
-                var named = InventoryPresentationState.DistinctLabels(node.Children);
-                foreach (var child in node.Children)
-                    Nest(built, made, child, below, named);
-            }
-            var emptyReason = InventoryPresentationState.EmptyListReason(inventory());
-            if (emptyReason != null)
+                countLine.text = countMarkup(listing.Summary);
+            if (listing.EmptyReason is { } emptyReason)
             {
                 var reasonLine = items
                     .AddLabel(ScenePatcherUi.Literal(emptyReason))
@@ -581,19 +503,19 @@ internal sealed class OutlinerPanel(
                 ui.LivePresentation.OutlinerView = null;
                 return;
             }
-            if (tree != null)
-            {
-                var named = InventoryPresentationState.DistinctLabels(tree.Tops);
-                foreach (var top in tree.Tops)
-                    Nest(tree, null, top, Array.Empty<string>(), named);
-            }
-            var next = expansion.Update(filter, selectedKey, selectedPath, outlinerFilter, OutlinerGrouping.ByPlace);
+            var next = list.Expansion.Update(
+                list.Search,
+                listing.SelectedKey,
+                listing.SelectedPath,
+                list.Filter,
+                !ShowsMilestones && OutlinerGrouping.ByPlace
+            );
             if (next.ResetScroll)
-                state.ScrollOffset = 0f;
+                list.State.ScrollOffset = 0f;
             foreach (var ancestor in next.OpenPath)
-                state.SetExpanded(ancestor, true);
-            var outlineSelection = new UIState<string?>(next.ScrollToSelection ? selectedKey : null);
-            var outline = items.AddOutlineView(rows, state, outlineSelection, key =>
+                list.State.SetExpanded(ancestor, true);
+            var outlineSelection = new UIState<string?>(next.ScrollToSelection ? listing.SelectedKey : null);
+            var outline = items.AddOutlineView(listing.Rows, list.State, outlineSelection, key =>
             {
                 clickedSelection = null;
                 clickedCrossingNodeKey = null;
@@ -602,43 +524,12 @@ internal sealed class OutlinerPanel(
                     RebuildRows();
                     return;
                 }
-                if (!byKey.TryGetValue(key, out var observation))
-                {
-                    if (
-                        tree != null
-                        && crossingKeys.TryGetValue(key, out var nodeKey)
-                        && tree.GroupNodes.TryGetValue(nodeKey, out var node)
-                    )
-                    {
-                        ui.LivePresentation.Action(() =>
-                        {
-                            if (!session.AskBeforeSelecting(node, node.Label, () => SelectCrossingNode(nodeKey, node)))
-                                SelectCrossingNode(nodeKey, node);
-                        })();
-                        if (crossingNodeKey == nodeKey)
-                            clickedCrossingNodeKey = nodeKey;
-                        else
-                            RebuildRows();
-                    }
-                    return;
-                }
-                ui.LivePresentation.Action(() =>
-                {
-                    if (
-                        !session.AskBeforeSelecting(observation, OutlinerGrouping.RowName(observation), () =>
-                            SelectRow(observation, true)
-                        )
-                    )
-                        SelectRow(observation, false);
-                })();
-                if (ReferenceEquals(selected(), observation))
-                    clickedSelection = observation;
-                else
+                if (!listing.Click(key))
                     RebuildRows();
             });
             outline.ForceExpand = next.ForceExpand;
             var scrollRect = outline.GetComponent<ScrollRect>();
-            if (selectedKey != null)
+            if (listing.SelectedKey is { } selectedKey)
             {
                 Action? afterReveal = null;
                 if (next.ScrollToSelection)
@@ -646,8 +537,8 @@ internal sealed class OutlinerPanel(
                     {
                         if (ui.LivePresentation.OutlinerView != scrollRect)
                             return;
-                        state.ScrollOffset = scrollRect.content.anchoredPosition.y;
-                        expansion.FinishScroll();
+                        list.State.ScrollOffset = scrollRect.content.anchoredPosition.y;
+                        list.Expansion.FinishScroll();
                     };
                 outline
                     .gameObject.AddComponent<OutlineSelectionAfterLayout>()
@@ -663,6 +554,170 @@ internal sealed class OutlinerPanel(
             listLayout.flexibleHeight = 10000;
             ui.LivePresentation.OutlinerView = scrollRect;
         });
+    }
+
+    OutlineRows ListObjects()
+    {
+        var listing = new OutlineRows { EmptyReason = InventoryPresentationState.EmptyListReason(inventory()) };
+        var rows = listing.Rows;
+        var byKey = new Dictionary<string, SceneObservation>();
+        var crossingKeys = new Dictionary<string, string>();
+        var indices = new Dictionary<SceneObservation, int>();
+        var listed = inventory();
+        if (listed != null)
+            for (var i = 0; i < listed.Entries.Count; i++)
+                indices[listed.Entries[i]] = i;
+        var tree = BuildTree(out var shown);
+        listing.Summary = Summary(tree);
+        if (tree != null && OutlinerGrouping.LogPending && inventory() is { } logged && logged.Entries.Count > 0)
+        {
+            OutlinerGrouping.LogPending = false;
+            OutlinerGrouping.Log(tree, shown.Count, objectList.Search, objectList.Filter.ToString());
+        }
+        var view = OutlinerGrouping.ByPlace ? "place/" : "category/";
+        UIOutlineItem Row(OutlinerGrouping.Result built, string key, SceneObservation item, string label, bool dimmed)
+        {
+            byKey[key] = item;
+            var changed = inspector.IsChanged(item);
+            var added = inspector.IsAdded(item);
+            var failure = InventoryPresentationState.ShownFailure(changed, changed ? inspector.FailureOf(item) : null);
+            var problems = inspector.ProblemsOf(item);
+            var markers = InventoryPresentationState.RowMarkers(problems.Count != 0, changed, added, failure);
+            var markup = RowMarkup(markers, label, InventoryPresentationState.RowMark(item), !item.Active, dimmed);
+            return new UIOutlineItem(key, markup, item)
+            {
+                Tooltip = OutlinerGrouping.Tooltip(built, item, label, changed, failure, problems),
+            };
+        }
+        void Nest(
+            OutlinerGrouping.Result built,
+            UIOutlineItem? holder,
+            OutlineNode node,
+            string[] above,
+            IReadOnlyDictionary<OutlineNode, string> distinct
+        )
+        {
+            UIOutlineItem made;
+            string key;
+            if (node.Row == null)
+            {
+                key = view + node.Key;
+                made = new UIOutlineItem(key, FolderMarkup(node.Count, node.Label))
+                {
+                    Tooltip = OutlinerGrouping.FolderTooltip(node),
+                };
+                if (node.Key is string folderKey && built.GroupNodes.ContainsKey(folderKey))
+                {
+                    crossingKeys[key] = folderKey;
+                    if (selected() == null && crossingNodeKey == folderKey)
+                    {
+                        listing.Select(key, above);
+                        crossingNode = built.GroupNodes[folderKey];
+                    }
+                }
+            }
+            else
+            {
+                var item = node.Row;
+                var index = indices[item].ToString(CultureInfo.InvariantCulture);
+                key = item.Handle is UnityEngine.Object handle
+                    ? "row/"
+                        + handle.GetInstanceID().ToString(CultureInfo.InvariantCulture)
+                        + "/"
+                        + item.Identity.Component
+                        + "/"
+                        + item.Family
+                    : "index/" + index;
+                if (byKey.ContainsKey(key))
+                    key += "/" + index;
+                if (ReferenceEquals(selected(), item))
+                {
+                    listing.Select(key, above);
+                }
+                made = Row(
+                    built,
+                    key,
+                    item,
+                    distinct.TryGetValue(node, out var shownLabel) ? shownLabel : node.Label,
+                    node.Context
+                );
+            }
+            if (holder == null)
+                rows.Add(made);
+            else
+                holder.AddChild(made);
+            if (node.Children.Count == 0)
+                return;
+            var below = new string[above.Length + 1];
+            if (above.Length != 0)
+                Array.Copy(above, below, above.Length);
+            below[above.Length] = key;
+            var named = InventoryPresentationState.DistinctLabels(node.Children);
+            foreach (var child in node.Children)
+                Nest(built, made, child, below, named);
+        }
+        if (tree != null)
+        {
+            var named = InventoryPresentationState.DistinctLabels(tree.Tops);
+            foreach (var top in tree.Tops)
+                Nest(tree, null, top, Array.Empty<string>(), named);
+        }
+        listing.Click = key =>
+        {
+            if (!byKey.TryGetValue(key, out var observation))
+            {
+                if (
+                    tree != null
+                    && crossingKeys.TryGetValue(key, out var nodeKey)
+                    && tree.GroupNodes.TryGetValue(nodeKey, out var node)
+                )
+                {
+                    ui.LivePresentation.Action(() =>
+                    {
+                        if (!session.AskBeforeSelecting(node, node.Label, () => SelectCrossingNode(nodeKey, node)))
+                            SelectCrossingNode(nodeKey, node);
+                    })();
+                    if (crossingNodeKey != nodeKey)
+                        return false;
+                    clickedCrossingNodeKey = nodeKey;
+                }
+                return true;
+            }
+            ui.LivePresentation.Action(() =>
+            {
+                if (
+                    !session.AskBeforeSelecting(observation, OutlinerGrouping.RowName(observation), () =>
+                        SelectRow(observation, true)
+                    )
+                )
+                    SelectRow(observation, false);
+            })();
+            if (!ReferenceEquals(selected(), observation))
+                return false;
+            clickedSelection = observation;
+            return true;
+        };
+        return listing;
+    }
+
+    internal static string FolderMarkup(int count, string label) =>
+        "<alpha=#99>(" + count.ToString(CultureInfo.InvariantCulture) + ")<alpha=#FF> " + ScenePatcherUi.Literal(label);
+
+    internal static string RowMarkup(string markers, string label, string? mark, bool inactive, bool dimmed = false)
+    {
+        var prefix =
+            markers
+                .Replace("!", "<color=" + ScenePatcherUi.Red + "><b>!</b></color>")
+                .Replace("*", "<color=" + ScenePatcherUi.Amber + "><b>*</b></color>")
+                .Replace("+", "<color=" + ScenePatcherUi.Green + "><b>+</b></color>")
+                .Replace("×", "<color=" + ScenePatcherUi.Red + "><b>×</b></color>") + (markers.Length == 0 ? "" : " ");
+        var text = inactive ? "<i>" + ScenePatcherUi.Literal(label) + "</i>" : ScenePatcherUi.Literal(label);
+        if (dimmed)
+            text = "<alpha=#99>" + text + "<alpha=#FF>";
+        return prefix
+            + text
+            + (mark == null ? "" : "  <alpha=#99>" + mark + "<alpha=#FF>")
+            + (inactive ? "  <alpha=#99>inactive<alpha=#FF>" : "");
     }
 
     void SelectRow(SceneObservation observation, bool afterDuplicate)
@@ -687,10 +742,16 @@ internal sealed class OutlinerPanel(
     {
         if (measure == null || inventory() == null)
             return;
-        var widths = OutlinerGrouping
-            .FitLabels()
-            .Select(label => measure.GetPreferredValues(label.Key).x + Math.Max(0, label.Value - 1) * OutlineIndent)
-            .ToArray();
+        feedback.ClearPlace(FitPlace);
+        float RowWidth(string markup, int depth) =>
+            measure.GetPreferredValues(markup).x + Math.Max(0, depth - 1) * OutlineIndent;
+        IEnumerable<float> RowWidths(UIOutlineItem row, int depth) =>
+            row.Children.SelectMany(child => RowWidths(child, depth + 1)).Prepend(RowWidth(row.Text, depth));
+        var widths = (
+            ShowsMilestones
+                ? MilestoneRows.List(milestones, "", OutlinerFilter.All).Rows.SelectMany(row => RowWidths(row, 0))
+                : OutlinerGrouping.FitLabels().Select(label => RowWidth(ScenePatcherUi.Literal(label.Key), label.Value))
+        ).ToArray();
         var divider = NativePresentation.DividerWidth + 26;
         Width = InventoryPresentationState.FitWidth(
             widths,

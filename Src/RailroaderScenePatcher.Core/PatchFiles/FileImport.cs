@@ -280,13 +280,21 @@ internal sealed class PatchImportCoordinator(
             }
             groups[into] = groups[into].Concat(involved).Distinct(StringComparer.Ordinal).ToList();
         }
-        var conflicts = groups.Select((g, i) => Conflict(i + 1, cases[i], g, file, read, start, editor)).ToList();
+        var conflicts = groups
+            .Select((g, i) => Conflict(i + 1, cases[i], "Modification", g, file, read, start, editor))
+            .ToList();
         changes.RemoveAll(c => conflicts.Any(conflict => conflict.Keys.Contains(c.Key)));
+        ClassifyNatives(loaded, document, savedRoot, changes, conflicts);
         var fileRoot = loaded.Root;
         var readRoot = savedRoot as JObject ?? document.Root;
         foreach (var member in UnionKeys(fileRoot, readRoot))
         {
-            if (member == "modifications")
+            if (
+                member == "modifications"
+                || member == NativeEntry.Section
+                    && fileRoot[member] is null or JObject
+                    && readRoot?[member] is null or JObject
+            )
                 continue;
             var mine = fileRoot[member];
             var theirs = readRoot?[member];
@@ -306,6 +314,49 @@ internal sealed class PatchImportCoordinator(
         }
         return new ImportOverview(changes, conflicts, fingerprint, text);
     }
+
+    void ClassifyNatives(
+        ScenePatchFile loaded,
+        ScenePatchFile document,
+        JToken? savedRoot,
+        List<ImportChange> changes,
+        List<ImportConflict> conflicts
+    )
+    {
+        var file = ByKey(loaded.Root);
+        var read = ByKey(savedRoot);
+        var start = ByKey(startContent);
+        var editor = ByKey(document.Root);
+        foreach (var key in UnionKeys(file, read))
+        {
+            if (PreservingJson.SameValue(read[key], file[key]) || PreservingJson.SameValue(editor[key], file[key]))
+                continue;
+            var added = read[key] == null && start[key] == null && editor[key] != null;
+            if (added || HasSteps(key))
+                conflicts.Add(
+                    Conflict(
+                        conflicts.Count + 1,
+                        added ? ImportConflictCase.NewOnBothSides : ImportConflictCase.EditedInBoth,
+                        "Entry",
+                        new List<string> { key },
+                        file,
+                        read,
+                        start,
+                        editor
+                    )
+                );
+            else
+                changes.Add(Change(key, Entry(read, key), Entry(file, key)));
+        }
+    }
+
+    static JObject ByKey(JToken? root) =>
+        new(
+            ScenePatchFile
+                .NativesOf(root)
+                .Properties()
+                .Select(native => new JProperty(NativeEntry.Key(native.Name), native.Value))
+        );
 
     bool SameObject(JObject? a, JObject? b)
     {
@@ -361,6 +412,8 @@ internal sealed class PatchImportCoordinator(
         ["crossingCoverage"] = "crossing coverage",
         [CrossingBellChoice.Member] = "bell sound",
         ["constructionSegments"] = "construction segments",
+        [MilestoneLink.Member] = "milestone link",
+        [NativeEntry.RemovedMember] = "removed mark",
     };
 
     static ImportChange Change(string key, JObject? before, JObject? after)
@@ -419,6 +472,7 @@ internal sealed class PatchImportCoordinator(
     static ImportConflict Conflict(
         int number,
         ImportConflictCase kind,
+        string noun,
         List<string> keys,
         JObject file,
         JObject read,
@@ -448,7 +502,7 @@ internal sealed class PatchImportCoordinator(
             kind,
             keys,
             name,
-            (keys.Count == 1 ? "Modification " : "Modifications ") + subject + reason,
+            (keys.Count == 1 ? noun + " " : noun + "s ") + subject + reason,
             ("Editor version: keeps your current edits. " + editorSide).TrimEnd(),
             (
                 "File version: uses the file's changes. Undo and Redo steps for discarded edits have no effect. "
@@ -498,9 +552,8 @@ internal sealed class PatchImportCoordinator(
                 Import = null;
                 throw new InvalidOperationException(refusal);
             }
-            var editor = (
-                original ?? throw new InvalidOperationException("The scene patch file is unavailable")
-            ).Modifications;
+            var kept = original ?? throw new InvalidOperationException("The scene patch file is unavailable");
+            var editor = kept.Modifications;
             var fileKeys = new HashSet<string>(
                 overview.Changes.Where(c => !c.OutsideModifications).Select(c => c.Key),
                 StringComparer.Ordinal
@@ -515,6 +568,15 @@ internal sealed class PatchImportCoordinator(
                 if (!SameEntry(mine, Entry(merged.Modifications, key)))
                     merged.Replace(key, mine == null ? null : PreservingJson.Copy(mine));
             }
+            foreach (
+                var name in UnionKeys(ScenePatchFile.NativesOf(kept.Root), ScenePatchFile.NativesOf(merged.Root))
+                    .ToList()
+            )
+                if (
+                    !fileKeys.Contains(NativeEntry.Key(name))
+                    && !PreservingJson.SameValue(kept.Native(name), merged.Native(name))
+                )
+                    merged.ReplaceNative(name, PreservingJson.Copy(kept.Native(name)));
             var changed = UnionKeys(editor, merged.Modifications)
                 .Where(key => !SameEntry(Entry(editor, key), Entry(merged.Modifications, key)))
                 .ToList();

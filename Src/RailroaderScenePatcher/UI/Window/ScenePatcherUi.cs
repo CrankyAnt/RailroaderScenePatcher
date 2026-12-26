@@ -279,6 +279,47 @@ internal sealed class ScenePatcherUi
         return button;
     }
 
+    internal void Dropdown(
+        UIPanelBuilder builder,
+        List<string> labels,
+        int current,
+        string title,
+        string? tip,
+        string? block,
+        Action<int> choose
+    )
+    {
+        var picker = builder.AddDropdown(labels, current, index =>
+        {
+            if (index != current)
+                LivePresentation.Action(() => choose(index))();
+        });
+        if ((tip ?? block) != null)
+            picker.Tooltip(title, EditReasons.Tooltip(tip, block));
+        var dropdown = picker.GetComponent<TMP_Dropdown>();
+        dropdown.interactable = block == null;
+        dropdown.captionText.richText = dropdown.itemText.richText = false;
+        dropdown.onValueChanged.AddListener(_ => dropdown.SetValueWithoutNotify(current));
+    }
+
+    internal void Choice(
+        UIPanelBuilder builder,
+        string caption,
+        IEnumerable<string> options,
+        int chosen,
+        string? block,
+        Action<int> choose
+    )
+    {
+        var unchosen = chosen < 0 ? new[] { "None selected" } : Array.Empty<string>();
+        FieldLabel(builder, caption);
+        Dropdown(builder, unchosen.Concat(options).ToList(), Math.Max(chosen, 0), caption, null, block, index =>
+        {
+            if (index >= unchosen.Length)
+                choose(index - unchosen.Length);
+        });
+    }
+
     internal static void PlainLabel(UIPanelBuilder builder, string value) => builder.AddLabel(Literal(value));
 
     internal static RectTransform FieldLabel(UIPanelBuilder builder, string label) =>

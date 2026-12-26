@@ -73,7 +73,8 @@ internal static class ObjectStateFormatter
         Placement? placement,
         FollowingPlacement? following,
         bool added,
-        PositionName position = PositionName.Position
+        PositionName position = PositionName.Position,
+        Func<string, string>? milestoneName = null
     )
     {
         var lines = new List<string>();
@@ -111,7 +112,7 @@ internal static class ObjectStateFormatter
             if (!moved && !turned && !added && followed == null)
                 lines.Add("Placement: restored to its value without this mod");
         }
-        AddSettingLines(lines, state, before);
+        AddSettingLines(lines, state, before, milestoneName);
         if (state.Coverage != null)
             foreach (var circuit in state.Coverage.Circuits)
                 lines.Add(
@@ -122,7 +123,12 @@ internal static class ObjectStateFormatter
         return lines;
     }
 
-    static void AddSettingLines(List<string> lines, ObjectState state, ObjectState? before)
+    static void AddSettingLines(
+        List<string> lines,
+        ObjectState state,
+        ObjectState? before,
+        Func<string, string>? milestoneName
+    )
     {
         const ReferenceStatus stored = ReferenceStatus.Stored;
         bool Differs(Func<ObjectState, bool> same) => before == null || !same(before);
@@ -161,5 +167,7 @@ internal static class ObjectStateFormatter
             var from = ReferenceReadout.Segments(before?.Segments, stored);
             Add("Construction segments", from, ReferenceReadout.Segments(segments, stored));
         }
+        if (state.Link is { } link && Differs(was => MilestoneLink.Same(was.Link, link)))
+            Add("Milestone link", before?.Link?.Summary(milestoneName) ?? "none", link.Summary(milestoneName));
     }
 }

@@ -87,7 +87,9 @@ internal sealed class LocationSignFamily : UnityTargetWorld<BoardObservation>
         if (!board.activeSelf)
             return;
         board.GetComponent<RendererCuller>().RequestUpdateCullingPosition();
-        board.GetComponent<CircleMapMask>().Rebuild();
+        var mask = board.GetComponent<CircleMapMask>();
+        if (mask.enabled)
+            mask.Rebuild();
     }
 
     static BoardFacts ReadFacts(GameObject board)
@@ -102,7 +104,7 @@ internal sealed class LocationSignFamily : UnityTargetWorld<BoardObservation>
             cull != null,
             cull != null && cull.enabled,
             masks.Length,
-            masks.Length != 0 && masks.All(m => m.enabled),
+            masks.Length != 0 && masks.All(m => m.enabled || HiddenMembers.Holds(m)),
             Unexpected(board, cull, masks),
             board.transform.parent
         );
@@ -145,8 +147,10 @@ internal sealed class LocationSignFamily : UnityTargetWorld<BoardObservation>
         }
         var centers = new List<double[]>();
         var missing = 0;
+        var maskHeld = false;
         foreach (var component in board.GetComponents<CircleMapMask>())
         {
+            maskHeld |= HiddenMembers.Holds(component);
             var keys = TerrainMaskAccess.ModifierKeys(component)
                 ?? throw new InvalidOperationException("The location sign's terrain registrations are unavailable");
             foreach (var key in keys.ToArray())
@@ -161,7 +165,7 @@ internal sealed class LocationSignFamily : UnityTargetWorld<BoardObservation>
                 centers.Add(new double[] { bounds.center.x, bounds.center.y, bounds.center.z });
             }
         }
-        return new BoardRegistration(sphere, centers, missing);
+        return new BoardRegistration(sphere, centers, missing, maskHeld);
     }
 
     internal static string Label(object board) =>

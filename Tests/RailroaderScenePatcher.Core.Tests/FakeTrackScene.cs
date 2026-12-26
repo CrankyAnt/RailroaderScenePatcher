@@ -7,7 +7,7 @@ using RailroaderScenePatcher.Core.Editing;
 using RailroaderScenePatcher.Core.PatchFiles;
 using RailroaderScenePatcher.Core.Runtime;
 
-sealed class FakeTrackScene : Scene, ITrackPoseScene
+sealed class FakeTrackScene : Scene, ITrackPoseScene, INativeObjectScene, IMilestoneScene
 {
     public Func<object, TargetIdentity, bool>? Live;
     public override bool HasLiveness => true;
@@ -43,4 +43,48 @@ sealed class FakeTrackScene : Scene, ITrackPoseScene
     }
 
     public TrackLocation? TrackAt(double[] position) => null;
+
+    public readonly Dictionary<string, object?> Natives = new Dictionary<string, object?>();
+
+    public readonly HashSet<string> Unlinkable = new HashSet<string>();
+
+    public bool HasLinkable(string name) => Natives.ContainsKey(name);
+
+    public bool HasObject(string name) => HasLinkable(name) || Unlinkable.Contains(name);
+
+    public string? KindOf(string name) => HasLinkable(name) ? "Prop" : null;
+
+    public bool IsDisabled(string name) => false;
+
+    public string? Selected => null;
+
+    public object? Find(string name) => Natives.TryGetValue(name, out var spawned) ? spawned : null;
+
+    public readonly Dictionary<string, SegmentBuild> Builds = new Dictionary<string, SegmentBuild>();
+
+    public SegmentBuild? BuildOf(string segment) =>
+        Builds.TryGetValue(segment, out var build) ? build : (SegmentBuild?)null;
+
+    public readonly Dictionary<string, MilestoneUnlock> Unlocks = new Dictionary<string, MilestoneUnlock>();
+
+    public bool MilestonesUnavailable;
+
+    public IReadOnlyList<(string Id, string Title)> DeliveryMilestones =>
+        MilestonesUnavailable
+            ? throw new InvalidOperationException("The map features are unavailable")
+            : Unlocks.Keys.Select(id => (id, "Title " + id)).ToArray();
+
+    public IReadOnlyList<(string Id, string Title)> ConstructionMilestones =>
+        TrackMilestones.Values.Select(milestone => (milestone.Id, milestone.Title)).Distinct().ToArray();
+
+    public IReadOnlyList<string> SegmentsOf(string milestone) =>
+        TrackMilestones.Where(pair => pair.Value.Id == milestone).Select(pair => pair.Key).ToArray();
+
+    public readonly Dictionary<string, TrackMilestone> TrackMilestones = new Dictionary<string, TrackMilestone>();
+
+    public TrackMilestone? MilestoneOf(string segment) =>
+        TrackMilestones.TryGetValue(segment, out var milestone) ? milestone : (TrackMilestone?)null;
+
+    public MilestoneUnlock? UnlockOf(string deliveryMilestone) =>
+        Unlocks.TryGetValue(deliveryMilestone, out var unlock) ? unlock : (MilestoneUnlock?)null;
 }

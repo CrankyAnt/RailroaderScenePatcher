@@ -12,7 +12,7 @@ namespace RailroaderScenePatcher.Core.PatchFiles;
 
 internal static class ScenePatchSchema
 {
-    internal static readonly string[] Document = { "formatVersion", "sourceMap", "modifications" };
+    internal static readonly string[] Document = { "formatVersion", "sourceMap", "modifications", NativeEntry.Section };
     internal static readonly string[] SourceMap = { "mapId" };
     internal static readonly string[] Target =
     {
@@ -82,9 +82,15 @@ internal static class ScenePatchSchema
         "crossingCoverage",
         "constructionSegments",
         CrossingBellChoice.Member,
+        Editing.MilestoneLink.Member,
     };
     internal static readonly string[] ConstructionSegments = { "segments", "detach" };
     internal static readonly string[] ConstructionSegmentsList = { "segments" };
+    internal static readonly string[] NativeObject = { Editing.MilestoneLink.Member, NativeEntry.RemovedMember };
+    internal static readonly string[] MilestoneLink = { "segment", "moment", "phase", "milestone", "replaces" };
+    internal static readonly string[] SegmentLink = { "segment", "moment" };
+    internal static readonly string[] PhaseLink = { "segment", "moment", "phase" };
+    internal static readonly string[] CompletionLink = { "milestone", "moment", "replaces" };
     internal static readonly string[] Starter = { "setup", "track", "wreck" };
     internal static readonly string[] Coverage = { "circuits", "additions" };
     internal static readonly string[] CoverageEntry = { "approachA", "island", "approachB", "detach" };

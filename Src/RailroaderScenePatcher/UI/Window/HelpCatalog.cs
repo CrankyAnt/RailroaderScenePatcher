@@ -29,6 +29,9 @@ internal static class HelpCatalog
         internal string[][] Terms = Array.Empty<string[]>();
     }
 
+    const string TrackAppears =
+        " Track appears is the moment when the milestone adds the track to the map, before construction begins.";
+
     internal static readonly Dictionary<HelpRegion, HelpText> Regions = new Dictionary<HelpRegion, HelpText>
     {
         [HelpRegion.Window] = new HelpText
@@ -76,6 +79,17 @@ internal static class HelpCatalog
                 {
                     "Views",
                     "In the By category view, objects are grouped by category, then kind, then place. In the By place view, they're grouped by place, then category, then kind.",
+                },
+                new[]
+                {
+                    "Milestones",
+                    "Click Milestones to list the milestones, their linked objects, and the objects they unlock. The button is red when a milestone has a problem. Click Outliner to return to the scene objects.",
+                },
+                new[]
+                {
+                    "Props & structures",
+                    "To edit the milestone link of a Prop or structure, select it in the Map Editor, click Milestones, and then click Edit link."
+                        + TrackAppears,
                 },
                 new[] { "Markers", "* changed, + added, × refused or not applied, ! detected problem." },
                 new[]
@@ -137,7 +151,7 @@ internal static class HelpCatalog
         [HelpRegion.Connections] = new HelpText
         {
             Title = "Connections",
-            Intro = "Edit track bindings, crossing coverage, bell sounds, marker IDs, and construction segments.",
+            Intro = "Edit bindings, crossings, marker IDs, construction segments, and milestone links.",
             Terms = new[]
             {
                 new[]
@@ -159,6 +173,12 @@ internal static class HelpCatalog
                 {
                     "Marker IDs & segments",
                     "Set a replacement ID to fix a duplicate. Update construction segments after rebuilding track.",
+                },
+                new[]
+                {
+                    "Milestone link",
+                    "Select a milestone, a track segment, and a moment. Players see the object from that moment on."
+                        + TrackAppears,
                 },
             },
             GuideLabel = "Connections guide",

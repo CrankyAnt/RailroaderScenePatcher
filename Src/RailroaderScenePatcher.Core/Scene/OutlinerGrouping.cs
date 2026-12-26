@@ -1421,7 +1421,7 @@ internal static class OutlinerGrouping
                 + (node.Count == 1 ? " object" : " objects")
         );
 
-    static string WithoutMarkup(string text) => text.Replace("<", "\\u003c").Replace(">", "\\u003e");
+    internal static string WithoutMarkup(string text) => text.Replace("<", "\\u003c").Replace(">", "\\u003e");
 
     internal static IReadOnlyList<KeyValuePair<string, int>> FitLabels()
     {

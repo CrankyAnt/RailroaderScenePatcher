@@ -34,6 +34,8 @@ internal sealed class InspectorLayout(
     GuidedTaskPanel guidedPanel,
     CrossingConnectionsPanel crossingPanel,
     ReplacementMarkerIdPanel markerIdPanel,
+    MilestoneLinkPanel milestoneLinkPanel,
+    MilestonesPanel milestonesPanel,
     PadBindingController padBinding,
     EmptyFileCleanupPanel cleanupPanel,
     ScenePatchFileRecoveryPanel recoveryPanel,
@@ -87,6 +89,7 @@ internal sealed class InspectorLayout(
         builtLocked,
         builtDuplicate,
         builtByPlace,
+        builtMilestones,
         builtNoEditableObjects;
     IReadOnlyList<SceneObservation>? builtEntries;
     int builtCount;
@@ -131,7 +134,11 @@ internal sealed class InspectorLayout(
             return false;
         if (builtNoEditableObjects != InventoryPresentationState.FoundNoEditableObjects(Inspected.Inventory))
             return false;
-        if (builtFilter != outlinerPanel.Filter || builtByPlace != OutlinerGrouping.ByPlace)
+        if (
+            builtMilestones != milestonesPanel.Open
+            || builtFilter != outlinerPanel.Filter
+            || builtByPlace != OutlinerGrouping.ByPlace
+        )
             return false;
         if (builtChange != Save.Change || builtProblems != Inspected.ProblemStamp())
             return false;
@@ -227,6 +234,7 @@ internal sealed class InspectorLayout(
         builtEntries = Inspected.Inventory?.Entries;
         builtCount = builtEntries?.Count ?? 0;
         builtNoEditableObjects = InventoryPresentationState.FoundNoEditableObjects(Inspected.Inventory);
+        builtMilestones = milestonesPanel.Open;
         builtFilter = outlinerPanel.Filter;
         builtByPlace = OutlinerGrouping.ByPlace;
         builtChange = Save.Change;
@@ -499,6 +507,12 @@ internal sealed class InspectorLayout(
         if (duplicatePanel.Open && !filePanel.Locked)
         {
             duplicatePanel.Draw(builder);
+            DrawFooter(builder);
+            return;
+        }
+        if (milestonesPanel.Open && !filePanel.Locked)
+        {
+            milestonesPanel.Draw(builder);
             DrawFooter(builder);
             return;
         }
@@ -1633,24 +1647,15 @@ internal sealed class InspectorLayout(
                 : current ?? "Unavailable"
             );
         }
-        var picker = builder
-            .AddDropdown(labels, currentIndex, index =>
-            {
-                if (index >= options.Count || index == currentIndex)
-                    return;
-                ui.LivePresentation.Action(() =>
-                    act.Edit(
-                        BellSoundPlace,
-                        SupportedEdits.NameOf(EditKind.BellSound),
-                        SessionEdits.SetCrossingBell(identity, options[index].Identifier)
-                    )
-                )();
-            })
-            .Tooltip(BellSound, EditReasons.Tooltip(BellSoundTip, block));
-        var dropdown = picker.GetComponent<TMP_Dropdown>();
-        dropdown.interactable = block == null;
-        dropdown.captionText.richText = dropdown.itemText.richText = false;
-        dropdown.onValueChanged.AddListener(_ => dropdown.SetValueWithoutNotify(currentIndex));
+        ui.Dropdown(builder, labels, currentIndex, BellSound, BellSoundTip, block, index =>
+        {
+            if (index < options.Count)
+                act.Edit(
+                    BellSoundPlace,
+                    SupportedEdits.NameOf(EditKind.BellSound),
+                    SessionEdits.SetCrossingBell(identity, options[index].Identifier)
+                );
+        });
     }
 
     static string BellOptionLabel(CrossingBellOption option, bool sharedName) =>
@@ -1731,6 +1736,7 @@ internal sealed class InspectorLayout(
             DrawPadLength(builder);
         if (marker)
             markerIdPanel.Draw(builder, selected);
+        DrawMilestoneLink(builder, selected);
         ui.ObservedBindings(
             builder,
             selected.ConnectionReferences,
@@ -1741,6 +1747,12 @@ internal sealed class InspectorLayout(
                 : null,
             interactive: selected.Interactive
         );
+    }
+
+    internal void DrawMilestoneLink(UIPanelBuilder builder, SceneObservation selected)
+    {
+        if (Unavailable(EditKind.MilestoneLink) == null)
+            milestoneLinkPanel.Draw(builder, selected, Save.EditBlock, CoveragePickBlock);
     }
 
     void DrawPadLength(UIPanelBuilder builder)
@@ -1901,6 +1913,7 @@ internal sealed class InspectorLayout(
             "The game uses these segments' construction state to show or hide bridge parts. Enter segment IDs separated by commas and click Set. The bridge stays in place.",
             column => false
         );
+        DrawMilestoneLink(builder, selected);
         ui.ObservedBindings(
             builder,
             selected.ConnectionReferences,
@@ -1998,6 +2011,7 @@ internal sealed class InspectorLayout(
                 wreckBlock
             )
         );
+        DrawMilestoneLink(builder, selected);
         DrawUsedBy(builder, selected);
     }
 
@@ -2188,8 +2202,9 @@ internal sealed class InspectorLayout(
         );
         ui.ActionRow(
             builder,
-            guidedPanel.Enabled && !filePanel.Locked && !duplicatePanel.Open && World.Pending == null
-                ? guidedPanel.Acts()
+            filePanel.Locked || duplicatePanel.Open || World.Pending != null ? FooterActs()
+                : milestonesPanel.Open ? Array.Empty<UiAct>()
+                : guidedPanel.Enabled ? guidedPanel.Acts()
                 : FooterActs(),
             Save.WindowLock.Reason
         );

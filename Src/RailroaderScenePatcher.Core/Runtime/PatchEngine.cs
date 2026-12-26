@@ -386,6 +386,7 @@ public sealed class ObjectState
     public string? CrossingBell { get; }
     public StarterSetting? Starter { get; private set; }
     public ConstructionSegments? Segments { get; private set; }
+    public MilestoneLink? Link { get; private set; }
     public string? MarkerId { get; private set; }
     public double? PadLength { get; private set; }
     public bool LeavesActivity { get; private set; }
@@ -425,6 +426,8 @@ public sealed class ObjectState
     internal ObjectState WithMarker(MarkerBinding? marker) => With(c => c.Marker = marker);
 
     public ObjectState WithSegments(ConstructionSegments? segments) => With(c => c.Segments = segments);
+
+    internal ObjectState WithLink(MilestoneLink? link) => With(c => c.Link = link);
 
     public ObjectState WithMarkerId(string? markerId) => With(c => c.MarkerId = markerId);
 
@@ -525,6 +528,8 @@ public sealed class ScenePatchFileResult
     public string? EarlyRouteUnavailable { get; internal set; }
     public string? NotApplicable { get; internal set; }
     internal JObject? Modifications { get; set; }
+    internal ScenePatchFile? File { get; set; }
+    internal IReadOnlyList<NativeEntry> NativeEntries => File?.NativeEntries ?? Array.Empty<NativeEntry>();
 
     public ModificationEntry? EntryOf(string id) =>
         Modifications?[id] is JObject content ? new ModificationEntry(id, content) : null;
@@ -656,6 +661,11 @@ public sealed class PatchEngine
     HashSet<string> underlyingMods = new(StringComparer.Ordinal);
     Dictionary<string, List<PatchSource>> underlyingMarkerIds = new(StringComparer.Ordinal);
     List<(object Target, UnderlyingModification Modification)>? underlyingTrackUsers;
+    UnderlyingModification[]? underlyingLinks;
+    readonly HashSet<string> underlyingRemoved = new(StringComparer.Ordinal);
+    readonly Dictionary<string, (PatchSource Supplier, MilestoneLink Link)> underlyingNativeLinks = new(
+        StringComparer.Ordinal
+    );
 
     public PatchEngine(SceneTargetHandler scene)
     {
@@ -666,6 +676,7 @@ public sealed class PatchEngine
     public Func<IEnumerable<LoadedMod>>? AdditionalMarkerClaimSources { get; set; }
     public EditorToolsEdits? EditorTools { get; set; }
     EditedModifications? editedModifications;
+    internal EditedModifications? Edited => editedModifications;
     internal Func<TargetIdentity, object>? ResolveOverride;
 
     TargetRecord Record(object target)
@@ -873,6 +884,7 @@ public sealed class PatchEngine
                 result.Error = "Placement capability is incompatible";
                 return result;
             }
+            result.File = scenePatchFile;
             var groupedMarkerConflicts = markerConflicts != null;
             if (markerConflicts == null && early == null && AdditionalMarkerClaimSources != null)
                 markerConflicts = OtherMarkerIdClaims(scenePatchFileKey)
@@ -1839,6 +1851,7 @@ public sealed class PatchEngine
         scene.Release(target);
         targetRecords.Remove(target);
         underlyingTrackUsers = null;
+        underlyingLinks = null;
         resolutionOrder.RemoveAll(t => ReferenceEquals(t.Target, target));
         unsafeTargets.Remove(target);
         awaitingOutput.Remove(target);
@@ -1850,6 +1863,9 @@ public sealed class PatchEngine
         underlyingMods = new HashSet<string>(supplying.Select(mod => mod.Source.Identifier), StringComparer.Ordinal);
         underlyingMarkerIds = MarkerIdClaims.Loaded(scene, supplying);
         underlyingTrackUsers = null;
+        underlyingLinks = null;
+        underlyingNativeLinks.Clear();
+        underlyingRemoved.Clear();
         lostFollowers.Clear();
         editedModifications = null;
         EditorTools?.BeginLoad();
@@ -1863,6 +1879,13 @@ public sealed class PatchEngine
 
     internal void AddUnderlying(PatchSource supplier, ScenePatchFileResult result)
     {
+        foreach (var native in result.NativeEntries)
+        {
+            if (native.Link is { } link)
+                underlyingNativeLinks[native.Name] = (supplier, link);
+            if (native.Removed)
+                underlyingRemoved.Add(native.Name);
+        }
         foreach (var outcome in result.Outcomes)
         {
             var lost = outcome.Value is { Applied: false, RefusalCode: RefusalCode.FollowAnchor };
@@ -1906,6 +1929,7 @@ public sealed class PatchEngine
                     );
         }
         underlyingTrackUsers = null;
+        underlyingLinks = null;
     }
 
     internal IReadOnlyList<(object Pad, TargetIdentity Identity, int Index)> PadsOf(object crossing)
@@ -1961,6 +1985,17 @@ public sealed class PatchEngine
                 )
             )
             .Concat(lostFollowers);
+
+    internal IReadOnlyList<UnderlyingModification> UnderlyingLinks =>
+        underlyingLinks ??= targetRecords
+            .Values.Select(record => record.Underlying.LastOrDefault(item => item.Modification.State.Link != null))
+            .OfType<UnderlyingModification>()
+            .ToArray();
+
+    internal IReadOnlyDictionary<string, (PatchSource Supplier, MilestoneLink Link)> UnderlyingNativeLinks =>
+        underlyingNativeLinks;
+
+    internal bool RemovedByUnderlying(string native) => underlyingRemoved.Contains(native);
 
     static UnderlyingModification? Placing(TargetRecord record) =>
         record.Underlying.LastOrDefault(modification => modification.Modification.State.HasPlacement);
@@ -2039,7 +2074,20 @@ public sealed class PatchEngine
     internal string? FollowProblem(FollowingPlacement following) =>
         SceneTracks is { HasTrackGraph: true } tracks ? TrackLocationRule.Problem(tracks, following.Anchor) : null;
 
-    ITrackPoseScene? SceneTracks => scene as ITrackPoseScene ?? (scene as SceneCapabilities)?.Tracks;
+    internal string? LinkProblem(MilestoneLink link) =>
+        SceneTracks is { HasTrackGraph: true } tracks ? link.In(tracks, Milestones).Problem : null;
+
+    internal string? NativeLinkProblem(string name, MilestoneLink link) =>
+        NativeObjects?.HasLinkable(name) == false
+            ? "the map has no Prop or structure named " + name + "."
+            : LinkProblem(link);
+
+    internal INativeObjectScene? NativeObjects =>
+        scene as INativeObjectScene ?? (scene as SceneCapabilities)?.NativeObjects;
+
+    internal IMilestoneScene? Milestones => scene as IMilestoneScene ?? (scene as SceneCapabilities)?.Milestones;
+
+    internal ITrackPoseScene? SceneTracks => scene as ITrackPoseScene ?? (scene as SceneCapabilities)?.Tracks;
 
     ITrackPoseScene Tracks =>
         SceneTracks ?? throw new InvalidOperationException("Following placement is unavailable in this scene");
@@ -2144,6 +2192,7 @@ public sealed class PatchEngine
             return Array.Empty<object>();
         var changed = tools.Acted(kind);
         underlyingTrackUsers = null;
+        underlyingLinks = null;
         var objects = new HashSet<object>(ByIdentity.Instance);
         foreach (var (target, edit) in tools.Objects(kind))
         {
@@ -2286,6 +2335,18 @@ public sealed class PatchEngine
 
     internal object ResolveUnique(TargetIdentity identity) =>
         ResolveOverride != null ? ResolveOverride(identity) : ResolveFresh(identity);
+
+    internal object? ResolveOrNull(TargetIdentity identity)
+    {
+        try
+        {
+            return ResolveUnique(identity);
+        }
+        catch (InvalidOperationException)
+        {
+            return null;
+        }
+    }
 
     IReadOnlyList<object> Matches(TargetIdentity identity)
     {
@@ -2705,6 +2766,7 @@ public sealed class PatchEngine
             .WithPlacementOf(mod.HasPlacement ? mod : under)
             .PlacedFrom(mod.HasPlacement ? PlaceOrigin.Mod : under.PlaceOrigin)
             .WithSegments(ConstructionSegments.Overlay(under.Segments, mod.Segments))
+            .WithLink(mod.Link ?? under.Link)
             .WithMarkerId(mod.MarkerId ?? under.MarkerId)
             .WithPadLength(mod.PadLength ?? under.PadLength);
 
@@ -3195,6 +3257,7 @@ public sealed class PatchEngine
         MarkerBinding? marker = null;
         CrossingCoverage? coverage = null;
         ConstructionSegments? segments = null;
+        MilestoneLink? link = null;
         string? crossingBell = null;
         if (item["relationships"] != null)
         {
@@ -3221,6 +3284,8 @@ public sealed class PatchEngine
                 coverage = ParseCoverage(cc, owner ?? "");
             if (relationships["constructionSegments"] is JToken cs)
                 segments = ParseSegments(cs);
+            if (relationships[MilestoneLink.Member] is JToken ml)
+                link = ParseLink(ml);
         }
         double? padLength = item[CrossingPadScene.LengthMember] is JToken len
             ? (
@@ -3276,6 +3341,7 @@ public sealed class PatchEngine
             && coverage == null
             && starter == null
             && segments == null
+            && link == null
             && markerId == null
             && padLength == null
             && crossingBell == null
@@ -3283,6 +3349,7 @@ public sealed class PatchEngine
             throw Unsupported("Unsupported placement");
         var state = new ObjectState(checkedPlacement, active, marker, coverage, starter, crossingBell)
             .WithSegments(segments)
+            .WithLink(link)
             .WithMarkerId(markerId)
             .WithPadLength(padLength);
         return new Modification(id ?? "", identity, following == null ? state : state.FollowingAt(following))
@@ -3400,6 +3467,66 @@ public sealed class PatchEngine
         if (duplicate != null)
             throw Invalid(InvalidRelationship + "construction segment " + duplicate.Key + " is listed more than once.");
         return ConstructionSegments.Of(segments);
+    }
+
+    internal static IReadOnlyList<NativeEntry> ParseNativeEntries(JObject root) =>
+        root[NativeEntry.Section] switch
+        {
+            null => Array.Empty<NativeEntry>(),
+            JObject objects => objects.Properties().Select(ParseNativeEntry).ToArray(),
+            var other => new[] { new NativeEntry("", other, error: NativeEntry.Unreadable) },
+        };
+
+    static NativeEntry ParseNativeEntry(JProperty entry)
+    {
+        try
+        {
+            if (entry.Value is not JObject { Count: > 0 } value)
+                throw Invalid("Set the entry to an object with a milestoneLink or removed.");
+            RequireSchema(value, ScenePatchSchema.NativeObject, "Unsupported content");
+            var removed = value[NativeEntry.RemovedMember];
+            if (removed is not (null or JValue { Value: true }))
+                throw Invalid("Set removed to true, or leave it out.");
+            return new NativeEntry(
+                entry.Name,
+                entry,
+                value[MilestoneLink.Member] is { } link ? ParseLink(link) : null,
+                removed != null
+            );
+        }
+        catch (InvalidOperationException e)
+        {
+            return new NativeEntry(
+                entry.Name,
+                entry,
+                error: "The entry of Map Editor object " + entry.Name + " has no effect. " + e.Message
+            );
+        }
+    }
+
+    static MilestoneLink ParseLink(JToken token)
+    {
+        if (token is not JObject value || RequiredText(value, "moment") is not { } moment)
+            throw Invalid(InvalidRelationship + "milestoneLink must be an object that names a moment.");
+        string Text(string name) =>
+            RequiredText(value, name) ?? throw Invalid(InvalidRelationship + "milestoneLink must name a " + name + ".");
+        MilestoneLink Of(IReadOnlyList<string> allowed, Func<MilestoneLink> link)
+        {
+            RequireSchema(value, allowed, UnsupportedRelationship);
+            return link();
+        }
+        return moment switch
+        {
+            "trackAppears" => Of(ScenePatchSchema.SegmentLink, () => MilestoneLink.TrackAppears(Text("segment"))),
+            "fullyBuilt" => Of(ScenePatchSchema.SegmentLink, () => MilestoneLink.FullyBuilt(Text("segment"))),
+            "buildPhase" => Of(ScenePatchSchema.PhaseLink, () =>
+                MilestoneLink.BuildPhase(Text("segment"), Text("phase"))
+            ),
+            "completed" => Of(ScenePatchSchema.CompletionLink, () =>
+                MilestoneLink.Completed(Text("milestone"), value["replaces"] == null ? null : Text("replaces"))
+            ),
+            _ => throw Unsupported(UnsupportedRelationship + ": this patcher version has no moment \"" + moment + "\""),
+        };
     }
 
     static StarterSetting ParseStarter(JToken token)

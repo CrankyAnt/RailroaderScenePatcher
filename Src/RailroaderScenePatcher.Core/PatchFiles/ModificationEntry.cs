@@ -7,14 +7,16 @@ namespace RailroaderScenePatcher.Core.PatchFiles;
 public sealed class ModificationEntry
 {
     readonly string id;
-    readonly JObject content;
+    readonly JToken content;
+    readonly bool native;
 
-    internal ModificationEntry(string id, JObject content)
+    internal ModificationEntry(string id, JToken content, bool native = false)
     {
         this.id = id;
-        this.content = (JObject)content.DeepClone();
+        this.content = content.DeepClone();
+        this.native = native;
     }
 
-    internal bool HeldBy(JObject modifications) =>
-        modifications[id] is JObject now && PreservingJson.SameModification(now, content);
+    internal bool HeldBy(ScenePatchFile file) =>
+        (native ? file.Native(id) : file.Modifications[id]) is { } now && PreservingJson.SameModification(now, content);
 }

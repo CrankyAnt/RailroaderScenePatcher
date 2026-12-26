@@ -49,6 +49,7 @@ internal sealed class PatcherLifecycle
         TrackMarkerRepairHooks.Install(RepairBeforeMarkerCheck, AwaitsModification);
         DeferredRestores.Install(ConstructionSegmentNative.DefersRestore, SceneHierarchy.PathOf);
         NewGameStartHook.Install(BeforeNewGameStart);
+        MissingObjectWarnings.Install(name => world?.State?.AccountsForMissing(name) == true);
         ClickedTooltips.Install();
         if (NativeSaveClick.Installation.HasFailed)
             PatcherLog.Warning(NativeSaveClick.Installation.Reason);
@@ -68,6 +69,12 @@ internal sealed class PatcherLifecycle
             PatcherLog.Warning(
                 NewGameStartHook.Installation.Reason
                     + ". A new game starts at the spawn point's position in the map, without this mod's change. "
+                    + PatcherLog.ReportToAuthor
+            );
+        if (MissingObjectWarnings.Installation.HasFailed)
+            PatcherLog.Warning(
+                MissingObjectWarnings.Installation.Reason
+                    + ". The game still shows warnings about these objects. "
                     + PatcherLog.ReportToAuthor
             );
         if (ClickedTooltips.Installation.HasFailed)
@@ -111,6 +118,7 @@ internal sealed class PatcherLifecycle
         {
             try
             {
+                MissingObjectWarnings.RunDeferredChecks();
                 RunDeferredMarkerChecks();
             }
             finally
@@ -292,6 +300,7 @@ internal sealed class PatcherLifecycle
             CrossingMastBells.Suspend();
             DeferredRestores.HandBack();
             TrackMarkerRepairHooks.Reset();
+            MissingObjectWarnings.Reset();
             world?.State?.EndAttempt();
             world?.EndAttempt();
             LoadAttempt.End();
@@ -321,6 +330,7 @@ internal sealed class PatcherLifecycle
         TrackMarkerRepairHooks.Remove();
         DeferredRestores.Remove();
         NewGameStartHook.Remove();
+        MissingObjectWarnings.Remove();
         ClickedTooltips.Remove();
         UpdateCheck.Remove();
         PreferencesModsTab.Remove();

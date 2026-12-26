@@ -78,6 +78,9 @@ internal static class SessionEdits
     internal static SessionEdit SetConstructionSegments(TargetIdentity target, IReadOnlyList<string>? ids) =>
         (session, inspection) => session.SetConstructionSegments(target, ids, inspection);
 
+    internal static SessionEdit SetMilestoneLink(TargetIdentity target, MilestoneLink? link) =>
+        (session, inspection) => session.SetMilestoneLink(target, link, inspection);
+
     internal static SessionEdit SetPadLength(TargetIdentity target, double? length) =>
         (session, inspection) => session.SetPadLength(target, length, inspection);
 

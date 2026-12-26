@@ -971,7 +971,7 @@ internal sealed class NativeInventory : IInspectionScene
                     runtimeReferences.Add(
                         new HierarchyReference(
                             identity,
-                            behaviour.enabled
+                            behaviour.enabled || HiddenMembers.Holds(behaviour)
                                 ? HierarchyReferenceKind.ComponentEnabled
                                 : HierarchyReferenceKind.ComponentDisabled
                         )
