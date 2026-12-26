@@ -13,11 +13,11 @@ using UnityEngine;
 
 namespace RailroaderScenePatcher.Families;
 
-internal sealed class HiddenMembers : IObjectVisibility
+internal sealed class HiddenMembers(bool drawingOnly = false) : IObjectVisibility
 {
-    sealed class Held(Action restore)
+    sealed class Held(Action<Component> restore)
     {
-        internal readonly Action Restore = restore;
+        internal readonly Action<Component> Restore = restore;
         internal int Holders = 1;
     }
 
@@ -29,6 +29,12 @@ internal sealed class HiddenMembers : IObjectVisibility
     internal bool Hides(GameObject root) => hidden.ContainsKey(root);
 
     internal static bool Holds(Component component) => held.ContainsKey(component);
+
+    internal static void ShowCopy(Component original, Component copy)
+    {
+        if (held.TryGetValue(original, out var known))
+            known.Restore(copy);
+    }
 
     public void Hide(object target)
     {
@@ -50,7 +56,12 @@ internal sealed class HiddenMembers : IObjectVisibility
         {
             if (component is PropInstance or CurveMeshBuilderBase)
                 growing.Add(root);
-            if (component == null || members.Contains(component) || Separate(component))
+            if (
+                component == null
+                || drawingOnly && !Draws(component)
+                || members.Contains(component)
+                || Separate(component)
+            )
                 continue;
             if (held.TryGetValue(component, out var other))
                 other.Holders++;
@@ -89,33 +100,35 @@ internal sealed class HiddenMembers : IObjectVisibility
             return;
         held.Remove(component);
         if (component != null)
-            other.Restore();
+            other.Restore(component);
     }
 
-    static Action? Suppress(Component component)
+    static Action<Component>? Suppress(Component component)
     {
         switch (component)
         {
             case Renderer { forceRenderingOff: false } draw:
                 draw.forceRenderingOff = true;
-                return () => draw.forceRenderingOff = false;
+                return shown => ((Renderer)shown).forceRenderingOff = false;
             case Collider { enabled: true } shape:
                 shape.enabled = false;
-                return () => shape.enabled = true;
+                return shown => ((Collider)shown).enabled = true;
             case Light light when light.color != Color.black:
                 var color = light.color;
                 light.color = Color.black;
-                return () => light.color = color;
+                return shown => ((Light)shown).color = color;
             case Behaviour { enabled: true } behaviour when Shows(behaviour):
                 behaviour.enabled = false;
-                return () => behaviour.enabled = true;
+                return shown => ((Behaviour)shown).enabled = true;
             default:
                 return null;
         }
     }
 
+    static bool Draws(Component component) => component is Renderer or Light or Canvas or BulkScenery;
+
     static bool Shows(Behaviour behaviour) =>
-        behaviour is Canvas or BulkScenery
+        Draws(behaviour)
         || SceneObjectRules.HoldsGroundMask(new[] { behaviour.GetType().FullName })
         || behaviour.GetType().FullName == InteractiveBindings.PickableToggle;
 }

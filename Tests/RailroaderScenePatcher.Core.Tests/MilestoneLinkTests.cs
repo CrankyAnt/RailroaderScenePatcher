@@ -149,6 +149,8 @@ static class MilestoneLinkTests
         EveryObjectOfAMomentShows();
         TheLastModThatSetsALinkDecides();
         ALinkKeepsThePlaceAndEndsWithTheLoad();
+        HidingALinkedObjectIsNoEdit();
+        EditedLinksTakeEffectAtOnce();
         ALinkWithoutItsTrackIsListed();
         ALinkOfANativeObjectWithoutEffectIsListed();
         OnlyAFileWithALinkNeedsTheNewerPatcher();
@@ -336,6 +338,95 @@ static class MilestoneLinkTests
         Assert(play.Visibility.Calls == calls, "Nothing is written after the map unloads");
         play.Load(Doc(Item("a", Complete)));
         Assert(play.Shown(), "The next load follows the link again");
+    }
+
+    static (LayeredMap Map, FakeTrackScene Scene, Box Box, Box Native, Visibility Visibility) InMapEditor(
+        SegmentBuild? build,
+        string? underlying,
+        string edited
+    )
+    {
+        var (scene, box) = UnderlyingModTests.BoxScene();
+        var native = new Box();
+        scene.Natives["n"] = native;
+        scene.Builds["S1"] = NotNull(build);
+        scene.Unlocks["M1"] = Unlock(false);
+        var visibility = new Visibility();
+        var map = new LayeredMap(scene, underlying, edited, beforeLoad: runtime => runtime.HideUntilLinked(visibility));
+        return (map, scene, box, native, visibility);
+    }
+
+    static void HidingALinkedObjectIsNoEdit()
+    {
+        var file = DocWith(Item("a", Complete), Natives(("n", Complete)));
+        var saves = new List<(string?, string?)>();
+        foreach (var build in new[] { Started, Built })
+        {
+            var (map, scene, box, native, visibility) = InMapEditor(build, null, file);
+            var hidden = new object[] { box, native };
+            Assert(map.MapEditor.Save() == null, "Fixture save");
+            var writes = scene.MutationCalls;
+            var active = scene.Read(box).Active;
+            var text = map.Session.ScenePatchFileText;
+            void Unedited(string when) =>
+                Assert(
+                    !map.MapEditor.IsDirty
+                        && !map.MapEditor.CanUndo
+                        && !map.MapEditor.CanRedo
+                        && scene.MutationCalls == writes
+                        && scene.Read(box).Active == active
+                        && map.Session.ScenePatchFileText == text,
+                    "A link changes nothing that is recorded " + when
+                );
+            foreach (var step in new[] { Started, Built, build })
+            {
+                scene.Builds["S1"] = NotNull(step);
+                map.Runtime.UpdateLinkedObjects();
+                Unedited("at " + NotNull(step).Unfinished.Count + " unfinished phases");
+            }
+            Assert(
+                visibility.Hidden.SetEquals(build is { Unfinished: { Count: > 0 } } ? hidden : Array.Empty<object>()),
+                "The linked objects follow the track in the map editor"
+            );
+            Assert(
+                map.Session.Edit(P, new Placement(new[] { 30.0, 0, 0 }, new[] { 0.0, 0, 0, 1 }), null).Applied
+                    && box.X == 30
+                    && map.MapEditor.Save() == null,
+                "A hidden object is edited and saved"
+            );
+            saves.Add((map.Store.Patch, map.Store.Info));
+        }
+        Assert(saves[0] == saves[1], "Save writes the same while linked objects are hidden");
+    }
+
+    static void EditedLinksTakeEffectAtOnce()
+    {
+        var (map, scene, box, native, visibility) = InMapEditor(
+            Halfway,
+            Doc(Item("u", Rails)),
+            DocWith(Item("a", Wood) + "," + Item("b", Complete, path: "q"), Natives(("n", Complete)))
+        );
+        var other = (Box)scene.Objects["q"].Single();
+        void Hides(string when, params object[] hidden)
+        {
+            map.Runtime.UpdateLinkedObjects();
+            Assert(visibility.Hidden.SetEquals(hidden), "Hidden objects " + when);
+        }
+        Hides("after loading", other, native);
+        Assert(map.Session.RemoveAll(null, ShownFile.Version(map.Session)).Applied, "Remove all modifications");
+        Hides("after removing the links of the edited mod: the underlying link counts", box, native);
+        map.MapEditor.Undo();
+        Hides("after Undo", other, native);
+        map.MapEditor.Redo();
+        Hides("after Redo", box, native);
+        map.MapEditor.Undo();
+        Assert(!map.Runtime.AccountsForMissing("old"), "No link or mark accounts for the missing object yet");
+        map.Store.Patch = DocWith(Item("a", Complete) + "," + Item("b", Wood, path: "q"), Removed);
+        Assert(map.Session.UseFileVersion(ShownFile.Version(map.Session)).Applied, "The file version is used");
+        Assert(map.Runtime.AccountsForMissing("old"), "A new mark accounts for the missing object at once");
+        Hides("after changing one link, reaching another and removing the native one", box);
+        map.Repeat();
+        Hides("after loading the map again", box);
     }
 
     static void ALinkWithoutItsTrackIsListed()

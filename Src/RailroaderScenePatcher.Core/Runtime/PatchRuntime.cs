@@ -259,22 +259,50 @@ public sealed class PatchRuntime
     readonly HashSet<object> detached = new(ByIdentity.Instance);
 
     readonly LinkedObjects linkedObjects = new();
+    MilestoneLinks loadedLinks = new();
+    (ScenePatchFile?, int, int)? followedRevision;
     bool linksSuspended;
 
     public void HideUntilLinked(IObjectVisibility visibility) => linkedObjects.Visibility ??= visibility;
 
     public void UpdateLinkedObjects()
     {
-        if (!linksSuspended && engine.SceneTracks is { HasTrackGraph: true } tracks)
-            linkedObjects.Update(tracks, engine.NativeObjects, engine.Milestones);
+        if (linksSuspended || engine.SceneTracks is not { HasTrackGraph: true } tracks)
+            return;
+        FollowLinks();
+        linkedObjects.Update(tracks, engine.NativeObjects, engine.Milestones);
     }
 
-    public bool AccountsForMissing(string nativeObject) =>
-        linkedObjects.AccountsFor(nativeObject, engine.NativeObjects, engine.Milestones);
+    public bool AccountsForMissing(string nativeObject)
+    {
+        if (!linksSuspended)
+            FollowLinks();
+        return linkedObjects.AccountsFor(nativeObject, engine.NativeObjects, engine.Milestones);
+    }
+
+    void FollowLinks()
+    {
+        var edited = engine.Edited;
+        var revision = edited?.LinkRevision ?? default;
+        if (followedRevision == revision)
+            return;
+        followedRevision = revision;
+        var links = new MilestoneLinks(loadedLinks);
+        foreach (var modification in edited?.Linked() ?? Enumerable.Empty<PatchEngine.Modification>())
+            if (modification.State.Link is { } link && engine.ResolveOrNull(modification.Identity) is { } target)
+                links.Objects[target] = link;
+        links.Add(edited?.NativeEntries ?? Array.Empty<NativeEntry>());
+        linkedObjects.Follow(links);
+    }
 
     public void SuspendLinkedObjects() => linksSuspended = true;
 
-    public void ReleaseLinkedObjects() => linkedObjects.Release();
+    public void ReleaseLinkedObjects()
+    {
+        loadedLinks = new MilestoneLinks();
+        followedRevision = null;
+        linkedObjects.Follow(loadedLinks);
+    }
 
     public PatchRuntime(PatchEngine engine, IPatchDiagnostics diagnostics, string patcherVersion, string gameVersion)
     {
@@ -359,9 +387,16 @@ public sealed class PatchRuntime
             if (mod.Source.Underlying || engine.EditorTools != null && !mod.EditTarget)
                 engine.AddUnderlying(mod.Source, scenePatchFile.Result);
             if (mod.EditTarget)
-                engine.UseEdited(new EditedModifications(mod.Source.Identifier, () => Applied(scenePatchFile.Result)));
+                engine.UseEdited(
+                    new EditedModifications(
+                        mod.Source.Identifier,
+                        () => scenePatchFile.Result.File,
+                        id => scenePatchFile.Result.Outcomes.TryGetValue(id, out var outcome) && outcome.Applied
+                    )
+                );
             ObserveOffTrack(scenePatchFile.Result);
-            ObserveLinks(scenePatchFile.Result, mod.Source);
+            if (!mod.EditTarget)
+                ObserveLinks(scenePatchFile.Result, mod.Source);
             try
             {
                 ReportResult(scenePatchFile.Result, mod.Source);
@@ -405,12 +440,6 @@ public sealed class PatchRuntime
         );
     }
 
-    static IEnumerable<JObject> Applied(ScenePatchFileResult result) =>
-        result
-            .Outcomes.Where(outcome => outcome.Value.Applied)
-            .Select(outcome => result.Modifications?[outcome.Key])
-            .OfType<JObject>();
-
     void ObserveOffTrack(ScenePatchFileResult result)
     {
         foreach (var item in result.Outcomes)
@@ -432,17 +461,11 @@ public sealed class PatchRuntime
             if (
                 item.Value is { Applied: true, ResolvedTarget: { } target }
                 && result.Modifications?[item.Key] is JObject entry
-                && entry["relationships"]?[MilestoneLink.Member] != null
+                && MilestoneLink.IsIn(entry)
                 && PatchEngine.Parse(entry, source.Identifier, item.Key).State.Link is { } link
             )
-                linkedObjects.Link(target, link);
-        foreach (var native in result.NativeEntries)
-        {
-            if (native.Link is { } link)
-                linkedObjects.LinkNative(native.Name, link);
-            if (native.Removed)
-                linkedObjects.MarkRemoved(native.Name);
-        }
+                loadedLinks.Objects[target] = link;
+        loadedLinks.Add(result.NativeEntries);
     }
 
     public bool SettlesOffTrack(object marker) => detached.Contains(marker);

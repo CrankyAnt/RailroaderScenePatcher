@@ -528,7 +528,8 @@ public sealed class ScenePatchFileResult
     public string? EarlyRouteUnavailable { get; internal set; }
     public string? NotApplicable { get; internal set; }
     internal JObject? Modifications { get; set; }
-    internal IReadOnlyList<NativeEntry> NativeEntries { get; set; } = Array.Empty<NativeEntry>();
+    internal ScenePatchFile? File { get; set; }
+    internal IReadOnlyList<NativeEntry> NativeEntries => File?.NativeEntries ?? Array.Empty<NativeEntry>();
 
     public ModificationEntry? EntryOf(string id) =>
         Modifications?[id] is JObject content ? new ModificationEntry(id, content) : null;
@@ -674,6 +675,7 @@ public sealed class PatchEngine
     public Func<IEnumerable<LoadedMod>>? AdditionalMarkerClaimSources { get; set; }
     public EditorToolsEdits? EditorTools { get; set; }
     EditedModifications? editedModifications;
+    internal EditedModifications? Edited => editedModifications;
     internal Func<TargetIdentity, object>? ResolveOverride;
 
     TargetRecord Record(object target)
@@ -881,7 +883,7 @@ public sealed class PatchEngine
                 result.Error = "Placement capability is incompatible";
                 return result;
             }
-            result.NativeEntries = scenePatchFile.NativeEntries;
+            result.File = scenePatchFile;
             var groupedMarkerConflicts = markerConflicts != null;
             if (markerConflicts == null && early == null && AdditionalMarkerClaimSources != null)
                 markerConflicts = OtherMarkerIdClaims(scenePatchFileKey)
@@ -2323,6 +2325,18 @@ public sealed class PatchEngine
 
     internal object ResolveUnique(TargetIdentity identity) =>
         ResolveOverride != null ? ResolveOverride(identity) : ResolveFresh(identity);
+
+    internal object? ResolveOrNull(TargetIdentity identity)
+    {
+        try
+        {
+            return ResolveUnique(identity);
+        }
+        catch (InvalidOperationException)
+        {
+            return null;
+        }
+    }
 
     IReadOnlyList<object> Matches(TargetIdentity identity)
     {

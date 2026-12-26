@@ -1000,8 +1000,7 @@ internal sealed class PatcherBehaviour : MonoBehaviour, IDisposable
         if (prepared is not { } parts)
             return;
         earlyRepairsFinished = true;
-        if (!inMapEditor)
-            parts.Runtime.HideUntilLinked(new HiddenMembers());
+        parts.Runtime.HideUntilLinked(new HiddenMembers(drawingOnly: inMapEditor));
         if (terrainWorld != null)
         {
             try

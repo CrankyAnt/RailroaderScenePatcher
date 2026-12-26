@@ -325,7 +325,11 @@ internal sealed class WorldSelectionOverlay(
                 return false;
             try
             {
-                return ObjectMarkingGeometry.Outlines(pile.enabled, false, AncestorChain(pile.transform));
+                return ObjectMarkingGeometry.Outlines(
+                    pile.enabled || HiddenMembers.Holds(pile),
+                    false,
+                    AncestorChain(pile.transform)
+                );
             }
             catch
             {

@@ -14,9 +14,34 @@ public interface IObjectVisibility
     void Refresh();
 }
 
+internal sealed class MilestoneLinks
+{
+    internal readonly Dictionary<object, MilestoneLink> Objects;
+    internal readonly Dictionary<string, MilestoneLink> Natives;
+    internal readonly HashSet<string> Removed;
+
+    internal MilestoneLinks(MilestoneLinks? from = null)
+    {
+        Objects = new(from?.Objects ?? new(), ByIdentity.Instance);
+        Natives = new(from?.Natives ?? new(), StringComparer.Ordinal);
+        Removed = new(from?.Removed ?? new(), StringComparer.Ordinal);
+    }
+
+    internal void Add(IEnumerable<NativeEntry> entries)
+    {
+        foreach (var native in entries)
+        {
+            if (native.Link is { } link)
+                Natives[native.Name] = link;
+            if (native.Removed)
+                Removed.Add(native.Name);
+        }
+    }
+}
+
 internal sealed class LinkedObjects
 {
-    sealed class Linked(MilestoneLink link, object? target = null)
+    sealed class Linked(MilestoneLink link, object? target)
     {
         internal readonly MilestoneLink Link = link;
         internal object? Target = target;
@@ -26,15 +51,36 @@ internal sealed class LinkedObjects
 
     readonly Dictionary<object, Linked> objects = new(ByIdentity.Instance);
     readonly Dictionary<string, Linked> natives = new(StringComparer.Ordinal);
-    readonly HashSet<string> removed = new(StringComparer.Ordinal);
+    HashSet<string> removed = new(StringComparer.Ordinal);
 
     internal IObjectVisibility? Visibility { get; set; }
 
-    internal void Link(object target, MilestoneLink link) => objects[target] = new Linked(link, target);
+    internal void Follow(MilestoneLinks links)
+    {
+        Follow(objects, links.Objects, target => target);
+        Follow(natives, links.Natives, _ => null);
+        removed = links.Removed;
+    }
 
-    internal void LinkNative(string name, MilestoneLink link) => natives[name] = new Linked(link);
-
-    internal void MarkRemoved(string name) => removed.Add(name);
+    void Follow<TKey>(
+        Dictionary<TKey, Linked> followed,
+        Dictionary<TKey, MilestoneLink> links,
+        Func<TKey, object?> targetOf
+    )
+        where TKey : class
+    {
+        foreach (var gone in followed.Where(pair => !links.ContainsKey(pair.Key)).ToArray())
+        {
+            if (gone.Value.Hidden)
+                Show(gone.Value);
+            followed.Remove(gone.Key);
+        }
+        foreach (var pair in links)
+            if (!followed.TryGetValue(pair.Key, out var before))
+                followed.Add(pair.Key, new Linked(pair.Value, targetOf(pair.Key)));
+            else if (!MilestoneLink.Same(before.Link, pair.Value))
+                followed[pair.Key] = new Linked(pair.Value, before.Target) { Hidden = before.Hidden };
+    }
 
     internal bool AccountsFor(string missing, INativeObjectScene? nativeObjects, IMilestoneScene? milestones) =>
         removed.Contains(missing)
@@ -101,19 +147,6 @@ internal sealed class LinkedObjects
         if (linked.Hidden)
             Show(linked);
         linked.Target = target;
-    }
-
-    internal void Release()
-    {
-        foreach (var linked in objects.Values)
-            if (linked.Hidden)
-                Show(linked);
-        foreach (var linked in natives.Values)
-            if (linked.Hidden)
-                Show(linked);
-        objects.Clear();
-        natives.Clear();
-        removed.Clear();
     }
 
     void Show(Linked linked)

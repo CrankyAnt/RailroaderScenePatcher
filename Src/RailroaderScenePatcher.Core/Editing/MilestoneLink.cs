@@ -78,6 +78,8 @@ public sealed class MilestoneLink
                 + (Replaces == null ? "" : ", in place of native object " + Replaces),
         };
 
+    internal static bool IsIn(JObject item) => (item["relationships"] as JObject)?[Member] != null;
+
     internal static bool Same(MilestoneLink? a, MilestoneLink? b) =>
         a?.Source == b?.Source && a?.Moment == b?.Moment && a?.Phase == b?.Phase && a?.Replaces == b?.Replaces;
 

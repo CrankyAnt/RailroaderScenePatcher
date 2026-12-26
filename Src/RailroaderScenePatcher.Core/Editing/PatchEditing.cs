@@ -1573,7 +1573,9 @@ public sealed class PatchEditingSession : IPlacementEditor, IModificationReadout
         this.storage = storage ?? throw new ArgumentNullException(nameof(storage));
         this.scenePatchFileKey = scenePatchFileKey ?? "";
         scene = engine.Scene;
-        engine.UseEdited(new EditedModifications(this.scenePatchFileKey, AppliedOverEdits));
+        engine.UseEdited(
+            new EditedModifications(this.scenePatchFileKey, () => scenePatchFile, id => NotAppliedOf(id) == null)
+        );
         versionRecovery = new PatchFileVersionAndRecovery(engine, storage, this.scenePatchFileKey);
         imports = new PatchImportCoordinator(engine, this.scenePatchFileKey, versionRecovery);
         dependency = new PatcherDependency(storage, patcherId);
@@ -1801,17 +1803,7 @@ public sealed class PatchEditingSession : IPlacementEditor, IModificationReadout
     internal Refusal? ActivityRefusal(TargetIdentity target) =>
         Resolve(target) is { } resolved ? scene.ActivityRefusal(resolved) : null;
 
-    public object? Resolve(TargetIdentity target)
-    {
-        try
-        {
-            return engine.ResolveUnique(target);
-        }
-        catch (InvalidOperationException)
-        {
-            return null;
-        }
-    }
+    public object? Resolve(TargetIdentity target) => engine.ResolveOrNull(target);
 
     internal PatchEngine Engine => engine;
 
@@ -2048,12 +2040,13 @@ public sealed class PatchEditingSession : IPlacementEditor, IModificationReadout
         || scenePatchFile != null
             && Blocked == null
             && scenePatchFile.Items.Any(m =>
-                RecordsFollowingPlacement(m) || HasLink(m) || MayTargetPad(m["target"] as JObject) || BindsPads(m)
+                RecordsFollowingPlacement(m)
+                || MilestoneLink.IsIn(m)
+                || MayTargetPad(m["target"] as JObject)
+                || BindsPads(m)
             );
 
     static bool BindsPads(JObject item) => item[ModObjects.PartTrackLocationsMember] != null;
-
-    static bool HasLink(JObject item) => (item["relationships"] as JObject)?[MilestoneLink.Member] != null;
 
     static bool RecordsFollowingPlacement(JObject item) =>
         (item["placement"] as JObject)?["mode"] is { Type: JTokenType.String } mode
@@ -2616,13 +2609,6 @@ public sealed class PatchEditingSession : IPlacementEditor, IModificationReadout
         && (edit.Overrides(scenePatchFileKey) || !EntriesAt(identity).Any(item => PlacesInstead(item, identity)))
             ? edit
             : null;
-
-    IEnumerable<JObject> AppliedOverEdits() =>
-        scenePatchFile?.Items.Where(item =>
-            (item["placement"] as JObject)?[OverriddenEdit.Member] != null
-            && NotAppliedOf(ScenePatchFile.Key(item)) == null
-        )
-        ?? Enumerable.Empty<JObject>();
 
     string? TakeOverBlock(EditorToolsEdit edit) =>
         engine.EditorTools is not { } tools ? ManagedObject.NotManaged
@@ -4756,7 +4742,7 @@ public sealed class PatchEditingSession : IPlacementEditor, IModificationReadout
                     InspectionProblemKind.Modification,
                     FailureLabels.Of(failure.Kind) + ". " + ScenePatchFile.WithoutFinalPeriod(failure.Reason) + "."
                 );
-            else if (RecordsFollowingPlacement(item) || HasLink(item))
+            else if (RecordsFollowingPlacement(item) || MilestoneLink.IsIn(item))
             {
                 PatchEngine.Modification parsed;
                 try
@@ -4797,7 +4783,7 @@ public sealed class PatchEditingSession : IPlacementEditor, IModificationReadout
                 at(identity)
                 && linked.Modification.State.Link is { } link
                 && engine.LinkProblem(link) is { } reason
-                && !own.Any(item => HasLink(item) && Targets(item, identity))
+                && !own.Any(item => MilestoneLink.IsIn(item) && Targets(item, identity))
             )
                 Add(
                     InspectionProblemKind.MilestoneLink,
