@@ -142,6 +142,7 @@ internal sealed class PatcherBehaviour : MonoBehaviour, IDisposable
         nextDefinitionCheck,
         nextReloadCheck,
         nextTrackUpdate,
+        nextLinkUpdate,
         comparedAt,
         nextFileVersionCheck,
         outstandingUntil;
@@ -995,6 +996,8 @@ internal sealed class PatcherBehaviour : MonoBehaviour, IDisposable
         if (prepared is not { } parts)
             return;
         earlyRepairsFinished = true;
+        if (!inMapEditor)
+            parts.Runtime.HideUntilLinked(new HiddenMembers());
         if (terrainWorld != null)
         {
             try
@@ -1704,6 +1707,11 @@ internal sealed class PatcherBehaviour : MonoBehaviour, IDisposable
             return;
         GroupWorld.Tick();
         GroupWorld.ReportCulling();
+        if (Time.unscaledTime >= nextLinkUpdate)
+        {
+            nextLinkUpdate = Time.unscaledTime + 0.25f;
+            prepared.Runtime.UpdateLinkedObjects();
+        }
         var focused = Application.isFocused;
         if (focused && !applicationFocused)
             fileCheckAfterFocus = true;
@@ -2454,7 +2462,10 @@ internal sealed class PatcherBehaviour : MonoBehaviour, IDisposable
     {
         EditorToolsAccess.Remove();
         if (prepared != null)
+        {
+            prepared.Runtime.SuspendLinkedObjects();
             prepared.Engine.EditorTools = null;
+        }
         presentation?.Dispose();
         presentation = null;
         attachedMapEditor = null;
@@ -2564,6 +2575,7 @@ internal sealed class PatcherBehaviour : MonoBehaviour, IDisposable
             router.Release();
         inputRouter = null;
         collaborators?.Interaction.Release();
+        prepared?.Runtime.ReleaseLinkedObjects();
         prepared?.Capabilities.Dispose();
         groundMasks?.Dispose();
         groundMasks = null;

@@ -140,6 +140,7 @@ public interface ITrackPoseScene
     bool HasNode(string node);
     TrackPose TrackPose(FollowAnchor anchor);
     TrackLocation? TrackAt(double[] position);
+    SegmentBuild? BuildOf(string segment);
 }
 
 internal static class QuaternionMath

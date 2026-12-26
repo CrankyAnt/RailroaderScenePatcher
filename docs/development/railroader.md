@@ -25,6 +25,7 @@ Applies to Railroader 0.6.3.
 - `TryGetLocationFromGamePoint` skips segments in disabled track groups.
 - Only the Map Editor's `TrackAnchorReposer` reapplies `TrackRelativePosition` after node changes.
 - Track edits never clear the `TrackSpan.Length` points cache.
+- Enabling a track group raises no `OnConstructionStateChanged` for segments without build phases. `TrackSegment.ConstructionState` means nothing while `GroupEnabled` is false.
 - `MapEditor.Save` writes no `circuitSets`.
 - `CurveMeshBuilderBase.Generate` destroys every `meshContainer` child, scene-saved ones too.
 - `TrackCurveMeshBuilder` regenerates on culling events while rendererless and visible or within band 1. Past the end of its track that throws, and the objects after it miss their culling event. An empty `_renderers` array stops the rebuild; null doesn't.
@@ -43,6 +44,7 @@ Applies to Railroader 0.6.3.
 - `PropInstance` loads its model within band 2 or while occupied, root `DontSave`.
 - `Pile.RebuildCollider` destroys the old collider object, not its mesh.
 - Within band 1, `Pile` and `LogPond` draw without renderers; only `Pile` adds a collider.
+- `LanternController` and `NightLightController` keep writing `Light.enabled`, never `Light.color`.
 - `NightLightController.Awake` records the current intensity as full brightness.
 - `WorldTransformer` shifts every `WorldTransformerTarget`, so nested targets move twice.
 

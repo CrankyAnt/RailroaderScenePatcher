@@ -83,4 +83,6 @@ class FakeTrackPoses : ITrackPoseScene, IContinuousTrack
             : DefaultPose ?? throw new InvalidOperationException("Track anchor " + anchor + " is missing");
 
     public virtual TrackLocation? TrackAt(double[] position) => Lookup?.Invoke(position);
+
+    public SegmentBuild? BuildOf(string segment) => null;
 }

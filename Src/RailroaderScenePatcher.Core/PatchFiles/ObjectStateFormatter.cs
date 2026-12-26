@@ -161,5 +161,7 @@ internal static class ObjectStateFormatter
             var from = ReferenceReadout.Segments(before?.Segments, stored);
             Add("Construction segments", from, ReferenceReadout.Segments(segments, stored));
         }
+        if (state.Link is { } link && Differs(was => MilestoneLink.Same(was.Link, link)))
+            Add("Milestone link", before?.Link?.Display ?? "none", link.Display);
     }
 }

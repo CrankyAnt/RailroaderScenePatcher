@@ -38,6 +38,7 @@ internal static class ModValues
         Compare(ModValue.PadLength, state => state.PadLength, (a, b) => a == b);
         Compare(ModValue.BellSound, state => state.CrossingBell, (a, b) => a == b);
         Compare(ModValue.ConstructionSegments, state => state.Segments, ConstructionSegments.Same);
+        Compare(ModValue.MilestoneLink, state => state.Link, MilestoneLink.Same);
         Compare(ModValue.StarterTrackLocation, state => state.Starter?.Track, MarkerBinding.Same);
         Compare(ModValue.StartDerailed, state => state.Starter?.Wreck, (a, b) => a == b);
         foreach (

@@ -361,6 +361,7 @@ internal sealed class PatchImportCoordinator(
         ["crossingCoverage"] = "crossing coverage",
         [CrossingBellChoice.Member] = "bell sound",
         ["constructionSegments"] = "construction segments",
+        [MilestoneLink.Member] = "milestone link",
     };
 
     static ImportChange Change(string key, JObject? before, JObject? after)

@@ -1285,6 +1285,7 @@ public enum InspectionProblemKind
     StarterCut,
     FollowAnchor,
     PadGeometry,
+    MilestoneLink,
     Modification,
 }
 

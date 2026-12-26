@@ -43,4 +43,9 @@ sealed class FakeTrackScene : Scene, ITrackPoseScene
     }
 
     public TrackLocation? TrackAt(double[] position) => null;
+
+    public readonly Dictionary<string, SegmentBuild> Builds = new Dictionary<string, SegmentBuild>();
+
+    public SegmentBuild? BuildOf(string segment) =>
+        Builds.TryGetValue(segment, out var build) ? build : (SegmentBuild?)null;
 }

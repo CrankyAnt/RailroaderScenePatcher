@@ -258,6 +258,21 @@ public sealed class PatchRuntime
     LoadedScenePatchFile? editedFile;
     readonly HashSet<object> detached = new(ByIdentity.Instance);
 
+    LinkedObjects? linkedObjects;
+    bool linksSuspended;
+
+    public void HideUntilLinked(IObjectVisibility visibility) => linkedObjects ??= new LinkedObjects(visibility);
+
+    public void UpdateLinkedObjects()
+    {
+        if (linkedObjects != null && !linksSuspended && engine.SceneTracks is { HasTrackGraph: true } tracks)
+            linkedObjects.Update(tracks);
+    }
+
+    public void SuspendLinkedObjects() => linksSuspended = true;
+
+    public void ReleaseLinkedObjects() => linkedObjects?.Release();
+
     public PatchRuntime(PatchEngine engine, IPatchDiagnostics diagnostics, string patcherVersion, string gameVersion)
     {
         this.engine = engine ?? throw new ArgumentNullException(nameof(engine));
@@ -312,6 +327,7 @@ public sealed class PatchRuntime
             logOnce: true,
             layered
         );
+        ReleaseLinkedObjects();
         engine.ResetUnderlying(mods);
         editedFile = null;
         var scenePatchFiles = new List<LoadedScenePatchFile>();
@@ -342,6 +358,7 @@ public sealed class PatchRuntime
             if (mod.EditTarget)
                 engine.UseEdited(new EditedModifications(mod.Source.Identifier, () => Applied(scenePatchFile.Result)));
             ObserveOffTrack(scenePatchFile.Result);
+            ObserveLinks(scenePatchFile.Result, mod.Source);
             try
             {
                 ReportResult(scenePatchFile.Result, mod.Source);
@@ -361,6 +378,8 @@ public sealed class PatchRuntime
                     "Couldn't show a scene patch failure report: " + PatcherLog.Reason(e);
             }
         }
+        linksSuspended = false;
+        UpdateLinkedObjects();
         if (notices != null)
             ObserveOverlap(scenePatchFiles, notices, requirements ?? DeclaredBy(mods));
         return scenePatchFiles;
@@ -402,6 +421,20 @@ public sealed class PatchRuntime
             )
                 detached.Add(target);
         }
+    }
+
+    void ObserveLinks(ScenePatchFileResult result, PatchSource source)
+    {
+        if (linkedObjects == null)
+            return;
+        foreach (var item in result.Outcomes)
+            if (
+                item.Value is { Applied: true, ResolvedTarget: { } target }
+                && result.Modifications?[item.Key] is JObject entry
+                && entry["relationships"]?[MilestoneLink.Member] != null
+                && PatchEngine.Parse(entry, source.Identifier, item.Key).State.Link is { } link
+            )
+                linkedObjects.Link(target, link);
     }
 
     public bool SettlesOffTrack(object marker) => detached.Contains(marker);

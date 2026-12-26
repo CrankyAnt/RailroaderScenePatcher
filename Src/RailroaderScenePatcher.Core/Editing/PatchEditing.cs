@@ -1686,6 +1686,8 @@ public sealed class PatchEditingSession : IPlacementEditor, IModificationReadout
                     minimum = Max(minimum, CrossingCoverageScene.RequiredVersion);
                 if (rels?["constructionSegments"] != null)
                     minimum = Max(minimum, ConstructionSegmentRule.RequiredVersion);
+                if (rels?[MilestoneLink.Member] != null)
+                    minimum = Max(minimum, MilestoneLink.RequiredVersion);
                 if (item[ReplacementMarkerIds.Member] != null)
                     minimum = Max(minimum, ReplacementMarkerIds.RequiredVersion);
                 if (item["starterPlacement"] != null)
@@ -2034,15 +2036,18 @@ public sealed class PatchEditingSession : IPlacementEditor, IModificationReadout
     public bool HasTrackUpdates =>
         engine.UnderlyingTrackUsers.Count != 0
         || engine.UnderlyingFollowers.Any()
+        || engine.UnderlyingLinks.Count != 0
         || padFaults.Length != 0
         || scene.WaitingForTrack.Count != 0
         || scenePatchFile != null
             && Blocked == null
             && scenePatchFile.Items.Any(m =>
-                RecordsFollowingPlacement(m) || MayTargetPad(m["target"] as JObject) || BindsPads(m)
+                RecordsFollowingPlacement(m) || HasLink(m) || MayTargetPad(m["target"] as JObject) || BindsPads(m)
             );
 
     static bool BindsPads(JObject item) => item[ModObjects.PartTrackLocationsMember] != null;
+
+    static bool HasLink(JObject item) => (item["relationships"] as JObject)?[MilestoneLink.Member] != null;
 
     static bool RecordsFollowingPlacement(JObject item) =>
         (item["placement"] as JObject)?["mode"] is { Type: JTokenType.String } mode
@@ -4745,7 +4750,7 @@ public sealed class PatchEditingSession : IPlacementEditor, IModificationReadout
                     InspectionProblemKind.Modification,
                     FailureLabels.Of(failure.Kind) + ". " + ScenePatchFile.WithoutFinalPeriod(failure.Reason) + "."
                 );
-            else if (RecordsFollowingPlacement(item))
+            else if (RecordsFollowingPlacement(item) || HasLink(item))
             {
                 PatchEngine.Modification parsed;
                 try
@@ -4758,6 +4763,11 @@ public sealed class PatchEditingSession : IPlacementEditor, IModificationReadout
                 }
                 if (Lost(parsed.State.Following) is { } reason && !Replaced(parsed))
                     Add(InspectionProblemKind.FollowAnchor, "This mod's placement can't follow its track: " + reason);
+                if (parsed.State.Link is { } link && engine.LinkProblem(link) is { } unlinked)
+                    Add(
+                        InspectionProblemKind.MilestoneLink,
+                        "This mod's milestone link has no effect, so the object always shows: " + unlinked
+                    );
             }
         }
         foreach (var follower in engine.UnderlyingFollowers)
@@ -4772,6 +4782,24 @@ public sealed class PatchEditingSession : IPlacementEditor, IModificationReadout
                     InspectionProblemKind.FollowAnchor,
                     "The placement from " + follower.Supplier.DisplayName + " can't follow its track: " + reason,
                     follower.Supplier
+                );
+        }
+        foreach (var linked in engine.UnderlyingLinks)
+        {
+            var identity = linked.Modification.Identity;
+            if (
+                at(identity)
+                && linked.Modification.State.Link is { } link
+                && engine.LinkProblem(link) is { } reason
+                && !own.Any(item => HasLink(item) && Targets(item, identity))
+            )
+                Add(
+                    InspectionProblemKind.MilestoneLink,
+                    "The milestone link from "
+                        + linked.Supplier.DisplayName
+                        + " has no effect, so the object always shows: "
+                        + reason,
+                    linked.Supplier
                 );
         }
         foreach (var pad in padFaults)
