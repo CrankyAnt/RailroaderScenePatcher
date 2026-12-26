@@ -62,6 +62,7 @@ static class ListedProblemTests
     public static void Run()
     {
         AFollowerIsListedWhileItsAnchorIsOffTheTrack();
+        MilestonesThatCannotBeReadHideNoLostAnchor();
         EveryRepairClearsALostAnchor();
         ASavedFollowerKeepsItsLastPlace();
         AnObjectOfTheMapKeepsItsSettingsWithoutItsTrack();
@@ -113,6 +114,18 @@ static class ListedProblemTests
         underlying
             ? new LayeredMap(scene, Item(Box, Follow(anchor)), Doc())
             : new LayeredMap(scene, null, Item(Box, Follow(anchor)));
+
+    static void MilestonesThatCannotBeReadHideNoLostAnchor()
+    {
+        var (name, anchor, lose, _) = Anchors[0];
+        var (scene, _) = Scene();
+        var map = Following(scene, anchor, underlying: true);
+        scene.MilestonesUnavailable = true;
+        var stamp = map.Session.ProblemStamp();
+        lose(scene);
+        map.Session.ReconcileFollowingAndPads();
+        Assert(map.Session.ProblemStamp() != stamp, name + " is noticed without the milestones");
+    }
 
     static void AFollowerIsListedWhileItsAnchorIsOffTheTrack()
     {

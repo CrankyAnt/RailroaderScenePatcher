@@ -16,7 +16,6 @@ internal enum TrackPickPurpose
     MarkerBinding,
     ConstructionBinding,
     MilestoneLink,
-    NativeLink,
 }
 
 public enum SelectionKind

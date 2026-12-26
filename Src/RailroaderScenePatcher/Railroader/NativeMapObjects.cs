@@ -42,16 +42,17 @@ internal sealed class NativeMapObjects : INativeObjectScene
     readonly Dictionary<string, MapObjectActivation> found = new(StringComparer.Ordinal);
     readonly Dictionary<string, Transform?> lastWhenMissed = new(StringComparer.Ordinal);
 
-    public IReadOnlyList<(string Name, string Kind)> Linkable =>
-        hasMapObjects && MapObjects() is { } objects ? ReadLinkable(objects) : Array.Empty<(string, string)>();
-
     public string? Selected => hasMapObjects && hasSelection ? ReadSelected() : null;
 
     public bool HasObject(string name) =>
         !hasMapObjects || MapObjects() is not { } objects || objects.ContainsKey(name);
 
     public bool HasLinkable(string name) =>
-        !hasMapObjects || MapObjects() is not { } objects || IsLinkable(objects, name);
+        !hasMapObjects || MapObjects() is not { } objects || KindIn(objects, name) != null;
+
+    public string? KindOf(string name) => hasMapObjects && MapObjects() is { } objects ? KindIn(objects, name) : null;
+
+    public bool IsDisabled(string name) => hasMapObjects && MapObjects() is { } objects && ReadDisabled(objects, name);
 
     public object? Find(string name)
     {
@@ -65,7 +66,7 @@ internal sealed class NativeMapObjects : INativeObjectScene
         if (found.TryGetValue(name, out var known) && known != null && known.Key == name)
             return known.gameObject;
         var root = MapObjectManager.Shared?.Root;
-        if (root == null || MapObjects() is not { } objects || !IsLinkable(objects, name))
+        if (root == null || MapObjects() is not { } objects || KindIn(objects, name) == null)
         {
             lastWhenMissed.Remove(name);
             return null;
@@ -95,17 +96,12 @@ internal sealed class NativeMapObjects : INativeObjectScene
     }
 
     [MethodImpl(MethodImplOptions.NoInlining)]
-    static bool IsLinkable(IReadOnlyDictionary<string, MapObjectDTO> objects, string name) =>
-        objects.TryGetValue(name, out var data) && KindOf(data) != null;
+    static string? KindIn(IReadOnlyDictionary<string, MapObjectDTO> objects, string name) =>
+        objects.TryGetValue(name, out var data) ? KindOf(data) : null;
 
     [MethodImpl(MethodImplOptions.NoInlining)]
-    static (string, string)[] ReadLinkable(IReadOnlyDictionary<string, MapObjectDTO> objects) =>
-        objects
-            .Select(pair => (pair.Key, Kind: KindOf(pair.Value)))
-            .Where(native => native.Kind != null)
-            .Select(native => (native.Key, native.Kind ?? ""))
-            .OrderBy(native => native.Key, StringComparer.OrdinalIgnoreCase)
-            .ToArray();
+    static bool ReadDisabled(IReadOnlyDictionary<string, MapObjectDTO> objects, string name) =>
+        objects.TryGetValue(name, out var data) && data.Enabled == false;
 
     [MethodImpl(MethodImplOptions.NoInlining)]
     static string? ReadSelected()

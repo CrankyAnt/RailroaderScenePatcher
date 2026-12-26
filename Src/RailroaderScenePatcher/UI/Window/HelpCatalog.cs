@@ -29,6 +29,9 @@ internal static class HelpCatalog
         internal string[][] Terms = Array.Empty<string[]>();
     }
 
+    const string TrackAppears =
+        " Track appears is the moment when the milestone adds the track to the map, before construction begins.";
+
     internal static readonly Dictionary<HelpRegion, HelpText> Regions = new Dictionary<HelpRegion, HelpText>
     {
         [HelpRegion.Window] = new HelpText
@@ -80,7 +83,13 @@ internal static class HelpCatalog
                 new[]
                 {
                     "Milestones",
-                    "Click Milestones to link Map Editor Props and structures to milestones, and repair delivery milestones with a missing object.",
+                    "Click Milestones to list the milestones, their linked objects, and the objects they unlock. The button is red when a milestone has a problem. Click Outliner to return to the scene objects.",
+                },
+                new[]
+                {
+                    "Props & structures",
+                    "To edit the milestone link of a Prop or structure, select it in the Map Editor, click Milestones, and then click Edit link."
+                        + TrackAppears,
                 },
                 new[] { "Markers", "* changed, + added, × refused or not applied, ! detected problem." },
                 new[]
@@ -168,7 +177,8 @@ internal static class HelpCatalog
                 new[]
                 {
                     "Milestone link",
-                    "Select a track segment and a moment, or a delivery milestone. Players see the object from that moment on.",
+                    "Select a milestone, a track segment, and a moment. Players see the object from that moment on."
+                        + TrackAppears,
                 },
             },
             GuideLabel = "Connections guide",

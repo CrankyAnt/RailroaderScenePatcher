@@ -300,34 +300,41 @@ internal sealed class PatcherBehaviour : MonoBehaviour, IDisposable
                 BeginNumericEdit: BeginNumericWorldEdit
             )
         );
+        var milestoneLinks = new MilestoneLinkPanel(
+            ui,
+            () => attachment,
+            SubmitEdit,
+            () => BeginSelection(SelectionKind.TrackSegment, Selected, trackPurpose: TrackPickPurpose.MilestoneLink),
+            NativeTrackPoses.SegmentsAt
+        );
         var milestones = new MilestonesPanel(
             ui,
             () => attachment,
             () => inventory,
             feedback,
+            milestoneLinks,
             (
                 OpenBlock: () => Guided.Enabled ? "Finish or exit the guided task first." : WindowLock.Reason,
                 EditBlock: () => EmptyFileCleanup.CleanupCommandBlock(),
                 PickBlock: () => Interaction.Selection == null ? "World selection is unavailable." : null,
                 Open: OpenMilestones,
-                Close: () =>
+                CancelPick: () =>
                 {
-                    if (Milestones.Draft.Picking && Interaction.Selection?.Pending != null)
+                    if (MilestoneLinks.Picking && Interaction.Selection?.Pending != null)
                         CancelSelection();
-                    Milestones.Close();
                 },
-                BeginPick: () =>
-                    BeginSelection(SelectionKind.TrackSegment, null, trackPurpose: TrackPickPurpose.NativeLink),
                 BeginEdit: BeginEdit,
                 Queue: QueueRun,
                 EditEntry: (entry, place, action, change, result, completed) =>
                     Edit(place, action, change, completed: completed, result: result, entry: entry),
                 Edited: OwnChange,
-                Select: entry =>
+                OpenInOutliner: entry =>
                 {
+                    Outliner.RevealNextSelection();
                     SelectEntry(entry);
                     Inspector.ActiveTab = InspectorTab.Connections;
-                }
+                },
+                RevealRow: () => Outliner.RevealMilestoneRow()
             )
         );
         var outliner = new OutlinerPanel(
@@ -480,13 +487,6 @@ internal sealed class PatcherBehaviour : MonoBehaviour, IDisposable
                     Guided.Start(kind);
                 }
             )
-        );
-        var milestoneLinks = new MilestoneLinkPanel(
-            ui,
-            () => attachment,
-            SubmitEdit,
-            () => BeginSelection(SelectionKind.TrackSegment, Selected, trackPurpose: TrackPickPurpose.MilestoneLink),
-            NativeTrackPoses.SegmentsAt
         );
         var guided = new GuidedTaskPanel(
             ui,
@@ -2798,8 +2798,7 @@ internal sealed class PatcherBehaviour : MonoBehaviour, IDisposable
             }
             selection.Begin(kind, origin, origin == null && kind == SelectionKind.SceneObject, excluded, purpose);
             CrossingConnections.Choosing = coveragePick;
-            MilestoneLinks.Draft.Picking = trackPurpose == TrackPickPurpose.MilestoneLink;
-            Milestones.Draft.Picking = trackPurpose == TrackPickPurpose.NativeLink;
+            MilestoneLinks.Picking = trackPurpose == TrackPickPurpose.MilestoneLink;
             selectionProblem = null;
             if (selection.Pending?.InspectOnly == false)
                 BeginWorldEditAction();
@@ -3025,7 +3024,7 @@ internal sealed class PatcherBehaviour : MonoBehaviour, IDisposable
             var picked = selection.Confirmed;
             CrossingConnections.HandleConfirmedPick(picked);
             var fillsBinding = false;
-            if (MilestoneLinks.Draft.TakePick(picked) || Milestones.Draft.TakePick(picked))
+            if (MilestoneLinks.TakePick(picked))
                 selection.Consume();
             else if (
                 !snapping

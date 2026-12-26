@@ -52,7 +52,9 @@ sealed class FakeTrackScene : Scene, ITrackPoseScene, INativeObjectScene, IMiles
 
     public bool HasObject(string name) => HasLinkable(name) || Unlinkable.Contains(name);
 
-    public IReadOnlyList<(string Name, string Kind)> Linkable => Natives.Keys.Select(name => (name, "Prop")).ToArray();
+    public string? KindOf(string name) => HasLinkable(name) ? "Prop" : null;
+
+    public bool IsDisabled(string name) => false;
 
     public string? Selected => null;
 
@@ -65,8 +67,12 @@ sealed class FakeTrackScene : Scene, ITrackPoseScene, INativeObjectScene, IMiles
 
     public readonly Dictionary<string, MilestoneUnlock> Unlocks = new Dictionary<string, MilestoneUnlock>();
 
+    public bool MilestonesUnavailable;
+
     public IReadOnlyList<(string Id, string Title)> DeliveryMilestones =>
-        Unlocks.Keys.Select(id => (id, "Title " + id)).ToArray();
+        MilestonesUnavailable
+            ? throw new InvalidOperationException("The map features are unavailable")
+            : Unlocks.Keys.Select(id => (id, "Title " + id)).ToArray();
 
     public IReadOnlyList<(string Id, string Title)> ConstructionMilestones =>
         TrackMilestones.Values.Select(milestone => (milestone.Id, milestone.Title)).Distinct().ToArray();

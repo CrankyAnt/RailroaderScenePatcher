@@ -155,6 +155,7 @@
     <Publicize Include="Railroader:UI.PressInput+ActivateState" />
     <Publicize Include="Railroader:UI.PressInput+ActivateState._pressClaimed" />
     <Publicize Include="Railroader:UI.PressInput+ActivateState._startedThisFrame" />
+    <Publicize Include="Railroader:UI.Diagnostics.MessageLogWindow._autoShowPending" />
     <Publicize Include="Railroader:UI.Windows.Window.draggablePanel" />
     <Publicize Include="Railroader:UI.Windows.Window.resizer" />
     <Publicize Include="Railroader:UI.Tooltips.UITooltipController._calloutCanvasGroup" />

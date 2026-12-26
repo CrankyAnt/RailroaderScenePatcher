@@ -50,16 +50,23 @@ public sealed class BoardFacts
 
 public sealed class BoardRegistration
 {
-    public BoardRegistration(double[]? cullingCenter, IEnumerable<double[]> maskCenters, int missingMaskKeys)
+    public BoardRegistration(
+        double[]? cullingCenter,
+        IEnumerable<double[]> maskCenters,
+        int missingMaskKeys,
+        bool maskHeld
+    )
     {
         CullingCenter = cullingCenter;
         MaskCenters = Array.AsReadOnly(maskCenters.ToArray());
         MissingMaskKeys = missingMaskKeys;
+        MaskHeld = maskHeld;
     }
 
     public double[]? CullingCenter { get; }
     public IReadOnlyList<double[]> MaskCenters { get; }
     public int MissingMaskKeys { get; }
+    public bool MaskHeld { get; }
 }
 
 public sealed class BoardObservation
@@ -209,7 +216,7 @@ public sealed class LocationSigns : PlacementTargetHandler<BoardObservation>, ID
         if (registration.CullingCenter == null || Distance(registration.CullingCenter, now) > RegistrationTolerance)
             return "The culling sphere did not follow the board";
         if (
-            registration.MaskCenters.Count == 0
+            (registration.MaskCenters.Count == 0 && !registration.MaskHeld)
             || registration.MaskCenters.Any(c => Flat(c, now) > RegistrationTolerance)
         )
             return "The mask registration did not follow the board";

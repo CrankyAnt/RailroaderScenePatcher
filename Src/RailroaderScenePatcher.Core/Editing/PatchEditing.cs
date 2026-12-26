@@ -4760,9 +4760,21 @@ public sealed class PatchEditingSession : IPlacementEditor, IModificationReadout
         String.Join(
             "\n",
             ProblemsOf(scenePatchFile == null ? Array.Empty<JObject>() : scenePatchFile.Items, _ => true)
-                .Concat(Milestones.Problems().Select(native => native.Problem))
                 .Select(problem => problem.Text)
+                .Concat(MilestoneProblemTexts())
         );
+
+    string[] MilestoneProblemTexts()
+    {
+        try
+        {
+            return Milestones.Problems().Select(problem => problem.Text).ToArray();
+        }
+        catch (Exception e)
+        {
+            return new[] { PatcherLog.Reason(e, useBaseException: true) };
+        }
+    }
 
     static bool Matches(TargetIdentity? found, TargetIdentity target) =>
         TargetIdentity.SameObject(found, target)
@@ -4816,7 +4828,7 @@ public sealed class PatchEditingSession : IPlacementEditor, IModificationReadout
                     InspectionProblemKind.Modification,
                     FailureLabels.Of(failure.Kind) + ". " + ScenePatchFile.WithoutFinalPeriod(failure.Reason) + "."
                 );
-            else if (RecordsFollowingPlacement(item) || MilestoneLink.IsIn(item))
+            else if (RecordsFollowingPlacement(item))
             {
                 PatchEngine.Modification parsed;
                 try
@@ -4829,11 +4841,6 @@ public sealed class PatchEditingSession : IPlacementEditor, IModificationReadout
                 }
                 if (Lost(parsed.State.Following) is { } reason && !Replaced(parsed))
                     Add(InspectionProblemKind.FollowAnchor, "This mod's placement can't follow its track: " + reason);
-                if (parsed.State.Link is { } link && engine.LinkProblem(link) is { } unlinked)
-                    Add(
-                        InspectionProblemKind.MilestoneLink,
-                        "This mod's milestone link has no effect, so the object always shows: " + unlinked
-                    );
             }
         }
         foreach (var follower in engine.UnderlyingFollowers)
@@ -4848,24 +4855,6 @@ public sealed class PatchEditingSession : IPlacementEditor, IModificationReadout
                     InspectionProblemKind.FollowAnchor,
                     "The placement from " + follower.Supplier.DisplayName + " can't follow its track: " + reason,
                     follower.Supplier
-                );
-        }
-        foreach (var linked in engine.UnderlyingLinks)
-        {
-            var identity = linked.Modification.Identity;
-            if (
-                at(identity)
-                && linked.Modification.State.Link is { } link
-                && engine.LinkProblem(link) is { } reason
-                && !own.Any(item => MilestoneLink.IsIn(item) && Targets(item, identity))
-            )
-                Add(
-                    InspectionProblemKind.MilestoneLink,
-                    "The milestone link from "
-                        + linked.Supplier.DisplayName
-                        + " has no effect, so the object always shows: "
-                        + reason,
-                    linked.Supplier
                 );
         }
         foreach (var pad in padFaults)

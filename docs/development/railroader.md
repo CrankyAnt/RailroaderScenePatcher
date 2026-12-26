@@ -43,6 +43,7 @@ Applies to Railroader 0.6.3.
 - `RendererCuller.Awake` disables only enabled renderers, hiding them from nested cullers.
 - Touching `CullingManager` after `MapWillUnloadEvent` recreates destroyed managers.
 - `RendererCuller` and `CircleMapMask` ignore moves after enabling.
+- `MaskComponentBase.Rebuild` registers the terrain changes of a disabled mask too. The Map Editor calls it for every mask of an object that it moves. Only `OnDisable` removes them without a replacement, and a disabled mask doesn't receive it, so switching `enabled` on and off clears them.
 - `PropInstance` loads its model within band 2 or while occupied, root `DontSave`.
 - `Pile.RebuildCollider` destroys the old collider object, not its mesh.
 - Within band 1, `Pile` and `LogPond` draw without renderers; only `Pile` adds a collider.

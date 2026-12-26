@@ -1287,6 +1287,7 @@ public enum InspectionProblemKind
     PadGeometry,
     MilestoneLink,
     RemovedMark,
+    MissingObject,
     Modification,
 }
 

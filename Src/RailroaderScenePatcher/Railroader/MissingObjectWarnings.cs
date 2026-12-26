@@ -8,12 +8,14 @@ using System.Runtime.CompilerServices;
 using Game.Progression;
 using HarmonyLib;
 using RailroaderScenePatcher.Core.Runtime;
+using UI.Diagnostics;
 
 namespace RailroaderScenePatcher.Railroader;
 
 internal static class MissingObjectWarnings
 {
     const string Id = "crankyant.scene-patcher.missing-objects";
+    static readonly bool hasAutoShow = MemberCheck.Field<MessageLogWindow>("_autoShowPending", typeof(bool));
     static HarmonyScope? harmony;
     static MethodInfo? check;
     static Func<string, bool>? accountsFor;
@@ -96,9 +98,21 @@ internal static class MissingObjectWarnings
                             + PatcherLog.Reason(e, useBaseException: true)
                     );
                 }
+            else if (hasAutoShow)
+                RestoreWithoutOpeningLog(feature, key);
             else
                 RunCheck(feature, key);
         }
+    }
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    static void RestoreWithoutOpeningLog(MapFeature feature, string key)
+    {
+        var log = MessageLogWindow.Shared;
+        var opens = log != null && log._autoShowPending;
+        RunCheck(feature, key);
+        if (log != null)
+            log._autoShowPending = opens;
     }
 
     [MethodImpl(MethodImplOptions.NoInlining)]

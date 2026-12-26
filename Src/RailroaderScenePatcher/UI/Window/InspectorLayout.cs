@@ -89,6 +89,7 @@ internal sealed class InspectorLayout(
         builtLocked,
         builtDuplicate,
         builtByPlace,
+        builtMilestones,
         builtNoEditableObjects;
     IReadOnlyList<SceneObservation>? builtEntries;
     int builtCount;
@@ -133,7 +134,11 @@ internal sealed class InspectorLayout(
             return false;
         if (builtNoEditableObjects != InventoryPresentationState.FoundNoEditableObjects(Inspected.Inventory))
             return false;
-        if (builtFilter != outlinerPanel.Filter || builtByPlace != OutlinerGrouping.ByPlace)
+        if (
+            builtMilestones != milestonesPanel.Open
+            || builtFilter != outlinerPanel.Filter
+            || builtByPlace != OutlinerGrouping.ByPlace
+        )
             return false;
         if (builtChange != Save.Change || builtProblems != Inspected.ProblemStamp())
             return false;
@@ -229,6 +234,7 @@ internal sealed class InspectorLayout(
         builtEntries = Inspected.Inventory?.Entries;
         builtCount = builtEntries?.Count ?? 0;
         builtNoEditableObjects = InventoryPresentationState.FoundNoEditableObjects(Inspected.Inventory);
+        builtMilestones = milestonesPanel.Open;
         builtFilter = outlinerPanel.Filter;
         builtByPlace = OutlinerGrouping.ByPlace;
         builtChange = Save.Change;
@@ -998,9 +1004,6 @@ internal sealed class InspectorLayout(
             );
         if (problems.Count != 0)
             guidedPanel.DrawProblemTasks(builder);
-        if (problems.Any(problem => problem.Kind == InspectionProblemKind.MilestoneLink))
-            ui.ProblemButton(builder, MilestoneLinkPanel.RepairLink, () => ActiveTab = InspectorTab.Connections)
-                .Tooltip(MilestoneLinkPanel.RepairLink, MilestoneLinkPanel.RepairLinkTip);
         markerIdPanel.DrawDuplicateIdTasks(builder);
         if (selected.Information.Count != 0)
         {
@@ -1749,7 +1752,7 @@ internal sealed class InspectorLayout(
     internal void DrawMilestoneLink(UIPanelBuilder builder, SceneObservation selected)
     {
         if (Unavailable(EditKind.MilestoneLink) == null)
-            milestoneLinkPanel.Draw(builder, selected, Inspected.Following, Save.EditBlock, CoveragePickBlock);
+            milestoneLinkPanel.Draw(builder, selected, Save.EditBlock, CoveragePickBlock);
     }
 
     void DrawPadLength(UIPanelBuilder builder)
@@ -2200,7 +2203,7 @@ internal sealed class InspectorLayout(
         ui.ActionRow(
             builder,
             filePanel.Locked || duplicatePanel.Open || World.Pending != null ? FooterActs()
-                : milestonesPanel.Open ? milestonesPanel.Acts()
+                : milestonesPanel.Open ? Array.Empty<UiAct>()
                 : guidedPanel.Enabled ? guidedPanel.Acts()
                 : FooterActs(),
             Save.WindowLock.Reason

@@ -153,7 +153,8 @@ static class MilestoneLinkTests
         HidingALinkedObjectIsNoEdit();
         EditedLinksTakeEffectAtOnce();
         ASegmentOffersTheMomentsThatItHas();
-        ALinkWithoutItsTrackIsListed();
+        OnlyTheMilestonesListALinkWithoutItsTrack();
+        EveryLinkAndMarkIsUnderItsMilestoneOrTheLastGroup();
         ALinkOfANativeObjectWithoutEffectIsListed();
         OnlyAFileWithALinkNeedsTheNewerPatcher();
         LinksSurviveReadingEditingAndSaving();
@@ -476,7 +477,27 @@ static class MilestoneLinkTests
             JObject.Parse(json)
         );
 
-    static void ALinkWithoutItsTrackIsListed()
+    static IReadOnlyList<MilestoneGroup> Groups(LayeredMap map)
+    {
+        var groups = map.Session.Milestones.Groups();
+        string[] Texts(IEnumerable<InspectionProblem> problems) =>
+            problems.Select(problem => problem.Text).Distinct().OrderBy(text => text, StringComparer.Ordinal).ToArray();
+        var listed = Texts(groups.SelectMany(group => group.Objects).SelectMany(found => found.Problems));
+        var checkedAlone = Texts(map.Session.Milestones.Problems());
+        Assert(
+            listed.SequenceEqual(checkedAlone),
+            "The groups list "
+                + String.Join(" | ", listed)
+                + ", and the problems alone are "
+                + String.Join(" | ", checkedAlone)
+        );
+        return groups;
+    }
+
+    static MilestoneObject[] Faulty(LayeredMap map) =>
+        Groups(map).SelectMany(group => group.Objects).Where(found => found.Problems.Count != 0).ToArray();
+
+    static void OnlyTheMilestonesListALinkWithoutItsTrack()
     {
         foreach (var underlying in new[] { false, true })
         foreach (
@@ -499,12 +520,17 @@ static class MilestoneLinkTests
             scene.Unlocks["M1"] = Unlock(false);
             var file = Doc(Item("a", link));
             var map = underlying ? new LayeredMap(scene, file, Doc()) : new LayeredMap(scene, null, file);
-            ListedProblemTests.Lists(
-                map,
-                P,
-                listed ? InspectionProblemKind.MilestoneLink : null,
-                link + (underlying ? ", underlying" : ""),
-                listed && underlying ? LayeredMap.Underlying : null
+            var when = link + (underlying ? ", underlying" : "");
+            ListedProblemTests.Lists(map, P, null, when);
+            var faulty = Faulty(map).Where(found => found.Native == null).ToArray();
+            Assert(
+                faulty.Length == (listed ? 1 : 0)
+                    && faulty.All(found =>
+                        TargetIdentity.SameObject(found.Target, P)
+                        && found.Problems.Single() is { Kind: InspectionProblemKind.MilestoneLink } problem
+                        && problem.Supplier?.Identifier == (underlying ? LayeredMap.Underlying : null)
+                    ),
+                when + ": " + String.Join(" | ", faulty.SelectMany(found => found.Problems))
             );
         }
     }
@@ -534,15 +560,19 @@ static class MilestoneLinkTests
             scene.Unlocks["M1"] = Unlock(false);
             var file = DocWith("", Natives((name, link)));
             var map = underlying ? new LayeredMap(scene, file, Doc()) : new LayeredMap(scene, null, file);
-            var problems = map.Session.Milestones.Problems();
+            var faulty = Faulty(map).Where(found => found.State != UnlockedState.Missing).ToArray();
             Assert(
-                problems.Count == (listed ? 1 : 0)
-                    && problems.All(found =>
-                        found.Name == name
-                        && found.Problem.Kind == InspectionProblemKind.MilestoneLink
-                        && found.Problem.Supplier?.Identifier == (underlying ? LayeredMap.Underlying : null)
+                faulty.Length == (listed ? 1 : 0)
+                    && faulty.All(found =>
+                        found.Native == name
+                        && found.Problems.Single() is { Kind: InspectionProblemKind.MilestoneLink } problem
+                        && problem.Supplier?.Identifier == (underlying ? LayeredMap.Underlying : null)
                     ),
-                name + " " + link + (underlying ? ", underlying: " : ": ") + String.Join(" | ", problems)
+                name
+                    + " "
+                    + link
+                    + (underlying ? ", underlying: " : ": ")
+                    + String.Join(" | ", faulty.SelectMany(found => found.Problems))
             );
         }
     }
@@ -804,10 +834,15 @@ static class MilestoneLinkTests
             scene.Unlocks["M1"] = Unlock(false);
             var file = DocWith(items, natives);
             var map = underlying ? new LayeredMap(scene, file, Doc()) : new LayeredMap(scene, null, file);
-            var unlocked = map.Session.Milestones.UnlockedBy("M1");
+            var unlocked = Groups(map)
+                .Single(group => group.Id == "M1")
+                .Objects.Where(found => found.State != null)
+                .ToArray();
             Assert(
-                unlocked.Select(found => found.Name).SequenceEqual(Unlocked)
+                unlocked.Select(found => found.Native).SequenceEqual(Unlocked)
                     && unlocked[0].State == state
+                    && unlocked[0].Problems.Any(problem => problem.Kind == InspectionProblemKind.MissingObject)
+                        == (state == UnlockedState.Missing)
                     && unlocked[0].Marked == (marked && !underlying)
                     && unlocked[1].State == UnlockedState.InMap,
                 what + (underlying ? ", underlying: " : ": ") + unlocked[0].State
@@ -830,10 +865,53 @@ static class MilestoneLinkTests
             }
         )
             Assert(
-                InMapEditor(Built, null, DocWith("", natives)).Map.Session.Milestones.Problems().Count
-                    == (listed ? 1 : 0),
+                Faulty(InMapEditor(Built, null, DocWith("", natives)).Map)
+                    .Count(found => found.State != UnlockedState.Missing) == (listed ? 1 : 0),
                 natives
             );
+    }
+
+    static void EveryLinkAndMarkIsUnderItsMilestoneOrTheLastGroup()
+    {
+        foreach (
+            var (natives, items, name, expected) in new (string, string, string?, string?[])[]
+            {
+                (Natives(("n", Wood)), "", "n", new[] { "C1" }),
+                (Natives(("n", Delivered)), "", "n", new[] { "M1" }),
+                (Natives(("n", Replacement)), "", "n", new[] { "M1" }),
+                (Natives(("kept", Wood)), "", "kept", new[] { "C1", "M1" }),
+                (Natives(("n", Wood.Replace("S1", "S2"))), "", "n", new string?[] { null }),
+                (Natives(("n", Wood.Replace("S1", "gone"))), "", "n", new string?[] { null }),
+                (Natives(("n", Delivered.Replace("M1", "M2"))), "", "n", new string?[] { null }),
+                (Removed, "", "old", new[] { "M1" }),
+                (Removed.Replace("old", "other"), "", "other", new string?[] { null }),
+                ("\"nativeObjects\":{\"kept\":{\"active\":false}},", "", "kept", new[] { "M1" }),
+                ("\"nativeObjects\":{\"n\":{\"active\":false}},", "", "n", new string?[] { null }),
+                ("", Item("a", Wood), null, new[] { "C1" }),
+                ("", Item("a", Delivered), null, new[] { "M1" }),
+                ("", Item("a", Wood.Replace("S1", "gone")), null, new string?[] { null }),
+            }
+        )
+        {
+            var (scene, _) = UnderlyingModTests.BoxScene();
+            scene.Natives["n"] = null;
+            scene.Unlinkable.UnionWith(Unlinkable);
+            scene.Builds["S1"] = scene.Builds["S2"] = NotNull(Built);
+            scene.TrackMilestones["S1"] = new TrackMilestone("C1", "C", true);
+            scene.Unlocks["M1"] = Unlock(false);
+            var groups = Groups(new LayeredMap(scene, null, DocWith(items, natives)));
+            Assert(
+                groups
+                    .Where(group =>
+                        group.Objects.Any(found =>
+                            found.Native == name && (name != null || TargetIdentity.SameObject(found.Target, P))
+                        )
+                    )
+                    .Select(group => group.Id)
+                    .SequenceEqual(expected),
+                natives + items + ": " + String.Join(", ", groups.Select(group => group.Name))
+            );
+        }
     }
 
     static void ImportNeverDropsUnsavedNativeEntries()

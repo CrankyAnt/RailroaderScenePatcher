@@ -6,6 +6,7 @@ using System.Linq;
 using System.Text.RegularExpressions;
 using Newtonsoft.Json.Linq;
 using RailroaderScenePatcher.Core.Runtime;
+using RailroaderScenePatcher.Core.Scene;
 
 namespace RailroaderScenePatcher.Core.Editing;
 
@@ -48,10 +49,11 @@ public interface IMilestoneScene
 
 public interface INativeObjectScene
 {
-    IReadOnlyList<(string Name, string Kind)> Linkable { get; }
     string? Selected { get; }
     bool HasObject(string name);
     bool HasLinkable(string name);
+    string? KindOf(string name);
+    bool IsDisabled(string name);
     object? Find(string name);
 }
 
@@ -121,12 +123,34 @@ public enum UnlockedState
     Removed,
 }
 
-public readonly struct UnlockedObject(string name, UnlockedState state, bool marked, LinkedObject? replacement)
+public sealed class MilestoneObject(string? native, TargetIdentity? target, string? kind)
 {
+    public string? Native { get; } = native;
+    public TargetIdentity? Target { get; } = target;
+    public string? Kind { get; } = kind;
+    public LinkedObject? Link { get; internal set; }
+    public bool LinkedHere { get; internal set; }
+    public UnlockedState? State { get; internal set; }
+    public LinkedObject? Replacement { get; internal set; }
+    public bool Marked { get; internal set; }
+    public bool Unreadable { get; internal set; }
+    public bool Disabled { get; internal set; }
+    public IReadOnlyList<InspectionProblem> Problems { get; internal set; } = Array.Empty<InspectionProblem>();
+
+    public bool SetByThisMod => Link is { Supplier: null } || Marked || Unreadable;
+
+    public bool Same(MilestoneObject other) =>
+        Native == other.Native && (Native != null || TargetIdentity.SameObject(Target, other.Target));
+}
+
+public sealed class MilestoneGroup(string? id, string name, bool constructs, IReadOnlyList<MilestoneObject> objects)
+{
+    public string? Id { get; } = id;
     public string Name { get; } = name;
-    public UnlockedState State { get; } = state;
-    public bool Marked { get; } = marked;
-    public LinkedObject? Replacement { get; } = replacement;
+    public bool Constructs { get; } = constructs;
+    public IReadOnlyList<MilestoneObject> Objects { get; } = objects;
+
+    public static string LabelOf(bool constructs, string name) => (constructs ? "Construction: " : "Delivery: ") + name;
 }
 
 internal readonly struct LinkState(bool reached, string? problem = null)

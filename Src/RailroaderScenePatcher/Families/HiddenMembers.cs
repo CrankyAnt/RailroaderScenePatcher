@@ -6,8 +6,10 @@ using System.Linq;
 using BezierCurveMesh;
 using Game;
 using Helpers;
+using Map.Runtime.MaskComponents;
 using RailroaderScenePatcher.Core.Runtime;
 using RailroaderScenePatcher.Core.Scene;
+using RailroaderScenePatcher.Railroader;
 using Scenery;
 using UnityEngine;
 
@@ -25,6 +27,7 @@ internal sealed class HiddenMembers(bool drawingOnly = false) : IObjectVisibilit
     static readonly List<Component> found = new();
     readonly Dictionary<GameObject, HashSet<Component>> hidden = new();
     readonly HashSet<GameObject> growing = new();
+    readonly HashSet<MaskComponentBase> masks = new();
 
     internal bool Hides(GameObject root) => hidden.ContainsKey(root);
 
@@ -48,7 +51,7 @@ internal sealed class HiddenMembers(bool drawingOnly = false) : IObjectVisibilit
         foreach (var component in members.Where(component => component == null || Separate(component)).ToArray())
         {
             members.Remove(component);
-            Release(component);
+            Forget(component);
         }
         var changed = false;
         root.GetComponentsInChildren(true, found);
@@ -71,6 +74,8 @@ internal sealed class HiddenMembers(bool drawingOnly = false) : IObjectVisibilit
                 continue;
             members.Add(component);
             changed |= component is Collider;
+            if (component is MaskComponentBase mask)
+                masks.Add(mask);
         }
         found.Clear();
         if (changed)
@@ -84,7 +89,7 @@ internal sealed class HiddenMembers(bool drawingOnly = false) : IObjectVisibilit
         hidden.Remove(root);
         growing.Remove(root);
         foreach (var component in members)
-            Release(component);
+            Forget(component);
         Physics.SyncTransforms();
     }
 
@@ -92,6 +97,19 @@ internal sealed class HiddenMembers(bool drawingOnly = false) : IObjectVisibilit
     {
         foreach (var root in growing)
             Hide(root);
+        foreach (var mask in masks)
+            if (mask != null && !mask.enabled && TerrainMaskAccess.Registered(mask))
+            {
+                mask.enabled = true;
+                mask.enabled = false;
+            }
+    }
+
+    void Forget(Component component)
+    {
+        if (component is MaskComponentBase mask)
+            masks.Remove(mask);
+        Release(component);
     }
 
     static void Release(Component component)
@@ -125,10 +143,9 @@ internal sealed class HiddenMembers(bool drawingOnly = false) : IObjectVisibilit
         }
     }
 
-    static bool Draws(Component component) => component is Renderer or Light or Canvas or BulkScenery;
+    static bool Draws(Component component) =>
+        component is Renderer or Light or Canvas or BulkScenery or MaskComponentBase;
 
     static bool Shows(Behaviour behaviour) =>
-        Draws(behaviour)
-        || SceneObjectRules.HoldsGroundMask(new[] { behaviour.GetType().FullName })
-        || behaviour.GetType().FullName == InteractiveBindings.PickableToggle;
+        Draws(behaviour) || behaviour.GetType().FullName == InteractiveBindings.PickableToggle;
 }
