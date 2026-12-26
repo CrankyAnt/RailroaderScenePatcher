@@ -379,7 +379,7 @@ internal sealed class PreservingJson
             Member = name =>
                 name == "sourceMap" ? SceneTargetMap
                 : name == "modifications" ? Modifications
-                : name == NativeLink.Section ? NativeObjects
+                : name == NativeEntry.Section ? NativeObjects
                 : Unknown,
         };
     }
@@ -620,14 +620,14 @@ public sealed class ScenePatchFile : ScenePatchFileReading
                     );
                 }
             }
-            foreach (var native in loaded.NativeLinks)
+            foreach (var native in loaded.NativeEntries)
                 if (native.Error is { } error)
                     loaded.diagnostics.Add(
                         ScenePatchFileDiagnostic.Create(
                             json,
                             native.Source.Path,
                             WithoutFinalPeriod(error),
-                            "\"nativeObjects\": { \"<map object name>\": { \"milestoneLink\": { ... } } }. Keep any content that needs a newer patcher",
+                            "\"nativeObjects\": { \"<map object name>\": { \"milestoneLink\": { ... } } }, or \"removed\": true instead of the link. Keep any content that needs a newer patcher",
                             native.Source
                         )
                     );
@@ -822,9 +822,9 @@ public sealed class ScenePatchFile : ScenePatchFileReading
         get { return Modifications.PropertyValues().OfType<JObject>(); }
     }
 
-    internal int NativeObjectCount => (Root[NativeLink.Section] as JObject)?.Count ?? 0;
+    internal int NativeObjectCount => (Root[NativeEntry.Section] as JObject)?.Count ?? 0;
 
-    internal IReadOnlyList<NativeLink> NativeLinks => PatchEngine.ParseNativeLinks(Root);
+    internal IReadOnlyList<NativeEntry> NativeEntries => PatchEngine.ParseNativeEntries(Root);
 
     internal static string Key(JObject item) =>
         KeyOrNull(item) ?? throw new InvalidOperationException("The modification isn't in the scene patch file");

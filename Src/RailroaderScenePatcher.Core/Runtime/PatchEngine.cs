@@ -528,7 +528,7 @@ public sealed class ScenePatchFileResult
     public string? EarlyRouteUnavailable { get; internal set; }
     public string? NotApplicable { get; internal set; }
     internal JObject? Modifications { get; set; }
-    internal IReadOnlyList<NativeLink> NativeLinks { get; set; } = Array.Empty<NativeLink>();
+    internal IReadOnlyList<NativeEntry> NativeEntries { get; set; } = Array.Empty<NativeEntry>();
 
     public ModificationEntry? EntryOf(string id) =>
         Modifications?[id] is JObject content ? new ModificationEntry(id, content) : null;
@@ -881,7 +881,7 @@ public sealed class PatchEngine
                 result.Error = "Placement capability is incompatible";
                 return result;
             }
-            result.NativeLinks = scenePatchFile.NativeLinks;
+            result.NativeEntries = scenePatchFile.NativeEntries;
             var groupedMarkerConflicts = markerConflicts != null;
             if (markerConflicts == null && early == null && AdditionalMarkerClaimSources != null)
                 markerConflicts = OtherMarkerIdClaims(scenePatchFileKey)
@@ -1875,7 +1875,7 @@ public sealed class PatchEngine
 
     internal void AddUnderlying(PatchSource supplier, ScenePatchFileResult result)
     {
-        foreach (var native in result.NativeLinks)
+        foreach (var native in result.NativeEntries)
             if (native.Link is { } link)
                 underlyingNativeLinks[native.Name] = (supplier, link);
         foreach (var outcome in result.Outcomes)
@@ -2065,13 +2065,15 @@ public sealed class PatchEngine
         SceneTracks is { HasTrackGraph: true } tracks ? TrackLocationRule.Problem(tracks, following.Anchor) : null;
 
     internal string? LinkProblem(MilestoneLink link) =>
-        SceneTracks is { HasTrackGraph: true } tracks ? link.Problem(tracks.BuildOf(link.Segment)) : null;
+        SceneTracks is { HasTrackGraph: true } tracks ? link.In(tracks, Milestones).Problem : null;
 
     internal string? NativeLinkProblem(string name, MilestoneLink link) =>
         NativeObjects?.Lacks(name) == true ? "the map has no Prop or structure named " + name + "." : LinkProblem(link);
 
     internal INativeObjectScene? NativeObjects =>
         scene as INativeObjectScene ?? (scene as SceneCapabilities)?.NativeObjects;
+
+    internal IMilestoneScene? Milestones => scene as IMilestoneScene ?? (scene as SceneCapabilities)?.Milestones;
 
     internal ITrackPoseScene? SceneTracks => scene as ITrackPoseScene ?? (scene as SceneCapabilities)?.Tracks;
 
@@ -3443,33 +3445,40 @@ public sealed class PatchEngine
         return ConstructionSegments.Of(segments);
     }
 
-    internal static IReadOnlyList<NativeLink> ParseNativeLinks(JObject root) =>
-        root[NativeLink.Section] switch
+    internal static IReadOnlyList<NativeEntry> ParseNativeEntries(JObject root) =>
+        root[NativeEntry.Section] switch
         {
-            null => Array.Empty<NativeLink>(),
-            JObject objects => objects.Properties().Select(ParseNativeLink).ToArray(),
+            null => Array.Empty<NativeEntry>(),
+            JObject objects => objects.Properties().Select(ParseNativeEntry).ToArray(),
             var other => new[]
             {
-                new NativeLink("", other, null, "Set nativeObjects to a JSON object keyed by map object name."),
+                new NativeEntry("", other, error: "Set nativeObjects to a JSON object keyed by map object name."),
             },
         };
 
-    static NativeLink ParseNativeLink(JProperty entry)
+    static NativeEntry ParseNativeEntry(JProperty entry)
     {
         try
         {
-            if (entry.Value is not JObject value || value[MilestoneLink.Member] is not { } link)
-                throw Invalid("Set the entry to an object with a milestoneLink.");
+            if (entry.Value is not JObject { Count: > 0 } value)
+                throw Invalid("Set the entry to an object with a milestoneLink or removed.");
             RequireSchema(value, ScenePatchSchema.NativeObject, "Unsupported content");
-            return new NativeLink(entry.Name, entry, ParseLink(link));
+            var removed = value[NativeEntry.RemovedMember];
+            if (removed is not (null or JValue { Value: true }))
+                throw Invalid("Set removed to true, or leave it out.");
+            return new NativeEntry(
+                entry.Name,
+                entry,
+                value[MilestoneLink.Member] is { } link ? ParseLink(link) : null,
+                removed != null
+            );
         }
         catch (InvalidOperationException e)
         {
-            return new NativeLink(
+            return new NativeEntry(
                 entry.Name,
                 entry,
-                null,
-                "The milestone link of native object " + entry.Name + " has no effect. " + e.Message
+                error: "The entry of native object " + entry.Name + " has no effect. " + e.Message
             );
         }
     }
@@ -3480,17 +3489,20 @@ public sealed class PatchEngine
             throw Invalid(InvalidRelationship + "milestoneLink must be an object that names a moment.");
         string Text(string name) =>
             RequiredText(value, name) ?? throw Invalid(InvalidRelationship + "milestoneLink must name a " + name + ".");
-        MilestoneLink Of(IReadOnlyList<string> allowed, Func<string, MilestoneLink> link)
+        MilestoneLink Of(IReadOnlyList<string> allowed, Func<MilestoneLink> link)
         {
             RequireSchema(value, allowed, UnsupportedRelationship);
-            return link(Text("segment"));
+            return link();
         }
         return moment switch
         {
-            "trackAppears" => Of(ScenePatchSchema.SegmentLink, MilestoneLink.TrackAppears),
-            "fullyBuilt" => Of(ScenePatchSchema.SegmentLink, MilestoneLink.FullyBuilt),
-            "buildPhase" => Of(ScenePatchSchema.MilestoneLink, segment =>
-                MilestoneLink.BuildPhase(segment, Text("phase"))
+            "trackAppears" => Of(ScenePatchSchema.SegmentLink, () => MilestoneLink.TrackAppears(Text("segment"))),
+            "fullyBuilt" => Of(ScenePatchSchema.SegmentLink, () => MilestoneLink.FullyBuilt(Text("segment"))),
+            "buildPhase" => Of(ScenePatchSchema.PhaseLink, () =>
+                MilestoneLink.BuildPhase(Text("segment"), Text("phase"))
+            ),
+            "completed" => Of(ScenePatchSchema.CompletionLink, () =>
+                MilestoneLink.Completed(Text("milestone"), value["replaces"] == null ? null : Text("replaces"))
             ),
             _ => throw Unsupported(UnsupportedRelationship + ": this patcher version has no moment \"" + moment + "\""),
         };

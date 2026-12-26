@@ -258,20 +258,23 @@ public sealed class PatchRuntime
     LoadedScenePatchFile? editedFile;
     readonly HashSet<object> detached = new(ByIdentity.Instance);
 
-    LinkedObjects? linkedObjects;
+    readonly LinkedObjects linkedObjects = new();
     bool linksSuspended;
 
-    public void HideUntilLinked(IObjectVisibility visibility) => linkedObjects ??= new LinkedObjects(visibility);
+    public void HideUntilLinked(IObjectVisibility visibility) => linkedObjects.Visibility ??= visibility;
 
     public void UpdateLinkedObjects()
     {
-        if (linkedObjects != null && !linksSuspended && engine.SceneTracks is { HasTrackGraph: true } tracks)
-            linkedObjects.Update(tracks, engine.NativeObjects);
+        if (!linksSuspended && engine.SceneTracks is { HasTrackGraph: true } tracks)
+            linkedObjects.Update(tracks, engine.NativeObjects, engine.Milestones);
     }
+
+    public bool AccountsForMissing(string nativeObject) =>
+        linkedObjects.AccountsFor(nativeObject, engine.NativeObjects, engine.Milestones);
 
     public void SuspendLinkedObjects() => linksSuspended = true;
 
-    public void ReleaseLinkedObjects() => linkedObjects?.Release();
+    public void ReleaseLinkedObjects() => linkedObjects.Release();
 
     public PatchRuntime(PatchEngine engine, IPatchDiagnostics diagnostics, string patcherVersion, string gameVersion)
     {
@@ -425,8 +428,6 @@ public sealed class PatchRuntime
 
     void ObserveLinks(ScenePatchFileResult result, PatchSource source)
     {
-        if (linkedObjects == null)
-            return;
         foreach (var item in result.Outcomes)
             if (
                 item.Value is { Applied: true, ResolvedTarget: { } target }
@@ -435,9 +436,13 @@ public sealed class PatchRuntime
                 && PatchEngine.Parse(entry, source.Identifier, item.Key).State.Link is { } link
             )
                 linkedObjects.Link(target, link);
-        foreach (var native in result.NativeLinks)
+        foreach (var native in result.NativeEntries)
+        {
             if (native.Link is { } link)
                 linkedObjects.LinkNative(native.Name, link);
+            if (native.Removed)
+                linkedObjects.MarkRemoved(native.Name);
+        }
     }
 
     public bool SettlesOffTrack(object marker) => detached.Contains(marker);
@@ -639,12 +644,12 @@ public sealed class PatchRuntime
                         withoutReport: item.Value.ErrorWithoutReport
                     )
                 );
-        foreach (var native in result.NativeLinks)
+        foreach (var native in result.NativeEntries)
             if (native.Error is { } error)
                 Deliver(() =>
                     Report(
                         source,
-                        NativeLink.Section + "/" + native.Name,
+                        NativeEntry.Section + "/" + native.Name,
                         null,
                         error,
                         FailureCause.InvalidDefinition,

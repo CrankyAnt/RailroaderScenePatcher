@@ -598,7 +598,7 @@ public sealed class PatchEditingSession : IPlacementEditor, IModificationReadout
 
     static bool HasContent(JToken? root) =>
         (root as JObject)?["modifications"] is JObject { Count: > 0 }
-        || (root as JObject)?[NativeLink.Section] is JObject { Count: > 0 };
+        || (root as JObject)?[NativeEntry.Section] is JObject { Count: > 0 };
 
     static bool HasContent(string? text)
     {
@@ -4840,7 +4840,7 @@ public sealed class PatchEditingSession : IPlacementEditor, IModificationReadout
                     )
                 );
         }
-        var own = Blocked == null && scenePatchFile != null ? scenePatchFile.NativeLinks : Array.Empty<NativeLink>();
+        var own = Blocked == null && scenePatchFile != null ? scenePatchFile.NativeEntries : Array.Empty<NativeEntry>();
         foreach (var native in own)
             if (native.Link is { } link)
                 Check(native.Name, link, "This mod's milestone link", null);

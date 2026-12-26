@@ -7,7 +7,7 @@ using RailroaderScenePatcher.Core.Editing;
 using RailroaderScenePatcher.Core.PatchFiles;
 using RailroaderScenePatcher.Core.Runtime;
 
-sealed class FakeTrackScene : Scene, ITrackPoseScene, INativeObjectScene
+sealed class FakeTrackScene : Scene, ITrackPoseScene, INativeObjectScene, IMilestoneScene
 {
     public Func<object, TargetIdentity, bool>? Live;
     public override bool HasLiveness => true;
@@ -54,4 +54,9 @@ sealed class FakeTrackScene : Scene, ITrackPoseScene, INativeObjectScene
 
     public SegmentBuild? BuildOf(string segment) =>
         Builds.TryGetValue(segment, out var build) ? build : (SegmentBuild?)null;
+
+    public readonly Dictionary<string, MilestoneUnlock> Unlocks = new Dictionary<string, MilestoneUnlock>();
+
+    public MilestoneUnlock? UnlockOf(string deliveryMilestone) =>
+        Unlocks.TryGetValue(deliveryMilestone, out var unlock) ? unlock : (MilestoneUnlock?)null;
 }

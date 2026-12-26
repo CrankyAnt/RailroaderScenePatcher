@@ -46,6 +46,7 @@ Applies to Railroader 0.6.3.
 - Within band 1, `Pile` and `LogPond` draw without renderers; only `Pile` adds a collider.
 - `LanternController` and `NightLightController` keep writing `Light.enabled`, never `Light.color`.
 - `NightLightController.Awake` records the current intensity as full brightness.
+- `MapFeatureManager` checks the map object names of every feature on each load, unlocked or not, before `OnWorldLoad` runs. It checks a feature again when it switches. For a name that the map lacks it adds a warning to the **Log** window, which then opens even if the warning is removed.
 - `MapObjectActivation` sets the root's activity from the map feature and, with a track anchor, the track group. A group is enabled when its milestone starts.
 - The Map Editor destroys and spawns a native object under the same name for many edits. `MapObjectManager.Objects` keeps the loaded data there; `ObjectsEditor.Objects` holds the edited data.
 - `WorldTransformer` shifts every `WorldTransformerTarget`, so nested targets move twice.

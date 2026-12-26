@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: MIT
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using RailroaderScenePatcher.Core.Editing;
 
 namespace RailroaderScenePatcher.Core.Runtime;
@@ -13,7 +14,7 @@ public interface IObjectVisibility
     void Refresh();
 }
 
-internal sealed class LinkedObjects(IObjectVisibility visibility)
+internal sealed class LinkedObjects
 {
     sealed class Linked(MilestoneLink link, object? target = null)
     {
@@ -25,22 +26,42 @@ internal sealed class LinkedObjects(IObjectVisibility visibility)
 
     readonly Dictionary<object, Linked> objects = new(ByIdentity.Instance);
     readonly Dictionary<string, Linked> natives = new(StringComparer.Ordinal);
+    readonly HashSet<string> removed = new(StringComparer.Ordinal);
+
+    internal IObjectVisibility? Visibility { get; set; }
 
     internal void Link(object target, MilestoneLink link) => objects[target] = new Linked(link, target);
 
     internal void LinkNative(string name, MilestoneLink link) => natives[name] = new Linked(link);
 
-    internal void Update(ITrackPoseScene tracks, INativeObjectScene? nativeObjects)
+    internal void MarkRemoved(string name) => removed.Add(name);
+
+    internal bool AccountsFor(string missing, INativeObjectScene? nativeObjects, IMilestoneScene? milestones) =>
+        removed.Contains(missing)
+        || objects.Values.Any(linked => linked.Link.TakesPlaceOf(missing, milestones))
+        || natives.Any(pair =>
+            pair.Value.Link.TakesPlaceOf(missing, milestones) && nativeObjects?.Lacks(pair.Key) == false
+        );
+
+    internal void Update(ITrackPoseScene tracks, INativeObjectScene? nativeObjects, IMilestoneScene? milestones)
     {
+        if (Visibility is not { } visibility)
+            return;
         foreach (var linked in objects.Values)
-            Update(linked, tracks);
+            Update(visibility, linked, tracks, milestones);
         if (nativeObjects != null)
             foreach (var pair in natives)
-                Update(pair.Value, tracks, () => nativeObjects.Find(pair.Key));
+                Update(visibility, pair.Value, tracks, milestones, () => nativeObjects.Find(pair.Key));
         visibility.Refresh();
     }
 
-    void Update(Linked linked, ITrackPoseScene tracks, Func<object?>? find = null)
+    void Update(
+        IObjectVisibility visibility,
+        Linked linked,
+        ITrackPoseScene tracks,
+        IMilestoneScene? milestones,
+        Func<object?>? find = null
+    )
     {
         if (linked.Failed)
             return;
@@ -50,7 +71,7 @@ internal sealed class LinkedObjects(IObjectVisibility visibility)
                 Retarget(linked, find());
             if (linked.Target is not { } target)
                 return;
-            var hidden = !linked.Link.Shows(tracks.BuildOf(linked.Link.Segment));
+            var hidden = !linked.Link.In(tracks, milestones).Shows;
             if (hidden == linked.Hidden)
                 return;
             if (hidden)
@@ -92,6 +113,7 @@ internal sealed class LinkedObjects(IObjectVisibility visibility)
                 Show(linked);
         objects.Clear();
         natives.Clear();
+        removed.Clear();
     }
 
     void Show(Linked linked)
@@ -101,7 +123,7 @@ internal sealed class LinkedObjects(IObjectVisibility visibility)
             return;
         try
         {
-            visibility.Show(target);
+            Visibility?.Show(target);
         }
         catch (Exception e)
         {

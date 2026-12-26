@@ -915,6 +915,7 @@ internal sealed class PatcherBehaviour : MonoBehaviour, IDisposable
             Resolved = target => TargetKeyCache.Of(target),
             ModObjectWorld = modObjects,
             NativeObjects = new NativeMapObjects(),
+            Milestones = new NativeMilestones(),
         };
         var early = new FamilyRegistrationContext(capabilities, trackPlaced)
         {
@@ -964,6 +965,8 @@ internal sealed class PatcherBehaviour : MonoBehaviour, IDisposable
 
     internal bool SettledByModification(Track.TrackMarker marker) =>
         prepared is { } parts && parts.Runtime.SettlesOffTrack(marker.gameObject);
+
+    internal bool AccountsForMissing(string nativeObject) => prepared?.Runtime.AccountsForMissing(nativeObject) == true;
 
     internal int BeforeNewGameStart()
     {
