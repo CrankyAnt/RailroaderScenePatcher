@@ -2078,7 +2078,9 @@ public sealed class PatchEngine
         SceneTracks is { HasTrackGraph: true } tracks ? link.In(tracks, Milestones).Problem : null;
 
     internal string? NativeLinkProblem(string name, MilestoneLink link) =>
-        NativeObjects?.Lacks(name) == true ? "the map has no Prop or structure named " + name + "." : LinkProblem(link);
+        NativeObjects?.HasLinkable(name) == false
+            ? "the map has no Prop or structure named " + name + "."
+            : LinkProblem(link);
 
     internal INativeObjectScene? NativeObjects =>
         scene as INativeObjectScene ?? (scene as SceneCapabilities)?.NativeObjects;
@@ -3497,7 +3499,7 @@ public sealed class PatchEngine
             return new NativeEntry(
                 entry.Name,
                 entry,
-                error: "The entry of native object " + entry.Name + " has no effect. " + e.Message
+                error: "The entry of Map Editor object " + entry.Name + " has no effect. " + e.Message
             );
         }
     }

@@ -306,13 +306,13 @@ internal sealed class PatcherBehaviour : MonoBehaviour, IDisposable
             () => inventory,
             feedback,
             (
-                OpenBlock: () => Guided.Enabled ? "Finish or leave the guided task first." : WindowLock.Reason,
+                OpenBlock: () => Guided.Enabled ? "Finish or exit the guided task first." : WindowLock.Reason,
                 EditBlock: () => EmptyFileCleanup.CleanupCommandBlock(),
                 PickBlock: () => Interaction.Selection == null ? "World selection is unavailable." : null,
                 Open: OpenMilestones,
                 Close: () =>
                 {
-                    if (Milestones.Track.Picking && Interaction.Selection?.Pending != null)
+                    if (Milestones.Draft.Picking && Interaction.Selection?.Pending != null)
                         CancelSelection();
                     Milestones.Close();
                 },
@@ -320,6 +320,8 @@ internal sealed class PatcherBehaviour : MonoBehaviour, IDisposable
                     BeginSelection(SelectionKind.TrackSegment, null, trackPurpose: TrackPickPurpose.NativeLink),
                 BeginEdit: BeginEdit,
                 Queue: QueueRun,
+                EditEntry: (entry, place, action, change, result, completed) =>
+                    Edit(place, action, change, completed: completed, result: result, entry: entry),
                 Edited: OwnChange,
                 Select: entry =>
                 {
@@ -433,7 +435,8 @@ internal sealed class PatcherBehaviour : MonoBehaviour, IDisposable
                 ShowTab: tab => Inspector.ActiveTab = tab,
                 ChoiceBlock: () => Inspector.ChoiceBlock,
                 PickBlock: () => Inspector.CoveragePickBlock,
-                DrawBell: builder => Inspector.DrawCrossingBell(builder)
+                DrawBell: builder => Inspector.DrawCrossingBell(builder),
+                DrawMilestoneLink: (builder, crossing) => Inspector.DrawMilestoneLink(builder, crossing)
             ),
             interaction,
             (
@@ -1574,10 +1577,10 @@ internal sealed class PatcherBehaviour : MonoBehaviour, IDisposable
         inventory?.CancelFreshnessCheck();
     }
 
-    void RefreshAfterEdit(EditDrafts? drafts, FeedbackPlace? placementPlace = null)
+    void RefreshAfterEdit(EditDrafts? drafts, FeedbackPlace? placementPlace = null, SceneObservation? entry = null)
     {
         refreshFrame = Time.frameCount + 2;
-        refreshTarget = Selected;
+        refreshTarget = entry ?? Selected;
         pendingEditDrafts = drafts;
         placementFeedbackPlace = placementPlace;
         Requests.WaitForRefresh();
@@ -2795,8 +2798,8 @@ internal sealed class PatcherBehaviour : MonoBehaviour, IDisposable
             }
             selection.Begin(kind, origin, origin == null && kind == SelectionKind.SceneObject, excluded, purpose);
             CrossingConnections.Choosing = coveragePick;
-            MilestoneLinks.Track.Picking = trackPurpose == TrackPickPurpose.MilestoneLink;
-            Milestones.Track.Picking = trackPurpose == TrackPickPurpose.NativeLink;
+            MilestoneLinks.Draft.Picking = trackPurpose == TrackPickPurpose.MilestoneLink;
+            Milestones.Draft.Picking = trackPurpose == TrackPickPurpose.NativeLink;
             selectionProblem = null;
             if (selection.Pending?.InspectOnly == false)
                 BeginWorldEditAction();
@@ -3022,7 +3025,7 @@ internal sealed class PatcherBehaviour : MonoBehaviour, IDisposable
             var picked = selection.Confirmed;
             CrossingConnections.HandleConfirmedPick(picked);
             var fillsBinding = false;
-            if (MilestoneLinks.Track.TakePick(picked) || Milestones.Track.TakePick(picked))
+            if (MilestoneLinks.Draft.TakePick(picked) || Milestones.Draft.TakePick(picked))
                 selection.Consume();
             else if (
                 !snapping
@@ -3410,7 +3413,8 @@ internal sealed class PatcherBehaviour : MonoBehaviour, IDisposable
         string[]? submitted = null,
         string? result = null,
         RequestKind kind = RequestKind.Other,
-        PlacementEffect effect = PlacementEffect.None
+        PlacementEffect effect = PlacementEffect.None,
+        SceneObservation? entry = null
     )
     {
         BeginEdit();
@@ -3421,7 +3425,8 @@ internal sealed class PatcherBehaviour : MonoBehaviour, IDisposable
             {
                 var fixedPlacement = effect == PlacementEffect.Fixes;
                 var completion = PadBindingWindow.Completion(IsPad && effect != PlacementEffect.None, action, result);
-                var target = Selected?.Identity;
+                var edited = entry ?? Selected;
+                var target = edited?.Identity;
                 Func<Outcome?>? guard = guarded && target != null ? () => attached.Session.GuardOutcome(target) : null;
                 var drafts = ReadEditDrafts(submitted);
                 var applied = feedback.Run(
@@ -3429,7 +3434,7 @@ internal sealed class PatcherBehaviour : MonoBehaviour, IDisposable
                     action,
                     null,
                     inventory,
-                    Selected,
+                    edited,
                     inspection => change(attached.Session, inspection),
                     pin,
                     completion.Text,
@@ -3441,7 +3446,7 @@ internal sealed class PatcherBehaviour : MonoBehaviour, IDisposable
                     if (consumes)
                         Interaction.Selection?.Consume();
                     OwnChange();
-                    RefreshAfterEdit(drafts, fixedPlacement ? place : null);
+                    RefreshAfterEdit(drafts, fixedPlacement ? place : null, entry);
                 }
                 completed?.Invoke(applied);
             },

@@ -3411,7 +3411,7 @@ public sealed class PatchEditingSession : IPlacementEditor, IModificationReadout
                     existing,
                     MilestoneLink.Member,
                     link == null ? null : link.ToJson(),
-                    "This mod doesn't set a milestone link for this object."
+                    "This mod sets no milestone link for this object."
                 ),
             null,
             "link-"

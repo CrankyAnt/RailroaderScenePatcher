@@ -12,7 +12,8 @@ using RailroaderScenePatcher.Core.Scene;
 static class MilestoneLinkTests
 {
     static readonly string[] Trestle =  { "rails", "ties", "bridgeWood" },
-        Unlocked =  { "old", "kept" };
+        Unlocked =  { "old", "kept" },
+        Unlinkable =  { "kept", "mask" };
     static readonly TargetIdentity P = new TargetIdentity("s", "p", "c");
 
     static SegmentBuild? Missing => null;
@@ -429,8 +430,8 @@ static class MilestoneLinkTests
         Assert(!map.Runtime.AccountsForMissing("old"), "No link or mark accounts for the missing object yet");
         map.Store.Patch = DocWith(Item("a", Complete) + "," + Item("b", Wood, path: "q"), Removed);
         Assert(map.Session.UseFileVersion(ShownFile.Version(map.Session)).Applied, "The file version is used");
-        Assert(map.Runtime.AccountsForMissing("old"), "A new mark accounts for the missing object at once");
         Hides("after changing one link, reaching another and removing the native one", box);
+        Assert(map.Runtime.AccountsForMissing("old"), "A new mark accounts for the missing object at the next update");
         map.Repeat();
         Hides("after loading the map again", box);
     }
@@ -519,6 +520,7 @@ static class MilestoneLinkTests
                 ("n", Complete, Missing, true),
                 ("n", Steel, Built, true),
                 ("gone", Complete, Built, true),
+                ("mask", Complete, Built, true),
                 ("n", Replacement, Missing, false),
                 ("n", Delivered.Replace("M1", "M2"), Missing, true),
             }
@@ -526,6 +528,7 @@ static class MilestoneLinkTests
         {
             var (scene, _) = UnderlyingModTests.BoxScene();
             scene.Natives["n"] = null;
+            scene.Unlinkable.Add("mask");
             if (build is { } known)
                 scene.Builds["S1"] = known;
             scene.Unlocks["M1"] = Unlock(false);
@@ -747,8 +750,10 @@ static class MilestoneLinkTests
                     ),
                     what + when + ": " + map.Session.ScenePatchFileText
                 );
-                if (accounted is { } expected)
-                    Assert(map.Runtime.AccountsForMissing("old") == expected, what + when + ", in effect");
+                if (accounted is not { } expected)
+                    return;
+                map.Runtime.UpdateLinkedObjects();
+                Assert(map.Runtime.AccountsForMissing("old") == expected, what + when + ", in effect");
             }
             var accountedBefore = map.Runtime.AccountsForMissing("old");
             Assert(edit(map.Session.Milestones).Applied, what);
@@ -779,6 +784,13 @@ static class MilestoneLinkTests
                 ("a mark", Removed, "", UnlockedState.Removed, true),
                 ("a native replacement", Natives(("n", Replacement)), "", UnlockedState.Replaced, false),
                 ("a missing replacement", Natives(("gone", Replacement)), "", UnlockedState.Missing, false),
+                (
+                    "a replacement that can't be linked",
+                    Natives(("mask", Replacement)),
+                    "",
+                    UnlockedState.Missing,
+                    false
+                ),
                 ("a scene object as replacement", "", Item("a", Replacement), UnlockedState.Replaced, false),
                 ("a link that replaces nothing", Natives(("n", Delivered)), "", UnlockedState.Missing, false),
                 ("a replacement of another object", Natives(("n", WrongReplacement)), "", UnlockedState.Missing, false),
@@ -787,7 +799,8 @@ static class MilestoneLinkTests
         foreach (var underlying in new[] { false, true })
         {
             var (scene, _) = UnderlyingModTests.BoxScene();
-            scene.Natives["n"] = scene.Natives["kept"] = null;
+            scene.Natives["n"] = null;
+            scene.Unlinkable.UnionWith(Unlinkable);
             scene.Unlocks["M1"] = Unlock(false);
             var file = DocWith(items, natives);
             var map = underlying ? new LayeredMap(scene, file, Doc()) : new LayeredMap(scene, null, file);

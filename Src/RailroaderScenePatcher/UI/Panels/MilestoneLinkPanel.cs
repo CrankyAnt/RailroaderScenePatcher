@@ -22,18 +22,18 @@ internal sealed class MilestoneLinkPanel(
 )
 {
     internal const string RepairLink = "Repair milestone link",
+        SetLink = "Set link",
+        NoLink = "This object has no milestone link, so it doesn't wait for a milestone.",
         OtherStates =
-            "In the Map Editor, everything is built by default. To see another state, use the game's Track window (Shift+Ctrl+T) or View.",
-        RepairLinkTip = "Open the Connections tab to choose another segment or milestone, or to clear the link.";
+            "In the Map Editor, everything is built by default. To see another state, use the game's Track window (Ctrl+Shift+T) or View.",
+        RepairLinkTip = "Open the Connections tab to select another segment or milestone, or clear the link.";
     const string ClearLink = "Clear milestone link";
     static readonly FeedbackPlace LinkPlace = new("Milestone link");
 
     object? draftOf;
     MilestoneLink? draftFrom;
-    bool? completion;
-    string? delivery;
 
-    internal SegmentMomentChoice Track { get; } = new(ui, beginPick);
+    internal LinkDraft Draft { get; } = new(ui, beginPick);
 
     void ReadDraft(object handle, MilestoneLink? current)
     {
@@ -41,9 +41,7 @@ internal sealed class MilestoneLinkPanel(
             return;
         draftOf = handle;
         draftFrom = current;
-        completion = null;
-        delivery = null;
-        Track.Clear();
+        Draft.Clear();
     }
 
     internal void Draw(
@@ -74,25 +72,28 @@ internal sealed class MilestoneLinkPanel(
             problem = current == null ? null : session.Milestones.LinkProblem(current);
             shown =
                 current == null
-                    ? "This object has no milestone link, so it doesn't wait for a milestone."
-                    : "This object shows when "
-                        + current.Describe(session.Milestones.NameOf)
-                        + "."
-                        + (session.HasMilestoneLink(identity) ? "" : " Another mod sets this link.");
+                    ? NoLink
+                    : PresentLink(
+                        "This object",
+                        current,
+                        session.Milestones,
+                        problem != null,
+                        !session.HasMilestoneLink(identity)
+                    );
             deliveries = session.Milestones.DeliveryMilestones();
             var followed =
                 following?.Anchor.Node is { } node ? segmentsAt(node)
                 : following?.Anchor.Location is { } at ? new[] { at.Segment }
                 : Array.Empty<string>();
             var linked = current is { Moment: not LinkMoment.Completed } ? current.Source : null;
-            segments = new[] { Track.Segment, linked }
+            segments = new[] { Draft.Segment, linked }
                 .OfType<string>()
                 .Concat(followed)
                 .Distinct(StringComparer.Ordinal)
                 .Select(id => (Id: id, Track: session.Milestones.LinkableSegment(id)))
                 .Select(option => (option.Id, option.Track?.Label ?? option.Id + " · missing", option.Track))
                 .ToArray();
-            chosen = Track.Segment ?? linked ?? (followed.Count == 1 ? followed[0] : null);
+            chosen = Draft.Segment ?? linked ?? (followed.Count == 1 ? followed[0] : null);
         }
         catch (Exception e)
         {
@@ -112,53 +113,31 @@ internal sealed class MilestoneLinkPanel(
                     ScenePatcherUi.Red,
                     "The link has no effect, so the object always shows: "
                         + problem
-                        + " Choose another segment, moment, or milestone, or clear the link."
+                        + " Select another segment, moment, or milestone, or clear the link."
                 )
             );
-        var completes = completion ?? current?.Moment == LinkMoment.Completed;
-        ui.TwoSegmentSwitch(
-            builder,
-            "Track segment",
-            !completes,
-            () => completion = false,
-            "Show the object from a moment in the construction of a track segment.",
-            "Delivery milestone",
-            completes,
-            () => completion = true,
-            "Show the object when the player completes a delivery milestone.",
-            compact: true
-        );
+        var completes = Draft.DrawSource(builder, current?.Moment == LinkMoment.Completed);
         var link = completes
-            ? DrawDelivery(builder, deliveries, current, problem != null, block)
-            : Track.Draw(builder, segments, chosen, current, block, pickBlock);
+            ? Draft.DrawDelivery(builder, deliveries, current, problem != null, block)
+            : Draft.DrawSegment(builder, segments, chosen, current, block, pickBlock);
         ui.ActionRow(
             builder,
             new[]
             {
-                ScenePatcherUi.Slot(
-                    "Set link",
-                    "Show the object from the chosen moment. The object stays in place.",
-                    block
-                        ?? (
-                            link == null
-                                ? completes
-                                    ? "Choose a delivery milestone first."
-                                    : "Choose a track segment and a moment first."
-                                : MilestoneLink.Same(link, current)
-                                    ? "The object already has this milestone link."
-                                    : null
-                        ),
+                SetAct(
+                    block ?? (completes && link == null ? "Select a delivery milestone first." : null),
+                    link,
+                    current,
                     () =>
                         edit(
                             LinkPlace,
                             SupportedEdits.NameOf(EditKind.MilestoneLink),
                             SessionEdits.SetMilestoneLink(identity, link)
-                        ),
-                    SupportedEdits.NameOf(EditKind.MilestoneLink)
+                        )
                 ),
                 ScenePatcherUi.Slot(
                     "Clear link",
-                    "Clear this mod's milestone link and restore the one the object would have without this setting.",
+                    "Clear this mod's milestone link and restore the link the object would have without it.",
                     block
                         ?? EditReasons.NothingToClear(
                             session.HasMilestoneLink(identity),
@@ -180,35 +159,32 @@ internal sealed class MilestoneLinkPanel(
             Note(builder, "This object has nothing to show in the game, so a milestone link has no visible effect.");
     }
 
-    MilestoneLink? DrawDelivery(
-        UIPanelBuilder builder,
-        IReadOnlyList<(string Id, string Name)> deliveries,
-        MilestoneLink? current,
+    internal static string PresentLink(
+        string subject,
+        MilestoneLink link,
+        MilestoneEditing milestones,
         bool faulty,
-        string? block
-    )
-    {
-        if (deliveries.Count == 0)
-        {
-            ScenePatcherUi.PlainLabel(builder, "This map has no delivery milestones.");
-            return null;
-        }
-        var kept = current?.Moment == LinkMoment.Completed ? current : null;
-        var id = delivery ?? kept?.Source;
-        var chosen = deliveries.ToList().FindIndex(option => option.Id == id);
-        ui.Choice(
-            builder,
-            "Delivery milestone",
-            "The object shows when the player completes this milestone.",
-            deliveries.Select(option => option.Name),
-            chosen,
-            block,
-            index => delivery = deliveries[index].Id
+        bool otherMod
+    ) =>
+        subject
+        + (faulty ? " should show when " : " shows when ")
+        + link.Describe(milestones.NameOf)
+        + "."
+        + (otherMod ? " Another mod sets this link." : "");
+
+    internal static UiAct SetAct(string? block, MilestoneLink? link, MilestoneLink? present, Action set) =>
+        ScenePatcherUi.Slot(
+            SetLink,
+            "Show the object from the selected moment on. The object stays in place.",
+            block
+                ?? (
+                    link == null ? "Select a track segment and a moment first."
+                    : MilestoneLink.Same(link, present) ? "The object already has this milestone link."
+                    : null
+                ),
+            set,
+            SupportedEdits.NameOf(EditKind.MilestoneLink)
         );
-        return chosen < 0 ? null
-            : kept?.Source == id && !faulty ? kept
-            : MilestoneLink.Completed(deliveries[chosen].Id, null);
-    }
 
     internal static void Note(UIPanelBuilder builder, string text) =>
         ScenePatcherUi.WrappedLine(builder, "<style=Footnote>" + ScenePatcherUi.Literal(text) + "</style>");

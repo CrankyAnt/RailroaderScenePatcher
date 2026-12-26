@@ -605,10 +605,10 @@ internal sealed class OutlinerPanel(
                                     + ScenePatcherUi.Red
                                     + "><b>!</b></color> "
                                     + ScenePatcherUi.Literal(name)
-                                    + "  <alpha=#99>native object<alpha=#FF>"
+                                    + "  <alpha=#99>Map Editor<alpha=#FF>"
                             )
                             {
-                                Tooltip = name + "\n" + problem.Text + "\nClick to open Milestones.",
+                                Tooltip = name + "\n" + problem.Text + "\nSelect to open Milestones.",
                             }
                         );
                     }

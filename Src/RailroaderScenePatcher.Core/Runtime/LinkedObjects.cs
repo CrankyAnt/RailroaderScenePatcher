@@ -86,7 +86,7 @@ internal sealed class LinkedObjects
         removed.Contains(missing)
         || objects.Values.Any(linked => linked.Link.TakesPlaceOf(missing, milestones))
         || natives.Any(pair =>
-            pair.Value.Link.TakesPlaceOf(missing, milestones) && nativeObjects?.Lacks(pair.Key) == false
+            pair.Value.Link.TakesPlaceOf(missing, milestones) && nativeObjects?.HasLinkable(pair.Key) == true
         );
 
     internal void Update(ITrackPoseScene tracks, INativeObjectScene? nativeObjects, IMilestoneScene? milestones)
@@ -130,7 +130,7 @@ internal sealed class LinkedObjects
         {
             linked.Failed = true;
             PatcherLog.Warning(
-                "The patcher couldn't show an object only from when "
+                "The patcher couldn't hide an object until "
                     + linked.Link.Describe()
                     + ". The object stays visible. "
                     + PatcherLog.ReportToAuthor,

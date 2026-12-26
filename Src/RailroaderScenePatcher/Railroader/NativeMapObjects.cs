@@ -40,15 +40,18 @@ internal sealed class NativeMapObjects : INativeObjectScene
 
     static readonly Dictionary<string, bool> structures = new(StringComparer.Ordinal);
     readonly Dictionary<string, MapObjectActivation> found = new(StringComparer.Ordinal);
+    readonly Dictionary<string, Transform?> lastWhenMissed = new(StringComparer.Ordinal);
 
     public IReadOnlyList<(string Name, string Kind)> Linkable =>
         hasMapObjects && MapObjects() is { } objects ? ReadLinkable(objects) : Array.Empty<(string, string)>();
 
     public string? Selected => hasMapObjects && hasSelection ? ReadSelected() : null;
 
-    public bool Has(string name) => !hasMapObjects || MapObjects() is not { } objects || objects.ContainsKey(name);
+    public bool HasObject(string name) =>
+        !hasMapObjects || MapObjects() is not { } objects || objects.ContainsKey(name);
 
-    public bool Lacks(string name) => hasMapObjects && MapObjects() is { } objects && !HasLinkable(objects, name);
+    public bool HasLinkable(string name) =>
+        !hasMapObjects || MapObjects() is not { } objects || IsLinkable(objects, name);
 
     public object? Find(string name)
     {
@@ -62,15 +65,23 @@ internal sealed class NativeMapObjects : INativeObjectScene
         if (found.TryGetValue(name, out var known) && known != null && known.Key == name)
             return known.gameObject;
         var root = MapObjectManager.Shared?.Root;
-        if (root == null || MapObjects() is not { } objects || !HasLinkable(objects, name))
+        if (root == null || MapObjects() is not { } objects || !IsLinkable(objects, name))
+        {
+            lastWhenMissed.Remove(name);
             return null;
+        }
         var parent = root.transform;
+        var last = parent.childCount == 0 ? null : parent.GetChild(parent.childCount - 1);
+        if (lastWhenMissed.TryGetValue(name, out var before) && before == last)
+            return null;
         for (var i = 0; i < parent.childCount; i++)
             if (parent.GetChild(i).TryGetComponent<MapObjectActivation>(out var spawned) && spawned.Key == name)
             {
                 found[name] = spawned;
+                lastWhenMissed.Remove(name);
                 return spawned.gameObject;
             }
+        lastWhenMissed[name] = last;
         return null;
     }
 
@@ -84,7 +95,7 @@ internal sealed class NativeMapObjects : INativeObjectScene
     }
 
     [MethodImpl(MethodImplOptions.NoInlining)]
-    static bool HasLinkable(IReadOnlyDictionary<string, MapObjectDTO> objects, string name) =>
+    static bool IsLinkable(IReadOnlyDictionary<string, MapObjectDTO> objects, string name) =>
         objects.TryGetValue(name, out var data) && KindOf(data) != null;
 
     [MethodImpl(MethodImplOptions.NoInlining)]

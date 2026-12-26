@@ -267,18 +267,15 @@ public sealed class PatchRuntime
 
     public void UpdateLinkedObjects()
     {
-        if (linksSuspended || engine.SceneTracks is not { HasTrackGraph: true } tracks)
+        if (linksSuspended)
             return;
         FollowLinks();
-        linkedObjects.Update(tracks, engine.NativeObjects, engine.Milestones);
+        if (engine.SceneTracks is { HasTrackGraph: true } tracks)
+            linkedObjects.Update(tracks, engine.NativeObjects, engine.Milestones);
     }
 
-    public bool AccountsForMissing(string nativeObject)
-    {
-        if (!linksSuspended)
-            FollowLinks();
-        return linkedObjects.AccountsFor(nativeObject, engine.NativeObjects, engine.Milestones);
-    }
+    public bool AccountsForMissing(string nativeObject) =>
+        linkedObjects.AccountsFor(nativeObject, engine.NativeObjects, engine.Milestones);
 
     void FollowLinks()
     {

@@ -143,15 +143,6 @@ public interface ITrackPoseScene
     SegmentBuild? BuildOf(string segment);
 }
 
-public interface INativeObjectScene
-{
-    IReadOnlyList<(string Name, string Kind)> Linkable { get; }
-    string? Selected { get; }
-    bool Has(string name);
-    bool Lacks(string name);
-    object? Find(string name);
-}
-
 internal static class QuaternionMath
 {
     internal static double Length(IReadOnlyList<double> q) =>

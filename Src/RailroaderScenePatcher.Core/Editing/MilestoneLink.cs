@@ -41,9 +41,26 @@ public interface IMilestoneScene
 {
     IReadOnlyList<(string Id, string Title)> ConstructionMilestones { get; }
     IReadOnlyList<(string Id, string Title)> DeliveryMilestones { get; }
-    IReadOnlyList<string> SegmentsOf(string constructionMilestone);
+    IReadOnlyList<string> SegmentsOf(string milestone);
     MilestoneUnlock? UnlockOf(string deliveryMilestone);
     TrackMilestone? MilestoneOf(string segment);
+}
+
+public interface INativeObjectScene
+{
+    IReadOnlyList<(string Name, string Kind)> Linkable { get; }
+    string? Selected { get; }
+    bool HasObject(string name);
+    bool HasLinkable(string name);
+    object? Find(string name);
+}
+
+internal enum TrackKind
+{
+    Track,
+    Trestle,
+    SteelBridge,
+    Tunnel,
 }
 
 public sealed class LinkableSegment
@@ -51,8 +68,8 @@ public sealed class LinkableSegment
     internal LinkableSegment(string id, SegmentBuild build, TrackMilestone? milestone)
     {
         Id = id;
-        Special = Kind(build.Phases) != Track;
-        Name = id + " · " + Kind(build.Phases);
+        Kind = KindOf(build.Phases);
+        Name = id + " · " + LabelOf(Kind);
         Label = Name + " · " + (milestone?.Title ?? "always present");
         Moments = milestone switch
         {
@@ -66,19 +83,26 @@ public sealed class LinkableSegment
         };
     }
 
-    const string Track = "track";
-
     public string Id { get; }
     public string Name { get; }
     public string Label { get; }
-    internal bool Special { get; }
+    internal TrackKind Kind { get; }
     public IReadOnlyList<MilestoneLink> Moments { get; }
 
-    static string Kind(IReadOnlyList<string> phases) =>
-        phases.Contains("bridgeSteel", StringComparer.Ordinal) ? "steel bridge"
-        : phases.Contains("bridgeWood", StringComparer.Ordinal) ? "trestle"
-        : phases.Contains("blasting", StringComparer.Ordinal) ? "tunnel"
-        : Track;
+    static TrackKind KindOf(IReadOnlyList<string> phases) =>
+        phases.Contains("bridgeSteel", StringComparer.Ordinal) ? TrackKind.SteelBridge
+        : phases.Contains("bridgeWood", StringComparer.Ordinal) ? TrackKind.Trestle
+        : phases.Contains("blasting", StringComparer.Ordinal) ? TrackKind.Tunnel
+        : TrackKind.Track;
+
+    static string LabelOf(TrackKind kind) =>
+        kind switch
+        {
+            TrackKind.SteelBridge => "steel bridge",
+            TrackKind.Trestle => "trestle",
+            TrackKind.Tunnel => "tunnel",
+            _ => "track",
+        };
 }
 
 public readonly struct LinkedObject(MilestoneLink link, string? native, TargetIdentity? target, PatchSource? supplier)
@@ -153,13 +177,24 @@ public sealed class MilestoneLink
         Moment switch
         {
             LinkMoment.TrackAppears => "track segment " + Source + " appears",
-            LinkMoment.BuildPhase => "build phase " + Words(Phase) + " of track segment " + Source + " is finished",
+            LinkMoment.BuildPhase => "the " + Words(Phase) + " build phase of track segment " + Source + " finishes",
             LinkMoment.FullyBuilt => "track segment " + Source + " is fully built",
-            _ => "delivery milestone "
-                + (milestoneName?.Invoke(Source) ?? Source)
-                + " is completed"
-                + (Replaces == null ? "" : ", in place of native object " + Replaces),
+            _ => DeliveryName(milestoneName) + " completes" + (Replaces == null ? "" : ", in place of " + ReplacedName),
         };
+
+    internal string Summary(Func<string, string>? milestoneName) =>
+        Moment switch
+        {
+            LinkMoment.Completed => DeliveryName(milestoneName)
+                + (Replaces == null ? "" : " (in place of " + ReplacedName + ")"),
+            LinkMoment.FullyBuilt => "track segment " + Source + " (fully built)",
+            _ => "track segment " + Source + " (" + MomentLabel.ToLowerInvariant() + ")",
+        };
+
+    string DeliveryName(Func<string, string>? milestoneName) =>
+        "delivery milestone " + (milestoneName?.Invoke(Source) ?? Source);
+
+    string ReplacedName => "Map Editor object " + Replaces;
 
     internal JObject ToJson()
     {
@@ -199,7 +234,7 @@ public sealed class MilestoneLink
         if (build is not { } segment)
             return new LinkState(false, "track segment " + Source + " is missing.");
         if (Phase != null && !segment.Phases.Contains(Phase, StringComparer.Ordinal))
-            return new LinkState(false, "track segment " + Source + " has no build phase " + Words(Phase) + ".");
+            return new LinkState(false, "track segment " + Source + " has no " + Words(Phase) + " build phase.");
         return new LinkState(
             segment.Appeared
                 && Moment switch
@@ -220,7 +255,7 @@ public sealed class MilestoneLink
         if (Replaces != null && !unlock.Objects.Contains(Replaces, StringComparer.Ordinal))
             return new LinkState(
                 false,
-                "delivery milestone " + Source + " doesn't unlock a native object named " + Replaces + "."
+                "delivery milestone " + Source + " doesn't unlock a Map Editor object named " + Replaces + "."
             );
         return new LinkState(unlock.Completed);
     }
@@ -236,7 +271,7 @@ internal sealed class NativeEntry(
 {
     internal const string Section = "nativeObjects",
         RemovedMember = "removed",
-        Unreadable = "Set nativeObjects to a JSON object keyed by map object name.";
+        Unreadable = "Set nativeObjects to a JSON object keyed by Map Editor object name.";
 
     internal static string Key(string name) => Section + "/" + name;
 

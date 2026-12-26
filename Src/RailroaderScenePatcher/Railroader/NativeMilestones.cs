@@ -60,10 +60,10 @@ internal sealed class NativeMilestones : IMilestoneScene
         }
     }
 
-    public IReadOnlyList<string> SegmentsOf(string constructionMilestone)
+    public IReadOnlyList<string> SegmentsOf(string milestone)
     {
         MemberCheck.Require(hasMilestones, Unavailable);
-        return ReadSegments(constructionMilestone);
+        return ReadSegments(milestone);
     }
 
     public TrackMilestone? MilestoneOf(string segment)
@@ -115,19 +115,22 @@ internal sealed class NativeMilestones : IMilestoneScene
     }
 
     [MethodImpl(MethodImplOptions.NoInlining)]
-    string[] ReadSegments(string constructionMilestone)
+    string[] ReadSegments(string id)
     {
         ReadMap();
         var graph = Graph.Shared ?? throw new InvalidOperationException("The track graph is unavailable");
         var groups = milestones
-            .OfType<TrackConstructionMilestone>()
-            .Where(milestone => milestone.Identifier == constructionMilestone)
-            .SelectMany(milestone => milestone.constructTrackGroups.Concat(EnabledGroups(milestone)))
+            .Where(milestone => milestone.Identifier == id)
+            .SelectMany(milestone =>
+                milestone is TrackConstructionMilestone constructing
+                    ? constructing.constructTrackGroups.Concat(EnabledGroups(milestone))
+                    : EnabledGroups(milestone)
+            )
             .ToArray();
         return graph
             .SegmentsInGroups(groups, includeGroupDisabled: true)
             .Select(segment => segment.id)
-            .Where(segment => ReadMilestoneOf(segment)?.Id == constructionMilestone)
+            .Where(segment => ReadMilestoneOf(segment)?.Id == id)
             .ToArray();
     }
 

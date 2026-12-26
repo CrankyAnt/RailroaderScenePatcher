@@ -26,32 +26,47 @@ internal sealed class MilestonesPanel(
         Action BeginPick,
         Action BeginEdit,
         QueueRun Queue,
+        Action<SceneObservation, FeedbackPlace, string, SessionEdit, string, Action<bool>> EditEntry,
         Action Edited,
         Action<SceneObservation> Select
     ) session
 )
 {
     const string Title = "Milestones",
-        SetLink = "Set link",
         ClearLink = "Clear link",
         ChangeLink = "Change link",
         ClearMark = "Clear mark",
         MarkAsRemoved = "Mark as removed",
         LinkReplacement = "Link replacement",
-        OtherMod = " Another mod sets this link.";
-    const int ShownMatches = 20;
+        NotListed = "This object isn't in the outliner. " + WindowGuidance.ClickRefresh;
+    const int ShownMatches = 8;
     static readonly FeedbackPlace Place = new(Title, general: true);
     static readonly LogOnce failures = new();
 
-    string? milestone,
-        chosen,
-        replaces;
+    sealed class Selection(
+        string? replaces,
+        string? native = null,
+        TargetIdentity? sceneObject = null,
+        MilestoneLink? link = null,
+        bool marked = false
+    )
+    {
+        internal readonly string? Replaces = replaces,
+            Native = native;
+        internal readonly TargetIdentity? SceneObject = sceneObject;
+        internal readonly MilestoneLink? Link = link;
+        internal readonly bool Marked = marked;
+        internal bool HasObject => Native != null || SceneObject != null;
+    }
+
+    string? milestone;
+    Selection? selection;
     string search = "";
 
     internal bool Open { get; private set; }
-    internal SegmentMomentChoice Track { get; } = new(ui, session.BeginPick);
+    internal LinkDraft Draft { get; } = new(ui, session.BeginPick);
 
-    internal string? Snapshot() => Open ? SelectedNative() + "|" + Track.Segment : null;
+    internal string? Snapshot() => Open ? SelectedNative() + "|" + Draft.Segment : null;
 
     internal void Show() => Open = true;
 
@@ -61,7 +76,7 @@ internal sealed class MilestonesPanel(
     {
         Close();
         milestone = null;
-        Choose(null);
+        Choose();
     }
 
     internal void OpenAt(string native)
@@ -90,7 +105,7 @@ internal sealed class MilestonesPanel(
             var reason = PatcherLog.Reason(e, useBaseException: true);
             failures.Warning(
                 reason,
-                "The patcher couldn't check the links of native objects: "
+                "The patcher couldn't check links for Map Editor objects: "
                     + EditReasons.FullStop(reason)
                     + " "
                     + PatcherLog.ReportToAuthor
@@ -112,19 +127,57 @@ internal sealed class MilestonesPanel(
         }
     }
 
-    void Choose(string? native, string? replaced = null)
+    void Choose(Selection? chosen = null)
     {
-        chosen = native;
-        replaces = replaced;
+        selection = chosen;
         search = "";
-        Track.Clear();
+        Draft.Clear();
+    }
+
+    static Selection Of(MilestoneEditing current, string native, string? replaces = null) =>
+        new(replaces, native, link: current.NativeLinkOf(native)?.Link, marked: current.Marks(native));
+
+    LinkedObject? PresentLinkOf(MilestoneEditing current) =>
+        selection?.Native is { } native ? current.NativeLinkOf(native)
+        : selection?.SceneObject is { } target && milestone != null
+            ? current
+                .LinkedTo(milestone)
+                .Where(linked => TargetIdentity.SameObject(linked.Target, target))
+                .Select(linked => (LinkedObject?)linked)
+                .FirstOrDefault()
+        : null;
+
+    void DropChangedSelection(MilestoneEditing current)
+    {
+        if (
+            selection?.Replaces is { } replaces
+            && (
+                milestone == null
+                || current
+                    .UnlockedBy(milestone)
+                    .All(item => item.Name != replaces || item.State != UnlockedState.Missing)
+            )
+        )
+            Choose();
+        else if (
+            selection is { HasObject: true } chosen
+            && (
+                !MilestoneLink.Same(PresentLinkOf(current)?.Link, chosen.Link)
+                || chosen.Native is { } native
+                    && (
+                        current.Marks(native) != chosen.Marked
+                        || current.LinkableNatives().All(option => option.Name != native)
+                    )
+            )
+        )
+            Choose(chosen.Replaces is { } missing ? new Selection(missing) : null);
     }
 
     void ChooseToChange(string native)
     {
         if (attachment()?.Session.Milestones is not { } current)
             return;
-        Choose(current.LinkableNatives().Any(option => option.Name == native) ? native : null);
+        Choose(current.LinkableNatives().Any(option => option.Name == native) ? Of(current, native) : null);
         if (current.NativeLinkOf(native) is { } linked)
             milestone = current.MilestoneIdOf(linked.Link);
     }
@@ -142,7 +195,7 @@ internal sealed class MilestonesPanel(
                     .Tooltip(
                         Title,
                         EditReasons.Tooltip(
-                            "Link Props and structures of the Map Editor to milestones, and repair delivery milestones.",
+                            "Link Map Editor Props and structures to milestones, and repair delivery milestones.",
                             block
                         )
                     );
@@ -151,7 +204,7 @@ internal sealed class MilestonesPanel(
                         row,
                         ScenePatcherUi.Tint(ScenePatcherUi.Red, problems == 1 ? "1 problem" : problems + " problems"),
                         Title,
-                        "Open Milestones to repair links of native objects.",
+                        "Open Milestones to repair links for Map Editor objects.",
                         ScenePatcherUi.RowHeight
                     );
             },
@@ -194,8 +247,9 @@ internal sealed class MilestonesPanel(
     {
         ScenePatcherUi.PlainLabel(
             builder,
-            "Choose a milestone to see its linked objects, or to link a Prop or structure of the Map Editor to it."
+            "Select a milestone to see its linked objects, or link a Map Editor Prop or structure to it."
         );
+        DropChangedSelection(current);
         DrawProblems(builder, current, block);
         var constructions = current.ConstructionMilestones();
         var options = constructions
@@ -205,15 +259,15 @@ internal sealed class MilestonesPanel(
         ui.Choice(
             builder,
             "Milestone",
-            "The construction and delivery milestones of this map. An activation milestone has nothing to link.",
+            "Construction and delivery milestones on this map. Activation milestones have nothing to link.",
             options.Select(option => option.Label),
             options.FindIndex(option => option.Id == milestone),
             null,
             index =>
             {
                 milestone = options[index].Id;
-                replaces = null;
-                Track.Clear();
+                selection = selection?.Native is { } native ? Of(current, native) : null;
+                Draft.Clear();
             }
         );
         if (options.Any(option => option.Id == milestone) && milestone is { } id)
@@ -224,8 +278,8 @@ internal sealed class MilestonesPanel(
             DrawLinked(builder, current, id, block);
             DrawLink(builder, current, id, delivers, block);
         }
-        else if (chosen != null)
-            ScenePatcherUi.PlainLabel(builder, "Choose the milestone to link " + chosen + " to.");
+        else if (selection?.Native is { } native)
+            ScenePatcherUi.PlainLabel(builder, "Select the milestone to link " + native + " to.");
         MilestoneLinkPanel.Note(builder, MilestoneLinkPanel.OtherStates);
     }
 
@@ -248,7 +302,7 @@ internal sealed class MilestonesPanel(
                     : problem.Kind == InspectionProblemKind.MilestoneLink ? ClearLinkAct(name)
                     : ScenePatcherUi.Slot(
                         "Remove entry",
-                        "Remove this native object's entry from the scene patch file.",
+                        "Remove this Map Editor object's entry from the scene patch file.",
                         null,
                         () => Submit("Remove entry", editing => editing.ClearNativeLink(name), "Entry removed: " + name)
                     )
@@ -262,7 +316,7 @@ internal sealed class MilestonesPanel(
         ScenePatcherUi.Section(builder, "Unlocked objects");
         var unlocked = current.UnlockedBy(id);
         if (unlocked.Count == 0)
-            ScenePatcherUi.PlainLabel(builder, "This milestone unlocks no Props or structures by name.");
+            ScenePatcherUi.PlainLabel(builder, "This milestone doesn't unlock any Props or structures by name.");
         foreach (var item in unlocked)
         {
             var name = item.Name;
@@ -286,9 +340,9 @@ internal sealed class MilestonesPanel(
                     {
                         ScenePatcherUi.Slot(
                             LinkReplacement,
-                            "Choose the Prop or structure that the milestone unlocks instead.",
+                            "Select the Prop, structure, or linked scene object that the milestone unlocks instead.",
                             null,
-                            () => Choose(null, name)
+                            () => Choose(new Selection(name))
                         ),
                         ScenePatcherUi.Slot(
                             MarkAsRemoved,
@@ -319,11 +373,13 @@ internal sealed class MilestonesPanel(
         {
             ScenePatcherUi.PlainLabel(
                 builder,
-                NameOf(linked)
-                    + " shows when "
-                    + linked.Link.Describe(current.NameOf)
-                    + "."
-                    + (linked.Supplier == null ? "" : OtherMod)
+                MilestoneLinkPanel.PresentLink(
+                    NameOf(linked),
+                    linked.Link,
+                    current,
+                    current.ProblemOf(linked) != null,
+                    linked.Supplier != null
+                )
             );
             if (linked.Native is { } native)
                 ui.ActionRow(
@@ -343,7 +399,7 @@ internal sealed class MilestonesPanel(
                         ScenePatcherUi.Slot(
                             "Select object",
                             "Inspect this scene object. Its milestone link is on the Connections tab.",
-                            entry == null ? "This object isn't in the outliner. " + WindowGuidance.ClickRefresh : null,
+                            entry == null ? NotListed : null,
                             () =>
                             {
                                 if (entry != null)
@@ -359,38 +415,55 @@ internal sealed class MilestonesPanel(
 
     void DrawLink(UIPanelBuilder builder, MilestoneEditing current, string id, bool delivers, string? block)
     {
-        var natives = current.LinkableNatives();
-        var name = natives.Any(option => option.Name == chosen) ? chosen : null;
+        var replaces = selection?.Replaces;
         ScenePatcherUi.Section(
             builder,
             replaces == null ? "Link a Prop or structure" : "Link a replacement for " + replaces
         );
         MilestoneLink? link = null,
             present = null;
-        if (name == null)
-            DrawNatives(builder, natives);
+        SceneObservation? entry = null;
+        string? missing = null;
+        var name = "";
+        if (selection is not { HasObject: true } chosen)
+        {
+            missing = "Select an object first.";
+            DrawObjects(builder, current, id, replaces);
+        }
         else
         {
-            var linked = current.NativeLinkOf(name);
+            var linked = PresentLinkOf(current);
+            var faulty = linked is { } known && current.ProblemOf(known) != null;
             present = linked?.Link;
+            if (chosen.Native is { } native)
+                name = native;
+            else if (linked is { } sceneObject)
+            {
+                name = NameOf(sceneObject);
+                entry = EntryOf(sceneObject);
+                missing = entry == null ? NotListed : null;
+            }
             ScenePatcherUi.Field(builder, "Object", name);
             ScenePatcherUi.PlainLabel(
                 builder,
                 present == null
-                    ? "This object has no milestone link, so it doesn't wait for a milestone."
-                    : "This object shows when "
-                        + present.Describe(current.NameOf)
-                        + "."
-                        + (linked?.Supplier == null ? "" : OtherMod)
+                    ? MilestoneLinkPanel.NoLink
+                    : MilestoneLinkPanel.PresentLink("This object", present, current, faulty, linked?.Supplier != null)
             );
-            link = delivers
-                ? MilestoneLink.Completed(
-                    id,
-                    replaces
-                        ?? (present?.Source == id && current.LinkProblem(present) == null ? present.Replaces : null)
-                )
-                : DrawSegment(builder, current, id, present, block);
-            if (delivers)
+            var segments = replaces == null ? current.SegmentsOf(id) : Array.Empty<LinkableSegment>();
+            var completes =
+                delivers
+                && (
+                    segments.Count == 0
+                    || Draft.DrawSource(
+                        builder,
+                        present is null or { Moment: LinkMoment.Completed } || current.MilestoneIdOf(present) != id
+                    )
+                );
+            link = completes
+                ? MilestoneLink.Completed(id, replaces ?? (present?.Source == id && !faulty ? present.Replaces : null))
+                : DrawSegment(builder, segments, present, block);
+            if (completes)
                 ScenePatcherUi.PlainLabel(
                     builder,
                     "With this link, the object shows when the player completes this milestone."
@@ -400,70 +473,86 @@ internal sealed class MilestonesPanel(
             builder,
             new[]
             {
-                ScenePatcherUi.Slot(
-                    SetLink,
-                    "Show the object from the chosen moment. The object stays in place.",
-                    name == null ? "Choose an object first."
-                        : link == null ? "Choose a track segment and a moment first."
-                        : MilestoneLink.Same(link, present) ? "The object already has this milestone link."
-                        : null,
-                    () =>
-                    {
-                        if (name != null && link != null)
-                            Submit(
-                                SetLink,
-                                editing => editing.SetNativeLink(name, link),
-                                "Link set: " + name,
-                                () => Choose(null)
-                            );
-                    }
-                ),
+                MilestoneLinkPanel.SetAct(missing, link, present, Set),
                 ScenePatcherUi.Slot(
                     "Cancel",
-                    "Discard the chosen object and moment.",
-                    name == null && replaces == null ? "Nothing is chosen." : null,
-                    () => Choose(null)
+                    "Discard the selected object and moment.",
+                    selection == null ? "Nothing is selected." : null,
+                    () => Choose()
                 ),
             },
             block
         );
+        void Set()
+        {
+            if (link == null)
+                return;
+            var result = "Link set: " + name;
+            if (selection?.Native is { } native)
+                Submit(
+                    MilestoneLinkPanel.SetLink,
+                    editing => editing.SetNativeLink(native, link),
+                    result,
+                    () => Choose()
+                );
+            else if (entry != null)
+                session.EditEntry(
+                    entry,
+                    Place,
+                    MilestoneLinkPanel.SetLink,
+                    SessionEdits.SetMilestoneLink(entry.Identity, link),
+                    result + ".",
+                    applied =>
+                    {
+                        if (applied)
+                            Choose();
+                    }
+                );
+        }
     }
 
     MilestoneLink? DrawSegment(
         UIPanelBuilder builder,
-        MilestoneEditing current,
-        string id,
+        IReadOnlyList<LinkableSegment> segments,
         MilestoneLink? present,
         string? block
     )
     {
-        var segments = current.SegmentsOf(id);
-        var picked = Track.Segment;
+        var picked = Draft.Segment;
         if (picked != null && segments.All(option => option.Id != picked))
         {
             builder.AddLabel(
                 ScenePatcherUi.Tint(
                     ScenePatcherUi.Amber,
-                    "Track segment " + picked + " isn't part of this milestone. Choose one of its segments."
+                    "Track segment " + picked + " isn't part of this milestone. Select one of its segments."
                 )
             );
             picked = null;
         }
-        return Track.Draw(
+        return Draft.DrawSegment(
             builder,
             segments.Select(option => (option.Id, option.Name, (LinkableSegment?)option)).ToArray(),
-            picked ?? present?.Source ?? (segments.Count == 1 ? segments[0].Id : null),
+            picked ?? segments.FirstOrDefault(option => segments.Count == 1 || option.Id == present?.Source)?.Id,
             present,
             block,
             block ?? session.PickBlock()
         );
     }
 
-    void DrawNatives(UIPanelBuilder builder, IReadOnlyList<(string Name, string Kind)> natives)
+    void DrawObjects(UIPanelBuilder builder, MilestoneEditing current, string id, string? replaces)
     {
+        void NativeButton(UIPanelBuilder section, (string Name, string Kind) native, string note) =>
+            ObjectButton(section, native.Name, native.Kind, note, () => Choose(Of(current, native.Name, replaces)));
+        var natives = current.LinkableNatives();
         var selected = SelectedNative();
         foreach (var native in natives.Where(option => option.Name == selected))
             NativeButton(builder, native, " (selected in the Map Editor)");
+        if (replaces != null)
+            foreach (var linked in current.LinkedTo(id))
+                if (linked.Target is { } target)
+                    ObjectButton(builder, NameOf(linked), "Scene object", " (linked to this milestone)", () =>
+                        Choose(new Selection(replaces, sceneObject: target, link: linked.Link))
+                    );
         UIPanel? results = null;
         var field = builder.AddFilterField(
             search,
@@ -477,7 +566,7 @@ internal sealed class MilestonesPanel(
         );
         field.Tooltip(
             "Search Props and structures",
-            "Show only the Props and structures whose name contains the text you type."
+            "Show only Props and structures whose names contain the text you type."
         );
         results = builder.AddRebuildableSection(section =>
         {
@@ -488,7 +577,7 @@ internal sealed class MilestonesPanel(
                 )
                 .ToArray();
             if (found.Length == 0)
-                ScenePatcherUi.PlainLabel(section, "No other Prop or structure has a matching name.");
+                ScenePatcherUi.PlainLabel(section, "No other Prop or structure matches that name.");
             foreach (var native in found.Take(ShownMatches))
                 NativeButton(section, native, "");
             if (found.Length > ShownMatches)
@@ -499,24 +588,23 @@ internal sealed class MilestonesPanel(
         });
     }
 
-    void NativeButton(UIPanelBuilder builder, (string Name, string Kind) native, string note) =>
-        ui.Button(builder, native.Name + note, () => Choose(native.Name, replaces))
-            .Tooltip(native.Name, native.Kind + "\nChoose this object.");
+    void ObjectButton(UIPanelBuilder builder, string name, string kind, string note, Action choose) =>
+        ui.Button(builder, name + note, choose).Tooltip(name, kind + "\nSelect this object.");
 
     UiAct ChangeAct(string native) =>
-        ScenePatcherUi.Slot(ChangeLink, "Choose another moment or milestone for this object.", null, () =>
+        ScenePatcherUi.Slot(ChangeLink, "Select another moment or milestone for this object.", null, () =>
             ChooseToChange(native)
         );
 
     UiAct ClearLinkAct(string native) =>
-        ScenePatcherUi.Slot(ClearLink, "Clear this mod's milestone link of the object.", null, () =>
+        ScenePatcherUi.Slot(ClearLink, "Clear this mod's milestone link for this object.", null, () =>
             Submit(ClearLink, editing => editing.ClearNativeLink(native), "Link cleared: " + native)
         );
 
     UiAct ClearMarkAct(string native) =>
         ScenePatcherUi.Slot(
             ClearMark,
-            "Clear the mark that this object is removed on purpose. The game warns again while the object is missing.",
+            "Clear the removed mark for this object. The game warns again while the object is missing.",
             null,
             () => Submit(ClearMark, editing => editing.ClearRemoved(native), "Mark cleared: " + native)
         );

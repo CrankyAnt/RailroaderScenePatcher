@@ -92,7 +92,7 @@ internal static class MissingObjectWarnings
                 catch (Exception e)
                 {
                     PatcherLog.Warning(
-                        "The patcher couldn't remove the warning about a missing object of a map feature: "
+                        "The patcher couldn't remove the missing-object warning for a map feature: "
                             + PatcherLog.Reason(e, useBaseException: true)
                     );
                 }

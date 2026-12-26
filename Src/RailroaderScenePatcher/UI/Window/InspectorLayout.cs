@@ -1676,14 +1676,6 @@ internal sealed class InspectorLayout(
     {
         if (Inspected.Selected is not { } selected)
             return;
-        DrawBindings(builder, selected);
-        var editsCircuit = ObjectOperations.EditsCoverage(selected.Identity) && crossingPanel.EditorOpen;
-        if (!editsCircuit && Unavailable(EditKind.MilestoneLink) == null)
-            milestoneLinkPanel.Draw(builder, selected, Inspected.Following, Save.EditBlock, CoveragePickBlock);
-    }
-
-    void DrawBindings(UIPanelBuilder builder, SceneObservation selected)
-    {
         if (IsStarter)
         {
             DrawStarterLocation(builder, selected);
@@ -1741,6 +1733,7 @@ internal sealed class InspectorLayout(
             DrawPadLength(builder);
         if (marker)
             markerIdPanel.Draw(builder, selected);
+        DrawMilestoneLink(builder, selected);
         ui.ObservedBindings(
             builder,
             selected.ConnectionReferences,
@@ -1751,6 +1744,12 @@ internal sealed class InspectorLayout(
                 : null,
             interactive: selected.Interactive
         );
+    }
+
+    internal void DrawMilestoneLink(UIPanelBuilder builder, SceneObservation selected)
+    {
+        if (Unavailable(EditKind.MilestoneLink) == null)
+            milestoneLinkPanel.Draw(builder, selected, Inspected.Following, Save.EditBlock, CoveragePickBlock);
     }
 
     void DrawPadLength(UIPanelBuilder builder)
@@ -1911,6 +1910,7 @@ internal sealed class InspectorLayout(
             "The game uses these segments' construction state to show or hide bridge parts. Enter segment IDs separated by commas and click Set. The bridge stays in place.",
             column => false
         );
+        DrawMilestoneLink(builder, selected);
         ui.ObservedBindings(
             builder,
             selected.ConnectionReferences,
@@ -2008,6 +2008,7 @@ internal sealed class InspectorLayout(
                 wreckBlock
             )
         );
+        DrawMilestoneLink(builder, selected);
         DrawUsedBy(builder, selected);
     }
 

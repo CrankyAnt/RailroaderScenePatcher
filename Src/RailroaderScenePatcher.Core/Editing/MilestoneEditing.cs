@@ -29,16 +29,19 @@ public sealed class MilestoneEditing
 
     public string? LinkProblem(MilestoneLink link) => engine.LinkProblem(link);
 
+    public string? ProblemOf(LinkedObject linked) =>
+        linked.Native is { } native ? engine.NativeLinkProblem(native, linked.Link) : LinkProblem(linked.Link);
+
     public LinkableSegment? LinkableSegment(string id) =>
         engine.SceneTracks?.BuildOf(id) is { } build
             ? new LinkableSegment(id, build, engine.Milestones?.MilestoneOf(id))
             : null;
 
-    public IReadOnlyList<LinkableSegment> SegmentsOf(string constructionMilestone) =>
-        (engine.Milestones?.SegmentsOf(constructionMilestone) ?? Array.Empty<string>())
+    public IReadOnlyList<LinkableSegment> SegmentsOf(string milestone) =>
+        (engine.Milestones?.SegmentsOf(milestone) ?? Array.Empty<string>())
             .Select(LinkableSegment)
             .OfType<LinkableSegment>()
-            .OrderBy(segment => !segment.Special)
+            .OrderBy(segment => segment.Kind == TrackKind.Track)
             .ThenBy(segment => segment.Id, StringComparer.Ordinal)
             .ToArray();
 
@@ -109,14 +112,14 @@ public sealed class MilestoneEditing
                 LinkedObject? replacement = links
                     .Where(linked =>
                         linked.Link.TakesPlaceOf(name, milestones)
-                        && (linked.Native is not { } native || engine.NativeObjects?.Lacks(native) == false)
+                        && (linked.Native is not { } native || engine.NativeObjects?.HasLinkable(native) == true)
                     )
                     .Select(linked => (LinkedObject?)linked)
                     .FirstOrDefault();
                 var own = marked.Contains(name, StringComparer.Ordinal);
                 return new UnlockedObject(
                     name,
-                    engine.NativeObjects?.Has(name) != false ? UnlockedState.InMap
+                    engine.NativeObjects?.HasObject(name) != false ? UnlockedState.InMap
                         : own || engine.RemovedByUnderlying(name) ? UnlockedState.Removed
                         : replacement != null ? UnlockedState.Replaced
                         : UnlockedState.Missing,
@@ -135,6 +138,8 @@ public sealed class MilestoneEditing
     public LinkedObject? NativeLinkOf(string name) =>
         NativeLinks().Where(linked => linked.Native == name).Select(linked => (LinkedObject?)linked).FirstOrDefault();
 
+    public bool Marks(string name) => ownNatives().Any(native => native.Removed && native.Name == name);
+
     public Outcome SetNativeLink(string name, MilestoneLink link) =>
         change("Edit milestone link", name, MilestoneLink.Member, link.ToJson());
 
@@ -147,29 +152,33 @@ public sealed class MilestoneEditing
     public IReadOnlyList<(string Name, InspectionProblem Problem)> Problems()
     {
         var found = new List<(string, InspectionProblem)>();
-        foreach (var native in ownNatives())
+        var own = ownNatives();
+        var unlocked =
+            own.Any(native => native.Removed) && engine.Milestones is { } milestones
+                ? new HashSet<string>(
+                    milestones.DeliveryMilestones.SelectMany(milestone =>
+                        milestones.UnlockOf(milestone.Id)?.Objects ?? Array.Empty<string>()
+                    ),
+                    StringComparer.Ordinal
+                )
+                : null;
+        foreach (var native in own)
             if (native.Error is { } error)
                 found.Add((native.Name, new InspectionProblem(error, InspectionProblemKind.Modification)));
-            else if (
-                native.Removed
-                && engine.Milestones is { } milestones
-                && !milestones.DeliveryMilestones.Any(milestone =>
-                    milestones.UnlockOf(milestone.Id)?.Objects.Contains(native.Name, StringComparer.Ordinal) == true
-                )
-            )
+            else if (native.Removed && unlocked?.Contains(native.Name) == false)
                 found.Add(
                     (
                         native.Name,
                         new InspectionProblem(
-                            "No delivery milestone unlocks native object "
+                            "No delivery milestone unlocks Map Editor object "
                                 + native.Name
-                                + ", which this mod marks as removed.",
+                                + ", which this mod marks as removed. Clear the mark.",
                             InspectionProblemKind.RemovedMark
                         )
                     )
                 );
         foreach (var linked in NativeLinks())
-            if (linked.Native is { } name && engine.NativeLinkProblem(name, linked.Link) is { } reason)
+            if (linked.Native is { } name && ProblemOf(linked) is { } reason)
                 found.Add(
                     (
                         name,
@@ -179,7 +188,7 @@ public sealed class MilestoneEditing
                                     ? "The milestone link from " + supplier.DisplayName
                                     : "This mod's milestone link"
                             )
-                                + " has no effect on native object "
+                                + " has no effect on Map Editor object "
                                 + name
                                 + ": "
                                 + reason,

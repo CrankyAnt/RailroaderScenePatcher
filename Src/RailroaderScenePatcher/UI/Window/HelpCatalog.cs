@@ -80,7 +80,7 @@ internal static class HelpCatalog
                 new[]
                 {
                     "Milestones",
-                    "Click Milestones to link Props and structures of the Map Editor to milestones, and to repair delivery milestones whose object is missing.",
+                    "Click Milestones to link Map Editor Props and structures to milestones, and repair delivery milestones with a missing object.",
                 },
                 new[] { "Markers", "* changed, + added, × refused or not applied, ! detected problem." },
                 new[]
@@ -142,8 +142,7 @@ internal static class HelpCatalog
         [HelpRegion.Connections] = new HelpText
         {
             Title = "Connections",
-            Intro =
-                "Edit track bindings, crossing coverage, bell sounds, marker IDs, construction segments, and milestone links.",
+            Intro = "Edit bindings, crossings, marker IDs, construction segments, and milestone links.",
             Terms = new[]
             {
                 new[]
@@ -169,7 +168,7 @@ internal static class HelpCatalog
                 new[]
                 {
                     "Milestone link",
-                    "Choose a track segment and a moment, or a delivery milestone. Players see the object from that moment on.",
+                    "Select a track segment and a moment, or a delivery milestone. Players see the object from that moment on.",
                 },
             },
             GuideLabel = "Connections guide",

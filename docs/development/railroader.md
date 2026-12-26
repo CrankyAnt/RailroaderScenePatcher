@@ -50,7 +50,7 @@ Applies to Railroader 0.6.3.
 - `NightLightController.Awake` records the current intensity as full brightness.
 - `MapFeatureManager` checks the map object names of every feature on each load, unlocked or not, before `OnWorldLoad` runs. It checks a feature again when it switches. For a name that the map lacks it adds a warning to the **Log** window, which then opens even if the warning is removed. The check reads the loaded data, so an object deleted in the Map Editor gives no warning until the map is opened again.
 - `MapObjectActivation` sets the root's activity from the map feature and, with a track anchor, the track group. A group is enabled when its milestone starts.
-- The Map Editor destroys and spawns a native object under the same name for many edits. `MapObjectManager.Objects` keeps the loaded data there; `ObjectsEditor.Objects` holds the edited data.
+- The Map Editor destroys and spawns a native object under the same name for many edits. The game always appends a spawned map object as the last child of its root, and renames it in place. `MapObjectManager.Objects` keeps the loaded data there; `ObjectsEditor.Objects` holds the edited data.
 - The Map Editor selects a native object by the screen distance to the place in its data, not by its colliders or model. **Save** writes native objects from that data, never from the scene.
 - `WorldTransformer` shifts every `WorldTransformerTarget`, so nested targets move twice.
 

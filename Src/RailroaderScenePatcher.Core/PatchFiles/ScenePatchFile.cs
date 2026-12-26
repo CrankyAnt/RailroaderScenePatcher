@@ -471,6 +471,7 @@ public sealed class ScenePatchFile : ScenePatchFileReading
     readonly PreservingJson source;
     readonly List<ScenePatchFileDiagnostic> diagnostics = new List<ScenePatchFileDiagnostic>();
     string? serialized;
+    IReadOnlyList<NativeEntry>? nativeEntries;
     bool edited;
     internal JObject Root { get; }
     internal JObject Modifications { get; }
@@ -631,7 +632,7 @@ public sealed class ScenePatchFile : ScenePatchFileReading
                             json,
                             native.Source.Path,
                             WithoutFinalPeriod(error),
-                            "\"nativeObjects\": { \"<map object name>\": { \"milestoneLink\": { ... } } }, or \"removed\": true instead of the link. Keep any content that needs a newer patcher",
+                            "\"nativeObjects\": { \"<Map Editor object name>\": { \"milestoneLink\": { ... } } }, or \"removed\": true instead of the link. Keep any content that needs a newer patcher",
                             native.Source,
                             modification: native.Source is JProperty { Value: var content }
                                 ? new ModificationEntry(native.Name, content, native: true)
@@ -831,7 +832,7 @@ public sealed class ScenePatchFile : ScenePatchFileReading
 
     internal int NativeObjectCount => (Root[NativeEntry.Section] as JObject)?.Count ?? 0;
 
-    internal IReadOnlyList<NativeEntry> NativeEntries => PatchEngine.ParseNativeEntries(Root);
+    internal IReadOnlyList<NativeEntry> NativeEntries => nativeEntries ??= PatchEngine.ParseNativeEntries(Root);
 
     internal static JObject NativesOf(JToken? root) =>
         (root as JObject)?[NativeEntry.Section] as JObject ?? new JObject();
@@ -856,7 +857,7 @@ public sealed class ScenePatchFile : ScenePatchFileReading
     internal void ReplaceNative(string name, JToken? value)
     {
         if (Root[NativeEntry.Section] is not (null or JObject))
-            throw new InvalidOperationException(NativeEntry.Unreadable + " Correct it outside Scene Patcher.");
+            throw new InvalidOperationException(NativeEntry.Unreadable + " Fix it outside Scene Patcher.");
         var natives = NativesOf(Root);
         Put(natives, name, value);
         if (natives.Count == 0)
@@ -887,6 +888,7 @@ public sealed class ScenePatchFile : ScenePatchFileReading
     {
         edited = true;
         serialized = null;
+        nativeEntries = null;
         Version++;
     }
 

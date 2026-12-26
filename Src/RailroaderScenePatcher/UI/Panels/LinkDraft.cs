@@ -9,9 +9,11 @@ using UI.Builder;
 
 namespace RailroaderScenePatcher.UI.Panels;
 
-internal sealed class SegmentMomentChoice(ScenePatcherUi ui, Action beginPick)
+internal sealed class LinkDraft(ScenePatcherUi ui, Action beginPick)
 {
     MilestoneLink? moment;
+    bool? completion;
+    string? delivery;
 
     internal string? Segment { get; private set; }
     internal bool Picking { get; set; }
@@ -29,9 +31,59 @@ internal sealed class SegmentMomentChoice(ScenePatcherUi ui, Action beginPick)
     {
         Segment = null;
         moment = null;
+        completion = null;
+        delivery = null;
     }
 
-    internal MilestoneLink? Draw(
+    internal bool DrawSource(UIPanelBuilder builder, bool completes)
+    {
+        completes = completion ?? completes;
+        ui.TwoSegmentSwitch(
+            builder,
+            "Track segment",
+            !completes,
+            () => completion = false,
+            "Show the object starting at a moment in a track segment's construction.",
+            "Delivery milestone",
+            completes,
+            () => completion = true,
+            "Show the object when the player completes a delivery milestone.",
+            compact: true
+        );
+        return completes;
+    }
+
+    internal MilestoneLink? DrawDelivery(
+        UIPanelBuilder builder,
+        IReadOnlyList<(string Id, string Name)> deliveries,
+        MilestoneLink? current,
+        bool faulty,
+        string? block
+    )
+    {
+        if (deliveries.Count == 0)
+        {
+            ScenePatcherUi.PlainLabel(builder, "This map has no delivery milestones.");
+            return null;
+        }
+        var kept = current?.Moment == LinkMoment.Completed ? current : null;
+        var id = delivery ?? kept?.Source;
+        var chosen = deliveries.ToList().FindIndex(option => option.Id == id);
+        ui.Choice(
+            builder,
+            "Delivery milestone",
+            "The object shows when the player completes this milestone.",
+            deliveries.Select(option => option.Name),
+            chosen,
+            block,
+            index => delivery = deliveries[index].Id
+        );
+        return chosen < 0 ? null
+            : kept?.Source == id && !faulty ? kept
+            : MilestoneLink.Completed(deliveries[chosen].Id, null);
+    }
+
+    internal MilestoneLink? DrawSegment(
         UIPanelBuilder builder,
         IReadOnlyList<(string Id, string Label, LinkableSegment? Track)> segments,
         string? id,
@@ -51,7 +103,7 @@ internal sealed class SegmentMomentChoice(ScenePatcherUi ui, Action beginPick)
             ui.Choice(
                 builder,
                 "Track segment",
-                "The object follows the construction of this segment.",
+                "The object shows based on this segment's construction.",
                 segments.Select(option => option.Label),
                 chosen,
                 block,
@@ -66,7 +118,7 @@ internal sealed class SegmentMomentChoice(ScenePatcherUi ui, Action beginPick)
                     "Select a track segment in the world and click Confirm.",
                     pickBlock,
                     beginPick,
-                    "Choose a track segment"
+                    "Select a track segment"
                 ),
             },
             null
@@ -77,7 +129,7 @@ internal sealed class SegmentMomentChoice(ScenePatcherUi ui, Action beginPick)
         {
             ScenePatcherUi.PlainLabel(
                 builder,
-                "This segment is always present, so it has no moment to choose. Choose a segment that appears or is built during a milestone."
+                "This segment is always present, so it has no moment to select. Select a segment that appears or is built during a milestone."
             );
             return null;
         }
@@ -86,7 +138,7 @@ internal sealed class SegmentMomentChoice(ScenePatcherUi ui, Action beginPick)
         ui.Choice(
             builder,
             "Moment",
-            "The object shows from this moment. The moments are listed in the order in which the game builds the segment.",
+            "The object shows from this moment on. Moments are listed in the order the game builds the segment.",
             track.Moments.Select(option => option.MomentLabel),
             track.Moments.ToList().FindIndex(option => ReferenceEquals(option, link)),
             block,
