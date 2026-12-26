@@ -239,7 +239,7 @@ A step in the construction of a track segment, such as abutments, ties or rails.
 _Avoid_: Construction phase, stage
 
 **Milestone link**:
-The connection, made in a **scene patch file**, of a **scene object** or a native object to the moment from which it shows: a **build phase** of one track segment, the appearance of that segment, or the completion of a **delivery milestone**. It is distinct from a **following placement**, which sets where a **scene object** stands.
+The connection, made in a **scene patch file**, of a **scene object** or a native object to the moment from which it shows: a **build phase** of one track segment, the appearance of that segment, or the completion of a **delivery milestone**. It is distinct from a **following placement**, which sets where a **scene object** stands. The window calls a native object a Map Editor object.
 
 **Removed mark**:
 The statement in a **scene patch file** that a native object, which a **delivery milestone** unlocks, is absent from the **mod**'s map on purpose.
