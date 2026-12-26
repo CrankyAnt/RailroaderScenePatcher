@@ -4,6 +4,7 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using BezierCurveMesh;
+using Game;
 using Helpers;
 using RailroaderScenePatcher.Core.Runtime;
 using RailroaderScenePatcher.Core.Scene;
@@ -35,13 +36,10 @@ internal sealed class HiddenMembers : IObjectVisibility
             return;
         if (!hidden.TryGetValue(root, out var members))
             hidden.Add(root, members = new HashSet<Component>());
-        foreach (
-            var component in members
-                .Where(component =>
-                    component == null || NativeSceneObjects.SeparateFrom(root.transform, component.transform)
-                )
-                .ToArray()
-        )
+        var native = root.TryGetComponent<MapObjectActivation>(out _);
+        bool Separate(Component component) =>
+            !native && NativeSceneObjects.SeparateFrom(root.transform, component.transform);
+        foreach (var component in members.Where(component => component == null || Separate(component)).ToArray())
         {
             members.Remove(component);
             Release(component);
@@ -52,11 +50,7 @@ internal sealed class HiddenMembers : IObjectVisibility
         {
             if (component is PropInstance or CurveMeshBuilderBase)
                 growing.Add(root);
-            if (
-                component == null
-                || members.Contains(component)
-                || NativeSceneObjects.SeparateFrom(root.transform, component.transform)
-            )
+            if (component == null || members.Contains(component) || Separate(component))
                 continue;
             if (held.TryGetValue(component, out var other))
                 other.Holders++;

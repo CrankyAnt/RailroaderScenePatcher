@@ -143,6 +143,12 @@ public interface ITrackPoseScene
     SegmentBuild? BuildOf(string segment);
 }
 
+public interface INativeObjectScene
+{
+    bool Lacks(string name);
+    object? Find(string name);
+}
+
 internal static class QuaternionMath
 {
     internal static double Length(IReadOnlyList<double> q) =>

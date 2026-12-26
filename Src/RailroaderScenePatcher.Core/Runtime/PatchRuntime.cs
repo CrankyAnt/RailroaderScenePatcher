@@ -266,7 +266,7 @@ public sealed class PatchRuntime
     public void UpdateLinkedObjects()
     {
         if (linkedObjects != null && !linksSuspended && engine.SceneTracks is { HasTrackGraph: true } tracks)
-            linkedObjects.Update(tracks);
+            linkedObjects.Update(tracks, engine.NativeObjects);
     }
 
     public void SuspendLinkedObjects() => linksSuspended = true;
@@ -435,6 +435,9 @@ public sealed class PatchRuntime
                 && PatchEngine.Parse(entry, source.Identifier, item.Key).State.Link is { } link
             )
                 linkedObjects.Link(target, link);
+        foreach (var native in result.NativeLinks)
+            if (native.Link is { } link)
+                linkedObjects.LinkNative(native.Name, link);
     }
 
     public bool SettlesOffTrack(object marker) => detached.Contains(marker);
@@ -634,6 +637,18 @@ public sealed class PatchRuntime
                         WithRemaining(item.Value),
                         item.Value.Cause,
                         withoutReport: item.Value.ErrorWithoutReport
+                    )
+                );
+        foreach (var native in result.NativeLinks)
+            if (native.Error is { } error)
+                Deliver(() =>
+                    Report(
+                        source,
+                        NativeLink.Section + "/" + native.Name,
+                        null,
+                        error,
+                        FailureCause.InvalidDefinition,
+                        scenePatchFile: true
                     )
                 );
         if (fault != null)

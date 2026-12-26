@@ -528,6 +528,7 @@ public sealed class ScenePatchFileResult
     public string? EarlyRouteUnavailable { get; internal set; }
     public string? NotApplicable { get; internal set; }
     internal JObject? Modifications { get; set; }
+    internal IReadOnlyList<NativeLink> NativeLinks { get; set; } = Array.Empty<NativeLink>();
 
     public ModificationEntry? EntryOf(string id) =>
         Modifications?[id] is JObject content ? new ModificationEntry(id, content) : null;
@@ -660,6 +661,9 @@ public sealed class PatchEngine
     Dictionary<string, List<PatchSource>> underlyingMarkerIds = new(StringComparer.Ordinal);
     List<(object Target, UnderlyingModification Modification)>? underlyingTrackUsers;
     UnderlyingModification[]? underlyingLinks;
+    readonly Dictionary<string, (PatchSource Supplier, MilestoneLink Link)> underlyingNativeLinks = new(
+        StringComparer.Ordinal
+    );
 
     public PatchEngine(SceneTargetHandler scene)
     {
@@ -877,6 +881,7 @@ public sealed class PatchEngine
                 result.Error = "Placement capability is incompatible";
                 return result;
             }
+            result.NativeLinks = scenePatchFile.NativeLinks;
             var groupedMarkerConflicts = markerConflicts != null;
             if (markerConflicts == null && early == null && AdditionalMarkerClaimSources != null)
                 markerConflicts = OtherMarkerIdClaims(scenePatchFileKey)
@@ -1856,6 +1861,7 @@ public sealed class PatchEngine
         underlyingMarkerIds = MarkerIdClaims.Loaded(scene, supplying);
         underlyingTrackUsers = null;
         underlyingLinks = null;
+        underlyingNativeLinks.Clear();
         lostFollowers.Clear();
         editedModifications = null;
         EditorTools?.BeginLoad();
@@ -1869,6 +1875,9 @@ public sealed class PatchEngine
 
     internal void AddUnderlying(PatchSource supplier, ScenePatchFileResult result)
     {
+        foreach (var native in result.NativeLinks)
+            if (native.Link is { } link)
+                underlyingNativeLinks[native.Name] = (supplier, link);
         foreach (var outcome in result.Outcomes)
         {
             var lost = outcome.Value is { Applied: false, RefusalCode: RefusalCode.FollowAnchor };
@@ -1975,6 +1984,9 @@ public sealed class PatchEngine
             .OfType<UnderlyingModification>()
             .ToArray();
 
+    internal IReadOnlyDictionary<string, (PatchSource Supplier, MilestoneLink Link)> UnderlyingNativeLinks =>
+        underlyingNativeLinks;
+
     static UnderlyingModification? Placing(TargetRecord record) =>
         record.Underlying.LastOrDefault(modification => modification.Modification.State.HasPlacement);
 
@@ -2054,6 +2066,12 @@ public sealed class PatchEngine
 
     internal string? LinkProblem(MilestoneLink link) =>
         SceneTracks is { HasTrackGraph: true } tracks ? link.Problem(tracks.BuildOf(link.Segment)) : null;
+
+    internal string? NativeLinkProblem(string name, MilestoneLink link) =>
+        NativeObjects?.Lacks(name) == true ? "the map has no Prop or structure named " + name + "." : LinkProblem(link);
+
+    internal INativeObjectScene? NativeObjects =>
+        scene as INativeObjectScene ?? (scene as SceneCapabilities)?.NativeObjects;
 
     internal ITrackPoseScene? SceneTracks => scene as ITrackPoseScene ?? (scene as SceneCapabilities)?.Tracks;
 
@@ -3423,6 +3441,37 @@ public sealed class PatchEngine
         if (duplicate != null)
             throw Invalid(InvalidRelationship + "construction segment " + duplicate.Key + " is listed more than once.");
         return ConstructionSegments.Of(segments);
+    }
+
+    internal static IReadOnlyList<NativeLink> ParseNativeLinks(JObject root) =>
+        root[NativeLink.Section] switch
+        {
+            null => Array.Empty<NativeLink>(),
+            JObject objects => objects.Properties().Select(ParseNativeLink).ToArray(),
+            var other => new[]
+            {
+                new NativeLink("", other, null, "Set nativeObjects to a JSON object keyed by map object name."),
+            },
+        };
+
+    static NativeLink ParseNativeLink(JProperty entry)
+    {
+        try
+        {
+            if (entry.Value is not JObject value || value[MilestoneLink.Member] is not { } link)
+                throw Invalid("Set the entry to an object with a milestoneLink.");
+            RequireSchema(value, ScenePatchSchema.NativeObject, "Unsupported content");
+            return new NativeLink(entry.Name, entry, ParseLink(link));
+        }
+        catch (InvalidOperationException e)
+        {
+            return new NativeLink(
+                entry.Name,
+                entry,
+                null,
+                "The milestone link of native object " + entry.Name + " has no effect. " + e.Message
+            );
+        }
     }
 
     static MilestoneLink ParseLink(JToken token)

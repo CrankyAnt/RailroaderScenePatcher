@@ -38,6 +38,11 @@ static class MilestoneLinkTests
         + link
         + "},\"dependsOn\":[]}";
 
+    static string Natives(params (string Name, string Link)[] links) =>
+        "\"nativeObjects\":{"
+        + String.Join(",", links.Select(native => "\"" + native.Name + "\":{\"milestoneLink\":" + native.Link + "}"))
+        + "},";
+
     sealed class Visibility : IObjectVisibility
     {
         public readonly HashSet<object> Hidden = new HashSet<object>();
@@ -61,13 +66,15 @@ static class MilestoneLinkTests
     sealed class Play
     {
         public readonly FakeTrackScene Scene;
-        public readonly Box Box;
+        public readonly Box Box,
+            Native = new Box();
         public readonly Visibility Visibility = new Visibility();
         readonly PatchRuntime runtime;
 
         public Play(SegmentBuild? build, params string[] mods)
         {
             (Scene, Box) = UnderlyingModTests.BoxScene();
+            Scene.Natives["n"] = Native;
             Set(build);
             runtime = new PatchRuntime(new PatchEngine(Scene), new TestDiagnostics(), "1.1.0", "game");
             runtime.HideUntilLinked(Visibility);
@@ -108,15 +115,19 @@ static class MilestoneLinkTests
     public static void Run()
     {
         AnObjectShowsFromItsMoment();
+        ALinkFollowsTheNativeObjectOfItsName();
         TheGameAndTheModderCanStillHideALinkedObject();
         EveryObjectOfAMomentShows();
         TheLastModThatSetsALinkDecides();
         ALinkKeepsThePlaceAndEndsWithTheLoad();
         ALinkWithoutItsTrackIsListed();
+        ALinkOfANativeObjectWithoutEffectIsListed();
         OnlyAFileWithALinkNeedsTheNewerPatcher();
         LinksSurviveReadingEditingAndSaving();
         LinksTakePartInImportAndFileChoice();
+        AFileWithOnlyNativeLinksIsNotEmpty();
         UnreadableLinksAreRefused();
+        UnreadableNativeLinksLeaveTheRestInEffect();
         Console.WriteLine("PASS: milestone links");
     }
 
@@ -134,20 +145,50 @@ static class MilestoneLinkTests
             }
         )
         {
-            var played = new Play(Absent, Doc(Item("a", link)));
+            var file = DocWith(Item("a", link), Natives(("n", link)));
+            var played = new Play(Absent, file);
             for (var i = 0; i < states.Length; i++)
             {
-                Assert(
-                    new Play(states[i], Doc(Item("a", link))).Shown() == shown[i],
-                    link + " after loading a save in state " + i
-                );
+                var loaded = new Play(states[i], file);
                 played.Reach(states[i]);
-                Assert(played.Shown() == shown[i], link + " when play reaches state " + i);
+                foreach (
+                    var (play, when) in new[] { (loaded, " after loading a save in"), (played, " when play reaches") }
+                )
+                {
+                    Assert(play.Shown() == shown[i], link + when + " state " + i);
+                    Assert(play.Shown(play.Native) == shown[i], link + ", native object," + when + " state " + i);
+                }
             }
             var calls = played.Visibility.Calls;
             played.Reach(Missing);
             Assert(played.Visibility.Calls == calls, link + " writes nothing while nothing changes");
         }
+    }
+
+    static void ALinkFollowsTheNativeObjectOfItsName()
+    {
+        var play = new Play(Started, DocWith(Item("a", Wood), Natives(("gone", Wood), ("n", Complete))));
+        Assert(
+            play.Visibility.Hidden.SetEquals(new object[] { play.Box, play.Native }),
+            "A name that is not in the map changes nothing else"
+        );
+        var rebuilt = new Box();
+        play.Scene.Natives["n"] = rebuilt;
+        play.Reach(Halfway);
+        Assert(
+            play.Shown() && play.Visibility.Hidden.SetEquals(new object[] { rebuilt }),
+            "The game rebuilt the native object while it was hidden"
+        );
+        play.Scene.Natives["n"] = null;
+        play.Reach(Halfway);
+        play.Scene.Natives["n"] = play.Native;
+        play.Reach(Halfway);
+        Assert(play.Visibility.Hidden.SetEquals(new object[] { play.Native }), "It was away for a while");
+        play.Reach(Built);
+        Assert(play.Visibility.Hidden.Count == 0, "The rebuilt object shows at the moment of the link");
+        play.Reach(Started);
+        play.Load(Doc());
+        Assert(play.Visibility.Hidden.Count == 0, "A reload without the link shows the native object");
     }
 
     static void TheGameAndTheModderCanStillHideALinkedObject()
@@ -231,6 +272,39 @@ static class MilestoneLinkTests
         }
     }
 
+    static void ALinkOfANativeObjectWithoutEffectIsListed()
+    {
+        foreach (var underlying in new[] { false, true })
+        foreach (
+            var (name, link, build, listed) in new[]
+            {
+                ("n", Complete, Built, false),
+                ("n", Complete, Absent, false),
+                ("n", Complete, Missing, true),
+                ("n", Steel, Built, true),
+                ("gone", Complete, Built, true),
+            }
+        )
+        {
+            var (scene, _) = UnderlyingModTests.BoxScene();
+            scene.Natives["n"] = null;
+            if (build is { } known)
+                scene.Builds["S1"] = known;
+            var file = DocWith("", Natives((name, link)));
+            var map = underlying ? new LayeredMap(scene, file, Doc()) : new LayeredMap(scene, null, file);
+            var problems = map.Session.NativeObjectProblems();
+            Assert(
+                problems.Count == (listed ? 1 : 0)
+                    && problems.All(found =>
+                        found.Name == name
+                        && found.Problem.Kind == InspectionProblemKind.MilestoneLink
+                        && found.Problem.Supplier?.Identifier == (underlying ? LayeredMap.Underlying : null)
+                    ),
+                name + " " + link + (underlying ? ", underlying: " : ": ") + String.Join(" | ", problems)
+            );
+        }
+    }
+
     static (PatchEditingSession Session, ActionMapEditor History, Store Store, Box Box) Editing(string file)
     {
         var (scene, box) = UnderlyingModTests.BoxScene();
@@ -249,20 +323,35 @@ static class MilestoneLinkTests
 
     static void OnlyAFileWithALinkNeedsTheNewerPatcher()
     {
-        foreach (var (link, expected) in new[] { (true, "1.1.0"), (false, "0.5.0") })
+        foreach (
+            var (link, native, expected) in new[]
+            {
+                (true, false, "1.1.0"),
+                (false, true, "1.1.0"),
+                (false, false, "0.5.0"),
+            }
+        )
         {
             var other =
                 "\"b\":{\"target\":{\"scene\":\"s\",\"path\":\"q\",\"component\":\"c\"},"
                 + FollowingPlacementJson(TrackNodeAnchor("N1"), "[0,0,0]", "[0,0,0,1]")
                 + ",\"dependsOn\":[]}";
-            var (session, history, store, _) = Editing(link ? Doc(Item("a", Wood), other) : Doc(other));
+            var (session, history, store, _) = Editing(
+                DocWith((link ? Item("a", Wood) + "," : "") + other, native ? Natives(("n", Wood)) : "")
+            );
             Assert(
                 session.Edit(new TargetIdentity("s", "q", "c"), null, false).Applied && history.Save() == null,
                 "Fixture save"
             );
             Assert(
                 NotNull(store.Info).Contains(LoadedMod.PatcherId + " >=" + expected),
-                (link ? "With" : "Without") + " a link: " + store.Info
+                (
+                    link ? "With"
+                    : native ? "With only a native"
+                    : "Without"
+                )
+                    + " a link: "
+                    + store.Info
             );
         }
     }
@@ -271,7 +360,10 @@ static class MilestoneLinkTests
     {
         const string future = "{\"segment\":\"S1\",\"moment\":\"futureMoment\",\"detail\":{\"x\":1}}";
         var (session, history, store, box) = Editing(
-            DocWith(Item("a", Wood) + "," + Item("later", future, path: "q"), "\"futureTop\":{\"x\":3},")
+            DocWith(
+                Item("a", Wood) + "," + Item("later", future, path: "q"),
+                "\"futureTop\":{\"x\":3}," + Natives(("n", Wood), ("later", future))
+            )
         );
         Assert(
             session.Edit(P, new Placement(new[] { 30.0, 0, 0 }, new[] { 0.0, 0, 0, 1 }), false).Applied
@@ -282,7 +374,11 @@ static class MilestoneLinkTests
         Assert(
             JToken.DeepEquals(LinkIn(store), JObject.Parse(Wood))
                 && JToken.DeepEquals(LinkIn(store, "later"), JObject.Parse(future))
-                && NotNull(store.Patch).Contains("futureTop"),
+                && NotNull(store.Patch).Contains("futureTop")
+                && JToken.DeepEquals(
+                    JObject.Parse(NotNull(store.Patch))["nativeObjects"],
+                    JObject.Parse("{" + Natives(("n", Wood), ("later", future)).TrimEnd(',') + "}")["nativeObjects"]
+                ),
             "Links and unknown content survive: " + store.Patch
         );
         history.Undo();
@@ -322,6 +418,50 @@ static class MilestoneLinkTests
                 && JToken.DeepEquals(LinkIn(keptStore), JObject.Parse(Wood)),
             "Keeping the editor version keeps its link"
         );
+    }
+
+    static void AFileWithOnlyNativeLinksIsNotEmpty()
+    {
+        var (session, history, store, _) = Editing(DocWith(Item("a", Wood), Natives(("n", Wood))));
+        Assert(session.CleanupForRemoveAll() == null, "Removing all modifications leaves the native links");
+        Assert(
+            session.RemoveAll(null, ShownFile.Version(session)).Applied && history.Save() == null,
+            "Remove all modifications"
+        );
+        Assert(
+            NotNull(store.Patch).Contains("nativeObjects")
+                && NotNull(store.Info).Contains(LoadedMod.PatcherId + " >=1.1.0")
+                && !session.CanOfferEmptyFileCleanup,
+            "The file and its dependency stay: " + store.Patch + store.Info
+        );
+    }
+
+    static void UnreadableNativeLinksLeaveTheRestInEffect()
+    {
+        foreach (
+            var natives in new[]
+            {
+                "\"nativeObjects\":true,",
+                "\"nativeObjects\":{\"n\":true},",
+                "\"nativeObjects\":{\"n\":{}},",
+                "\"nativeObjects\":{\"n\":{\"milestoneLink\":" + Complete + ",\"active\":false}},",
+                Natives(("n", "{\"segment\":\"S1\",\"moment\":\"futureMoment\"}")),
+            }
+        )
+        {
+            var file = DocWith(Item("a", Complete), natives);
+            var play = new Play(Started, file);
+            Assert(
+                play.Visibility.Hidden.SetEquals(new object[] { play.Box }),
+                "Only the native link is off: " + natives
+            );
+            Assert(
+                Editing(file)
+                    .Session.ScenePatchFileDiagnostics.Single()
+                    .Path.StartsWith("nativeObjects", StringComparison.Ordinal),
+                "The fault is reported: " + natives
+            );
+        }
     }
 
     static void UnreadableLinksAreRefused()

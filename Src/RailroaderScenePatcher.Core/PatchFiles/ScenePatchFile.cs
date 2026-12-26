@@ -366,6 +366,12 @@ internal sealed class PreservingJson
                 : Unknown,
         };
         static readonly Shape Modifications = new Shape { Member = name => Modification };
+        static readonly Shape NativeObject = new Shape
+        {
+            Known = ScenePatchSchema.NativeObject,
+            Member = name => name == Editing.MilestoneLink.Member ? MilestoneLink : Unknown,
+        };
+        static readonly Shape NativeObjects = new Shape { Member = name => NativeObject };
         static readonly Shape SceneTargetMap = new Shape { Known = ScenePatchSchema.SourceMap };
         internal static readonly Shape ScenePatchFile = new Shape
         {
@@ -373,6 +379,7 @@ internal sealed class PreservingJson
             Member = name =>
                 name == "sourceMap" ? SceneTargetMap
                 : name == "modifications" ? Modifications
+                : name == NativeLink.Section ? NativeObjects
                 : Unknown,
         };
     }
@@ -613,6 +620,17 @@ public sealed class ScenePatchFile : ScenePatchFileReading
                     );
                 }
             }
+            foreach (var native in loaded.NativeLinks)
+                if (native.Error is { } error)
+                    loaded.diagnostics.Add(
+                        ScenePatchFileDiagnostic.Create(
+                            json,
+                            native.Source.Path,
+                            WithoutFinalPeriod(error),
+                            "\"nativeObjects\": { \"<map object name>\": { \"milestoneLink\": { ... } } }. Keep any content that needs a newer patcher",
+                            native.Source
+                        )
+                    );
             return loaded;
         }
         catch (Exception e)
@@ -803,6 +821,10 @@ public sealed class ScenePatchFile : ScenePatchFileReading
     {
         get { return Modifications.PropertyValues().OfType<JObject>(); }
     }
+
+    internal int NativeObjectCount => (Root[NativeLink.Section] as JObject)?.Count ?? 0;
+
+    internal IReadOnlyList<NativeLink> NativeLinks => PatchEngine.ParseNativeLinks(Root);
 
     internal static string Key(JObject item) =>
         KeyOrNull(item) ?? throw new InvalidOperationException("The modification isn't in the scene patch file");

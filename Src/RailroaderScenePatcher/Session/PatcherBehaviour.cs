@@ -914,6 +914,7 @@ internal sealed class PatcherBehaviour : MonoBehaviour, IDisposable
             Keys = TargetKeyCache.Of,
             Resolved = target => TargetKeyCache.Of(target),
             ModObjectWorld = modObjects,
+            NativeObjects = new NativeMapObjects(),
         };
         var early = new FamilyRegistrationContext(capabilities, trackPlaced)
         {

@@ -7,7 +7,7 @@ using RailroaderScenePatcher.Core.Editing;
 using RailroaderScenePatcher.Core.PatchFiles;
 using RailroaderScenePatcher.Core.Runtime;
 
-sealed class FakeTrackScene : Scene, ITrackPoseScene
+sealed class FakeTrackScene : Scene, ITrackPoseScene, INativeObjectScene
 {
     public Func<object, TargetIdentity, bool>? Live;
     public override bool HasLiveness => true;
@@ -43,6 +43,12 @@ sealed class FakeTrackScene : Scene, ITrackPoseScene
     }
 
     public TrackLocation? TrackAt(double[] position) => null;
+
+    public readonly Dictionary<string, object?> Natives = new Dictionary<string, object?>();
+
+    public bool Lacks(string name) => !Natives.ContainsKey(name);
+
+    public object? Find(string name) => Natives.TryGetValue(name, out var spawned) ? spawned : null;
 
     public readonly Dictionary<string, SegmentBuild> Builds = new Dictionary<string, SegmentBuild>();
 
