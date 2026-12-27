@@ -5,6 +5,8 @@ using System.Collections.Generic;
 using System.Linq;
 using System.Runtime.CompilerServices;
 using Game.Progression;
+using Game.State;
+using Model.Ops;
 using RailroaderScenePatcher.Core.Editing;
 using Track;
 using UnityEngine;
@@ -37,27 +39,79 @@ internal sealed class NativeMilestones : IMilestoneScene
         && MemberCheck.Field<MapFeature>("mapObjectsEnableOnUnlock", typeof(string[]))
         && MemberCheck.Property<MapFeatureManager>("Shared", typeof(MapFeatureManager));
 
+    static readonly bool canComplete =
+        MemberCheck.Property<StateManager>("Shared", typeof(StateManager))
+        && MemberCheck.Property<StateManager>("IsSessionReady", typeof(bool))
+        && MemberCheck.Property<StateManager>("IsHost", typeof(bool))
+        && MemberCheck.Property<StateManager>("IsSandbox", typeof(bool))
+        && MemberCheck.Property<Progression>("Shared", typeof(Progression))
+        && MemberCheck.Property<Progression>("Milestones", typeof(Milestone[]))
+        && MemberCheck.Method<Progression>("Advance", typeof(void), typeof(Milestone))
+        && MemberCheck.Property<Milestone>("Identifier", typeof(string))
+        && MemberCheck.Property<Milestone>("State", typeof(MilestoneState))
+        && MemberCheck.Property<Milestone>("PrerequisitesCompleted", typeof(bool))
+        && MemberCheck.Property<DeliveryMilestone>("industryComponent", typeof(ProgressionIndustryComponent));
+
     const string Unavailable = "The milestones are unavailable";
     Milestone[] milestones = Array.Empty<Milestone>();
     readonly Dictionary<string, (MapFeature[] Features, string[] Objects)> deliveries = new(StringComparer.Ordinal);
     MapFeatureManager? map;
 
-    public IReadOnlyList<(string Id, string Title)> ConstructionMilestones
+    public IReadOnlyList<(string Id, string Title)> MilestonesOf(MilestoneKind kind)
     {
-        get
+        MemberCheck.Require(hasMilestones, Unavailable);
+        return kind switch
         {
-            MemberCheck.Require(hasMilestones, Unavailable);
-            return Listed<TrackConstructionMilestone>();
-        }
+            MilestoneKind.Construction => Listed<TrackConstructionMilestone>(),
+            MilestoneKind.Activation => Listed<TrackActivationMilestone>(),
+            _ => Listed<DeliveryMilestone>(),
+        };
     }
 
-    public IReadOnlyList<(string Id, string Title)> DeliveryMilestones
+    public MilestoneStatus? StatusOf(string milestone)
     {
-        get
-        {
-            MemberCheck.Require(hasMilestones, Unavailable);
-            return Listed<DeliveryMilestone>();
-        }
+        if (ModScenePatchFiles.IsMapEditor)
+            return null;
+        MemberCheck.Require(canComplete, "The progression of the railroad is unavailable");
+        return ReadStatus(milestone);
+    }
+
+    public void Complete(string milestone)
+    {
+        MemberCheck.Require(canComplete, "The progression of the railroad is unavailable");
+        CompleteInProgression(milestone);
+    }
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    static MilestoneStatus? ReadStatus(string id)
+    {
+        var railroad = StateManager.Shared;
+        if (railroad == null || !railroad.IsSessionReady || !StateManager.IsHost || StateManager.IsSandbox)
+            return null;
+        var progression = Progression.Shared;
+        var milestone =
+            progression == null ? null : progression.Milestones.FirstOrDefault(milestone => milestone.Identifier == id);
+        if (milestone == null)
+            return null;
+        return new MilestoneStatus(
+            milestone.State switch
+            {
+                MilestoneState.NotStarted => MilestoneProgress.NotStarted,
+                MilestoneState.Completed => MilestoneProgress.Completed,
+                _ => MilestoneProgress.InProgress,
+            },
+            milestone.PrerequisitesCompleted
+        );
+    }
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    static void CompleteInProgression(string id)
+    {
+        var progression = Progression.Shared;
+        var milestone = progression.Milestones.First(milestone => milestone.Identifier == id);
+        if (milestone is DeliveryMilestone delivery && delivery.industryComponent == null)
+            throw new InvalidOperationException("The map doesn't have the industry of this delivery milestone");
+        progression.Advance(milestone);
     }
 
     public IReadOnlyList<string> SegmentsOf(string milestone)

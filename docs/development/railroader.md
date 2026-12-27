@@ -30,6 +30,8 @@ Applies to Railroader 0.6.3.
 - `SetConstructionState` also overwrites a segment's wear and class. Completing it sets both for the target class; any other state clears them.
 - `PopulateFromSnapshot` reapplies the state to enabled segments only. A segment outside the graph, or in a disabled track group, keeps its cached state, and an Undo that brings the segment back doesn't correct it.
 - The track groups of a `TrackActivationMilestone` are enabled and complete from the start. The milestone changes only `Available`.
+- `Progression.Advance` starts a milestone before it completes it. A `DeliveryMilestone` whose industry is missing from the map throws in between and stays in progress in the save.
+- `NeighborTrackIsReachable` isn't saved. `TrackReachabilityManager` sets it again after loading and one frame after track changes.
 - `MapEditor.Save` writes no `circuitSets`.
 - `CurveMeshBuilderBase.Generate` destroys every `meshContainer` child, scene-saved ones too.
 - `TrackCurveMeshBuilder` regenerates on culling events while rendererless and visible or within band 1. Past the end of its track that throws, and the objects after it miss their culling event. An empty `_renderers` array stops the rebuild; null doesn't.

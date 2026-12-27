@@ -109,7 +109,7 @@ internal sealed class EditedModifications(string mod, Func<ScenePatchFile?> file
         }
     }
 
-    internal IReadOnlyList<NativeEntry> NativeEntries => file()?.NativeEntries ?? Array.Empty<NativeEntry>();
+    internal IReadOnlyList<SectionEntry> Entries => file()?.Entries ?? Array.Empty<SectionEntry>();
 }
 
 public sealed class EditorToolsSection(IReadOnlyList<EditorToolsEntry>? entries, bool? supported = null)

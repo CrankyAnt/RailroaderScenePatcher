@@ -38,13 +38,34 @@ public readonly struct TrackMilestone(string id, string title, bool constructs)
     public bool Constructs { get; } = constructs;
 }
 
+public enum MilestoneKind
+{
+    Construction,
+    Activation,
+    Delivery,
+}
+
+public enum MilestoneProgress
+{
+    NotStarted,
+    InProgress,
+    Completed,
+}
+
+public readonly struct MilestoneStatus(MilestoneProgress progress, bool prerequisitesCompleted)
+{
+    public MilestoneProgress Progress { get; } = progress;
+    public bool PrerequisitesCompleted { get; } = prerequisitesCompleted;
+}
+
 public interface IMilestoneScene
 {
-    IReadOnlyList<(string Id, string Title)> ConstructionMilestones { get; }
-    IReadOnlyList<(string Id, string Title)> DeliveryMilestones { get; }
+    IReadOnlyList<(string Id, string Title)> MilestonesOf(MilestoneKind kind);
     IReadOnlyList<string> SegmentsOf(string milestone);
     MilestoneUnlock? UnlockOf(string deliveryMilestone);
     TrackMilestone? MilestoneOf(string segment);
+    MilestoneStatus? StatusOf(string milestone);
+    void Complete(string milestone);
 }
 
 public readonly struct NativeSelection(string? name)
@@ -152,14 +173,20 @@ public sealed class MilestoneObject(string? native, TargetIdentity? target, stri
         Native == other.Native && (Native != null || TargetIdentity.SameObject(Target, other.Target));
 }
 
-public sealed class MilestoneGroup(string? id, string name, bool constructs, IReadOnlyList<MilestoneObject> objects)
+public sealed class MilestoneGroup(string? id, string name, MilestoneKind? kind, IReadOnlyList<MilestoneObject> objects)
 {
     public string? Id { get; } = id;
     public string Name { get; } = name;
-    public bool Constructs { get; } = constructs;
+    public MilestoneKind? Kind { get; } = kind;
     public IReadOnlyList<MilestoneObject> Objects { get; } = objects;
+    public bool Marked { get; internal set; }
+    public bool MarkedByAnotherMod { get; internal set; }
+    public bool Unreadable { get; internal set; }
+    public IReadOnlyList<InspectionProblem> Problems { get; internal set; } = Array.Empty<InspectionProblem>();
 
-    public static string LabelOf(bool constructs, string name) => (constructs ? "Construction: " : "Delivery: ") + name;
+    public bool SetByThisMod => Marked || Unreadable;
+
+    public static string LabelOf(MilestoneKind kind, string name) => kind + ": " + name;
 }
 
 internal readonly struct LinkState(bool reached, string? problem = null)
@@ -296,25 +323,4 @@ public sealed class MilestoneLink
             );
         return new LinkState(unlock.Completed);
     }
-}
-
-internal sealed class NativeEntry(
-    string name,
-    JToken source,
-    MilestoneLink? link = null,
-    bool removed = false,
-    string? error = null
-)
-{
-    internal const string Section = "nativeObjects",
-        RemovedMember = "removed",
-        Unreadable = "Set nativeObjects to a JSON object keyed by Map Editor object name.";
-
-    internal static string Key(string name) => Section + "/" + name;
-
-    internal string Name { get; } = name;
-    internal JToken Source { get; } = source;
-    internal MilestoneLink? Link { get; } = link;
-    internal bool Removed { get; } = removed;
-    internal string? Error { get; } = error;
 }

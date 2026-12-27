@@ -19,17 +19,18 @@ internal static class MilestoneRows
         if (unavailable != null)
             return listed;
         var targets = new Dictionary<string, (MilestoneGroup Group, MilestoneObject? Item)>();
-        UIOutlineItem constructions = new("construction", "Construction milestones"),
-            deliveries = new("delivery", "Delivery milestones");
+        var folders = new Dictionary<MilestoneKind, UIOutlineItem>
+        {
+            [MilestoneKind.Construction] = new("construction", "Construction milestones"),
+            [MilestoneKind.Activation] = new("activation", "Activation milestones"),
+            [MilestoneKind.Delivery] = new("delivery", "Delivery milestones"),
+        };
         var unlisted = new List<UIOutlineItem>();
         var shownLinks = 0;
         bool Matches(string name) => name.IndexOf(search, StringComparison.OrdinalIgnoreCase) >= 0;
         foreach (var group in groups)
         {
-            var folder =
-                group.Id == null ? null
-                : group.Constructs ? constructions
-                : deliveries;
+            var folder = group.Kind is { } kind ? folders[kind] : null;
             var above = folder == null ? Array.Empty<string>() : new[] { folder.Identifier };
             var groupKey = "milestone/" + group.Id;
             var named = Matches(group.Name);
@@ -48,25 +49,25 @@ internal static class MilestoneRows
                 if (ReferenceEquals(item, chosen))
                     listed.Select(key, above.Append(groupKey).ToArray());
             }
-            if (row.Children.Count == 0 && !(named && filter == OutlinerFilter.All))
+            if (row.Children.Count == 0 && !(named && Passes(group, filter)))
                 continue;
-            LabelFolder(row, group.Id == null ? null : MilestonesPanel.KindOf(group), "object");
+            LabelMilestone(row, group);
             targets[groupKey] = (group, null);
             (folder?.Children ?? unlisted).Add(row);
             if (chosen == null && ReferenceEquals(group, chosenGroup))
                 listed.Select(groupKey, above);
         }
-        foreach (var folder in new[] { constructions, deliveries }.Where(folder => folder.HasChildren))
+        foreach (var folder in folders.Values.Where(folder => folder.HasChildren))
         {
-            LabelFolder(folder, null, "milestone");
+            folder.Tooltip = FolderTooltip(folder, "milestone");
+            folder.Text = OutlinerPanel.FolderMarkup(folder.Children.Count, folder.Text);
             listed.Rows.Add(folder);
         }
         listed.Rows.AddRange(unlisted);
         listed.Summary =
-            constructions.Children.Count
-            + deliveries.Children.Count
+            folders.Values.Sum(folder => folder.Children.Count)
             + " of "
-            + groups.Count(group => group.Id != null)
+            + groups.Count(group => group.Kind != null)
             + " milestones, "
             + shownLinks
             + " of "
@@ -76,14 +77,45 @@ internal static class MilestoneRows
         return listed;
     }
 
-    static void LabelFolder(UIOutlineItem row, string? kind, string counted)
+    static string FolderTooltip(UIOutlineItem row, string counted, params string?[] lines) =>
+        Tooltip(
+            lines.Prepend(row.Text).Append(row.Children.Count + " " + counted + (row.Children.Count == 1 ? "" : "s"))
+        );
+
+    static string Tooltip(IEnumerable<string?> lines) =>
+        OutlinerGrouping.WithoutMarkup(String.Join("\n", lines.Where(line => line != null)));
+
+    static void LabelMilestone(UIOutlineItem row, MilestoneGroup group)
     {
-        var (name, count) = (row.Text, row.Children.Count);
-        row.Text = OutlinerPanel.FolderMarkup(count, name);
-        row.Tooltip = OutlinerGrouping.WithoutMarkup(
-            name + (kind == null ? "" : "\n" + kind) + "\n" + count + " " + counted + (count == 1 ? "" : "s")
+        var state =
+            group.Marked ? "marked as completed"
+            : group.MarkedByAnotherMod ? "marked as completed by another mod"
+            : null;
+        row.Tooltip = FolderTooltip(
+            row,
+            "object",
+            group
+                .Problems.Select(problem => "Problem: " + problem.Text)
+                .Prepend(state == null ? null : "State: " + state)
+                .Prepend(group.Id == null ? null : MilestonesPanel.KindOf(group))
+                .ToArray()
+        );
+        row.Text = OutlinerPanel.FolderMarkup(
+            row.Children.Count,
+            row.Text,
+            InventoryPresentationState.RowMarkers(group.Problems.Count != 0, group.SetByThisMod, added: false)
+                + (state == null ? "" : "✓")
         );
     }
+
+    static bool Passes(MilestoneGroup group, OutlinerFilter filter) =>
+        filter switch
+        {
+            OutlinerFilter.All => true,
+            OutlinerFilter.Changed => group.SetByThisMod,
+            OutlinerFilter.Problems => group.Problems.Count != 0,
+            _ => false,
+        };
 
     static bool Disabled(MilestoneObject item, SceneObservation? entry) => item.Disabled || entry is { Enabled: false };
 
@@ -128,7 +160,7 @@ internal static class MilestoneRows
             )
         )
         {
-            Tooltip = OutlinerGrouping.WithoutMarkup(String.Join("\n", lines.Where(line => line != null))),
+            Tooltip = Tooltip(lines),
         };
     }
 }

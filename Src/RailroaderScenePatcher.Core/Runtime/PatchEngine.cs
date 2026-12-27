@@ -529,7 +529,7 @@ public sealed class ScenePatchFileResult
     public string? NotApplicable { get; internal set; }
     internal JObject? Modifications { get; set; }
     internal ScenePatchFile? File { get; set; }
-    internal IReadOnlyList<NativeEntry> NativeEntries => File?.NativeEntries ?? Array.Empty<NativeEntry>();
+    internal IReadOnlyList<SectionEntry> Entries => File?.Entries ?? Array.Empty<SectionEntry>();
 
     public ModificationEntry? EntryOf(string id) =>
         Modifications?[id] is JObject content ? new ModificationEntry(id, content) : null;
@@ -662,7 +662,7 @@ public sealed class PatchEngine
     Dictionary<string, List<PatchSource>> underlyingMarkerIds = new(StringComparer.Ordinal);
     List<(object Target, UnderlyingModification Modification)>? underlyingTrackUsers;
     UnderlyingModification[]? underlyingLinks;
-    readonly HashSet<string> underlyingRemoved = new(StringComparer.Ordinal);
+    readonly HashSet<string> underlyingMarks = new(StringComparer.Ordinal);
     readonly Dictionary<string, (PatchSource Supplier, MilestoneLink Link)> underlyingNativeLinks = new(
         StringComparer.Ordinal
     );
@@ -1865,7 +1865,7 @@ public sealed class PatchEngine
         underlyingTrackUsers = null;
         underlyingLinks = null;
         underlyingNativeLinks.Clear();
-        underlyingRemoved.Clear();
+        underlyingMarks.Clear();
         lostFollowers.Clear();
         editedModifications = null;
         EditorTools?.BeginLoad();
@@ -1879,12 +1879,12 @@ public sealed class PatchEngine
 
     internal void AddUnderlying(PatchSource supplier, ScenePatchFileResult result)
     {
-        foreach (var native in result.NativeEntries)
+        foreach (var entry in result.Entries)
         {
-            if (native.Link is { } link)
-                underlyingNativeLinks[native.Name] = (supplier, link);
-            if (native.Removed)
-                underlyingRemoved.Add(native.Name);
+            if (entry.Link is { } link)
+                underlyingNativeLinks[entry.Name] = (supplier, link);
+            if (entry.Marked)
+                underlyingMarks.Add(entry.Key);
         }
         foreach (var outcome in result.Outcomes)
         {
@@ -1995,7 +1995,7 @@ public sealed class PatchEngine
     internal IReadOnlyDictionary<string, (PatchSource Supplier, MilestoneLink Link)> UnderlyingNativeLinks =>
         underlyingNativeLinks;
 
-    internal bool RemovedByUnderlying(string native) => underlyingRemoved.Contains(native);
+    internal bool MarkedByUnderlying(EntrySection section, string name) => underlyingMarks.Contains(section.Key(name));
 
     static UnderlyingModification? Placing(TargetRecord record) =>
         record.Underlying.LastOrDefault(modification => modification.Modification.State.HasPlacement);
@@ -3469,37 +3469,43 @@ public sealed class PatchEngine
         return ConstructionSegments.Of(segments);
     }
 
-    internal static IReadOnlyList<NativeEntry> ParseNativeEntries(JObject root) =>
-        root[NativeEntry.Section] switch
-        {
-            null => Array.Empty<NativeEntry>(),
-            JObject objects => objects.Properties().Select(ParseNativeEntry).ToArray(),
-            var other => new[] { new NativeEntry("", other, error: NativeEntry.Unreadable) },
-        };
+    internal static IReadOnlyList<SectionEntry> ParseEntries(JObject root) =>
+        EntrySection
+            .All.SelectMany(section =>
+                root[section.Name] switch
+                {
+                    null => Array.Empty<SectionEntry>(),
+                    JObject entries => entries.Properties().Select(entry => ParseEntry(section, entry)),
+                    var other => new[] { new SectionEntry(section, section.Name, other, error: section.Unreadable) },
+                }
+            )
+            .ToArray();
 
-    static NativeEntry ParseNativeEntry(JProperty entry)
+    static SectionEntry ParseEntry(EntrySection section, JProperty entry)
     {
         try
         {
             if (entry.Value is not JObject { Count: > 0 } value)
-                throw Invalid("Set the entry to an object with a milestoneLink or removed.");
-            RequireSchema(value, ScenePatchSchema.NativeObject, "Unsupported content");
-            var removed = value[NativeEntry.RemovedMember];
-            if (removed is not (null or JValue { Value: true }))
-                throw Invalid("Set removed to true, or leave it out.");
-            return new NativeEntry(
+                throw Invalid("Set the entry to an object with " + String.Join(" or ", section.Members) + ".");
+            RequireSchema(value, section.Members, "Unsupported content");
+            var mark = value[section.Mark];
+            if (mark is not (null or JValue { Value: true }))
+                throw Invalid("Set " + section.Mark + " to true, or leave it out.");
+            return new SectionEntry(
+                section,
                 entry.Name,
                 entry,
                 value[MilestoneLink.Member] is { } link ? ParseLink(link) : null,
-                removed != null
+                mark != null
             );
         }
         catch (InvalidOperationException e)
         {
-            return new NativeEntry(
+            return new SectionEntry(
+                section,
                 entry.Name,
                 entry,
-                error: "The entry of Map Editor object " + entry.Name + " has no effect. " + e.Message
+                error: "The entry of " + section.Subject + " " + entry.Name + " has no effect. " + e.Message
             );
         }
     }

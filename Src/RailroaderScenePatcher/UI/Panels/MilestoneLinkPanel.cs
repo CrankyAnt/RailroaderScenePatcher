@@ -180,8 +180,8 @@ internal sealed class MilestoneLinkPanel(
                         + " Select another milestone, segment, or moment, or clear the link."
                 )
             );
-        var constructions = milestones.ConstructionMilestones();
-        var deliveries = milestones.DeliveryMilestones();
+        var constructions = milestones.MilestonesOf(MilestoneKind.Construction);
+        var deliveries = milestones.MilestonesOf(MilestoneKind.Delivery);
         if (!constructions.Concat(deliveries).Any(option => option.Id == milestone))
             milestone = null;
         var delivers = deliveries.Any(option => option.Id == milestone);
@@ -247,8 +247,8 @@ internal sealed class MilestoneLinkPanel(
             "Milestone",
             "This map has no construction or delivery milestones.",
             constructions
-                .Select(option => MilestoneGroup.LabelOf(true, option.Name))
-                .Concat(deliveries.Select(option => MilestoneGroup.LabelOf(false, option.Name)))
+                .Select(option => MilestoneGroup.LabelOf(MilestoneKind.Construction, option.Name))
+                .Concat(deliveries.Select(option => MilestoneGroup.LabelOf(MilestoneKind.Delivery, option.Name)))
                 .ToArray(),
             ids.IndexOf(milestone ?? ""),
             block,

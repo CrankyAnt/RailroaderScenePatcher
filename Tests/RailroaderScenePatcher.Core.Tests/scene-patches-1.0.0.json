@@ -1,0 +1,830 @@
+{
+  "formatVersion": 1,
+  "sourceMap": {
+    "mapId": "map"
+  },
+  "modifications": {
+    "bell": {
+      "target": {
+        "scene": "World",
+        "path": "Crossing C/Bell",
+        "component": "Audio.IntegerLoopingPlayer",
+        "structure": "existing-crossing-bell-v1"
+      },
+      "dependsOn": [],
+      "active": false
+    },
+    "bridge": {
+      "target": {
+        "scene": "World",
+        "path": "Bridge",
+        "component": "Helpers.Culling.RendererCuller",
+        "structure": "bridge-colliders-v1"
+      },
+      "placement": {
+        "mode": "fixed",
+        "position": [
+          21,
+          22,
+          23
+        ],
+        "rotation": [
+          0,
+          0,
+          0,
+          1
+        ]
+      },
+      "dependsOn": []
+    },
+    "copy-build": {
+      "target": {
+        "scene": "World",
+        "path": "Moved shed [mod object author:pack copy-build]",
+        "component": "UnityEngine.Transform",
+        "structure": "scene-object-v1"
+      },
+      "source": {
+        "scene": "World",
+        "path": "Moved shed",
+        "component": "UnityEngine.Transform",
+        "structure": "scene-object-v1",
+        "build": "build-2"
+      },
+      "placement": {
+        "mode": "following",
+        "anchor": {
+          "type": "track",
+          "segment": "S1",
+          "end": "b",
+          "distance": 25.5
+        },
+        "offset": [
+          1,
+          0.5,
+          0
+        ],
+        "rotation": [
+          0,
+          0,
+          0,
+          1
+        ],
+        "lastPlace": {
+          "position": [
+            75.5,
+            0.5,
+            0.0
+          ],
+          "rotation": [
+            0.0,
+            0.0,
+            0.0,
+            1.0
+          ]
+        }
+      },
+      "dependsOn": []
+    },
+    "copy-crossing": {
+      "target": {
+        "scene": "World",
+        "path": "Crossing A [mod object author:pack copy-crossing]",
+        "component": "UnityEngine.Transform",
+        "structure": "crossing-object-v1"
+      },
+      "source": {
+        "scene": "World",
+        "path": "Crossing A",
+        "component": "UnityEngine.Transform",
+        "structure": "crossing-object-v1"
+      },
+      "partMarkerIds": [
+        "CA_Mpad001",
+        "CA_Mpad002"
+      ],
+      "partTrackLocations": [
+        {
+          "segment": "S1",
+          "end": "a",
+          "distance": 5.5
+        },
+        {
+          "segment": "S2",
+          "end": "b",
+          "distance": 6.25
+        }
+      ],
+      "placement": {
+        "mode": "fixed",
+        "position": [
+          4,
+          5,
+          6
+        ],
+        "rotation": [
+          0,
+          0.6,
+          0,
+          0.8
+        ]
+      },
+      "dependsOn": []
+    },
+    "copy-key": {
+      "target": {
+        "scene": "World",
+        "path": "Shed [mod object author:pack copy-key]",
+        "component": "UnityEngine.Transform",
+        "structure": "scene-object-v1"
+      },
+      "source": {
+        "scene": "World",
+        "path": "Shed",
+        "component": "UnityEngine.Transform",
+        "structure": "scene-object-v1",
+        "mapPosition": [
+          10.5,
+          -30.75
+        ]
+      },
+      "placement": {
+        "mode": "fixed",
+        "position": [
+          1,
+          2,
+          3
+        ],
+        "rotation": [
+          0,
+          0,
+          0,
+          1
+        ]
+      },
+      "dependsOn": []
+    },
+    "copy-mast": {
+      "target": {
+        "scene": "World",
+        "path": "Crossing B/Mast [mod object author:pack copy-mast]",
+        "component": "Track.KeyValueLampMaterialController",
+        "structure": "existing-crossing-mast-v1"
+      },
+      "source": {
+        "scene": "World",
+        "path": "Crossing A/Mast",
+        "component": "Track.KeyValueLampMaterialController",
+        "structure": "existing-crossing-mast-v1"
+      },
+      "destinationController": {
+        "scene": "World",
+        "path": "Crossing B",
+        "component": "Track.Crossings.GradeCrossingController",
+        "structure": "crossing-coverage-v1"
+      },
+      "placement": {
+        "mode": "fixed",
+        "position": [
+          7,
+          8,
+          9
+        ],
+        "rotation": [
+          0,
+          0,
+          0,
+          1
+        ]
+      },
+      "dependsOn": []
+    },
+    "copy-milepost": {
+      "target": {
+        "scene": "World",
+        "path": "Milepost [mod object author:pack copy-milepost]",
+        "component": "Helpers.MilePost",
+        "structure": "milepost-v1"
+      },
+      "source": {
+        "scene": "World",
+        "path": "Milepost",
+        "component": "Helpers.MilePost",
+        "structure": "milepost-v1"
+      },
+      "markerId": "CA_Mpost01",
+      "placement": {
+        "mode": "fixed",
+        "position": [
+          37,
+          38,
+          39
+        ],
+        "rotation": [
+          0,
+          0,
+          0,
+          1
+        ]
+      },
+      "dependsOn": []
+    },
+    "copy-pad": {
+      "target": {
+        "scene": "World",
+        "path": "Pad [mod object author:pack copy-pad]",
+        "component": "Track.TrackMarker",
+        "structure": "crossing-pad-v1"
+      },
+      "source": {
+        "scene": "World",
+        "path": "Crossing A/Pad",
+        "component": "Track.TrackMarker",
+        "structure": "crossing-pad-v1"
+      },
+      "markerId": "CA_Mpad004",
+      "relationships": {
+        "trackMarker": {
+          "segment": "S2",
+          "end": "a",
+          "distance": 40
+        }
+      },
+      "placement": {
+        "mode": "fixed",
+        "position": [
+          34,
+          35,
+          36
+        ],
+        "rotation": [
+          0,
+          0,
+          0,
+          1
+        ]
+      },
+      "dependsOn": []
+    },
+    "copy-part": {
+      "target": {
+        "scene": "World",
+        "path": "Lamp [mod object author:pack copy-part]",
+        "component": "UnityEngine.Transform",
+        "structure": "scene-object-v1"
+      },
+      "source": {
+        "scene": "World",
+        "path": "Depot/Lamp",
+        "component": "UnityEngine.Transform",
+        "structure": "child-object-v1"
+      },
+      "placement": {
+        "mode": "fixed",
+        "position": [
+          31,
+          32,
+          33
+        ],
+        "rotation": [
+          0,
+          0,
+          0,
+          1
+        ]
+      },
+      "dependsOn": []
+    },
+    "copy-spawn": {
+      "target": {
+        "scene": "World",
+        "path": "Spawn [mod object author:pack copy-spawn]",
+        "component": "Character.SpawnPoint",
+        "structure": "spawn-point-v1"
+      },
+      "source": {
+        "scene": "World",
+        "path": "Spawn",
+        "component": "Character.SpawnPoint",
+        "structure": "spawn-point-v1"
+      },
+      "teleportName": "Bryson Yard",
+      "placement": {
+        "mode": "fixed",
+        "position": [
+          10,
+          11,
+          12
+        ],
+        "rotation": [
+          0,
+          0,
+          0,
+          1
+        ]
+      },
+      "dependsOn": []
+    },
+    "crossing-a": {
+      "target": {
+        "scene": "World",
+        "path": "Crossing A",
+        "component": "Track.Crossings.GradeCrossingController",
+        "structure": "crossing-coverage-v1"
+      },
+      "relationships": {
+        "crossingBell": "default"
+      },
+      "dependsOn": []
+    },
+    "crossing-b": {
+      "target": {
+        "scene": "World",
+        "path": "Crossing B",
+        "component": "Track.Crossings.GradeCrossingController",
+        "structure": "crossing-coverage-v1"
+      },
+      "relationships": {
+        "crossingCoverage": {
+          "circuits": {
+            "span-1": {
+              "approachA": {
+                "from": {
+                  "segment": "S1",
+                  "end": "a",
+                  "distance": 1.5
+                },
+                "to": {
+                  "segment": "S1",
+                  "end": "a",
+                  "distance": 20.25
+                }
+              },
+              "island": {
+                "from": {
+                  "segment": "S1",
+                  "end": "a",
+                  "distance": 20.25
+                },
+                "to": {
+                  "segment": "S1",
+                  "end": "a",
+                  "distance": 30
+                }
+              },
+              "approachB": {
+                "from": {
+                  "segment": "S1",
+                  "end": "b",
+                  "distance": 30
+                },
+                "to": {
+                  "segment": "S1",
+                  "end": "b",
+                  "distance": 45
+                }
+              }
+            },
+            "span-2": {
+              "detach": true
+            }
+          },
+          "additions": {
+            "added-1": {
+              "approachA": {
+                "from": {
+                  "segment": "S2",
+                  "end": "a",
+                  "distance": 2
+                },
+                "to": {
+                  "segment": "S2",
+                  "end": "a",
+                  "distance": 12
+                }
+              },
+              "island": {
+                "from": {
+                  "segment": "S2",
+                  "end": "a",
+                  "distance": 12
+                },
+                "to": {
+                  "segment": "S2",
+                  "end": "a",
+                  "distance": 22
+                }
+              },
+              "approachB": {
+                "from": {
+                  "segment": "S2",
+                  "end": "b",
+                  "distance": 22
+                },
+                "to": {
+                  "segment": "S2",
+                  "end": "b",
+                  "distance": 32
+                }
+              }
+            }
+          }
+        },
+        "crossingBell": "none"
+      },
+      "dependsOn": []
+    },
+    "crossing-c": {
+      "target": {
+        "scene": "World",
+        "path": "Crossing C",
+        "component": "Track.Crossings.GradeCrossingController",
+        "structure": "crossing-coverage-v1"
+      },
+      "relationships": {
+        "crossingBell": "bell-modern"
+      },
+      "dependsOn": []
+    },
+    "depot": {
+      "target": {
+        "scene": "World",
+        "path": "Depot",
+        "component": "UnityEngine.Transform",
+        "structure": "scene-object-v1"
+      },
+      "placement": {
+        "mode": "fixed",
+        "position": [
+          1200.125,
+          15.5,
+          -340.75
+        ],
+        "rotation": [
+          0,
+          0.6,
+          0,
+          0.8
+        ],
+        "rrEditorToolsEdit": {
+          "position": [
+            1,
+            2,
+            3
+          ],
+          "rotation": [
+            0,
+            0,
+            0,
+            1
+          ],
+          "active": false
+        }
+      },
+      "dependsOn": [
+        "post",
+        "sign"
+      ],
+      "active": false
+    },
+    "lost-post": {
+      "target": {
+        "scene": "World",
+        "path": "Lost post",
+        "component": "UnityEngine.Transform",
+        "structure": "scene-object-v1"
+      },
+      "placement": {
+        "mode": "following",
+        "anchor": {
+          "type": "track",
+          "segment": "removed segment",
+          "end": "a",
+          "distance": 7
+        },
+        "offset": [
+          0,
+          0,
+          0
+        ],
+        "rotation": [
+          0,
+          0,
+          0,
+          1
+        ],
+        "lastPlace": {
+          "position": [
+            70,
+            71,
+            72
+          ],
+          "rotation": [
+            0,
+            0.6,
+            0,
+            0.8
+          ]
+        }
+      },
+      "dependsOn": []
+    },
+    "milepost": {
+      "target": {
+        "scene": "World",
+        "path": "Milepost",
+        "component": "Helpers.MilePost",
+        "structure": "milepost-v1"
+      },
+      "relationships": {
+        "trackMarker": {
+          "segment": "S1",
+          "end": "a",
+          "distance": 12
+        }
+      },
+      "dependsOn": []
+    },
+    "mill": {
+      "target": {
+        "scene": "BushnellWhittier-MapManager",
+        "path": "World/Large Scenery/Whittier/Whittier Saw Mill",
+        "component": "UnityEngine.Transform",
+        "structure": "scene-object-v1"
+      },
+      "placement": {
+        "mode": "fixed",
+        "position": [
+          1110,
+          10,
+          20
+        ],
+        "rotation": [
+          0,
+          0,
+          0,
+          1
+        ]
+      },
+      "dependsOn": []
+    },
+    "mill-jetty": {
+      "target": {
+        "scene": "BushnellWhittier-MapManager",
+        "path": "World/Large Scenery/Whittier/Whittier Saw Mill/Jetty",
+        "component": "UnityEngine.Transform",
+        "structure": "child-object-v1"
+      },
+      "placement": {
+        "mode": "fixed",
+        "position": [
+          1600,
+          10,
+          20
+        ],
+        "rotation": [
+          0,
+          0,
+          0,
+          1
+        ],
+        "separatePart": true
+      },
+      "dependsOn": []
+    },
+    "mill-lamp": {
+      "target": {
+        "scene": "BushnellWhittier-MapManager",
+        "path": "World/Large Scenery/Whittier/Whittier Saw Mill/Lamp",
+        "component": "UnityEngine.Transform",
+        "structure": "child-object-v1"
+      },
+      "placement": {
+        "mode": "fixed",
+        "position": [
+          1096,
+          12,
+          20
+        ],
+        "rotation": [
+          0,
+          0,
+          0,
+          1
+        ],
+        "separatePart": false
+      },
+      "dependsOn": []
+    },
+    "pad": {
+      "target": {
+        "scene": "World",
+        "path": "Crossing B/Pad",
+        "component": "Track.TrackMarker",
+        "structure": "crossing-pad-v1",
+        "padMarkerId": "old-pad"
+      },
+      "markerId": "CA_Mpad003",
+      "relationships": {
+        "trackMarker": {
+          "segment": "S1",
+          "end": "b",
+          "distance": 33.25
+        }
+      },
+      "padLength": 12.5,
+      "dependsOn": []
+    },
+    "post": {
+      "target": {
+        "scene": "World",
+        "path": "Post",
+        "component": "UnityEngine.Transform",
+        "structure": "scene-object-v1",
+        "mapPosition": [
+          1.5,
+          3.5
+        ]
+      },
+      "placement": {
+        "mode": "following",
+        "anchor": {
+          "type": "track",
+          "node": "N1"
+        },
+        "offset": [
+          0,
+          1,
+          0
+        ],
+        "rotation": [
+          0,
+          0,
+          0,
+          1
+        ],
+        "lastPlace": {
+          "position": [
+            500.0,
+            1.0,
+            0.0
+          ],
+          "rotation": [
+            0.0,
+            0.0,
+            0.0,
+            1.0
+          ]
+        },
+        "rrEditorToolsEdit": {
+          "position": [
+            3,
+            2,
+            1
+          ],
+          "rotation": [
+            0,
+            0.6,
+            0,
+            0.8
+          ]
+        }
+      },
+      "dependsOn": []
+    },
+    "segments": {
+      "target": {
+        "scene": "World",
+        "path": "Trestle",
+        "component": "Game.Mow.TrackConstructionScenery",
+        "structure": "bridge-construction-scenery-v1"
+      },
+      "relationships": {
+        "constructionSegments": {
+          "segments": [
+            "S1",
+            "S2"
+          ]
+        }
+      },
+      "dependsOn": []
+    },
+    "segments-detached": {
+      "target": {
+        "scene": "World",
+        "path": "Old trestle",
+        "component": "Game.Mow.TrackConstructionScenery",
+        "structure": "bridge-construction-scenery-v1"
+      },
+      "relationships": {
+        "constructionSegments": {
+          "detach": true
+        }
+      },
+      "dependsOn": []
+    },
+    "sign": {
+      "target": {
+        "scene": "World",
+        "path": "Sign",
+        "component": "Track.TrackMarker",
+        "structure": "track-marker-v1",
+        "markerId": "sign-marker"
+      },
+      "relationships": {
+        "trackMarker": {
+          "detach": true
+        }
+      },
+      "dependsOn": [],
+      "active": true
+    },
+    "spawn": {
+      "target": {
+        "scene": "World",
+        "path": "Spawn",
+        "component": "Character.SpawnPoint",
+        "structure": "spawn-point-v1"
+      },
+      "placement": {
+        "mode": "fixed",
+        "position": [
+          13,
+          14,
+          15
+        ],
+        "rotation": [
+          0,
+          0,
+          0,
+          1
+        ]
+      },
+      "dependsOn": []
+    },
+    "starter": {
+      "target": {
+        "scene": "World",
+        "path": "Starter",
+        "component": "Track.TrackMarker",
+        "structure": "starter-placement-v1"
+      },
+      "starterPlacement": {
+        "setup": "ewh-start",
+        "track": {
+          "segment": "S2",
+          "end": "a",
+          "distance": 8.75
+        },
+        "wreck": true
+      },
+      "dependsOn": []
+    },
+    "station-icon": {
+      "target": {
+        "scene": "World",
+        "path": "Station icon",
+        "component": "UI.Map.MapIcon",
+        "structure": "station-map-icon-v1"
+      },
+      "placement": {
+        "mode": "fixed",
+        "position": [
+          27,
+          28,
+          29
+        ],
+        "rotation": [
+          0,
+          0,
+          0,
+          1
+        ]
+      },
+      "dependsOn": []
+    },
+    "station-sign": {
+      "target": {
+        "scene": "World",
+        "path": "Station sign",
+        "component": "Helpers.Culling.RendererCuller",
+        "structure": "location-sign-v1"
+      },
+      "placement": {
+        "mode": "fixed",
+        "position": [
+          24,
+          25,
+          26
+        ],
+        "rotation": [
+          0,
+          0,
+          0,
+          1
+        ]
+      },
+      "dependsOn": []
+    }
+  }
+}

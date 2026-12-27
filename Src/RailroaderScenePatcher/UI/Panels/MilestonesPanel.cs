@@ -43,6 +43,8 @@ internal sealed class MilestonesPanel(
         Outliner = "Outliner",
         MapEditorObject = "Map Editor object",
         SelectFirst = "Select a milestone or object in the list, or a Prop or structure in the Map Editor.",
+        CompletedEffect =
+            "Players don't pay for this milestone or build it. It stays completed in their save, even without the mod.",
         NotListed = "This object isn't in the outliner. " + WindowGuidance.ClickRefresh;
     static readonly FeedbackPlace Place = new(Title, general: true);
     static readonly LogOnce failures = new();
@@ -204,7 +206,7 @@ internal sealed class MilestonesPanel(
             : inventory()?.Entries.FirstOrDefault(entry => TargetIdentity.SameObject(entry.Identity, target));
 
     internal string NameOf(string? native, TargetIdentity? target) =>
-        native != null ? (native.Length == 0 ? NativeEntry.Section : native)
+        native != null ? native
         : EntryOf(target) is { } entry ? OutlinerGrouping.RowName(entry)
         : ModObjects.NameOf(target?.Path ?? "");
 
@@ -310,7 +312,8 @@ internal sealed class MilestonesPanel(
                 else if (group != null)
                 {
                     DrawSummary(content, group);
-                    shown = group.Id;
+                    DrawCompletedMark(content, group);
+                    shown = group.Kind == null ? null : group.Id;
                 }
                 if (shown != null)
                     steps.Draw(content, shown);
@@ -328,7 +331,7 @@ internal sealed class MilestonesPanel(
         + EditReasons.FullStop(PatcherLog.Reason(e, useBaseException: true));
 
     internal static string KindOf(MilestoneGroup milestone) =>
-        milestone.Constructs ? "Construction milestone" : "Delivery milestone";
+        milestone.Kind is { } kind ? kind + " milestone" : "Milestone that the map doesn't have";
 
     internal static string KindOf(MilestoneObject item) =>
         item.Native == null ? "Scene object"
@@ -337,7 +340,7 @@ internal sealed class MilestonesPanel(
 
     static void DrawSummary(UIPanelBuilder builder, MilestoneGroup group)
     {
-        if (group.Id == null)
+        if (group.Kind is null or MilestoneKind.Activation)
             return;
         var linked = group.Objects.Count(item => item.LinkedHere);
         var unlocked = group.Objects.Count(item => item.State != null);
@@ -348,7 +351,7 @@ internal sealed class MilestonesPanel(
                     : linked == 1 ? "1 object is linked to this milestone."
                     : linked + " objects are linked to this milestone."
             );
-        if (group.Constructs)
+        if (group.Kind != MilestoneKind.Delivery)
             return;
         ScenePatcherUi.PlainLabel(
             builder,
@@ -357,6 +360,72 @@ internal sealed class MilestonesPanel(
                 : "This milestone unlocks " + unlocked + " objects by name."
         );
     }
+
+    void DrawCompletedMark(UIPanelBuilder builder, MilestoneGroup group)
+    {
+        if (group.Id is not { } milestone)
+            return;
+        foreach (var problem in group.Problems)
+            builder.AddLabel(ScenePatcherUi.Tint(ScenePatcherUi.Red, problem.Text));
+        var block = session.EditBlock();
+        if (group.Kind != null && (group.Marked || group.MarkedByAnotherMod))
+            ScenePatcherUi.PlainLabel(
+                builder,
+                (group.Marked ? "This mod" : "Another mod") + " marks this milestone as completed. " + CompletedEffect
+            );
+        if (group.SetByThisMod)
+            DrawClear(
+                builder,
+                group.Unreadable,
+                "this milestone",
+                "Clear the completed mark. It stays completed in saves where the patcher already completed it.",
+                group.Name,
+                editing => editing.ClearCompleted(milestone),
+                block
+            );
+        else if (!group.MarkedByAnotherMod)
+            ui.ActionRow(
+                builder,
+                new[]
+                {
+                    ScenePatcherUi.Slot("Mark as completed", CompletedEffect, null, () =>
+                        Submit(
+                            "Mark as completed",
+                            editing => editing.MarkCompleted(milestone),
+                            "Marked as completed: " + group.Name
+                        )
+                    ),
+                },
+                block
+            );
+    }
+
+    void DrawClear(
+        UIPanelBuilder builder,
+        bool unreadable,
+        string subject,
+        string clearTip,
+        string name,
+        Func<MilestoneEditing, Outcome> clear,
+        string? block
+    ) =>
+        ui.ActionRow(
+            builder,
+            new[]
+            {
+                unreadable
+                    ? ScenePatcherUi.Slot(
+                        "Remove entry",
+                        "Remove the entry of " + subject + " from the scene patch file.",
+                        null,
+                        () => Submit("Remove entry", clear, "Entry removed: " + name)
+                    )
+                    : ScenePatcherUi.Slot("Clear mark", clearTip, null, () =>
+                        Submit("Clear mark", clear, "Mark cleared: " + name)
+                    ),
+            },
+            block
+        );
 
     string? DrawObject(
         UIPanelBuilder builder,
@@ -376,29 +445,13 @@ internal sealed class MilestonesPanel(
             DrawReplacement(builder, current, groups, milestone, missing, block);
         var name = NameOf(item.Native, item.Target);
         if (item.Native is { } native && (item.Marked || item.Unreadable))
-            ui.ActionRow(
+            DrawClear(
                 builder,
-                new[]
-                {
-                    item.Unreadable
-                        ? ScenePatcherUi.Slot(
-                            "Remove entry",
-                            "Remove this Map Editor object's entry from the scene patch file.",
-                            null,
-                            () =>
-                                Submit(
-                                    "Remove entry",
-                                    editing => editing.ClearNativeLink(native),
-                                    "Entry removed: " + name
-                                )
-                        )
-                        : ScenePatcherUi.Slot(
-                            "Clear mark",
-                            "Clear the removed mark for this object. The game warns again while the object is missing.",
-                            null,
-                            () => Submit("Clear mark", editing => editing.ClearRemoved(native), "Mark cleared: " + name)
-                        ),
-                },
+                item.Unreadable,
+                "this Map Editor object",
+                "Clear the removed mark for this object. The game warns again while the object is missing.",
+                name,
+                editing => editing.ClearRemoved(native),
                 block
             );
         var entry = EntryOf(item.Target);
@@ -421,7 +474,7 @@ internal sealed class MilestonesPanel(
                 null
             );
         if (item.Unreadable || item.Native != null && item.Kind == null && item.Link == null)
-            return group?.Id;
+            return group?.Kind == null ? null : group.Id;
         ScenePatcherUi.Section(builder, "Milestone link");
         var editBlock = block ?? (item.Target != null && entry == null ? NotListed : null);
         var linked = editor.DrawEditor(

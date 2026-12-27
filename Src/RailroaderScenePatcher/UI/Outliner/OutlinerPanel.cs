@@ -705,24 +705,33 @@ internal sealed class OutlinerPanel(
         return listing;
     }
 
-    internal static string FolderMarkup(int count, string label) =>
-        "<alpha=#99>(" + count.ToString(CultureInfo.InvariantCulture) + ")<alpha=#FF> " + ScenePatcherUi.Literal(label);
+    internal static string FolderMarkup(int count, string label, string markers = "") =>
+        Marked(
+            markers,
+            "<alpha=#99>("
+                + count.ToString(CultureInfo.InvariantCulture)
+                + ")<alpha=#FF> "
+                + ScenePatcherUi.Literal(label),
+            null
+        );
+
+    static string Marked(string markers, string text, string? mark) =>
+        markers
+            .Replace("!", "<color=" + ScenePatcherUi.Red + "><b>!</b></color>")
+            .Replace("*", "<color=" + ScenePatcherUi.Amber + "><b>*</b></color>")
+            .Replace("+", "<color=" + ScenePatcherUi.Green + "><b>+</b></color>")
+            .Replace("×", "<color=" + ScenePatcherUi.Red + "><b>×</b></color>")
+            .Replace("✓", ScenePatcherUi.CompletedIcon)
+        + (markers.Length == 0 ? "" : " ")
+        + text
+        + (mark == null ? "" : "  <alpha=#99>" + mark + "<alpha=#FF>");
 
     internal static string RowMarkup(string markers, string label, string? mark, bool inactive, bool dimmed = false)
     {
-        var prefix =
-            markers
-                .Replace("!", "<color=" + ScenePatcherUi.Red + "><b>!</b></color>")
-                .Replace("*", "<color=" + ScenePatcherUi.Amber + "><b>*</b></color>")
-                .Replace("+", "<color=" + ScenePatcherUi.Green + "><b>+</b></color>")
-                .Replace("×", "<color=" + ScenePatcherUi.Red + "><b>×</b></color>") + (markers.Length == 0 ? "" : " ");
         var text = inactive ? "<i>" + ScenePatcherUi.Literal(label) + "</i>" : ScenePatcherUi.Literal(label);
         if (dimmed)
             text = "<alpha=#99>" + text + "<alpha=#FF>";
-        return prefix
-            + text
-            + (mark == null ? "" : "  <alpha=#99>" + mark + "<alpha=#FF>")
-            + (inactive ? "  <alpha=#99>inactive<alpha=#FF>" : "");
+        return Marked(markers, text, mark) + (inactive ? "  <alpha=#99>inactive<alpha=#FF>" : "");
     }
 
     void SelectRow(SceneObservation observation, bool afterDuplicate)

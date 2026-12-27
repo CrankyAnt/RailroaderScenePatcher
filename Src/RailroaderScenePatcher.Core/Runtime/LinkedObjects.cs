@@ -4,6 +4,7 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using RailroaderScenePatcher.Core.Editing;
+using RailroaderScenePatcher.Core.PatchFiles;
 
 namespace RailroaderScenePatcher.Core.Runtime;
 
@@ -27,13 +28,13 @@ internal sealed class MilestoneLinks
         Removed = new(from?.Removed ?? new(), StringComparer.Ordinal);
     }
 
-    internal void Add(IEnumerable<NativeEntry> entries)
+    internal void Add(IEnumerable<SectionEntry> entries)
     {
-        foreach (var native in entries)
+        foreach (var native in entries.Where(entry => entry.Section == EntrySection.NativeObjects))
         {
             if (native.Link is { } link)
                 Natives[native.Name] = link;
-            if (native.Removed)
+            if (native.Marked)
                 Removed.Add(native.Name);
         }
     }

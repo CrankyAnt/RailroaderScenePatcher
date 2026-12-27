@@ -13,17 +13,17 @@ namespace RailroaderScenePatcher.Core.Editing;
 public sealed class MilestoneEditing
 {
     readonly PatchEngine engine;
-    readonly Func<IReadOnlyList<NativeEntry>> ownNatives;
-    readonly Func<string, string, string, JToken?, Outcome> change;
+    readonly Func<IReadOnlyList<SectionEntry>> ownEntries;
+    readonly Func<string, EntrySection, string, string, JToken?, Outcome> change;
 
     internal MilestoneEditing(
         PatchEngine engine,
-        Func<IReadOnlyList<NativeEntry>> ownNatives,
-        Func<string, string, string, JToken?, Outcome> change
+        Func<IReadOnlyList<SectionEntry>> ownEntries,
+        Func<string, EntrySection, string, string, JToken?, Outcome> change
     )
     {
         this.engine = engine;
-        this.ownNatives = ownNatives;
+        this.ownEntries = ownEntries;
         this.change = change;
     }
 
@@ -50,14 +50,9 @@ public sealed class MilestoneEditing
 
     public string? MilestoneIdOf(string segment) => engine.Milestones?.MilestoneOf(segment)?.Id;
 
-    public IReadOnlyList<(string Id, string Name)> ConstructionMilestones() =>
-        Named(engine.Milestones?.ConstructionMilestones);
-
-    public IReadOnlyList<(string Id, string Name)> DeliveryMilestones() => Named(engine.Milestones?.DeliveryMilestones);
-
-    static (string Id, string Name)[] Named(IReadOnlyList<(string Id, string Title)>? milestones)
+    public IReadOnlyList<(string Id, string Name)> MilestonesOf(MilestoneKind kind)
     {
-        var listed = milestones ?? Array.Empty<(string, string)>();
+        var listed = engine.Milestones?.MilestonesOf(kind) ?? Array.Empty<(string, string)>();
         var titles = listed.ToLookup(milestone => milestone.Title, StringComparer.OrdinalIgnoreCase);
         return listed
             .Select(milestone =>
@@ -69,7 +64,8 @@ public sealed class MilestoneEditing
             .ToArray();
     }
 
-    public string NameOf(string id) => DeliveryMilestones().FirstOrDefault(milestone => milestone.Id == id).Name ?? id;
+    public string NameOf(string id) =>
+        MilestonesOf(MilestoneKind.Delivery).FirstOrDefault(milestone => milestone.Id == id).Name ?? id;
 
     IEnumerable<LinkedObject> Links()
     {
@@ -83,7 +79,7 @@ public sealed class MilestoneEditing
                 && !own.Any(item => TargetIdentity.SameObject(item.Identity, linked.Modification.Identity))
             )
                 yield return new LinkedObject(link, null, linked.Modification.Identity, linked.Supplier);
-        var ownNative = ownNatives().Where(native => native.Link != null).ToArray();
+        var ownNative = ownEntries().Where(entry => entry.Link != null).ToArray();
         foreach (var native in ownNative)
             if (native.Link is { } link)
                 yield return new LinkedObject(link, native.Name, null, null);
@@ -106,19 +102,12 @@ public sealed class MilestoneEditing
     public IReadOnlyList<MilestoneGroup> Groups()
     {
         var links = Links().ToArray();
-        var entries = ownNatives().ToDictionary(entry => entry.Name, StringComparer.Ordinal);
-        var constructions = ConstructionMilestones();
-        var deliveries = DeliveryMilestones()
-            .Select(milestone => (milestone.Id, milestone.Name, Unlocks: UnlocksOf(milestone.Id)))
-            .ToArray();
-        var unlocked = new HashSet<string>(
-            deliveries.SelectMany(milestone => milestone.Unlocks),
-            StringComparer.Ordinal
-        );
+        var entries = ownEntries().ToDictionary(entry => entry.Key, StringComparer.Ordinal);
+        var milestones = Milestones();
+        var markable = Markable(milestones);
         var linkedTo = links.ToLookup(linked => MilestoneIdOf(linked.Link));
-        var groups = constructions
-            .Select(milestone => Group(milestone.Id, milestone.Name, true, Array.Empty<string>()))
-            .Concat(deliveries.Select(milestone => Group(milestone.Id, milestone.Name, false, milestone.Unlocks)))
+        var groups = milestones
+            .Select(milestone => Group(milestone.Id, milestone.Name, milestone.Kind, milestone.Unlocks))
             .ToList();
         var listed = new HashSet<string?>(groups.Select(group => group.Id));
         var others = links
@@ -130,18 +119,29 @@ public sealed class MilestoneEditing
         );
         others.AddRange(
             entries
-                .Values.Where(entry => (entry.Removed || entry.Error != null) && !shown.Contains(entry.Name))
+                .Values.Where(entry =>
+                    entry.Section == EntrySection.NativeObjects
+                    && (entry.Marked || entry.Error != null)
+                    && !shown.Contains(entry.Name)
+                )
                 .Select(entry => Read(entry.Name, null, null))
         );
+        groups.AddRange(
+            entries
+                .Values.Where(entry => entry.Section == EntrySection.Milestones && !listed.Contains(entry.Name))
+                .Select(entry => Group(entry.Name, entry.Name, null, Array.Empty<string>()))
+        );
         if (others.Count != 0)
-            groups.Add(new MilestoneGroup(null, "No milestone", false, others));
+            groups.Add(new MilestoneGroup(null, "No milestone", null, others));
         return groups;
 
-        MilestoneGroup Group(string id, string name, bool constructs, IReadOnlyList<string> unlocks) =>
-            new(
+        MilestoneGroup Group(string id, string name, MilestoneKind? kind, IReadOnlyList<string> unlocks)
+        {
+            entries.TryGetValue(EntrySection.Milestones.Key(id), out var entry);
+            return new(
                 id,
                 name,
-                constructs,
+                kind,
                 unlocks
                     .Select(native => Read(native, LinkOf(native), (id, name)))
                     .Concat(
@@ -150,15 +150,25 @@ public sealed class MilestoneEditing
                             .Select(linked => Read(linked.Native, linked, null))
                     )
                     .ToArray()
-            );
+            )
+            {
+                Marked = entry?.Marked == true,
+                MarkedByAnotherMod = engine.MarkedByUnderlying(EntrySection.Milestones, id),
+                Unreadable = entry?.Error != null,
+                Problems = entry == null ? Array.Empty<InspectionProblem>() : ProblemsOf(entry, markable).ToArray(),
+            };
+        }
 
         LinkedObject? LinkOf(string native) =>
             links.Where(linked => linked.Native == native).Select(linked => (LinkedObject?)linked).FirstOrDefault();
 
         MilestoneObject Read(string? native, LinkedObject? link, (string Id, string Name)? unlockedBy)
         {
-            var entry = native != null && entries.TryGetValue(native, out var known) ? known : null;
-            UnlockedState? state = entry?.Removed == true ? UnlockedState.Removed : null;
+            var entry =
+                native != null && entries.TryGetValue(EntrySection.NativeObjects.Key(native), out var known)
+                    ? known
+                    : null;
+            UnlockedState? state = entry?.Marked == true ? UnlockedState.Removed : null;
             LinkedObject? replacement = null;
             var problems = new List<InspectionProblem>();
             if (unlockedBy is { } milestone && native != null)
@@ -168,7 +178,7 @@ public sealed class MilestoneEditing
                     problems.Add(MissingFrom(milestone.Name));
             }
             if (entry != null)
-                problems.AddRange(ProblemsOf(entry, unlocked));
+                problems.AddRange(ProblemsOf(entry, markable));
             if (link is { } linked && FaultOf(linked) is { } fault)
                 problems.Add(fault);
             return new MilestoneObject(
@@ -181,7 +191,7 @@ public sealed class MilestoneEditing
                 LinkedHere = link is { } own && (unlockedBy == null || MilestoneIdOf(own.Link) == unlockedBy.Value.Id),
                 State = state,
                 Replacement = replacement,
-                Marked = entry?.Removed == true,
+                Marked = entry?.Marked == true,
                 Unreadable = entry?.Error != null,
                 Disabled = native != null && engine.NativeObjects?.IsDisabled(native) == true,
                 Problems = problems,
@@ -192,24 +202,51 @@ public sealed class MilestoneEditing
     public IEnumerable<InspectionProblem> Problems()
     {
         var links = Links().ToArray();
-        var entries = ownNatives();
-        var unlocked = new HashSet<string>(StringComparer.Ordinal);
-        foreach (var (id, name) in DeliveryMilestones())
-        foreach (var native in UnlocksOf(id))
+        var entries = ownEntries();
+        var milestones = Milestones();
+        foreach (var milestone in milestones)
+        foreach (var native in milestone.Unlocks)
         {
-            unlocked.Add(native);
+            var key = EntrySection.NativeObjects.Key(native);
             if (
-                StateOf(native, entries.FirstOrDefault(entry => entry.Name == native), links).State
-                == UnlockedState.Missing
+                StateOf(native, entries.FirstOrDefault(entry => entry.Key == key), links).State == UnlockedState.Missing
             )
-                yield return MissingFrom(name);
+                yield return MissingFrom(milestone.Name);
         }
-        foreach (var problem in entries.SelectMany(entry => ProblemsOf(entry, unlocked)))
+        var markable = Markable(milestones);
+        foreach (var problem in entries.SelectMany(entry => ProblemsOf(entry, markable)))
             yield return problem;
         foreach (var linked in links)
             if (FaultOf(linked) is { } fault)
                 yield return fault;
     }
+
+    (string Id, string Name, MilestoneKind Kind, string[] Unlocks)[] Milestones() =>
+        new[] { MilestoneKind.Construction, MilestoneKind.Activation, MilestoneKind.Delivery }
+            .SelectMany(kind =>
+                MilestonesOf(kind)
+                    .Select(milestone =>
+                        (
+                            milestone.Id,
+                            milestone.Name,
+                            kind,
+                            kind == MilestoneKind.Delivery ? UnlocksOf(milestone.Id) : Array.Empty<string>()
+                        )
+                    )
+            )
+            .ToArray();
+
+    static HashSet<string> Markable(
+        IReadOnlyList<(string Id, string Name, MilestoneKind Kind, string[] Unlocks)> milestones
+    ) =>
+        new(
+            milestones.SelectMany(milestone =>
+                milestone
+                    .Unlocks.Select(EntrySection.NativeObjects.Key)
+                    .Append(EntrySection.Milestones.Key(milestone.Id))
+            ),
+            StringComparer.Ordinal
+        );
 
     string[] UnlocksOf(string deliveryMilestone) =>
         (engine.Milestones?.UnlockOf(deliveryMilestone)?.Objects ?? Array.Empty<string>())
@@ -218,13 +255,13 @@ public sealed class MilestoneEditing
 
     (UnlockedState State, LinkedObject? Replacement) StateOf(
         string native,
-        NativeEntry? entry,
+        SectionEntry? entry,
         IEnumerable<LinkedObject> links
     )
     {
         if (InMap(native))
             return (UnlockedState.InMap, null);
-        if (entry?.Removed == true || engine.RemovedByUnderlying(native))
+        if (entry?.Marked == true || engine.MarkedByUnderlying(EntrySection.NativeObjects, native))
             return (UnlockedState.Removed, null);
         var replacement = links
             .Where(linked =>
@@ -244,14 +281,16 @@ public sealed class MilestoneEditing
             InspectionProblemKind.MissingObject
         );
 
-    static IEnumerable<InspectionProblem> ProblemsOf(NativeEntry entry, HashSet<string> unlocked)
+    static IEnumerable<InspectionProblem> ProblemsOf(SectionEntry entry, HashSet<string> markable)
     {
         if (entry.Error is { } error)
             yield return new InspectionProblem(error, InspectionProblemKind.Modification);
-        if (entry.Removed && !unlocked.Contains(entry.Name))
+        if (entry.Marked && !markable.Contains(entry.Key))
             yield return new InspectionProblem(
-                "This mod marks this object as removed, but no delivery milestone unlocks it. Clear the mark.",
-                InspectionProblemKind.RemovedMark
+                entry.Section == EntrySection.Milestones
+                    ? "This mod marks this milestone as completed, but the map doesn't have it. Clear the mark."
+                    : "This mod marks this object as removed, but no delivery milestone unlocks it. Clear the mark.",
+                InspectionProblemKind.Mark
             );
     }
 
@@ -273,11 +312,21 @@ public sealed class MilestoneEditing
             : null;
 
     public Outcome SetNativeLink(string name, MilestoneLink link) =>
-        change("Edit milestone link", name, MilestoneLink.Member, link.ToJson());
+        change("Edit milestone link", EntrySection.NativeObjects, name, MilestoneLink.Member, link.ToJson());
 
-    public Outcome ClearNativeLink(string name) => change("Clear milestone link", name, MilestoneLink.Member, null);
+    public Outcome ClearNativeLink(string name) =>
+        change("Clear milestone link", EntrySection.NativeObjects, name, MilestoneLink.Member, null);
 
-    public Outcome MarkRemoved(string name) => change("Mark object as removed", name, NativeEntry.RemovedMember, true);
+    public Outcome MarkRemoved(string name) => Mark("Mark object as removed", EntrySection.NativeObjects, name, true);
 
-    public Outcome ClearRemoved(string name) => change("Clear removed mark", name, NativeEntry.RemovedMember, null);
+    public Outcome ClearRemoved(string name) => Mark("Clear removed mark", EntrySection.NativeObjects, name, null);
+
+    public Outcome MarkCompleted(string milestone) =>
+        Mark("Mark milestone as completed", EntrySection.Milestones, milestone, true);
+
+    public Outcome ClearCompleted(string milestone) =>
+        Mark("Clear completed mark", EntrySection.Milestones, milestone, null);
+
+    Outcome Mark(string action, EntrySection section, string name, JToken? mark) =>
+        change(action, section, name, section.Mark, mark);
 }

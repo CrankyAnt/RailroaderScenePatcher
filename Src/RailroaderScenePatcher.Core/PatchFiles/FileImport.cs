@@ -284,14 +284,14 @@ internal sealed class PatchImportCoordinator(
             .Select((g, i) => Conflict(i + 1, cases[i], "Modification", g, file, read, start, editor))
             .ToList();
         changes.RemoveAll(c => conflicts.Any(conflict => conflict.Keys.Contains(c.Key)));
-        ClassifyNatives(loaded, document, savedRoot, changes, conflicts);
+        ClassifyEntries(loaded, document, savedRoot, changes, conflicts);
         var fileRoot = loaded.Root;
         var readRoot = savedRoot as JObject ?? document.Root;
         foreach (var member in UnionKeys(fileRoot, readRoot))
         {
             if (
                 member == "modifications"
-                || member == NativeEntry.Section
+                || EntrySection.All.Any(section => section.Name == member)
                     && fileRoot[member] is null or JObject
                     && readRoot?[member] is null or JObject
             )
@@ -315,7 +315,7 @@ internal sealed class PatchImportCoordinator(
         return new ImportOverview(changes, conflicts, fingerprint, text);
     }
 
-    void ClassifyNatives(
+    void ClassifyEntries(
         ScenePatchFile loaded,
         ScenePatchFile document,
         JToken? savedRoot,
@@ -352,10 +352,12 @@ internal sealed class PatchImportCoordinator(
 
     static JObject ByKey(JToken? root) =>
         new(
-            ScenePatchFile
-                .NativesOf(root)
-                .Properties()
-                .Select(native => new JProperty(NativeEntry.Key(native.Name), native.Value))
+            EntrySection.All.SelectMany(section =>
+                ScenePatchFile
+                    .EntriesIn(root, section)
+                    .Properties()
+                    .Select(entry => new JProperty(section.Key(entry.Name), entry.Value))
+            )
         );
 
     bool SameObject(JObject? a, JObject? b)
@@ -413,7 +415,8 @@ internal sealed class PatchImportCoordinator(
         [CrossingBellChoice.Member] = "bell sound",
         ["constructionSegments"] = "construction segments",
         [MilestoneLink.Member] = "milestone link",
-        [NativeEntry.RemovedMember] = "removed mark",
+        [EntrySection.NativeObjects.Mark] = "removed mark",
+        [EntrySection.Milestones.Mark] = "completed mark",
     };
 
     static ImportChange Change(string key, JObject? before, JObject? after)
@@ -568,15 +571,19 @@ internal sealed class PatchImportCoordinator(
                 if (!SameEntry(mine, Entry(merged.Modifications, key)))
                     merged.Replace(key, mine == null ? null : PreservingJson.Copy(mine));
             }
+            foreach (var section in EntrySection.All)
             foreach (
-                var name in UnionKeys(ScenePatchFile.NativesOf(kept.Root), ScenePatchFile.NativesOf(merged.Root))
+                var name in UnionKeys(
+                        ScenePatchFile.EntriesIn(kept.Root, section),
+                        ScenePatchFile.EntriesIn(merged.Root, section)
+                    )
                     .ToList()
             )
                 if (
-                    !fileKeys.Contains(NativeEntry.Key(name))
-                    && !PreservingJson.SameValue(kept.Native(name), merged.Native(name))
+                    !fileKeys.Contains(section.Key(name))
+                    && !PreservingJson.SameValue(kept.Entry(section, name), merged.Entry(section, name))
                 )
-                    merged.ReplaceNative(name, PreservingJson.Copy(kept.Native(name)));
+                    merged.ReplaceEntry(section, name, PreservingJson.Copy(kept.Entry(section, name)));
             var changed = UnionKeys(editor, merged.Modifications)
                 .Where(key => !SameEntry(Entry(editor, key), Entry(merged.Modifications, key)))
                 .ToList();

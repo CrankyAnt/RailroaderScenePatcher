@@ -73,13 +73,34 @@ sealed class FakeTrackScene : Scene, ITrackPoseScene, INativeObjectScene, IMiles
 
     public bool MilestonesUnavailable;
 
-    public IReadOnlyList<(string Id, string Title)> DeliveryMilestones =>
-        MilestonesUnavailable
-            ? throw new InvalidOperationException("The map features are unavailable")
-            : Unlocks.Keys.Select(id => (id, "Title " + id)).ToArray();
+    public IReadOnlyList<(string Id, string Title)> MilestonesOf(MilestoneKind kind) =>
+        MilestonesUnavailable ? throw new InvalidOperationException("The map features are unavailable")
+        : kind == MilestoneKind.Activation ? Array.Empty<(string, string)>()
+        : kind == MilestoneKind.Delivery ? Unlocks.Keys.Select(id => (id, "Title " + id)).ToArray()
+        : TrackMilestones.Values.Select(milestone => (milestone.Id, milestone.Title)).Distinct().ToArray();
 
-    public IReadOnlyList<(string Id, string Title)> ConstructionMilestones =>
-        TrackMilestones.Values.Select(milestone => (milestone.Id, milestone.Title)).Distinct().ToArray();
+    public readonly Dictionary<string, (MilestoneProgress Progress, string[] Prerequisites)> Progressions =
+        new Dictionary<string, (MilestoneProgress Progress, string[] Prerequisites)>();
+
+    public readonly List<string> CompletionCalls = new List<string>();
+
+    public readonly HashSet<string> FailingCompletions = new HashSet<string>();
+
+    public MilestoneStatus? StatusOf(string milestone) =>
+        Progressions.TryGetValue(milestone, out var state)
+            ? new MilestoneStatus(
+                state.Progress,
+                state.Prerequisites.All(required => Progressions[required].Progress == MilestoneProgress.Completed)
+            )
+            : (MilestoneStatus?)null;
+
+    public void Complete(string milestone)
+    {
+        CompletionCalls.Add(milestone);
+        if (FailingCompletions.Contains(milestone))
+            throw new InvalidOperationException("The industry of the milestone is missing");
+        Progressions[milestone] = (MilestoneProgress.Completed, Progressions[milestone].Prerequisites);
+    }
 
     public IReadOnlyList<string> SegmentsOf(string milestone) =>
         TrackMilestones.Where(pair => pair.Value.Id == milestone).Select(pair => pair.Key).ToArray();

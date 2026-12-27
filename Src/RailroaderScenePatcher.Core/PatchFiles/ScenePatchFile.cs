@@ -370,12 +370,18 @@ internal sealed class PreservingJson
                 : Unknown,
         };
         static readonly Shape Modifications = new Shape { Member = name => Modification };
-        static readonly Shape NativeObject = new Shape
-        {
-            Known = ScenePatchSchema.NativeObject,
-            Member = name => name == Editing.MilestoneLink.Member ? MilestoneLink : Unknown,
-        };
-        static readonly Shape NativeObjects = new Shape { Member = name => NativeObject };
+        static readonly Dictionary<string, Shape> Sections = EntrySection.All.ToDictionary(
+            section => section.Name,
+            section =>
+            {
+                var entry = new Shape
+                {
+                    Known = section.Members,
+                    Member = name => name == Editing.MilestoneLink.Member ? MilestoneLink : Unknown,
+                };
+                return new Shape { Member = name => entry };
+            }
+        );
         static readonly Shape SceneTargetMap = new Shape { Known = ScenePatchSchema.SourceMap };
         internal static readonly Shape ScenePatchFile = new Shape
         {
@@ -383,7 +389,7 @@ internal sealed class PreservingJson
             Member = name =>
                 name == "sourceMap" ? SceneTargetMap
                 : name == "modifications" ? Modifications
-                : name == NativeEntry.Section ? NativeObjects
+                : Sections.TryGetValue(name, out var section) ? section
                 : Unknown,
         };
     }
@@ -471,7 +477,7 @@ public sealed class ScenePatchFile : ScenePatchFileReading
     readonly PreservingJson source;
     readonly List<ScenePatchFileDiagnostic> diagnostics = new List<ScenePatchFileDiagnostic>();
     string? serialized;
-    IReadOnlyList<NativeEntry>? nativeEntries;
+    IReadOnlyList<SectionEntry>? entries;
     bool edited;
     internal JObject Root { get; }
     internal JObject Modifications { get; }
@@ -625,17 +631,17 @@ public sealed class ScenePatchFile : ScenePatchFileReading
                     );
                 }
             }
-            foreach (var native in loaded.NativeEntries)
-                if (native.Error is { } error)
+            foreach (var entry in loaded.Entries)
+                if (entry.Error is { } error)
                     loaded.diagnostics.Add(
                         ScenePatchFileDiagnostic.Create(
                             json,
-                            native.Source.Path,
+                            entry.Source.Path,
                             WithoutFinalPeriod(error),
-                            "\"nativeObjects\": { \"<Map Editor object name>\": { \"milestoneLink\": { ... } } }, or \"removed\": true instead of the link. Keep any content that needs a newer patcher",
-                            native.Source,
-                            modification: native.Source is JProperty { Value: var content }
-                                ? new ModificationEntry(native.Name, content, native: true)
+                            entry.Section.Expected + ". Keep any content that needs a newer patcher",
+                            entry.Source,
+                            modification: entry.Source is JProperty { Value: var content }
+                                ? new ModificationEntry(entry.Name, content, entry.Section)
                                 : null
                         )
                     );
@@ -830,14 +836,14 @@ public sealed class ScenePatchFile : ScenePatchFileReading
         get { return Modifications.PropertyValues().OfType<JObject>(); }
     }
 
-    internal int NativeObjectCount => (Root[NativeEntry.Section] as JObject)?.Count ?? 0;
+    internal IReadOnlyList<SectionEntry> Entries => entries ??= PatchEngine.ParseEntries(Root);
 
-    internal IReadOnlyList<NativeEntry> NativeEntries => nativeEntries ??= PatchEngine.ParseNativeEntries(Root);
+    internal static JObject EntriesIn(JToken? root, EntrySection section) =>
+        (root as JObject)?[section.Name] as JObject ?? new JObject();
 
-    internal static JObject NativesOf(JToken? root) =>
-        (root as JObject)?[NativeEntry.Section] as JObject ?? new JObject();
+    internal static int EntryCount(JToken? root) => EntrySection.All.Sum(section => EntriesIn(root, section).Count);
 
-    internal JToken? Native(string name) => NativesOf(Root)[name];
+    internal JToken? Entry(EntrySection section, string name) => EntriesIn(Root, section)[name];
 
     internal static string Key(JObject item) =>
         KeyOrNull(item) ?? throw new InvalidOperationException("The modification isn't in the scene patch file");
@@ -854,26 +860,31 @@ public sealed class ScenePatchFile : ScenePatchFileReading
         Edited();
     }
 
-    internal void ReplaceNative(string name, JToken? value)
+    internal void RequireReadable(EntrySection section)
     {
-        if (Root[NativeEntry.Section] is not (null or JObject))
-            throw new InvalidOperationException(NativeEntry.Unreadable + " Fix it outside Scene Patcher.");
-        var natives = NativesOf(Root);
-        Put(natives, name, value);
-        if (natives.Count == 0)
-            Root.Remove(NativeEntry.Section);
-        else if (natives.Parent == null)
-            Root.Add(NativeEntry.Section, natives);
+        if (Root[section.Name] is not (null or JObject))
+            throw new InvalidOperationException(section.Unreadable + " Fix it outside Scene Patcher.");
+    }
+
+    internal void ReplaceEntry(EntrySection section, string name, JToken? value)
+    {
+        RequireReadable(section);
+        var held = EntriesIn(Root, section);
+        Put(held, name, value);
+        if (held.Count == 0)
+            Root.Remove(section.Name);
+        else if (held.Parent == null)
+            Root.Add(section.Name, held);
         Edited();
     }
 
-    static void Put(JObject entries, string key, JToken? value)
+    static void Put(JObject held, string key, JToken? value)
     {
-        var property = entries.Property(key);
+        var property = held.Property(key);
         if (property == null)
         {
             if (value != null)
-                entries.Add(key, value);
+                held.Add(key, value);
         }
         else if (value == null)
         {
@@ -888,7 +899,7 @@ public sealed class ScenePatchFile : ScenePatchFileReading
     {
         edited = true;
         serialized = null;
-        nativeEntries = null;
+        entries = null;
         Version++;
     }
 

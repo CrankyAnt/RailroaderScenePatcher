@@ -1826,6 +1826,7 @@ internal sealed class PatcherBehaviour : MonoBehaviour, IDisposable
         {
             nextLinkUpdate = Time.unscaledTime + 0.25f;
             prepared.Runtime.UpdateLinkedObjects();
+            prepared.Runtime.CompleteMarkedMilestones();
             if (attachment != null)
                 MissingObjectWarnings.FollowEdits();
             FollowShownMilestone();
@@ -2612,7 +2613,7 @@ internal sealed class PatcherBehaviour : MonoBehaviour, IDisposable
         EditorToolsAccess.Remove();
         if (prepared != null)
         {
-            prepared.Runtime.SuspendLinkedObjects();
+            prepared.Runtime.SuspendMilestoneEffects();
             prepared.Engine.EditorTools = null;
         }
         presentation?.Dispose();
@@ -2724,7 +2725,7 @@ internal sealed class PatcherBehaviour : MonoBehaviour, IDisposable
             router.Release();
         inputRouter = null;
         collaborators?.Interaction.Release();
-        prepared?.Runtime.ReleaseLinkedObjects();
+        prepared?.Runtime.ReleaseMilestoneEffects();
         prepared?.Capabilities.Dispose();
         groundMasks?.Dispose();
         groundMasks = null;

@@ -13,7 +13,8 @@ static class MilestoneLinkTests
 {
     static readonly string[] Trestle =  { "rails", "ties", "bridgeWood" },
         Unlocked =  { "old", "kept" },
-        Unlinkable =  { "kept", "mask" };
+        Unlinkable =  { "kept", "mask" },
+        Sections =  { "nativeObjects", "milestones" };
     static readonly TargetIdentity P = new TargetIdentity("s", "p", "c");
 
     static SegmentBuild? Missing => null;
@@ -31,7 +32,8 @@ static class MilestoneLinkTests
         Delivered = "{\"milestone\":\"M1\",\"moment\":\"completed\"}",
         Replacement = "{\"milestone\":\"M1\",\"moment\":\"completed\",\"replaces\":\"old\"}",
         WrongReplacement = "{\"milestone\":\"M1\",\"moment\":\"completed\",\"replaces\":\"other\"}",
-        Removed = "\"nativeObjects\":{\"old\":{\"removed\":true}},";
+        Removed = "\"nativeObjects\":{\"old\":{\"removed\":true}},",
+        Marked = "\"milestones\":{\"M1\":{\"completed\":true}},";
 
     static MilestoneUnlock Unlock(bool completed) => new MilestoneUnlock(completed, Unlocked);
 
@@ -50,6 +52,9 @@ static class MilestoneLinkTests
         "\"nativeObjects\":{"
         + String.Join(",", links.Select(native => "\"" + native.Name + "\":{\"milestoneLink\":" + native.Link + "}"))
         + "},";
+
+    static string Completes(params string[] milestones) =>
+        "\"milestones\":{" + String.Join(",", milestones.Select(id => "\"" + id + "\":{\"completed\":true}")) + "},";
 
     sealed class Visibility : IObjectVisibility
     {
@@ -135,7 +140,11 @@ static class MilestoneLinkTests
             runtime.UpdateLinkedObjects();
         }
 
-        public void Unload() => runtime.SuspendLinkedObjects();
+        public string Completed => String.Join(", ", Scene.CompletionCalls);
+
+        public void CompleteMarked() => runtime.CompleteMarkedMilestones();
+
+        public void Unload() => runtime.SuspendMilestoneEffects();
 
         public bool Shown(Box? box = null) => (box ?? Box).Active && !Visibility.Hidden.Contains(box ?? Box);
     }
@@ -159,12 +168,14 @@ static class MilestoneLinkTests
         OnlyAFileWithALinkNeedsTheNewerPatcher();
         LinksSurviveReadingEditingAndSaving();
         EditedLinksAreUndoneRedoneAndSaved();
-        EditedNativeEntriesAreUndoneRedoneAndSaved();
+        EditedEntriesAreUndoneRedoneAndSaved();
         AnUnlockedObjectIsMissingUntilItIsReplacedOrMarked();
         AMarkWithoutItsMilestoneAndAnUnreadableEntryAreListed();
-        ImportNeverDropsUnsavedNativeEntries();
+        ImportNeverDropsUnsavedEntries();
+        OnlyAMilestoneThatCanStartCompletes();
+        MarkedMilestonesCompleteInTheirOrder();
         LinksTakePartInImportAndFileChoice();
-        AFileWithOnlyNativeLinksIsNotEmpty();
+        AFileWithOnlyLinksOrMarksIsNotEmpty();
         UnreadableLinksAreRefused();
         UnreadableNativeLinksLeaveTheRestInEffect();
         Console.WriteLine("PASS: milestone links");
@@ -482,7 +493,9 @@ static class MilestoneLinkTests
         var groups = map.Session.Milestones.Groups();
         string[] Texts(IEnumerable<InspectionProblem> problems) =>
             problems.Select(problem => problem.Text).Distinct().OrderBy(text => text, StringComparer.Ordinal).ToArray();
-        var listed = Texts(groups.SelectMany(group => group.Objects).SelectMany(found => found.Problems));
+        var listed = Texts(
+            groups.SelectMany(group => group.Problems.Concat(group.Objects.SelectMany(found => found.Problems)))
+        );
         var checkedAlone = Texts(map.Session.Milestones.Problems());
         Assert(
             listed.SequenceEqual(checkedAlone),
@@ -601,6 +614,7 @@ static class MilestoneLinkTests
                 (true, "", "1.1.0"),
                 (false, Natives(("n", Wood)), "1.1.0"),
                 (false, Removed, "1.1.0"),
+                (false, Marked, "1.1.0"),
                 (false, "", "0.5.0"),
             }
         )
@@ -621,6 +635,9 @@ static class MilestoneLinkTests
         }
     }
 
+    static bool SameSections(string file, string other) =>
+        Sections.All(section => JToken.DeepEquals(JObject.Parse(file)[section], JObject.Parse(other)[section]));
+
     static void LinksSurviveReadingEditingAndSaving()
     {
         const string future = "{\"segment\":\"S1\",\"moment\":\"futureMoment\",\"detail\":{\"x\":1}}";
@@ -631,7 +648,7 @@ static class MilestoneLinkTests
             + Wood
             + ",\"removed\":true},\"later\":{\"milestoneLink\":"
             + future
-            + "}},";
+            + "}},\"milestones\":{\"M1\":{\"completed\":true},\"later\":{\"completed\":true,\"cost\":1.50}},";
         var (session, history, store, box) = Editing(
             DocWith(
                 Item("a", Replacement) + "," + Item("later", future, path: "q"),
@@ -648,10 +665,8 @@ static class MilestoneLinkTests
             JToken.DeepEquals(LinkIn(store), JObject.Parse(Replacement))
                 && JToken.DeepEquals(LinkIn(store, "later"), JObject.Parse(future))
                 && NotNull(store.Patch).Contains("futureTop")
-                && JToken.DeepEquals(
-                    JObject.Parse(NotNull(store.Patch))["nativeObjects"],
-                    JObject.Parse("{" + natives.TrimEnd(',') + "}")["nativeObjects"]
-                ),
+                && NotNull(store.Patch).Contains("1.50")
+                && SameSections(NotNull(store.Patch), "{" + natives.TrimEnd(',') + "}"),
             "Links and unknown content survive: " + store.Patch
         );
         history.Undo();
@@ -722,13 +737,14 @@ static class MilestoneLinkTests
 
     static readonly MilestoneLink Replaces = MilestoneLink.Completed("M1", "old");
 
-    static void EditedNativeEntriesAreUndoneRedoneAndSaved()
+    static void EditedEntriesAreUndoneRedoneAndSaved()
     {
         const string marked = "{\"removed\":true}",
+            completed = "{\"completed\":true}",
             unreadable = "{\"milestoneLink\":{\"segment\":\"S1\",\"moment\":\"futureMoment\",\"x\":1.50}}";
         string Linked(string link, string more = "") => "{\"milestoneLink\":" + link + more + "}";
         foreach (
-            var (what, name, before, edit, after, accounts) in new (
+            var (what, key, before, edit, after, accounts) in new (
                 string,
                 string,
                 string?,
@@ -739,7 +755,7 @@ static class MilestoneLinkTests
             {
                 (
                     "Linking a replacement",
-                    "n",
+                    "nativeObjects/n",
                     null,
                     session => session.SetNativeLink("n", Replaces),
                     Linked(Replacement),
@@ -747,37 +763,73 @@ static class MilestoneLinkTests
                 ),
                 (
                     "Changing a link",
-                    "n",
+                    "nativeObjects/n",
                     Linked(Complete),
                     session => session.SetNativeLink("n", MilestoneLink.BuildPhase("S1", "bridgeWood")),
                     Linked(Wood),
                     false
                 ),
-                ("Clearing a link", "n", Linked(Replacement), session => session.ClearNativeLink("n"), null, false),
-                ("Marking", "old", null, session => session.MarkRemoved("old"), marked, true),
-                ("Clearing a mark", "old", marked, session => session.ClearRemoved("old"), null, false),
+                (
+                    "Clearing a link",
+                    "nativeObjects/n",
+                    Linked(Replacement),
+                    session => session.ClearNativeLink("n"),
+                    null,
+                    false
+                ),
+                ("Marking", "nativeObjects/old", null, session => session.MarkRemoved("old"), marked, true),
+                ("Clearing a mark", "nativeObjects/old", marked, session => session.ClearRemoved("old"), null, false),
                 (
                     "Linking a marked object",
-                    "old",
+                    "nativeObjects/old",
                     marked,
                     session => session.SetNativeLink("old", MilestoneLink.FullyBuilt("S1")),
                     Linked(Complete, ",\"removed\":true"),
                     true
                 ),
-                ("Removing an unreadable entry", "n", unreadable, session => session.ClearNativeLink("n"), null, false),
+                (
+                    "Removing an unreadable entry",
+                    "nativeObjects/n",
+                    unreadable,
+                    session => session.ClearNativeLink("n"),
+                    null,
+                    false
+                ),
+                (
+                    "Marking a milestone",
+                    "milestones/M1",
+                    null,
+                    session => session.MarkCompleted("M1"),
+                    completed,
+                    false
+                ),
+                (
+                    "Clearing the mark of a missing milestone",
+                    "milestones/gone",
+                    completed,
+                    session => session.ClearCompleted("gone"),
+                    null,
+                    false
+                ),
+                (
+                    "Removing an unreadable milestone entry",
+                    "milestones/M1",
+                    "{\"completed\":1.50}",
+                    session => session.ClearCompleted("M1"),
+                    null,
+                    false
+                ),
             }
         )
         {
+            var (section, name) = (key.Split('/')[0], key.Split('/')[1]);
             string File(string? entry) =>
-                DocWith("", entry == null ? "" : "\"nativeObjects\":{\"" + name + "\":" + entry + "},");
+                DocWith("", entry == null ? "" : "\"" + section + "\":{\"" + name + "\":" + entry + "},");
             var map = InMapEditor(Built, null, File(before)).Map;
             void Holds(string? entry, string when, bool? accounted = null)
             {
                 Assert(
-                    JToken.DeepEquals(
-                        JObject.Parse(NotNull(map.Session.ScenePatchFileText))["nativeObjects"],
-                        JObject.Parse(File(entry))["nativeObjects"]
-                    ),
+                    SameSections(NotNull(map.Session.ScenePatchFileText), File(entry)),
                     what + when + ": " + map.Session.ScenePatchFileText
                 );
                 if (accounted is not { } expected)
@@ -790,18 +842,25 @@ static class MilestoneLinkTests
             Holds(after, "", accounts);
             map.MapEditor.Undo();
             Holds(before, " after Undo", accountedBefore);
-            Assert(before != unreadable || NotNull(map.Session.ScenePatchFileText).Contains("1.50"), "Exact number");
+            Assert(
+                before?.Contains("1.50") != true || NotNull(map.Session.ScenePatchFileText).Contains("1.50"),
+                "Exact number"
+            );
             map.MapEditor.Redo();
             Holds(after, " after Redo", accounts);
             Assert(map.MapEditor.Save() == null && !map.MapEditor.IsDirty, what + ", Save");
             map.Repeat();
             Holds(after, " after reopening the map", accounts);
         }
-        var refused = InMapEditor(Built, null, DocWith("", "\"nativeObjects\":true,")).Map.Session;
+        var refused = InMapEditor(Built, null, DocWith("", "\"nativeObjects\":true,\"milestones\":true,")).Map.Session;
         var text = refused.ScenePatchFileText;
         Assert(
-            !refused.Milestones.MarkRemoved("old").Applied && refused.ScenePatchFileText == text,
-            "Unreadable native entries are never replaced"
+            !refused.Milestones.MarkRemoved("old").Applied
+                && !refused.Milestones.MarkCompleted("M1").Applied
+                && !refused.Milestones.ClearRemoved("nativeObjects").Applied
+                && !refused.Milestones.ClearCompleted("milestones").Applied
+                && refused.ScenePatchFileText == text,
+            "Unreadable entries are never replaced"
         );
     }
 
@@ -857,17 +916,21 @@ static class MilestoneLinkTests
     static void AMarkWithoutItsMilestoneAndAnUnreadableEntryAreListed()
     {
         foreach (
-            var (natives, listed) in new[]
+            var (entries, listed) in new[]
             {
+                (Marked, false),
+                (Completes("gone"), true),
+                ("\"milestones\":{\"M1\":{\"completed\":false}},", true),
                 (Removed, false),
                 (Removed.Replace("old", "other"), true),
                 ("\"nativeObjects\":{\"n\":{\"active\":false}},", true),
             }
         )
             Assert(
-                Faulty(InMapEditor(Built, null, DocWith("", natives)).Map)
-                    .Count(found => found.State != UnlockedState.Missing) == (listed ? 1 : 0),
-                natives
+                InMapEditor(Built, null, DocWith("", entries))
+                    .Map.Session.Milestones.Problems()
+                    .Count(problem => problem.Kind != InspectionProblemKind.MissingObject) == (listed ? 1 : 0),
+                entries
             );
     }
 
@@ -914,56 +977,82 @@ static class MilestoneLinkTests
         }
     }
 
-    static void ImportNeverDropsUnsavedNativeEntries()
+    static void ImportNeverDropsUnsavedEntries()
     {
         var other = Natives(("other", Wood));
         var changed = Natives(("n", Rails));
+        var before = Natives(("n", Complete));
+        const string unreadable = "\"milestones\":{\"M1\":{\"completed\":false}},";
+        Func<MilestoneEditing, Outcome> link =
+                milestones => milestones.SetNativeLink("n", MilestoneLink.BuildPhase("S1", "bridgeWood")),
+            mark = milestones => milestones.MarkCompleted("M1"),
+            clear = milestones => milestones.ClearCompleted("M1");
         foreach (
-            var (what, start, file, conflict, useFile, expected) in new[]
+            var (what, edit, start, file, useFile, expected, undone) in new (
+                string,
+                Func<MilestoneEditing, Outcome>,
+                string,
+                string,
+                bool?,
+                string,
+                string
+            )[]
             {
-                ("The file leaves the edited entry alone", Doc(), DocWith("", other), false, false, Wood),
-                ("The file adds the same entry", Doc(), DocWith("", changed), true, false, Wood),
-                ("The file adds the same entry", Doc(), DocWith("", changed), true, true, Rails),
                 (
-                    "The file changes the edited entry",
-                    DocWith("", Natives(("n", Complete))),
-                    DocWith("", changed),
-                    true,
-                    false,
-                    Wood
+                    "The file leaves the edited entry alone",
+                    link,
+                    "",
+                    other,
+                    null,
+                    Natives(("n", Wood), ("other", Wood)),
+                    other
                 ),
-                ("The file removes the edited entry", DocWith("", Natives(("n", Complete))), Doc(), true, false, Wood),
-                ("The file removes the edited entry", DocWith("", Natives(("n", Complete))), Doc(), true, true, null),
+                ("The file adds the same entry", link, "", changed, false, Natives(("n", Wood)), ""),
+                ("The file adds the same entry", link, "", changed, true, changed, changed),
+                ("The file changes the edited entry", link, before, changed, false, Natives(("n", Wood)), before),
+                ("The file removes the edited entry", link, before, "", false, Natives(("n", Wood)), before),
+                ("The file removes the edited entry", link, before, "", true, "", ""),
+                (
+                    "The file marks another milestone",
+                    mark,
+                    "",
+                    Completes("M2"),
+                    null,
+                    Completes("M1", "M2"),
+                    Completes("M2")
+                ),
+                ("The file holds an unreadable entry", mark, "", unreadable, false, Marked, ""),
+                ("The file holds an unreadable entry", mark, "", unreadable, true, unreadable, unreadable),
+                (
+                    "The file also removes the mark",
+                    clear,
+                    Marked,
+                    Completes("M2"),
+                    null,
+                    Completes("M2"),
+                    Completes("M1", "M2")
+                ),
             }
         )
         {
-            var (session, history, store, _) = Editing(start);
-            Assert(
-                session.Milestones.SetNativeLink("n", MilestoneLink.BuildPhase("S1", "bridgeWood")).Applied,
-                "Fixture link"
-            );
-            store.Patch = file;
+            var (session, history, store, _) = Editing(DocWith("", start));
+            Assert(edit(session.Milestones).Applied, "Fixture edit");
+            store.Patch = DocWith("", file);
             session.CheckFileVersion();
             Assert(session.OpenImport().Applied, what + ": " + session.VersionMessage);
             var import = NotNull(session.Import);
-            Assert(import.Conflicts.Count == (conflict ? 1 : 0) && import.Changes.Count == (conflict ? 0 : 1), what);
-            Assert(!conflict || !session.ApplyImport().Applied, what + " needs a choice");
-            if (conflict)
-                session.ChooseImportVersion(1, useFile);
+            Assert(import.Conflicts.Count == (useFile == null ? 0 : 1), what);
+            if (useFile is { } choice)
+            {
+                Assert(!session.ApplyImport().Applied, what + " needs a choice");
+                session.ChooseImportVersion(1, choice);
+            }
             Assert(session.ApplyImport().Applied && history.Save() == null, what + ", import");
-            var saved = JObject.Parse(NotNull(store.Patch))["nativeObjects"];
-            Assert(
-                JToken.DeepEquals(saved?["n"]?["milestoneLink"], expected == null ? null : JObject.Parse(expected))
-                    && saved?["other"] != null == (file == DocWith("", other)),
-                what + ": " + store.Patch
-            );
+            Assert(SameSections(NotNull(store.Patch), DocWith("", expected)), what + ": " + store.Patch);
             history.Undo();
-            var undone = JObject.Parse(NotNull(session.ScenePatchFileText))["nativeObjects"]?["n"];
             Assert(
-                useFile
-                    ? JToken.DeepEquals(undone, saved?["n"])
-                    : JToken.DeepEquals(undone, JObject.Parse(start)["nativeObjects"]?["n"]),
-                what + ", Undo: " + undone
+                SameSections(NotNull(session.ScenePatchFileText), DocWith("", undone)),
+                what + ", Undo: " + session.ScenePatchFileText
             );
         }
         var (unread, _, damaged, _) = Editing(Doc());
@@ -975,6 +1064,74 @@ static class MilestoneLinkTests
                 && !unread.ApplyImport().Applied
                 && NotNull(unread.ScenePatchFileText).Contains("removed"),
             "A file with unreadable native entries can't replace an unsaved mark"
+        );
+    }
+
+    static void OnlyAMilestoneThatCanStartCompletes()
+    {
+        foreach (
+            var (what, mods, state, completes) in new (
+                string,
+                string[],
+                (MilestoneProgress Progress, bool Ready)?,
+                bool
+            )[]
+            {
+                ("that can start", new[] { DocWith("", Marked) }, (MilestoneProgress.NotStarted, true), true),
+                ("that waits", new[] { DocWith("", Marked) }, (MilestoneProgress.NotStarted, false), false),
+                ("in progress", new[] { DocWith("", Marked) }, (MilestoneProgress.InProgress, true), false),
+                ("in progress that waits", new[] { DocWith("", Marked) }, (MilestoneProgress.InProgress, false), false),
+                ("already completed", new[] { DocWith("", Marked) }, (MilestoneProgress.Completed, true), false),
+                ("without a progression here", new[] { DocWith("", Marked) }, null, false),
+                ("without a mark", new[] { Doc() }, (MilestoneProgress.NotStarted, true), false),
+                (
+                    "that two mods mark",
+                    new[] { DocWith("", Marked), DocWith("", Marked) },
+                    (MilestoneProgress.NotStarted, true),
+                    true
+                ),
+                (
+                    "with an unreadable entry",
+                    new[] { DocWith("", "\"milestones\":{\"M1\":{\"completed\":true,\"later\":1}},") },
+                    (MilestoneProgress.NotStarted, true),
+                    false
+                ),
+            }
+        )
+        {
+            var play = new Play(Built, mods);
+            play.Scene.Progressions["M0"] = (MilestoneProgress.NotStarted, Array.Empty<string>());
+            if (state is { } given)
+                play.Scene.Progressions["M1"] = (given.Progress, given.Ready ? Array.Empty<string>() : new[] { "M0" });
+            play.CompleteMarked();
+            play.CompleteMarked();
+            Assert(play.Completed == (completes ? "M1" : ""), "A milestone " + what + ": " + play.Completed);
+        }
+    }
+
+    static void MarkedMilestonesCompleteInTheirOrder()
+    {
+        var play = new Play(Built, DocWith("", Completes("M3", "M2", "broken", "M1")));
+        var progressions = play.Scene.Progressions;
+        progressions["player"] = (MilestoneProgress.InProgress, Array.Empty<string>());
+        progressions["broken"] = (MilestoneProgress.NotStarted, Array.Empty<string>());
+        progressions["M1"] = (MilestoneProgress.NotStarted, new[] { "player" });
+        progressions["M2"] = (MilestoneProgress.NotStarted, new[] { "M1" });
+        progressions["M3"] = (MilestoneProgress.NotStarted, new[] { "M2" });
+        play.Scene.FailingCompletions.Add("broken");
+        play.CompleteMarked();
+        play.CompleteMarked();
+        Assert(play.Completed == "broken", "A failure is tried once per load");
+        progressions["player"] = (MilestoneProgress.Completed, Array.Empty<string>());
+        play.Unload();
+        play.CompleteMarked();
+        Assert(play.Completed == "broken", "Nothing completes after the map unloads");
+        play.Load(DocWith("", Completes("M3", "M2", "M1")));
+        for (var i = 0; i < 4; i++)
+            play.CompleteMarked();
+        Assert(
+            play.Completed == "broken, M1, M2, M3",
+            "The chain completes after the player's milestone: " + play.Completed
         );
     }
 
@@ -1012,20 +1169,23 @@ static class MilestoneLinkTests
         );
     }
 
-    static void AFileWithOnlyNativeLinksIsNotEmpty()
+    static void AFileWithOnlyLinksOrMarksIsNotEmpty()
     {
-        var (session, history, store, _) = Editing(DocWith(Item("a", Wood), Natives(("n", Wood))));
-        Assert(session.CleanupForRemoveAll() == null, "Removing all modifications leaves the native links");
-        Assert(
-            session.RemoveAll(null, ShownFile.Version(session)).Applied && history.Save() == null,
-            "Remove all modifications"
-        );
-        Assert(
-            NotNull(store.Patch).Contains("nativeObjects")
-                && NotNull(store.Info).Contains(LoadedMod.PatcherId + " >=1.1.0")
-                && !session.CanOfferEmptyFileCleanup,
-            "The file and its dependency stay: " + store.Patch + store.Info
-        );
+        foreach (var kept in new[] { Natives(("n", Wood)), Marked })
+        {
+            var (session, history, store, _) = Editing(DocWith(Item("a", Wood), kept));
+            Assert(session.CleanupForRemoveAll() == null, "Removing all modifications leaves " + kept);
+            Assert(
+                session.RemoveAll(null, ShownFile.Version(session)).Applied && history.Save() == null,
+                "Remove all modifications"
+            );
+            Assert(
+                SameSections(NotNull(store.Patch), DocWith("", kept))
+                    && NotNull(store.Info).Contains(LoadedMod.PatcherId + " >=1.1.0")
+                    && !session.CanOfferEmptyFileCleanup,
+                "The file and its dependency stay: " + store.Patch + store.Info
+            );
+        }
     }
 
     static void UnreadableNativeLinksLeaveTheRestInEffect()
@@ -1040,6 +1200,8 @@ static class MilestoneLinkTests
                 "\"nativeObjects\":{\"n\":{\"removed\":\"true\"}},",
                 "\"nativeObjects\":{\"n\":{\"milestoneLink\":" + Complete + ",\"active\":false}},",
                 Natives(("n", "{\"segment\":\"S1\",\"moment\":\"futureMoment\"}")),
+                "\"milestones\":true,",
+                "\"milestones\":{\"M1\":{\"completed\":false}},",
             }
         )
         {
@@ -1047,12 +1209,12 @@ static class MilestoneLinkTests
             var play = new Play(Started, file);
             Assert(
                 play.Visibility.Hidden.SetEquals(new object[] { play.Box }),
-                "Only the native link is off: " + natives
+                "Only the unreadable entry is off: " + natives
             );
             Assert(
                 Editing(file)
                     .Session.ScenePatchFileDiagnostics.Single()
-                    .Path.StartsWith("nativeObjects", StringComparison.Ordinal),
+                    .Path.StartsWith(natives.Split('"')[1], StringComparison.Ordinal),
                 "The fault is reported: " + natives
             );
         }

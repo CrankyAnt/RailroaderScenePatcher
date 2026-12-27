@@ -600,8 +600,7 @@ public sealed class PatchEditingSession : IPlacementEditor, IModificationReadout
     }
 
     static bool HasContent(JToken? root) =>
-        (root as JObject)?["modifications"] is JObject { Count: > 0 }
-        || (root as JObject)?[NativeEntry.Section] is JObject { Count: > 0 };
+        (root as JObject)?["modifications"] is JObject { Count: > 0 } || ScenePatchFile.EntryCount(root) != 0;
 
     static bool HasContent(string? text)
     {
@@ -766,7 +765,7 @@ public sealed class PatchEditingSession : IPlacementEditor, IModificationReadout
         && !FreshStartPending
         && !versionRecovery.AcceptedVersion;
     public int ModificationCount => scenePatchFile?.Modifications.Count ?? 0;
-    int ContentCount => ModificationCount + (scenePatchFile?.NativeObjectCount ?? 0);
+    int ContentCount => ModificationCount + ScenePatchFile.EntryCount(scenePatchFile?.Root);
     public bool CanOfferEmptyFileCleanup => cleanup.CanOffer(CanChooseCleanup, ContentCount, diskText != null);
     public bool HasPendingEmptyFileCleanup => cleanup.HasPending(ContentCount);
     public IReadOnlyList<string> CleanupUnknownContent => EmptyFileCleanupCoordinator.UnknownContent(scenePatchFile);
@@ -1581,8 +1580,8 @@ public sealed class PatchEditingSession : IPlacementEditor, IModificationReadout
         );
         Milestones = new MilestoneEditing(
             engine,
-            () => Blocked == null && scenePatchFile != null ? scenePatchFile.NativeEntries : Array.Empty<NativeEntry>(),
-            ChangeNative
+            () => Blocked == null && scenePatchFile != null ? scenePatchFile.Entries : Array.Empty<SectionEntry>(),
+            ChangeEntry
         );
         versionRecovery = new PatchFileVersionAndRecovery(engine, storage, this.scenePatchFileKey);
         imports = new PatchImportCoordinator(engine, this.scenePatchFileKey, versionRecovery);
@@ -1671,7 +1670,7 @@ public sealed class PatchEditingSession : IPlacementEditor, IModificationReadout
             var minimum = "0.1.0";
             if (scenePatchFile == null)
                 return minimum;
-            if (scenePatchFile.NativeObjectCount != 0)
+            if (ScenePatchFile.EntryCount(scenePatchFile.Root) != 0)
                 minimum = MilestoneLink.RequiredVersion;
             foreach (var item in scenePatchFile.Items)
             {
@@ -2055,7 +2054,7 @@ public sealed class PatchEditingSession : IPlacementEditor, IModificationReadout
                 || BindsPads(m)
             )
         || engine.UnderlyingNativeLinks.Count != 0
-        || Blocked == null && scenePatchFile is { NativeObjectCount: not 0 };
+        || Blocked == null && ScenePatchFile.EntriesIn(scenePatchFile?.Root, EntrySection.NativeObjects).Count != 0;
 
     static bool BindsPads(JObject item) => item[ModObjects.PartTrackLocationsMember] != null;
 
@@ -3427,16 +3426,17 @@ public sealed class PatchEditingSession : IPlacementEditor, IModificationReadout
         return own == null ? engine.UnderlyingSettings(resolved)?.Link : PatchEngine.Parse(own).State.Link;
     }
 
-    Outcome ChangeNative(string action, string name, string member, JToken? value)
+    Outcome ChangeEntry(string action, EntrySection section, string name, string member, JToken? value)
     {
         var outcome = new Outcome();
         try
         {
-            var before = Editable.Native(name);
-            var error = Editable.NativeEntries.FirstOrDefault(native => native.Name == name)?.Error;
+            Editable.RequireReadable(section);
+            var before = Editable.Entry(section, name);
+            var error = Editable.Entries.FirstOrDefault(entry => entry.Key == section.Key(name))?.Error;
             if (error != null && value != null)
                 throw new InvalidOperationException(error);
-            var after = error == null && before is JObject entry ? PreservingJson.Copy(entry) : new JObject();
+            var after = error == null && before is JObject held ? PreservingJson.Copy(held) : new JObject();
             if (value == null)
                 after.Remove(member);
             else
@@ -3445,11 +3445,12 @@ public sealed class PatchEditingSession : IPlacementEditor, IModificationReadout
             outcome.Unchanged = PreservingJson.SameValue(before, next);
             if (!outcome.Unchanged)
             {
-                Editable.ReplaceNative(name, next);
+                Editable.ReplaceEntry(section, name, next);
                 RecordStep(
                     action,
-                    NativeEntry.Key(name),
-                    (generation, keyGeneration) => ReplayNative(action, name, before, generation, keyGeneration),
+                    section.Key(name),
+                    (generation, keyGeneration) =>
+                        ReplayEntry(action, section, name, before, generation, keyGeneration),
                     (_, _, _) => { }
                 );
             }
@@ -3462,17 +3463,21 @@ public sealed class PatchEditingSession : IPlacementEditor, IModificationReadout
         return outcome;
     }
 
-    void ReplayNative(string action, string name, JToken? value, int generation, int keyGeneration)
+    void ReplayEntry(string action, EntrySection section, string name, JToken? value, int generation, int keyGeneration)
     {
         var inverse = value;
-        if (StepIsCurrent(NativeEntry.Key(name), generation, keyGeneration))
+        if (StepIsCurrent(section.Key(name), generation, keyGeneration))
         {
-            inverse = Editable.Native(name);
-            Editable.ReplaceNative(name, value);
+            inverse = Editable.Entry(section, name);
+            Editable.ReplaceEntry(section, name, value);
         }
         else
             NotifyHistory(DiscardedStep, StatusTone.Plain);
-        RegisterPatchAction(() => ReplayNative(action, name, inverse, generation, keyGeneration), action, _ => { });
+        RegisterPatchAction(
+            () => ReplayEntry(action, section, name, inverse, generation, keyGeneration),
+            action,
+            _ => { }
+        );
     }
 
     public Outcome Cover(

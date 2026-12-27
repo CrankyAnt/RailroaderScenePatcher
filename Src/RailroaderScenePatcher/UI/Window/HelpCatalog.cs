@@ -89,16 +89,27 @@ internal static class HelpCatalog
                 },
                 new[]
                 {
+                    "Completed milestones",
+                    "Select a milestone and click Mark as completed. Players don't pay for the milestone or build it. It stays completed in their save, even without the mod.",
+                },
+                new[]
+                {
                     "Props & structures",
                     "Click Milestones, and then select a Prop or structure in the list or in the Map Editor to edit its milestone link. The selection is the same in both."
                         + TrackAppears
                         + BackAndNext,
                 },
-                new[] { "Markers", "* changed, + added, × refused or not applied, ! detected problem." },
+                new[]
+                {
+                    "Markers",
+                    "* changed, + added, × refused or not applied, ! detected problem, "
+                        + ScenePatcherUi.CompletedIcon
+                        + " marked as completed.",
+                },
                 new[]
                 {
                     "Filters",
-                    "Click Changed, Disabled, or Problems to list only those objects. A dimmed group contains matching objects even though the group itself doesn't match the search or filter.",
+                    "Click Changed, Disabled, or Problems to list only those objects or milestones. A dimmed group contains matching objects even though the group itself doesn't match the search or filter.",
                 },
                 new[] { "Collapse all", "Click Collapse all to close every group in the list." },
                 new[]

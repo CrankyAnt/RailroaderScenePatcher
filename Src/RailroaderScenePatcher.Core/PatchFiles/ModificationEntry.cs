@@ -1,6 +1,7 @@
 // SPDX-FileCopyrightText: 2026 CrankyAnt
 // SPDX-License-Identifier: MIT
 using Newtonsoft.Json.Linq;
+using RailroaderScenePatcher.Core.Editing;
 
 namespace RailroaderScenePatcher.Core.PatchFiles;
 
@@ -8,15 +9,16 @@ public sealed class ModificationEntry
 {
     readonly string id;
     readonly JToken content;
-    readonly bool native;
+    readonly EntrySection? section;
 
-    internal ModificationEntry(string id, JToken content, bool native = false)
+    internal ModificationEntry(string id, JToken content, EntrySection? section = null)
     {
         this.id = id;
         this.content = content.DeepClone();
-        this.native = native;
+        this.section = section;
     }
 
     internal bool HeldBy(ScenePatchFile file) =>
-        (native ? file.Native(id) : file.Modifications[id]) is { } now && PreservingJson.SameModification(now, content);
+        (section == null ? file.Modifications[id] : file.Entry(section, id)) is { } now
+        && PreservingJson.SameModification(now, content);
 }
