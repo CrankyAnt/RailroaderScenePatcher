@@ -95,7 +95,6 @@ internal sealed class ScenePatcherUi
         LampRaise = 4,
         LampDot = 10;
     internal const float MessageAreaMaximumScale = 2f;
-    internal const string CompletedIcon = "<sprite name=Goal_Complete>";
     internal const string Red = "#FF8080",
         Amber = "#E8A33D",
         Green = "#7FB86B",

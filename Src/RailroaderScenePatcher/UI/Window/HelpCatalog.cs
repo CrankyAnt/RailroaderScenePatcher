@@ -102,13 +102,7 @@ internal static class HelpCatalog
                         + TrackAppears
                         + BackAndNext,
                 },
-                new[]
-                {
-                    "Markers",
-                    "* changed, + added, × refused or not applied, ! detected problem, <nobr>"
-                        + ScenePatcherUi.CompletedIcon
-                        + " marked as completed.</nobr>",
-                },
+                new[] { "Markers", "* changed, + added, × refused or not applied, ! detected problem." },
                 new[]
                 {
                     "Filters",

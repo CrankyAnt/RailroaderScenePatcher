@@ -104,7 +104,6 @@ internal static class MilestoneRows
             row.Children.Count,
             row.Text,
             InventoryPresentationState.RowMarkers(group.Problems.Count != 0, group.SetByThisMod, added: false)
-                + (state == null ? "" : "✓")
         );
     }
 

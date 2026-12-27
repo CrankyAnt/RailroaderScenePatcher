@@ -721,7 +721,6 @@ internal sealed class OutlinerPanel(
             .Replace("*", "<color=" + ScenePatcherUi.Amber + "><b>*</b></color>")
             .Replace("+", "<color=" + ScenePatcherUi.Green + "><b>+</b></color>")
             .Replace("×", "<color=" + ScenePatcherUi.Red + "><b>×</b></color>")
-            .Replace("✓", ScenePatcherUi.CompletedIcon)
         + (markers.Length == 0 ? "" : " ")
         + text
         + (mark == null ? "" : "  <alpha=#99>" + mark + "<alpha=#FF>");
