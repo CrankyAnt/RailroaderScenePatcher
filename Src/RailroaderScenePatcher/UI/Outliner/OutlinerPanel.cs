@@ -260,6 +260,16 @@ internal sealed class OutlinerPanel(
 
     internal void RevealMilestoneRow() => milestoneList.Expansion.ScrollToNextSelection();
 
+    internal void RevealFilteredMilestoneRow()
+    {
+        if (MilestoneRows.List(milestones, milestoneList.Search, milestoneList.Filter).SelectedKey == null)
+        {
+            milestoneList.Search = "";
+            milestoneList.Filter = OutlinerFilter.All;
+        }
+        RevealMilestoneRow();
+    }
+
     internal bool ScrollRequested => Shown.Expansion.ScrollRequested;
 
     internal void RebuildRows() => rows?.SetNeedsRebuild();
@@ -323,22 +333,6 @@ internal sealed class OutlinerPanel(
             crossingNodeKey = key;
             crossingNode = node;
         });
-
-    internal void FocusCrossingNode()
-    {
-        var point = crossingNode?.Point;
-        if (point == null)
-            return;
-        try
-        {
-            PatcherBehaviour.JumpTo(new Vector3((float)point[0], (float)point[1], (float)point[2]));
-            feedback.ClearPlace(PatcherBehaviour.FocusPlace);
-        }
-        catch (Exception e)
-        {
-            feedback.RefuseWithGuidance(PatcherBehaviour.FocusPlace, "Focus", e, WindowGuidance.FocusFailed);
-        }
-    }
 
     internal void Draw(UIPanelBuilder builder)
     {

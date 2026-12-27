@@ -30,7 +30,9 @@ internal static class HelpCatalog
     }
 
     const string TrackAppears =
-        " Track appears is the moment when the milestone adds the track to the map, before construction begins.";
+            " Track appears is the moment when the milestone adds the track to the map, before construction begins.",
+        BackAndNext =
+            " Click Back or Next to see the map at each moment of the milestone. This changes nothing in your mod, and the map returns to its previous state when you leave the milestone.";
 
     internal static readonly Dictionary<HelpRegion, HelpText> Regions = new Dictionary<HelpRegion, HelpText>
     {
@@ -88,8 +90,9 @@ internal static class HelpCatalog
                 new[]
                 {
                     "Props & structures",
-                    "To edit the milestone link of a Prop or structure, select it in the Map Editor, click Milestones, and then click Edit link."
-                        + TrackAppears,
+                    "Click Milestones, and then select a Prop or structure in the list or in the Map Editor to edit its milestone link. The selection is the same in both."
+                        + TrackAppears
+                        + BackAndNext,
                 },
                 new[] { "Markers", "* changed, + added, × refused or not applied, ! detected problem." },
                 new[]
@@ -101,7 +104,7 @@ internal static class HelpCatalog
                 new[]
                 {
                     "Focus & Fit names",
-                    "Click Focus to move the camera to the selection. Click Fit to size the name column.",
+                    "Click Focus to move the camera to the selection, or to the place where a missing object stood. Click Fit to size the name column.",
                 },
             },
             GuideLabel = "Outliner guide",
@@ -178,7 +181,8 @@ internal static class HelpCatalog
                 {
                     "Milestone link",
                     "Select a milestone, a track segment, and a moment. Players see the object from that moment on."
-                        + TrackAppears,
+                        + TrackAppears
+                        + BackAndNext,
                 },
             },
             GuideLabel = "Connections guide",

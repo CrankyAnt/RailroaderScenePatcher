@@ -241,6 +241,8 @@ internal static class MapEditorAccess
         return true;
     }
 
+    internal static bool RefreshesWindowSelection => hasRefreshWindowSelection;
+
     internal static void RefreshWindowSelection(MapEditorController? controller)
     {
         if (controller == null)

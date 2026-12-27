@@ -18,7 +18,8 @@ internal sealed class MilestoneLinkPanel(
     Func<MapEditorAttachment?> attachment,
     EditSubmit edit,
     Action beginPick,
-    Func<string, IReadOnlyList<string>> segmentsAt
+    Func<string, IReadOnlyList<string>> segmentsAt,
+    MilestoneStepRow steps
 )
 {
     internal const string SetLink = "Set link",
@@ -98,19 +99,20 @@ internal sealed class MilestoneLinkPanel(
             : Array.Empty<string>();
     }
 
-    internal void Draw(UIPanelBuilder builder, SceneObservation inspected, string? block, string? pickBlock)
+    internal string? Draw(UIPanelBuilder builder, SceneObservation inspected, string? block, string? pickBlock)
     {
         ScenePatcherUi.Section(builder, LinkPlace.Name);
         if (attachment()?.Session is not { } session)
         {
             ScenePatcherUi.PlainLabel(builder, EditReasons.EditingLine(block));
-            return;
+            return null;
         }
         var identity = inspected.Identity;
+        string? shown;
         try
         {
             var link = session.MilestoneLinkOf(identity);
-            DrawEditor(
+            shown = DrawEditor(
                 builder,
                 session.Milestones,
                 new LinkSubject(inspected.Handle, identity),
@@ -125,6 +127,8 @@ internal sealed class MilestoneLinkPanel(
                         SessionEdits.SetMilestoneLink(identity, chosen)
                     )
             );
+            if (shown != null)
+                steps.Draw(builder, shown);
         }
         catch (Exception e)
         {
@@ -135,7 +139,7 @@ internal sealed class MilestoneLinkPanel(
                         + EditReasons.FullStop(PatcherLog.Reason(e, useBaseException: true))
                 )
             );
-            return;
+            return null;
         }
         if (
             identity.Structure
@@ -144,9 +148,10 @@ internal sealed class MilestoneLinkPanel(
                 or ConstructionSceneryScene.Structure
         )
             Note(builder, "This object has nothing to show in the game, so a milestone link has no visible effect.");
+        return shown;
     }
 
-    internal void DrawEditor(
+    internal string? DrawEditor(
         UIPanelBuilder builder,
         MilestoneEditing milestones,
         LinkSubject subject,
@@ -225,10 +230,7 @@ internal sealed class MilestoneLinkPanel(
             },
             null
         );
-        Note(
-            builder,
-            "In the Map Editor, everything is built by default. To see another state, use the game's Track window (Ctrl+Shift+T) or View."
-        );
+        return milestone;
     }
 
     void DrawMilestone(

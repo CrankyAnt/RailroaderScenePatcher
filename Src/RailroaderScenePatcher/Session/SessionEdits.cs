@@ -149,7 +149,7 @@ internal sealed class InspectorActions(
         Action ReadNumericPlacement
     ) commands,
     Action<SceneObservation> inspectCandidate,
-    Action<SceneObservation> focus,
+    (Action<SceneObservation> Entry, Action<double[]> Point) focus,
     Action<SceneObservation?> select,
     Action<SelectionKind> beginSnap,
     Action<int> changePlacementMode,
@@ -177,7 +177,8 @@ internal sealed class InspectorActions(
         DiscardSnap = commands.DiscardSnap,
         ReadNumericPlacement = commands.ReadNumericPlacement;
     internal readonly Action<SceneObservation> InspectCandidate = inspectCandidate,
-        Focus = focus;
+        Focus = focus.Entry;
+    internal readonly Action<double[]> FocusPoint = focus.Point;
     internal readonly Action<SceneObservation?> Select = select;
     internal readonly Action<SelectionKind> BeginSnap = beginSnap;
     internal readonly Action<int> ChangePlacementMode = changePlacementMode;

@@ -29,8 +29,13 @@ internal sealed class NativeMapObjects : INativeObjectScene
         );
 
     static readonly bool hasSelection =
-        MemberCheck.Property<MapEditor>("Selection", typeof(MapEditorSelection))
+        MapEditorAccess.RefreshesWindowSelection
+        && MemberCheck.Property<MapEditor>("Selection", typeof(MapEditorSelection))
         && MemberCheck.Property<MapEditorSelection>("SelectedMapObjects", typeof(IEnumerable<MapObjectDTO>))
+        && MemberCheck.Property<MapEditorSelection>("Count", typeof(int))
+        && MemberCheck.Method<MapEditorSelection>("Select", typeof(void), typeof(SelectableItem), typeof(bool))
+        && MemberCheck.Method<MapEditorSelection>("Clear", typeof(void))
+        && MemberCheck.Method<SelectableItem>("FromMapObject", typeof(SelectableItem), typeof(MapObjectDTO))
         && MemberCheck.Method<ObjectsEditor>(
             "TryGetKey",
             typeof(bool),
@@ -38,11 +43,26 @@ internal sealed class NativeMapObjects : INativeObjectScene
             typeof(string).MakeByRefType()
         );
 
+    static readonly bool hasPositions =
+        hasMapObjects
+        && MemberCheck.Property<MapObjectDTO>("Position", typeof(Vector3))
+        && MemberCheck.Property<MapEditor>("Composition", typeof(MapCompositionSession))
+        && MemberCheck.Property<MapCompositionSession>("BaselineData", typeof(MapDTO))
+        && MemberCheck.Property<MapDTO>("objects", typeof(IReadOnlyDictionary<string, MapObjectDTO>));
+
     static readonly Dictionary<string, bool> structures = new(StringComparer.Ordinal);
     readonly Dictionary<string, MapObjectActivation> found = new(StringComparer.Ordinal);
     readonly Dictionary<string, Transform?> lastWhenMissed = new(StringComparer.Ordinal);
 
-    public string? Selected => hasMapObjects && hasSelection ? ReadSelected() : null;
+    public NativeSelection? Selection => hasMapObjects && hasSelection ? ReadSelection() : null;
+
+    public void SelectObject(string? name)
+    {
+        if (hasMapObjects && hasSelection)
+            WriteSelection(name);
+    }
+
+    public double[]? PositionOf(string name) => hasPositions ? ReadPosition(name) : null;
 
     public bool HasObject(string name) =>
         !hasMapObjects || MapObjects() is not { } objects || objects.ContainsKey(name);
@@ -104,18 +124,46 @@ internal sealed class NativeMapObjects : INativeObjectScene
         objects.TryGetValue(name, out var data) && data.Enabled == false;
 
     [MethodImpl(MethodImplOptions.NoInlining)]
-    static string? ReadSelected()
+    static NativeSelection? ReadSelection()
     {
         var controller = MapEditorController.Shared;
         if (controller == null || controller.MapEditor is not { } editor)
             return null;
-        var selected = editor.Selection.SelectedMapObjects.Take(2).ToArray();
-        return
-            selected.Length == 1
-            && KindOf(selected[0]) != null
-            && editor.ObjectsEditor.TryGetKey(selected[0], out var name)
-            ? name
-            : null;
+        var selection = editor.Selection;
+        if (selection.Count == 0)
+            return NativeSelection.Nothing;
+        return new NativeSelection(
+            selection.Count == 1
+            && selection.SelectedMapObjects.FirstOrDefault() is { } data
+            && editor.ObjectsEditor.TryGetKey(data, out var name)
+                ? name
+                : null
+        );
+    }
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    static void WriteSelection(string? name)
+    {
+        var controller = MapEditorController.Shared;
+        if (controller == null || controller.MapEditor is not { } editor)
+            return;
+        if (name != null && editor.ObjectsEditor.Objects.TryGetValue(name, out var data))
+            editor.Selection.Select(SelectableItem.FromMapObject(data));
+        else
+            editor.Selection.Clear();
+        MapEditorAccess.RefreshWindowSelection(controller);
+    }
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    static double[]? ReadPosition(string name)
+    {
+        var controller = MapEditorController.Shared;
+        var composition = controller == null ? null : controller.MapEditor?.Composition;
+        var loaded = new[] { MapObjects(), composition?.BaselineData?.objects };
+        foreach (var objects in loaded)
+            if (objects != null && objects.TryGetValue(name, out var data))
+                return new double[] { data.Position.x, data.Position.y, data.Position.z };
+        return null;
     }
 
     [MethodImpl(MethodImplOptions.NoInlining)]

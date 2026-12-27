@@ -27,6 +27,8 @@ Applies to Railroader 0.6.3.
 - Track edits never clear the `TrackSpan.Length` points cache.
 - Enabling a track group raises no `OnConstructionStateChanged` for segments without build phases. `TrackSegment.ConstructionState` means nothing while `GroupEnabled` is false.
 - The values of `TrackConstructionState` aren't in build order. `TrackMaintenanceProfile.constructionRequirements` is.
+- `SetConstructionState` also overwrites a segment's wear and class. Completing it sets both for the target class; any other state clears them.
+- `PopulateFromSnapshot` reapplies the state to enabled segments only. A segment outside the graph, or in a disabled track group, keeps its cached state, and an Undo that brings the segment back doesn't correct it.
 - The track groups of a `TrackActivationMilestone` are enabled and complete from the start. The milestone changes only `Available`.
 - `MapEditor.Save` writes no `circuitSets`.
 - `CurveMeshBuilderBase.Generate` destroys every `meshContainer` child, scene-saved ones too.

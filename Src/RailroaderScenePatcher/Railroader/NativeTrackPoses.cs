@@ -117,26 +117,43 @@ internal sealed class NativeTrackPoses : ITrackPoseScene, ISegmentGeometry, ICon
 
     static string[] Phases(TrackConstructionState state)
     {
-        var controller = TrackConditionController.Shared;
-        var profile = controller == null ? null : controller.profile;
+        var profile = Profile;
         if (phaseOrder != profile)
         {
             phaseOrder = profile;
             phases.Clear();
         }
-        if (phases.TryGetValue(state, out var names))
-            return names;
+        return phases.TryGetValue(state, out var names)
+            ? names
+            : phases[state] = InBuildOrder(state).Select(NameOf).ToArray();
+    }
+
+    static TrackMaintenanceProfile? Profile
+    {
+        get
+        {
+            var controller = TrackConditionController.Shared;
+            return controller == null ? null : controller.profile;
+        }
+    }
+
+    internal static IEnumerable<TrackConstructionState> InBuildOrder(TrackConstructionState state)
+    {
+        var profile = Profile;
         var buildOrder =
             profile == null
                 ? Enumerable.Empty<TrackConstructionState>()
                 : profile.constructionRequirements.Select(requirement => requirement.constructionState);
-        return phases[state] = buildOrder
+        return buildOrder
             .Concat(Enum.GetValues(typeof(TrackConstructionState)).Cast<TrackConstructionState>())
             .Distinct()
-            .Where(phase => phase != 0 && (phase & (phase - 1)) == 0 && (state & phase) != 0)
-            .Select(phase => phase.ToString().Substring("Needs".Length))
-            .Select(name => Char.ToLowerInvariant(name[0]) + name.Substring(1))
-            .ToArray();
+            .Where(phase => phase != 0 && (phase & (phase - 1)) == 0 && (state & phase) != 0);
+    }
+
+    internal static string NameOf(TrackConstructionState phase)
+    {
+        var name = phase.ToString().Substring("Needs".Length);
+        return Char.ToLowerInvariant(name[0]) + name.Substring(1);
     }
 
     static TrackPose PoseOf(FollowAnchor anchor)

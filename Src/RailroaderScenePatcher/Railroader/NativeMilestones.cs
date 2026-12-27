@@ -99,6 +99,13 @@ internal sealed class NativeMilestones : IMilestoneScene
         map = current;
     }
 
+    internal Milestone Find(string id)
+    {
+        MemberCheck.Require(hasMilestones, Unavailable);
+        ReadMap();
+        return milestones.First(milestone => milestone.Identifier == id);
+    }
+
     static string TitleOf(Milestone milestone) =>
         String.IsNullOrWhiteSpace(milestone.Title) ? milestone.Identifier : milestone.Title;
 

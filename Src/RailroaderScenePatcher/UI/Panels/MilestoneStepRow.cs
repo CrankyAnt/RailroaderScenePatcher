@@ -1,0 +1,92 @@
+// SPDX-FileCopyrightText: 2026 CrankyAnt
+// SPDX-License-Identifier: MIT
+using System;
+using System.Collections.Generic;
+using RailroaderScenePatcher.Core.Editing;
+using RailroaderScenePatcher.Core.Runtime;
+using RailroaderScenePatcher.UI.Window;
+using UI.Builder;
+
+namespace RailroaderScenePatcher.UI.Panels;
+
+internal sealed class MilestoneStepRow(
+    ScenePatcherUi ui,
+    EditFeedback feedback,
+    (Func<string, (IReadOnlyList<string> Names, int Shown)> Read, Action<string, int> Show) steps
+)
+{
+    static readonly FeedbackPlace Place = new("Milestone step", general: true);
+    static readonly LogOnce failures = new();
+    (string Milestone, int Shown)? drawn;
+
+    internal bool Outdated(string milestone) =>
+        drawn is { } row && row.Milestone == milestone && TryRead(milestone)?.Shown != row.Shown;
+
+    internal void Draw(UIPanelBuilder builder, string milestone)
+    {
+        if (TryRead(milestone) is not { } read)
+        {
+            drawn = null;
+            ScenePatcherUi.PlainLabel(builder, "The moments of this milestone are unavailable.");
+            return;
+        }
+        var (names, shown) = read;
+        var last = names.Count - 1;
+        drawn = (milestone, shown);
+        ScenePatcherUi.HRow(builder, row =>
+        {
+            var name = shown < 0 ? "Mixed" : names[shown];
+            ScenePatcherUi
+                .Line(
+                    row,
+                    "Shown: " + ScenePatcherUi.Literal(name),
+                    name,
+                    shown < 0
+                        ? "The track and map features don't match a moment of this milestone."
+                        : "For viewing only. The map returns to its previous state when you leave this milestone.",
+                    ScenePatcherUi.RowHeight
+                )
+                .EqualFlexibleWidth(0);
+            void Step(string label, string tip, string? reason, int target) =>
+                ui.ActButton(row, ScenePatcherUi.Slot(label, tip, reason, () => Show(milestone, target)));
+            Step(
+                "Back",
+                "Show the previous moment of this milestone.",
+                shown == 0 ? "This is the first moment." : null,
+                Math.Max(shown - 1, 0)
+            );
+            Step(
+                "Next",
+                "Show the next moment of this milestone.",
+                shown == last ? "This is the last moment." : null,
+                shown < 0 ? last : shown + 1
+            );
+        });
+    }
+
+    (IReadOnlyList<string> Names, int Shown)? TryRead(string milestone)
+    {
+        try
+        {
+            return steps.Read(milestone);
+        }
+        catch (Exception e)
+        {
+            failures.Debug(milestone, () => "Reading the moments of a milestone: " + PatcherLog.Reason(e));
+            return null;
+        }
+    }
+
+    void Show(string milestone, int step)
+    {
+        try
+        {
+            steps.Show(milestone, step);
+            feedback.ClearPlace(Place);
+        }
+        catch (Exception e)
+        {
+            feedback.Refuse(Place, "Show moment", PatcherLog.Reason(e, useBaseException: true));
+        }
+    }
+}

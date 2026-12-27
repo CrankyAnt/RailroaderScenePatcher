@@ -56,7 +56,11 @@ sealed class FakeTrackScene : Scene, ITrackPoseScene, INativeObjectScene, IMiles
 
     public bool IsDisabled(string name) => false;
 
-    public string? Selected => null;
+    public NativeSelection? Selection => null;
+
+    public void SelectObject(string? name) { }
+
+    public double[]? PositionOf(string name) => null;
 
     public object? Find(string name) => Natives.TryGetValue(name, out var spawned) ? spawned : null;
 

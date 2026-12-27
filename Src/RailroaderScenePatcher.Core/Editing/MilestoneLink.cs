@@ -47,9 +47,18 @@ public interface IMilestoneScene
     TrackMilestone? MilestoneOf(string segment);
 }
 
+public readonly struct NativeSelection(string? name)
+{
+    public static NativeSelection Nothing => default;
+    public bool Any { get; } = true;
+    public string? Name { get; } = name;
+}
+
 public interface INativeObjectScene
 {
-    string? Selected { get; }
+    NativeSelection? Selection { get; }
+    void SelectObject(string? name);
+    double[]? PositionOf(string name);
     bool HasObject(string name);
     bool HasLinkable(string name);
     string? KindOf(string name);
@@ -188,11 +197,15 @@ public sealed class MilestoneLink
 
     static string Words(string? phase) => Regex.Replace(phase ?? "", "(?<=.)[A-Z]", " $0").ToLowerInvariant();
 
+    internal const string TrackAppearsLabel = "Track appears";
+
+    internal static string PhaseLabel(string? phase) => EditReasons.Sentence(Words(phase) + " finished").TrimEnd('.');
+
     public string MomentLabel =>
         Moment switch
         {
-            LinkMoment.TrackAppears => "Track appears",
-            LinkMoment.BuildPhase => EditReasons.Sentence(Words(Phase) + " finished").TrimEnd('.'),
+            LinkMoment.TrackAppears => TrackAppearsLabel,
+            LinkMoment.BuildPhase => PhaseLabel(Phase),
             LinkMoment.FullyBuilt => "Segment fully built",
             _ => "Delivery milestone completed",
         };

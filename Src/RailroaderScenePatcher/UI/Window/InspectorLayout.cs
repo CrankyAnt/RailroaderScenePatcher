@@ -216,8 +216,11 @@ internal sealed class InspectorLayout(
         padDragMessage = null;
     }
 
+    internal string? ShownMilestone { get; private set; }
+
     internal void DrawWindow(UIPanelBuilder builder)
     {
+        ShownMilestone = null;
         leftBandSection = null;
         inspectorSection = null;
         rowsDueFrame = -1;
@@ -396,23 +399,25 @@ internal sealed class InspectorLayout(
                         )
                     );
                 var groupNode = selected == null ? outlinerPanel.CrossingNode : null;
-                var focus =
-                    groupNode != null
-                        ? (groupNode.Point == null ? "This crossing has no position." : null)
-                        : EditReasons.Focus(selected != null, Inspected.FocusUnavailable);
+                var (entry, point, focus) =
+                    outlinerPanel.ShowsMilestones ? milestonesPanel.FocusTarget()
+                    : groupNode != null
+                        ? (null, groupNode.Point, groupNode.Point == null ? "This crossing has no position." : null)
+                    : (selected, null, EditReasons.Focus(selected != null, Inspected.FocusUnavailable));
                 var starter = selected != null && selected.FamilyId == FamilyId.StarterPlacement;
                 ui.Button(row, "Focus", () =>
                     {
-                        if (selected != null)
-                            act.Focus(selected);
-                        else
-                            outlinerPanel.FocusCrossingNode();
+                        if (entry != null)
+                            act.Focus(entry);
+                        else if (point != null)
+                            act.FocusPoint(point);
                     })
                     .Inactive(focus != null)
                     .Tooltip(
                         "Focus",
                         EditReasons.Tooltip(
-                            groupNode != null ? "Move the camera to the selected crossing."
+                            outlinerPanel.ShowsMilestones ? "Move the camera to the selected object."
+                                : groupNode != null ? "Move the camera to the selected crossing."
                                 : starter
                                     ? "Move the camera to the marker's track point, where the start setup places its cars."
                                 : "Move the camera to the inspected object.",
@@ -500,6 +505,7 @@ internal sealed class InspectorLayout(
 
     void DrawInspector(UIPanelBuilder builder)
     {
+        ShownMilestone = null;
         builder.ConfigureLayout(4f);
         act.RefreshSeveralModifications();
         Fresh();
@@ -512,7 +518,7 @@ internal sealed class InspectorLayout(
         }
         if (milestonesPanel.Open && !filePanel.Locked)
         {
-            milestonesPanel.Draw(builder);
+            ShownMilestone = milestonesPanel.Draw(builder);
             DrawFooter(builder);
             return;
         }
@@ -1752,7 +1758,7 @@ internal sealed class InspectorLayout(
     internal void DrawMilestoneLink(UIPanelBuilder builder, SceneObservation selected)
     {
         if (Unavailable(EditKind.MilestoneLink) == null)
-            milestoneLinkPanel.Draw(builder, selected, Save.EditBlock, CoveragePickBlock);
+            ShownMilestone = milestoneLinkPanel.Draw(builder, selected, Save.EditBlock, CoveragePickBlock);
     }
 
     void DrawPadLength(UIPanelBuilder builder)

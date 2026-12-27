@@ -92,7 +92,13 @@ public sealed class MilestoneEditing
                 yield return new LinkedObject(pair.Value.Link, pair.Key, null, pair.Value.Supplier);
     }
 
-    public string? SelectedNative => engine.NativeObjects?.Selected;
+    public NativeSelection? Selection => engine.NativeObjects?.Selection;
+
+    public void SelectObject(string? native) => engine.NativeObjects?.SelectObject(native);
+
+    public double[]? PositionOf(string native) => engine.NativeObjects?.PositionOf(native);
+
+    public bool InMap(string native) => engine.NativeObjects?.HasObject(native) != false;
 
     public MilestoneObject Unlisted(string? native, TargetIdentity? target) =>
         new(native, target, native == null ? null : engine.NativeObjects?.KindOf(native));
@@ -216,7 +222,7 @@ public sealed class MilestoneEditing
         IEnumerable<LinkedObject> links
     )
     {
-        if (engine.NativeObjects?.HasObject(native) != false)
+        if (InMap(native))
             return (UnlockedState.InMap, null);
         if (entry?.Removed == true || engine.RemovedByUnderlying(native))
             return (UnlockedState.Removed, null);
