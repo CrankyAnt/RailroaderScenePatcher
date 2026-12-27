@@ -232,7 +232,7 @@ A step in the game's **progression** that the player starts and that the game co
 A **milestone** that lays out one or more **track groups** and completes when every segment in them is built.
 
 **Activation milestone**:
-A **milestone** that makes existing track available as soon as the player starts it, without **build phases** or goods.
+A **milestone** that reopens existing track and completes as soon as the player starts it.
 
 **Delivery milestone**:
 A **milestone** that completes when the player has delivered its goods, after which the game unlocks its **map features**.
@@ -248,7 +248,7 @@ The connection, made in a **scene patch file**, of a **scene object** or a nativ
 The statement in a **scene patch file** that a native object, which a **delivery milestone** unlocks, is absent from the **mod**'s map on purpose.
 
 **Completed mark**:
-The statement in a **scene patch file** that a **milestone** counts as completed for players, who then don't pay for it or build it. It takes effect once the game would let the player start that **milestone**.
+The statement in a **scene patch file** that a **milestone** counts as completed for players, who then don't pay for it or build it.
 _Avoid_: Disabled milestone, skipped milestone
 
 **Map feature**:
@@ -298,6 +298,10 @@ _Avoid_: Authored addition
 
 **Modification**:
 An entry in a **scene patch file**, identified by its modification ID, that holds the **mod values** a **supplying mod** sets for one **existing target**, one **mod object** or one **child object** of a **mod object**.
+
+**Format version**:
+The number in a **scene patch file** that states which file format it follows. It is distinct from the minimum patcher version in a **patcher dependency**, which rises when a **mod** uses a newer function of the patcher.
+_Avoid_: File version
 
 **Patcher dependency**:
 A **supplying mod**'s declared dependency on the patcher, with the minimum patcher version that the **mod** requires.
