@@ -244,6 +244,10 @@ The connection, made in a **scene patch file**, of a **scene object** or a nativ
 **Removed mark**:
 The statement in a **scene patch file** that a native object, which a **delivery milestone** unlocks, is absent from the **mod**'s map on purpose.
 
+**Completed mark**:
+The statement in a **scene patch file** that a **milestone** counts as completed for players, who then don't pay for it or build it. It takes effect once the game would let the player start that **milestone**.
+_Avoid_: Disabled milestone, skipped milestone
+
 **Map feature**:
 A part of the map that the game unlocks as a whole, such as a branch, a facility or a signal system, switching on the tracks and **scene objects** it names.
 
@@ -530,7 +534,7 @@ _Avoid_: Inspection only category
 The filter of the **outliner** and the **milestone list** that limits that list to the objects with one of its detected **problems**.
 
 **Problem**:
-A defect of one **scene object**, or of the edited **mod**'s **modification** of it, that the modder can repair with the patcher for that object, such as a **duplicate marker ID**, a **broken binding** or a **modification** that isn't applied. A **milestone link** or **removed mark** without effect, and a missing object that a **delivery milestone** unlocks, are problems of the **milestone list**.
+A defect of one **scene object**, or of the edited **mod**'s **modification** of it, that the modder can repair with the patcher for that object, such as a **duplicate marker ID**, a **broken binding** or a **modification** that isn't applied. A **milestone link**, **removed mark** or **completed mark** without effect, and a missing object that a **delivery milestone** unlocks, are problems of the **milestone list**.
 
 **Recheck**:
 The explicit action that compares an inspected **scene object** with the **scene patch file** again, applies the file's state where they differ, and lifts the block of an **incomplete cleanup** once they agree. A refresh of the **inventory** alone applies nothing.
