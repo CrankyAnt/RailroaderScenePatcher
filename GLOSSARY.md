@@ -231,6 +231,9 @@ A step in the game's **progression** that the player starts and that the game co
 **Construction milestone**:
 A **milestone** that lays out one or more **track groups** and completes when every segment in them is built.
 
+**Activation milestone**:
+A **milestone** that makes existing track available as soon as the player starts it, without **build phases** or goods.
+
 **Delivery milestone**:
 A **milestone** that completes when the player has delivered its goods, after which the game unlocks its **map features**.
 
@@ -523,7 +526,7 @@ One of the two arrangements of the **outliner**, By **category** or By **place**
 _Avoid_: Mode
 
 **Milestone list**:
-The searchable tree of **construction milestones** and **delivery milestones** in **scene patch editing**, with the objects that have a **milestone link** to each and the objects that each unlocks. It takes the place of the **outliner**; the window calls it Milestones.
+The searchable tree of **milestones** by kind in **scene patch editing**, with the objects that have a **milestone link** to each and the objects that each unlocks. It takes the place of the **outliner**; the window calls it Milestones.
 _Avoid_: Milestone view, outliner view
 
 **Inspection only**:
