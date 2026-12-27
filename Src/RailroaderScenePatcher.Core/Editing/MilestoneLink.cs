@@ -65,15 +65,18 @@ public interface IMilestoneScene
     IReadOnlyList<double[]> PlacesOf(string milestone);
     MilestoneUnlock? UnlockOf(string deliveryMilestone);
     TrackMilestone? MilestoneOf(string segment);
+    string? ActivationOf(string segment);
     MilestoneStatus? StatusOf(string milestone);
     void Complete(string milestone);
 }
 
-public readonly struct NativeSelection(string? name)
+public readonly struct NativeSelection(string? name, string? segment = null, string? node = null)
 {
     public static NativeSelection Nothing => default;
     public bool Any { get; } = true;
     public string? Name { get; } = name;
+    public string? Segment { get; } = segment;
+    public string? Node { get; } = node;
 }
 
 public interface INativeObjectScene

@@ -8,6 +8,7 @@ using Game;
 using Game.Builtins;
 using Game.MapEditor;
 using RailroaderScenePatcher.Core.Editing;
+using Track;
 using Track.Data;
 using UnityEngine;
 
@@ -45,6 +46,12 @@ internal sealed class NativeMapObjects : INativeObjectScene
         && MemberCheck.Method<MapEditorSelection>("Clear", typeof(void))
         && MemberCheck.Method<SelectableItem>("FromMapObject", typeof(SelectableItem), typeof(MapObjectDTO))
         && ReadsNames;
+
+    static readonly bool hasTrackSelection =
+        MemberCheck.Property<MapEditorSelection>("SelectedSegments", typeof(IEnumerable<TrackSegment>))
+        && MemberCheck.Property<MapEditorSelection>("SelectedNodes", typeof(IEnumerable<TrackNode>))
+        && MemberCheck.Field<TrackSegment>("id", typeof(string))
+        && MemberCheck.Field<TrackNode>("id", typeof(string));
 
     static readonly bool hasPositions =
         hasMapObjects
@@ -144,14 +151,16 @@ internal sealed class NativeMapObjects : INativeObjectScene
         var selection = editor.Selection;
         if (selection.Count == 0)
             return NativeSelection.Nothing;
-        return new NativeSelection(
-            selection.Count == 1
-            && selection.SelectedMapObjects.FirstOrDefault() is { } data
-            && editor.ObjectsEditor.TryGetKey(data, out var name)
-                ? name
-                : null
-        );
+        if (selection.Count != 1)
+            return new NativeSelection(null);
+        if (selection.SelectedMapObjects.FirstOrDefault() is { } data)
+            return new NativeSelection(editor.ObjectsEditor.TryGetKey(data, out var name) ? name : null);
+        return hasTrackSelection ? ReadTrack(selection) : new NativeSelection(null);
     }
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    static NativeSelection ReadTrack(MapEditorSelection selection) =>
+        new(null, selection.SelectedSegments.FirstOrDefault()?.id, selection.SelectedNodes.FirstOrDefault()?.id);
 
     [MethodImpl(MethodImplOptions.NoInlining)]
     static void WriteSelection(string? name)

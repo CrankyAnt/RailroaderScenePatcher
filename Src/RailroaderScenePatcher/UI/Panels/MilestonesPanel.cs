@@ -25,6 +25,7 @@ internal sealed class MilestonesPanel(
         Func<string?> OpenBlock,
         Func<string?> EditBlock,
         Func<string?> PickBlock,
+        Func<string, IReadOnlyList<string>> SegmentsAt,
         Action Open,
         Action CancelPick,
         Action BeginEdit,
@@ -42,7 +43,8 @@ internal sealed class MilestonesPanel(
     const string Title = "Milestones",
         Outliner = "Outliner",
         MapEditorObject = "Map Editor object",
-        SelectFirst = "Select a milestone or object in the list, or a Prop or structure in the Map Editor.",
+        SelectFirst =
+            "Select a milestone or object in the list. In the Map Editor, select a Prop, a structure, or track of a milestone.",
         StaysCompleted = "It stays completed in their save, even without the mod.",
         NotListed = "This object isn't in the outliner. " + WindowGuidance.ClickRefresh;
     static readonly FeedbackPlace Place = new(Title, general: true);
@@ -102,24 +104,45 @@ internal sealed class MilestonesPanel(
         if (Followed(selection).Equals(followed))
             return;
         var (groups, _, item, unavailable) = Read();
-        if (unavailable == null && !KeepsRow(current, groups, item, selection))
-            Follow(Selectable(current, groups, selection), groups);
+        if (unavailable == null)
+        {
+            if (MilestoneOfTrack(current, groups, selection) is { } milestone)
+                Follow(null, groups, KeyOf(milestone));
+            else if (!KeepsRow(current, groups, item, selection))
+                Follow(Selectable(current, groups, selection), groups);
+        }
         followed = Followed(selection);
     }
 
     (string?, MilestoneObject?, NativeSelection, string?) Followed(NativeSelection selection) =>
         (chosenGroup, chosen, selection, session.ChangeStamp());
 
-    void Follow(MilestoneObject? next, IReadOnlyList<MilestoneGroup> groups)
+    void Follow(MilestoneObject? next, IReadOnlyList<MilestoneGroup> groups, string? milestone = null)
     {
-        if (next == null && chosen == null && chosenGroup == null)
+        if (next == null && chosen == null && chosenGroup == milestone)
             return;
-        Choose(next == null ? null : chosenGroup, next);
-        if (next != null && Lists(groups, next))
+        Choose(next == null ? milestone : chosenGroup, next);
+        if (next == null ? milestone != null : Lists(groups, next))
             session.RevealFilteredRow();
         else
             session.RebuildRows();
         ui.LivePresentation.RequestRefresh();
+    }
+
+    MilestoneGroup? MilestoneOfTrack(
+        MilestoneEditing current,
+        IReadOnlyList<MilestoneGroup> groups,
+        NativeSelection selection
+    )
+    {
+        var segments =
+            selection.Segment is { } segment ? new[] { segment }
+            : selection.Node is { } node ? session.SegmentsAt(node)
+            : Array.Empty<string>();
+        var milestones = segments.Select(current.MilestoneIncludingActivation).Distinct().ToArray();
+        return milestones.Length == 1 && milestones[0] is { } id
+            ? groups.FirstOrDefault(group => group.Id == id)
+            : null;
     }
 
     bool KeepsRow(

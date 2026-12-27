@@ -122,6 +122,8 @@ sealed class FakeTrackScene : Scene, ITrackPoseScene, INativeObjectScene, IMiles
     public TrackMilestone? MilestoneOf(string segment) =>
         TrackMilestones.TryGetValue(segment, out var milestone) ? milestone : (TrackMilestone?)null;
 
+    public string? ActivationOf(string segment) => null;
+
     public MilestoneUnlock? UnlockOf(string deliveryMilestone) =>
         Unlocks.TryGetValue(deliveryMilestone, out var unlock) ? unlock : (MilestoneUnlock?)null;
 }

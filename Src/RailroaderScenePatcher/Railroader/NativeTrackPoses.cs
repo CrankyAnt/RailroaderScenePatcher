@@ -70,7 +70,16 @@ internal sealed class NativeTrackPoses : ITrackPoseScene, ISegmentGeometry, ICon
     public bool HasNode(string node) =>
         (Graph.Shared ?? throw new InvalidOperationException("The track graph is unavailable")).GetNode(node) != null;
 
-    internal static IReadOnlyList<string> SegmentsAt(string node)
+    static readonly bool hasNodeSegments =
+        MemberCheck.Method<Graph>("GetNode", typeof(TrackNode), typeof(string))
+        && MemberCheck.Method<Graph>("SegmentsConnectedTo", typeof(IReadOnlyList<TrackSegment>), typeof(TrackNode))
+        && MemberCheck.Field<TrackSegment>("id", typeof(string));
+
+    internal static IReadOnlyList<string> SegmentsAt(string node) =>
+        hasNodeSegments ? ReadSegmentsAt(node) : Array.Empty<string>();
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    static string[] ReadSegmentsAt(string node)
     {
         var shared = Graph.Shared ?? throw new InvalidOperationException("The track graph is unavailable");
         var found = shared.GetNode(node);

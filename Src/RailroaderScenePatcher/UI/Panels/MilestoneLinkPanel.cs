@@ -25,7 +25,7 @@ internal sealed class MilestoneLinkPanel(
 {
     internal const string SetLink = "Set link",
         ClearLink = "Clear milestone link";
-    const string SelectMilestone = "Select a milestone first, or click Track.";
+    const string SelectMilestone = "Select a milestone first.";
     static readonly FeedbackPlace LinkPlace = new("Milestone link");
 
     internal readonly struct PresentLink(MilestoneLink link, string? problem, bool own)
@@ -60,8 +60,8 @@ internal sealed class MilestoneLinkPanel(
         if (!Picking)
             return false;
         Picking = false;
-        if (picked?.Identity.Identifier is { } id && attachment()?.Session.Milestones is { } milestones)
-            Choose(milestones, id);
+        if (picked?.Identity.Identifier is { } id)
+            segment = id;
         return true;
     }
 
@@ -171,16 +171,25 @@ internal sealed class MilestoneLinkPanel(
                 present is { } link ? Sentence("This object", link, milestones)
                 : subject.Unlocked
                     ? "This object has no milestone link of its own. Set one only if it should also wait for another moment."
-                : "This object has no milestone link, so it doesn't wait for a milestone."
+                : "This object isn't linked to a milestone."
             )
         );
         if (present?.Problem is { } problem)
             builder.AddLabel(
                 ScenePatcherUi.Tint(
                     ScenePatcherUi.Red,
-                    "The link has no effect, so the object always shows: "
+                    (
+                        blocks.Set == null
+                            ? "The link has no effect, so the object always shows: "
+                            : "The link has no effect: "
+                    )
                         + problem
-                        + " Select another milestone, segment, or moment, or clear the link."
+                        + (
+                            blocks.Set == null
+                                ? " Select another milestone, segment, or moment, or clear the link."
+                                : " Put the object back in the Map Editor"
+                                    + (present is { Own: true } ? ", or clear the link." : ".")
+                        )
                 )
             );
         var constructions = milestones.MilestonesOf(MilestoneKind.Construction);
@@ -199,21 +208,13 @@ internal sealed class MilestoneLinkPanel(
             builder,
             new[]
             {
-                noTrack != null
+                segments is not { Count: > 0 }
                     ? default
                     : ScenePatcherUi.Slot(
                         "Track",
-                        "Select a highlighted track segment in the world and click Confirm. This also selects its milestone.",
-                        blocks.Pick,
-                        () =>
-                            pick.Begin(
-                                new HashSet<string>(
-                                    (
-                                        segments
-                                        ?? constructions.Concat(deliveries).SelectMany(o => milestones.SegmentsOf(o.Id))
-                                    ).Select(option => option.Id)
-                                )
-                            ),
+                        "Select a highlighted track segment of this milestone in the world and click Confirm.",
+                        blocks.Edit ?? blocks.Set ?? blocks.Pick,
+                        () => pick.Begin(new HashSet<string>(segments.Select(option => option.Id))),
                         "Select a track segment"
                     ),
             },

@@ -50,6 +50,9 @@ public sealed class MilestoneEditing
 
     public string? MilestoneIdOf(string segment) => engine.Milestones?.MilestoneOf(segment)?.Id;
 
+    public string? MilestoneIncludingActivation(string segment) =>
+        MilestoneIdOf(segment) ?? engine.Milestones?.ActivationOf(segment);
+
     public IReadOnlyList<(string Id, string Name)> MilestonesOf(MilestoneKind kind)
     {
         var listed = engine.Milestones?.MilestonesOf(kind) ?? Array.Empty<(string, string)>();
@@ -313,7 +316,11 @@ public sealed class MilestoneEditing
                         ? "The milestone link from " + supplier.DisplayName
                         : "This mod's milestone link"
                 )
-                    + " has no effect, so the object always shows: "
+                    + (
+                        linked.Native is { } native && engine.NativeObjects?.HasLinkable(native) == false
+                            ? " has no effect: "
+                            : " has no effect, so the object always shows: "
+                    )
                     + reason,
                 InspectionProblemKind.MilestoneLink
             )

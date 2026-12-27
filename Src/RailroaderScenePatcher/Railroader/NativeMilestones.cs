@@ -135,6 +135,12 @@ internal sealed class NativeMilestones : IMilestoneScene
         return ReadMilestoneOf(segment);
     }
 
+    public string? ActivationOf(string segment)
+    {
+        MemberCheck.Require(hasMilestones, Unavailable);
+        return ReadActivationOf(segment);
+    }
+
     public MilestoneUnlock? UnlockOf(string deliveryMilestone)
     {
         MemberCheck.Require(hasMilestones, Unavailable);
@@ -244,11 +250,26 @@ internal sealed class NativeMilestones : IMilestoneScene
         var constructing = TrackConstructionMilestone.FindForSegment(milestones, track);
         if (constructing != null)
             return new TrackMilestone(constructing.Identifier, TitleOf(constructing), true);
-        if (milestones.OfType<TrackActivationMilestone>().Any(opens => opens.trackGroups.Contains(track.groupId)))
+        if (ActivationWith(track) != null)
             return null;
         var enabling = milestones.FirstOrDefault(milestone => EnabledGroups(milestone).Contains(track.groupId));
         return enabling == null ? null : new TrackMilestone(enabling.Identifier, TitleOf(enabling), false);
     }
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    string? ReadActivationOf(string segment)
+    {
+        ReadMap();
+        var graph = Graph.Shared ?? throw new InvalidOperationException("The track graph is unavailable");
+        var track = graph.GetSegment(segment);
+        var opening = track == null ? null : ActivationWith(track);
+        return opening == null ? null : opening.Identifier;
+    }
+
+    TrackActivationMilestone? ActivationWith(TrackSegment track) =>
+        milestones
+            .OfType<TrackActivationMilestone>()
+            .FirstOrDefault(opens => opens.trackGroups.Contains(track.groupId));
 
     [MethodImpl(MethodImplOptions.NoInlining)]
     MilestoneUnlock? ReadUnlock(string deliveryMilestone)

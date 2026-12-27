@@ -330,6 +330,7 @@ internal sealed class PatcherBehaviour : MonoBehaviour, IDisposable
                 OpenBlock: () => Guided.Enabled ? "Finish or exit the guided task first." : WindowLock.Reason,
                 EditBlock: () => Inspector.ChoiceBlock ?? EmptyFileCleanup.CleanupCommandBlock(),
                 PickBlock: () => Interaction.Selection == null ? "World selection is unavailable." : null,
+                SegmentsAt: NativeTrackPoses.SegmentsAt,
                 Open: OpenMilestones,
                 CancelPick: CancelTrackPick,
                 BeginEdit: BeginEdit,
