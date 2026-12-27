@@ -15,7 +15,13 @@ using TMPro;
 using UI.Builder;
 using UnityEngine;
 using UnityEngine.UI;
-using FitWidths = (float Window, float Column, bool OfMilestones);
+using FitScope = (
+    float Window,
+    float Column,
+    bool OfMilestones,
+    RailroaderScenePatcher.Core.Scene.OutlinerFilter Filter,
+    string Search
+);
 
 namespace RailroaderScenePatcher.UI.Outliner;
 
@@ -200,7 +206,7 @@ internal sealed class OutlinerPanel(
     string? clickedCrossingNodeKey;
     UIPanel? rows;
     IReadOnlyList<UIOutlineItem> drawnRows = Array.Empty<UIOutlineItem>();
-    (EditFeedback.Message Message, FitWidths Widths)? fitMessage;
+    (EditFeedback.Message Message, FitScope Scope)? fitMessage;
 
     OutlineList Shown => ShowsMilestones ? milestoneList : objectList;
     internal bool ShowsMilestones => milestones.Open && !ui.LivePresentation.Compact;
@@ -743,11 +749,11 @@ internal sealed class OutlinerPanel(
         });
     }
 
-    FitWidths CurrentWidths() => (ui.LivePresentation.ContentWidth, width, ShowsMilestones);
+    FitScope CurrentScope() => (ui.LivePresentation.ContentWidth, width, ShowsMilestones, Filter, SearchText);
 
     internal void WithdrawStaleFit()
     {
-        if (fitMessage is not { } shown || shown.Widths == CurrentWidths())
+        if (fitMessage is not { } shown || shown.Scope == CurrentScope())
             return;
         fitMessage = null;
         feedback.Withdraw(shown.Message);
@@ -793,6 +799,6 @@ internal sealed class OutlinerPanel(
                 + " px. Widen the window to show more.",
             StatusTone.Warning
         );
-        fitMessage = (message, CurrentWidths());
+        fitMessage = (message, CurrentScope());
     }
 }
