@@ -44,7 +44,7 @@ internal sealed class MilestonesPanel(
         Outliner = "Outliner",
         MapEditorObject = "Map Editor object",
         SelectFirst =
-            "Select a milestone or object in the list. In the Map Editor, select a Prop, a structure, or track of a milestone.",
+            "Select a milestone or object in the list. In the Map Editor, select a Prop, a structure, or a milestone's track.",
         StaysCompleted = "It stays completed in their save, even without the mod.",
         NotListed = "This object isn't in the outliner. " + WindowGuidance.ClickRefresh;
     static readonly FeedbackPlace Place = new(Title, general: true);

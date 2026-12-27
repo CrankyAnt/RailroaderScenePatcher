@@ -31,8 +31,7 @@ internal static class HelpCatalog
 
     const string TrackAppears =
             " Track appears is the moment when the milestone adds the track to the map, before construction begins.",
-        LinkedTrack =
-            " The track segment is highlighted in the world. To select a segment of the milestone in the world, click Track.",
+        LinkedTrack = " The track segment is highlighted in the world. To select a segment in the world, click Track.",
         BackAndNext =
             " Click Back or Next to see the map at each moment of the milestone. This changes nothing in your mod, and the map returns to its previous state when you leave the milestone.";
 
@@ -87,7 +86,7 @@ internal static class HelpCatalog
                 new[]
                 {
                     "Milestones",
-                    "Click Milestones to list the milestones, their linked objects, and the objects they unlock. To find the milestone of a track segment, select the segment in the Map Editor. The button is red when a milestone has a problem. Click Outliner to return to the scene objects.",
+                    "Click Milestones to list the milestones, their linked objects, and the objects they unlock. To find a track segment's milestone, select the segment in the Map Editor. The button is red when a milestone has a problem. Click Outliner to return to the scene objects.",
                 },
                 new[]
                 {

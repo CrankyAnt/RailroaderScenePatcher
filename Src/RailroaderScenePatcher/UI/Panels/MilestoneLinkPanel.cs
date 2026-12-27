@@ -212,7 +212,7 @@ internal sealed class MilestoneLinkPanel(
                     ? default
                     : ScenePatcherUi.Slot(
                         "Track",
-                        "Select a highlighted track segment of this milestone in the world and click Confirm.",
+                        "Select a highlighted track segment in the world and click Confirm.",
                         blocks.Edit ?? blocks.Set ?? blocks.Pick,
                         () => pick.Begin(new HashSet<string>(segments.Select(option => option.Id))),
                         "Select a track segment"

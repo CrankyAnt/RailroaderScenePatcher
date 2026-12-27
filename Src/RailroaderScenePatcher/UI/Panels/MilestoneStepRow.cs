@@ -12,7 +12,11 @@ namespace RailroaderScenePatcher.UI.Panels;
 internal sealed class MilestoneStepRow(
     ScenePatcherUi ui,
     EditFeedback feedback,
-    (Func<string, (IReadOnlyList<string> Names, int Shown)> Read, Action<string, int> Show) steps
+    (
+        Func<string, (IReadOnlyList<string> Names, int Shown)> Read,
+        Action<string, int> Show,
+        Func<string?> ChoiceBlock
+    ) steps
 )
 {
     static readonly FeedbackPlace Place = new("Milestone step", general: true);
@@ -32,6 +36,7 @@ internal sealed class MilestoneStepRow(
         }
         var (names, shown) = read;
         var last = names.Count - 1;
+        var block = steps.ChoiceBlock();
         drawn = (milestone, shown);
         ScenePatcherUi.HRow(builder, row =>
         {
@@ -48,7 +53,7 @@ internal sealed class MilestoneStepRow(
                 )
                 .EqualFlexibleWidth(0);
             void Step(string label, string tip, string? reason, int target) =>
-                ui.ActButton(row, ScenePatcherUi.Slot(label, tip, reason, () => Show(milestone, target)));
+                ui.ActButton(row, ScenePatcherUi.Slot(label, tip, reason, () => Show(milestone, target)), block);
             Step(
                 "Back",
                 "Show the previous moment of this milestone.",

@@ -305,7 +305,7 @@ internal sealed class PatcherBehaviour : MonoBehaviour, IDisposable
                 BeginNumericEdit: BeginNumericWorldEdit
             )
         );
-        var stepRow = new MilestoneStepRow(ui, feedback, (steps.Read, ShowStep));
+        var stepRow = new MilestoneStepRow(ui, feedback, (steps.Read, ShowStep, () => Inspector.ChoiceBlock));
         void CancelTrackPick()
         {
             if (MilestoneLinks.Picking && Interaction.Selection?.Pending != null)
