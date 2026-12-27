@@ -288,7 +288,7 @@ public sealed class MilestoneEditing
         if (entry.Marked && !markable.Contains(entry.Key))
             yield return new InspectionProblem(
                 entry.Section == EntrySection.Milestones
-                    ? "This mod marks this milestone as completed, but the map doesn't have it. Clear the mark."
+                    ? "This mod marks this milestone as completed, but it isn't on this map. Clear the mark."
                     : "This mod marks this object as removed, but no delivery milestone unlocks it. Clear the mark.",
                 InspectionProblemKind.Mark
             );

@@ -72,13 +72,13 @@ internal sealed class NativeMilestones : IMilestoneScene
     {
         if (ModScenePatchFiles.IsMapEditor)
             return null;
-        MemberCheck.Require(canComplete, "The progression of the railroad is unavailable");
+        MemberCheck.Require(canComplete, "Railroad progression is unavailable");
         return ReadStatus(milestone);
     }
 
     public void Complete(string milestone)
     {
-        MemberCheck.Require(canComplete, "The progression of the railroad is unavailable");
+        MemberCheck.Require(canComplete, "Railroad progression is unavailable");
         CompleteInProgression(milestone);
     }
 
@@ -110,7 +110,7 @@ internal sealed class NativeMilestones : IMilestoneScene
         var progression = Progression.Shared;
         var milestone = progression.Milestones.First(milestone => milestone.Identifier == id);
         if (milestone is DeliveryMilestone delivery && delivery.industryComponent == null)
-            throw new InvalidOperationException("The map doesn't have the industry of this delivery milestone");
+            throw new InvalidOperationException("This delivery milestone's industry isn't on the map");
         progression.Advance(milestone);
     }
 

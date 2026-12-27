@@ -3486,11 +3486,11 @@ public sealed class PatchEngine
         try
         {
             if (entry.Value is not JObject { Count: > 0 } value)
-                throw Invalid("Set the entry to an object with " + String.Join(" or ", section.Members) + ".");
+                throw Invalid("Set it to a JSON object with " + String.Join(" or ", section.Members) + ".");
             RequireSchema(value, section.Members, "Unsupported content");
             var mark = value[section.Mark];
             if (mark is not (null or JValue { Value: true }))
-                throw Invalid("Set " + section.Mark + " to true, or leave it out.");
+                throw Invalid("Set " + section.Mark + " to true, or omit it.");
             return new SectionEntry(
                 section,
                 entry.Name,
@@ -3505,7 +3505,7 @@ public sealed class PatchEngine
                 section,
                 entry.Name,
                 entry,
-                error: "The entry of " + section.Subject + " " + entry.Name + " has no effect. " + e.Message
+                error: "The entry for " + section.Subject + " " + entry.Name + " has no effect. " + e.Message
             );
         }
     }

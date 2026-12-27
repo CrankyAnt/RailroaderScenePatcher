@@ -95,7 +95,7 @@ internal sealed class MilestoneSteps
         catch (Exception e)
         {
             PatcherLog.Warning(
-                "The patcher couldn't return the map to its state before you stepped through a milestone. "
+                "The patcher couldn't return the map to its previous state after you stepped through a milestone. "
                     + WindowGuidance.ReloadMapEditor
                     + " "
                     + PatcherLog.ReportToAuthor,

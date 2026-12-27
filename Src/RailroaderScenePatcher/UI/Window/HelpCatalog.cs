@@ -102,9 +102,9 @@ internal static class HelpCatalog
                 new[]
                 {
                     "Markers",
-                    "* changed, + added, × refused or not applied, ! detected problem, "
+                    "* changed, + added, × refused or not applied, ! detected problem, <nobr>"
                         + ScenePatcherUi.CompletedIcon
-                        + " marked as completed.",
+                        + " marked as completed.</nobr>",
                 },
                 new[]
                 {
@@ -115,7 +115,7 @@ internal static class HelpCatalog
                 new[]
                 {
                     "Focus & Fit names",
-                    "Click Focus to move the camera to the selection, or to the place where a missing object stood. Click Fit to size the name column.",
+                    "Click Focus to move the camera to the selection, or to where a missing object stood. Click Fit to size the name column.",
                 },
             },
             GuideLabel = "Outliner guide",

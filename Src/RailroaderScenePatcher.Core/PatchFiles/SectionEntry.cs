@@ -25,8 +25,8 @@ internal sealed class EntrySection
                 mark: "completed",
                 otherMembers: Array.Empty<string>(),
                 subject: "milestone",
-                keyedBy: "identifier",
-                expected: "\"milestones\": { \"<milestone identifier>\": { \"completed\": true } }"
+                keyedBy: "ID",
+                expected: "\"milestones\": { \"<milestone ID>\": { \"completed\": true } }"
             );
 
     internal static readonly IReadOnlyList<EntrySection> All = new[] { NativeObjects, Milestones };

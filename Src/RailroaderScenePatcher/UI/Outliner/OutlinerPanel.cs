@@ -390,7 +390,7 @@ internal sealed class OutlinerPanel(
                     OutlinerFilter.Changed,
                     InventoryPresentationState.ChangedFilter,
                     ofMilestones
-                        ? "Show objects with a link or removed mark from this mod."
+                        ? "Show milestones this mod marks as completed, and objects with a link or removed mark from this mod."
                         : "Show the objects this mod changes."
                 ),
                 (
@@ -404,7 +404,7 @@ internal sealed class OutlinerPanel(
                     OutlinerFilter.Problems,
                     InventoryPresentationState.ProblemsFilter,
                     ofMilestones
-                        ? "Show missing objects and objects with link or mark problems."
+                        ? "Show milestones with problems, missing objects, and objects with link or mark problems."
                         : "Show objects with detected problems. Click Milestones to see milestone problems."
                 ),
             };

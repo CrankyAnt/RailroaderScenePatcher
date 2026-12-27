@@ -43,8 +43,7 @@ internal sealed class MilestonesPanel(
         Outliner = "Outliner",
         MapEditorObject = "Map Editor object",
         SelectFirst = "Select a milestone or object in the list, or a Prop or structure in the Map Editor.",
-        CompletedEffect =
-            "Players don't pay for this milestone or build it. It stays completed in their save, even without the mod.",
+        StaysCompleted = "It stays completed in their save, even without the mod.",
         NotListed = "This object isn't in the outliner. " + WindowGuidance.ClickRefresh;
     static readonly FeedbackPlace Place = new(Title, general: true);
     static readonly LogOnce failures = new();
@@ -150,11 +149,11 @@ internal sealed class MilestonesPanel(
     internal (SceneObservation? Entry, double[]? Point, string? Unavailable) FocusTarget()
     {
         if (chosen is not { } item)
-            return (null, null, "Select an object in the list first.");
+            return (null, null, "Select an object first.");
         if (item.Native is not { } native)
             return ChosenEntry is { } entry ? (entry, null, null) : (null, null, NotListed);
         var point = attachment()?.Session.Milestones.PositionOf(native);
-        return (null, point, point == null ? "The loaded maps don't hold the position of this object." : null);
+        return (null, point, point == null ? "No loaded map has this object's position." : null);
     }
 
     internal (
@@ -293,8 +292,7 @@ internal sealed class MilestonesPanel(
         var kind =
             item != null ? KindOf(item)
             : group == null ? SelectFirst
-            : group.Id == null
-                ? "Links and entries that don't belong to a construction or delivery milestone on this map"
+            : group.Id == null ? "Links and entries that don't belong to any milestone on this map"
             : KindOf(group);
         ScenePatcherUi.Heading(builder, ScenePatcherUi.Literal(name), name, kind).Height(30);
         ui.ScrollBody(builder, ScenePatcherUi.TabBodyMinimumHeight, content =>
@@ -331,7 +329,7 @@ internal sealed class MilestonesPanel(
         + EditReasons.FullStop(PatcherLog.Reason(e, useBaseException: true));
 
     internal static string KindOf(MilestoneGroup milestone) =>
-        milestone.Kind is { } kind ? kind + " milestone" : "Milestone that the map doesn't have";
+        milestone.Kind is { } kind ? kind + " milestone" : "Milestone not on this map";
 
     internal static string KindOf(MilestoneObject item) =>
         item.Native == null ? "Scene object"
@@ -371,14 +369,16 @@ internal sealed class MilestonesPanel(
         if (group.Kind != null && (group.Marked || group.MarkedByAnotherMod))
             ScenePatcherUi.PlainLabel(
                 builder,
-                (group.Marked ? "This mod" : "Another mod") + " marks this milestone as completed. " + CompletedEffect
+                (group.Marked ? "This mod" : "Another mod")
+                    + " marks this milestone as completed. Players don't pay for it or build it. "
+                    + StaysCompleted
             );
         if (group.SetByThisMod)
             DrawClear(
                 builder,
                 group.Unreadable,
                 "this milestone",
-                "Clear the completed mark. It stays completed in saves where the patcher already completed it.",
+                "Clear the completed mark. The milestone stays completed in saves where the patcher already completed it.",
                 group.Name,
                 editing => editing.ClearCompleted(milestone),
                 block
@@ -388,12 +388,16 @@ internal sealed class MilestonesPanel(
                 builder,
                 new[]
                 {
-                    ScenePatcherUi.Slot("Mark as completed", CompletedEffect, null, () =>
-                        Submit(
-                            "Mark as completed",
-                            editing => editing.MarkCompleted(milestone),
-                            "Marked as completed: " + group.Name
-                        )
+                    ScenePatcherUi.Slot(
+                        "Mark as completed",
+                        "Mark this milestone as completed so players don't pay for it or build it. " + StaysCompleted,
+                        null,
+                        () =>
+                            Submit(
+                                "Mark as completed",
+                                editing => editing.MarkCompleted(milestone),
+                                "Marked as completed: " + group.Name
+                            )
                     ),
                 },
                 block
@@ -416,7 +420,7 @@ internal sealed class MilestonesPanel(
                 unreadable
                     ? ScenePatcherUi.Slot(
                         "Remove entry",
-                        "Remove the entry of " + subject + " from the scene patch file.",
+                        "Remove the entry for " + subject + " from the scene patch file.",
                         null,
                         () => Submit("Remove entry", clear, "Entry removed: " + name)
                     )

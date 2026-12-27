@@ -42,7 +42,7 @@ internal sealed class MilestoneStepRow(
                     "Shown: " + ScenePatcherUi.Literal(name),
                     name,
                     shown < 0
-                        ? "The track and map features don't match a moment of this milestone."
+                        ? "The track and map features don't match any moment of this milestone."
                         : "For viewing only. The map returns to its previous state when you leave this milestone.",
                     ScenePatcherUi.RowHeight
                 )
