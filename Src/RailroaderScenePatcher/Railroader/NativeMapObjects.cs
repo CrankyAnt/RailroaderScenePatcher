@@ -20,6 +20,7 @@ internal sealed class NativeMapObjects : INativeObjectScene
         && MemberCheck.Property<MapObjectManager>("Root", typeof(GameObject))
         && MemberCheck.Property<MapObjectActivation>("Key", typeof(string))
         && MemberCheck.Property<ObjectsEditor>("Objects", typeof(IReadOnlyDictionary<string, MapObjectDTO>))
+        && MemberCheck.Property<PropPlacementDTO>("Identifier", typeof(string))
         && MemberCheck.Property<BuiltinDTO>("BuiltinId", typeof(string))
         && MemberCheck.Method<BuiltinCatalog>(
             "TryGetPrefab",
@@ -76,6 +77,9 @@ internal sealed class NativeMapObjects : INativeObjectScene
 
     public bool IsDisabled(string name) => hasMapObjects && MapObjects() is { } objects && ReadDisabled(objects, name);
 
+    public (string Id, string Version)? PropModOf(string name) =>
+        hasMapObjects && MapObjects() is { } objects ? PropModIn(objects, name) : null;
+
     public object? Find(string name)
     {
         MemberCheck.Require(hasMapObjects, "The native map objects are unavailable");
@@ -124,6 +128,12 @@ internal sealed class NativeMapObjects : INativeObjectScene
     [MethodImpl(MethodImplOptions.NoInlining)]
     static bool ReadDisabled(IReadOnlyDictionary<string, MapObjectDTO> objects, string name) =>
         objects.TryGetValue(name, out var data) && data.Enabled == false;
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    static (string Id, string Version)? PropModIn(IReadOnlyDictionary<string, MapObjectDTO> objects, string name) =>
+        objects.TryGetValue(name, out var data) && data is PropPlacementDTO prop
+            ? ModScenePatchFiles.ModOfProp(prop.Identifier)
+            : null;
 
     [MethodImpl(MethodImplOptions.NoInlining)]
     static NativeSelection? ReadSelection()

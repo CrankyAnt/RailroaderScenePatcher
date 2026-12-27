@@ -169,6 +169,7 @@ static class MilestoneLinkTests
         LinksSurviveReadingEditingAndSaving();
         EditedLinksAreUndoneRedoneAndSaved();
         EditedEntriesAreUndoneRedoneAndSaved();
+        SaveRecordsTheModsThatSupplyLinkedProps();
         ALinkFollowsARenameOfItsObject();
         AnUnlockedObjectIsMissingUntilItIsReplacedOrMarked();
         AMarkWithoutItsMilestoneAndAnUnreadableEntryAreListed();
@@ -594,6 +595,15 @@ static class MilestoneLinkTests
     static (PatchEditingSession Session, ActionMapEditor History, Store Store, Box Box) Editing(string file)
     {
         var (scene, box) = UnderlyingModTests.BoxScene();
+        var (session, history, store) = Editing(scene, file);
+        return (session, history, store, box);
+    }
+
+    static (PatchEditingSession Session, ActionMapEditor History, Store Store) Editing(
+        FakeTrackScene scene,
+        string file
+    )
+    {
         scene.Builds["S1"] = NotNull(Built);
         var store = new Store { Patch = file };
         var engine = new PatchEngine(scene);
@@ -601,7 +611,7 @@ static class MilestoneLinkTests
         var history = new ActionMapEditor();
         var session = new PatchEditingSession(engine, history, store);
         history.Session = session;
-        return (session, history, store, box);
+        return (session, history, store);
     }
 
     static JToken? LinkIn(Store store, string id = "a") =>
@@ -634,6 +644,84 @@ static class MilestoneLinkTests
                 (link ? "A linked scene object " : "No linked scene object ") + native + ": " + store.Info
             );
         }
+    }
+
+    static void SaveRecordsTheModsThatSupplyLinkedProps()
+    {
+        const string bridge = "author/bridge";
+        static string Info(string entries) =>
+            "{\n  \"identifier\": \"author/pack\",\n  \"later\": {\"cost\": 1.50},\n  \"dependencies\": {\"required\": [\"rr/game >=0.6.3\", \"crankyant/scene-patcher >=1.1.0\""
+            + entries
+            + "], \"optional\": []}\n}\n";
+        foreach (
+            var (what, version, before, after, warned) in new (string, string?, string, string, bool)[]
+            {
+                ("a new dependency", "1.0.0", "", "author/bridge >=1.0.0", false),
+                ("an update and no other change", "1.2.0", "author/bridge >=1.0.0", "author/bridge >=1.2.0", false),
+                ("an entry without a version", "1.0.0", "author/bridge", "author/bridge >=1.0.0", false),
+                ("an equal minimum", "1.2.0", "author/bridge >=1.2.0", "author/bridge >=1.2.0", false),
+                ("a higher minimum", "1.2.0", "author/bridge >=1.3.0", "author/bridge >=1.3.0", false),
+                ("another constraint", "1.2.0", "author/bridge >=1.0.0 <2.0.0", "author/bridge >=1.2.0 <2.0.0", false),
+                ("a constraint that excludes it", "2.0.0", "author/bridge <2.0.0", "author/bridge <2.0.0", true),
+                ("an unreadable version", "later", "", "", true),
+                ("a Prop without a supplying mod", null, "", "", false),
+            }
+        )
+        {
+            static string Entry(string text) => text.Length == 0 ? "" : ", \"" + text + "\"";
+            var (scene, _) = UnderlyingModTests.BoxScene();
+            var (session, history, store) = Editing(
+                scene,
+                DocWith("", Natives(("n", Wood), ("same", Wood), ("m", Wood)))
+            );
+            store.Info = Info(Entry(before));
+            if (version != null)
+                scene.PropMods["n"] = scene.PropMods["same"] = (bridge, version);
+            scene.PropMods["m"] = ("author/other", "3.0.0");
+            scene.PropMods["unlinked"] = ("author/unlinked", "1.0.0");
+            session.CheckFileVersion();
+            Assert(!history.IsDirty, "Nothing to save because of " + what);
+            var log = RecordingLog.Capture(false, () => Assert(history.Save() == null, "Save with " + what));
+            var expected = Info(Entry(after) + Entry("author/other >=3.0.0"));
+            Assert(
+                JToken.DeepEquals(JObject.Parse(store.Info), JObject.Parse(expected))
+                    && store.Info.Contains("\"cost\": 1.50"),
+                what + ": " + store.Info
+            );
+            Assert(log.At(LogLevel.Warning).Count() == (warned ? 1 : 0), "The log with " + what);
+            var writes = store.InfoWrites;
+            RecordingLog.Capture(false, () => Assert(history.Save() == null, "Another Save with " + what));
+            Assert(store.InfoWrites == writes, "Another Save writes nothing new with " + what);
+        }
+
+        var (recovering, _) = UnderlyingModTests.BoxScene();
+        recovering.PropMods["n"] = (bridge, "1.0.0");
+        var (edited, map, files) = Editing(recovering, DocWith("", Natives(("n", Wood))));
+        files.Info = Info("");
+        foreach (
+            var (what, failInfo, link, json) in new[]
+            {
+                ("write of Info.json", true, MilestoneLink.FullyBuilt("S1"), Complete),
+                ("lookup of the Prop's mod", false, MilestoneLink.TrackAppears("S1"), Appears),
+            }
+        )
+        {
+            files.FailInfo = failInfo;
+            recovering.FailPropMods = !failInfo;
+            Assert(edited.Milestones.SetNativeLink("n", link).Applied, "Fixture edit");
+            var failed = RecordingLog.Capture(false, () => Assert(map.Save() == null, "Save with a failed " + what));
+            Assert(
+                failed.At(LogLevel.Warning).Count() == 1
+                    && files.Info == Info("")
+                    && SameSections(NotNull(files.Patch), DocWith("", Natives(("n", json)))),
+                "A failed " + what + " keeps the file, saves the link and is logged"
+            );
+        }
+        recovering.FailPropMods = false;
+        Assert(map.Save() == null && files.Info.Contains("author/bridge >=1.0.0"), "The next Save records it");
+        var recorded = files.Info;
+        Assert(edited.Milestones.ClearNativeLink("n").Applied && map.Save() == null, "The link is cleared");
+        Assert(files.Info == recorded, "Clearing the link keeps the dependency");
     }
 
     static bool SameSections(string file, string other) =>

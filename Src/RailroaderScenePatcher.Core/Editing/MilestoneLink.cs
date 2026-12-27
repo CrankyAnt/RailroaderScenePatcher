@@ -85,6 +85,7 @@ public interface INativeObjectScene
     bool HasLinkable(string name);
     string? KindOf(string name);
     bool IsDisabled(string name);
+    (string Id, string Version)? PropModOf(string name);
     object? Find(string name);
 }
 

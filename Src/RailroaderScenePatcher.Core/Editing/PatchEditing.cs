@@ -300,8 +300,6 @@ internal static class DependencyMetadata
                 yield return (token, text);
     }
 
-    internal static string? Entry(string info, string modId) => Find(Read(info), modId)?.Text;
-
     const string MissingInfo = "The mod's Info.json is missing",
         UnreadableInfo = "The mod's Info.json is unreadable: ";
 
@@ -424,6 +422,7 @@ public sealed class PatchEditingSession : IPlacementEditor, IModificationReadout
     public const string NativeData = "native map data",
         PatchData = "scene patch file",
         Metadata = "dependency metadata",
+        ModDependencies = "mod dependencies",
         TerrainData = "terrain data";
     public const string ImportSaveRefusal = "An import is open in Scene Patcher. Click Import or Cancel first.";
     public const string FollowingPlacementVersion = "0.5.0";
@@ -454,7 +453,7 @@ public sealed class PatchEditingSession : IPlacementEditor, IModificationReadout
     readonly PatchFileVersionAndRecovery versionRecovery;
     readonly PatchImportCoordinator imports;
     readonly EmptyFileCleanupCoordinator cleanup;
-    readonly PatcherDependency dependency;
+    readonly InfoDependencies dependency;
     bool historyExecuting,
         alignNativeCleanPending;
     readonly ConditionalWeakTable<Action, Action<StepEffect>> patchActions =
@@ -1585,7 +1584,7 @@ public sealed class PatchEditingSession : IPlacementEditor, IModificationReadout
         );
         versionRecovery = new PatchFileVersionAndRecovery(engine, storage, this.scenePatchFileKey);
         imports = new PatchImportCoordinator(engine, this.scenePatchFileKey, versionRecovery);
-        dependency = new PatcherDependency(storage, patcherId);
+        dependency = new InfoDependencies(storage, patcherId);
         cleanup = new EmptyFileCleanupCoordinator(storage, dependency);
         identity = new HistoryIdentity(history);
         savedIdentity = identity.Current;
@@ -5610,6 +5609,7 @@ public sealed class PatchEditingSession : IPlacementEditor, IModificationReadout
             {
                 throw new InvalidOperationException("The patcher dependency was not written: " + e.Message, e);
             }
+            RequirePropMods(scenePatchFile);
         }
         if (!PatchOutstanding)
             return;
@@ -5635,6 +5635,29 @@ public sealed class PatchEditingSession : IPlacementEditor, IModificationReadout
             throw new InvalidOperationException("The scene patch file was not written: " + e.Message, e);
         }
         CheckFileVersion();
+    }
+
+    void RequirePropMods(ScenePatchFile file)
+    {
+        var required = new HashSet<(string Id, string Version)>();
+        var raised = false;
+        foreach (var entry in file.Entries.Where(entry => entry.Link != null))
+            try
+            {
+                if (engine.NativeObjects?.PropModOf(entry.Name) is { } mod && required.Add(mod))
+                    raised |= dependency.RaiseMod(mod.Id, mod.Version);
+            }
+            catch (Exception e)
+            {
+                PatcherLog.Warning(
+                    "Save couldn't record the mod that supplies the linked Prop "
+                        + entry.Name
+                        + " as a required mod in Info.json",
+                    e
+                );
+            }
+        if (raised)
+            written.Add(ModDependencies);
     }
 
     void StoreLastPlaces(HashSet<string>? keys = null)

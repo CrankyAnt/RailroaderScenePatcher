@@ -56,6 +56,16 @@ sealed class FakeTrackScene : Scene, ITrackPoseScene, INativeObjectScene, IMiles
 
     public bool IsDisabled(string name) => false;
 
+    public readonly Dictionary<string, (string Id, string Version)> PropMods =
+        new Dictionary<string, (string Id, string Version)>();
+
+    public bool FailPropMods;
+
+    public (string Id, string Version)? PropModOf(string name) =>
+        FailPropMods ? throw new InvalidOperationException("lookup injected")
+        : PropMods.TryGetValue(name, out var mod) ? mod
+        : ((string Id, string Version)?)null;
+
     public NativeSelection? Selection => null;
 
     public void SelectObject(string? name) { }
