@@ -4,6 +4,7 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Runtime.CompilerServices;
+using Core;
 using Game.Progression;
 using Game.State;
 using Model.Ops;
@@ -38,6 +39,11 @@ internal sealed class NativeMilestones : IMilestoneScene
         && MemberCheck.Property<MapFeature>("Unlocked", typeof(bool))
         && MemberCheck.Field<MapFeature>("mapObjectsEnableOnUnlock", typeof(string[]))
         && MemberCheck.Property<MapFeatureManager>("Shared", typeof(MapFeatureManager));
+
+    static readonly bool hasPlaces =
+        hasMilestones
+        && MemberCheck.Property<TrackSegment>("Curve", typeof(BezierCurve))
+        && MemberCheck.Field<MapFeature>("gameObjectsEnableOnUnlock", typeof(GameObject[]));
 
     static readonly bool canComplete =
         MemberCheck.Property<StateManager>("Shared", typeof(StateManager))
@@ -120,6 +126,9 @@ internal sealed class NativeMilestones : IMilestoneScene
         return ReadSegments(milestone);
     }
 
+    public IReadOnlyList<double[]> PlacesOf(string milestone) =>
+        hasPlaces ? ReadPlaces(milestone) : Array.Empty<double[]>();
+
     public TrackMilestone? MilestoneOf(string segment)
     {
         MemberCheck.Require(hasMilestones, Unavailable);
@@ -180,14 +189,7 @@ internal sealed class NativeMilestones : IMilestoneScene
     {
         ReadMap();
         var graph = Graph.Shared ?? throw new InvalidOperationException("The track graph is unavailable");
-        var groups = milestones
-            .Where(milestone => milestone.Identifier == id)
-            .SelectMany(milestone =>
-                milestone is TrackConstructionMilestone constructing
-                    ? constructing.constructTrackGroups.Concat(EnabledGroups(milestone))
-                    : EnabledGroups(milestone)
-            )
-            .ToArray();
+        var groups = milestones.Where(milestone => milestone.Identifier == id).SelectMany(GroupsOf).ToArray();
         return graph
             .SegmentsInGroups(groups, includeGroupDisabled: true)
             .Select(segment => segment.id)
@@ -195,11 +197,41 @@ internal sealed class NativeMilestones : IMilestoneScene
             .ToArray();
     }
 
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    double[][] ReadPlaces(string id)
+    {
+        var milestone = Find(id);
+        var graph = Graph.Shared ?? throw new InvalidOperationException("The track graph is unavailable");
+        return graph
+            .SegmentsInGroups(GroupsOf(milestone).ToArray(), includeGroupDisabled: true)
+            .Where(segment => segment.a != null && segment.b != null)
+            .Select(segment => segment.Curve.GetPoint(.5f))
+            .Concat(
+                FeaturesOf(milestone)
+                    .SelectMany(feature => feature.gameObjectsEnableOnUnlock ?? Array.Empty<GameObject>())
+                    .Where(unlocked => unlocked != null)
+                    .SelectMany(unlocked => unlocked.GetComponentsInChildren<Renderer>(true))
+                    .Select(renderer => SceneCoordinates.MapPosition(renderer.transform))
+            )
+            .Select(place => new double[] { place.x, place.y, place.z })
+            .ToArray();
+    }
+
+    static IEnumerable<string> GroupsOf(Milestone milestone) =>
+        (
+            milestone switch
+            {
+                TrackConstructionMilestone constructing => constructing.constructTrackGroups,
+                TrackActivationMilestone opening => opening.trackGroups,
+                _ => Enumerable.Empty<string>(),
+            }
+        ).Concat(EnabledGroups(milestone));
+
     static IEnumerable<string> EnabledGroups(Milestone milestone) =>
-        milestone
-            .enableFeaturesOnStart.Concat(milestone.enableFeaturesOnComplete)
-            .Where(feature => feature != null)
-            .SelectMany(feature => feature.trackGroupsEnableOnUnlock ?? Array.Empty<string>());
+        FeaturesOf(milestone).SelectMany(feature => feature.trackGroupsEnableOnUnlock ?? Array.Empty<string>());
+
+    static IEnumerable<MapFeature> FeaturesOf(Milestone milestone) =>
+        milestone.enableFeaturesOnStart.Concat(milestone.enableFeaturesOnComplete).Where(feature => feature != null);
 
     [MethodImpl(MethodImplOptions.NoInlining)]
     TrackMilestone? ReadMilestoneOf(string segment)

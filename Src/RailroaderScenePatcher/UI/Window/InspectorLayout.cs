@@ -216,11 +216,11 @@ internal sealed class InspectorLayout(
         padDragMessage = null;
     }
 
-    internal string? ShownMilestone { get; private set; }
+    internal MilestoneLinkPanel.ShownLink ShownLink { get; private set; }
 
     internal void DrawWindow(UIPanelBuilder builder)
     {
-        ShownMilestone = null;
+        ShownLink = default;
         leftBandSection = null;
         inspectorSection = null;
         rowsDueFrame = -1;
@@ -416,7 +416,7 @@ internal sealed class InspectorLayout(
                     .Tooltip(
                         "Focus",
                         EditReasons.Tooltip(
-                            outlinerPanel.ShowsMilestones ? "Move the camera to the selected object."
+                            outlinerPanel.ShowsMilestones ? "Move the camera to the selected milestone or object."
                                 : groupNode != null ? "Move the camera to the selected crossing."
                                 : starter
                                     ? "Move the camera to the marker's track point, where the start setup places its cars."
@@ -505,7 +505,7 @@ internal sealed class InspectorLayout(
 
     void DrawInspector(UIPanelBuilder builder)
     {
-        ShownMilestone = null;
+        ShownLink = default;
         builder.ConfigureLayout(4f);
         act.RefreshSeveralModifications();
         Fresh();
@@ -518,7 +518,7 @@ internal sealed class InspectorLayout(
         }
         if (milestonesPanel.Open && !filePanel.Locked)
         {
-            ShownMilestone = milestonesPanel.Draw(builder);
+            ShownLink = milestonesPanel.Draw(builder);
             DrawFooter(builder);
             return;
         }
@@ -1758,7 +1758,7 @@ internal sealed class InspectorLayout(
     internal void DrawMilestoneLink(UIPanelBuilder builder, SceneObservation selected)
     {
         if (Unavailable(EditKind.MilestoneLink) == null)
-            ShownMilestone = milestoneLinkPanel.Draw(builder, selected, Save.EditBlock, CoveragePickBlock);
+            ShownLink = milestoneLinkPanel.Draw(builder, selected, ChoiceBlock ?? Save.EditBlock, CoveragePickBlock);
     }
 
     void DrawPadLength(UIPanelBuilder builder)

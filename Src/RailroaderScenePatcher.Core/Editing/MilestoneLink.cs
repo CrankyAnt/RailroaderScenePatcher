@@ -62,6 +62,7 @@ public interface IMilestoneScene
 {
     IReadOnlyList<(string Id, string Title)> MilestonesOf(MilestoneKind kind);
     IReadOnlyList<string> SegmentsOf(string milestone);
+    IReadOnlyList<double[]> PlacesOf(string milestone);
     MilestoneUnlock? UnlockOf(string deliveryMilestone);
     TrackMilestone? MilestoneOf(string segment);
     MilestoneStatus? StatusOf(string milestone);

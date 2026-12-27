@@ -31,6 +31,8 @@ internal static class HelpCatalog
 
     const string TrackAppears =
             " Track appears is the moment when the milestone adds the track to the map, before construction begins.",
+        LinkedTrack =
+            " The track segment is highlighted in the world. Click Track to highlight every segment you can select.",
         BackAndNext =
             " Click Back or Next to see the map at each moment of the milestone. This changes nothing in your mod, and the map returns to its previous state when you leave the milestone.";
 
@@ -96,6 +98,7 @@ internal static class HelpCatalog
                 {
                     "Props & structures",
                     "Click Milestones, and then select a Prop or structure in the list or in the Map Editor to edit its milestone link. The selection is the same in both."
+                        + LinkedTrack
                         + TrackAppears
                         + BackAndNext,
                 },
@@ -192,6 +195,7 @@ internal static class HelpCatalog
                 {
                     "Milestone link",
                     "Select a milestone, a track segment, and a moment. Players see the object from that moment on."
+                        + LinkedTrack
                         + TrackAppears
                         + BackAndNext,
                 },

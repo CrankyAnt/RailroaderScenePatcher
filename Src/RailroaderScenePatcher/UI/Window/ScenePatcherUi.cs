@@ -87,6 +87,7 @@ internal sealed class ScenePatcherUi
     internal const float InspectorMinimumWidth = 350,
         TabBodyMinimumHeight = 100,
         RowHeight = 24,
+        ChoiceHeight = 26,
         LineHeight = 20,
         TabStripHeight = 30,
         InspectorMessageHeight = 124,
@@ -280,7 +281,7 @@ internal sealed class ScenePatcherUi
         return button;
     }
 
-    internal void Dropdown(
+    internal RectTransform Dropdown(
         UIPanelBuilder builder,
         List<string> labels,
         int current,
@@ -301,6 +302,7 @@ internal sealed class ScenePatcherUi
         dropdown.interactable = block == null;
         dropdown.captionText.richText = dropdown.itemText.richText = false;
         dropdown.onValueChanged.AddListener(_ => dropdown.SetValueWithoutNotify(current));
+        return picker;
     }
 
     internal void Choice(
@@ -315,10 +317,11 @@ internal sealed class ScenePatcherUi
         var unchosen = chosen < 0 ? new[] { "None selected" } : Array.Empty<string>();
         FieldLabel(builder, caption);
         Dropdown(builder, unchosen.Concat(options).ToList(), Math.Max(chosen, 0), caption, null, block, index =>
-        {
-            if (index >= unchosen.Length)
-                choose(index - unchosen.Length);
-        });
+            {
+                if (index >= unchosen.Length)
+                    choose(index - unchosen.Length);
+            })
+            .Height(ChoiceHeight);
     }
 
     internal static void PlainLabel(UIPanelBuilder builder, string value) => builder.AddLabel(Literal(value));

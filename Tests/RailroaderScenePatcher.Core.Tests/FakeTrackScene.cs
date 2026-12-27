@@ -105,6 +105,8 @@ sealed class FakeTrackScene : Scene, ITrackPoseScene, INativeObjectScene, IMiles
     public IReadOnlyList<string> SegmentsOf(string milestone) =>
         TrackMilestones.Where(pair => pair.Value.Id == milestone).Select(pair => pair.Key).ToArray();
 
+    public IReadOnlyList<double[]> PlacesOf(string milestone) => Array.Empty<double[]>();
+
     public readonly Dictionary<string, TrackMilestone> TrackMilestones = new Dictionary<string, TrackMilestone>();
 
     public TrackMilestone? MilestoneOf(string segment) =>

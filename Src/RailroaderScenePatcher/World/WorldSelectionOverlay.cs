@@ -133,13 +133,14 @@ internal sealed class WorldSelectionOverlay(
         internal string Text { get; } = text;
     }
 
-    sealed class FrameMarks
+    sealed class FrameMarks(IReadOnlyList<SpatialCandidate> highlighted)
     {
         internal readonly List<Mark> Drawn = new List<Mark>();
         internal readonly List<ChoiceRow> Rows = new List<ChoiceRow>();
 
-        internal bool Labels(SelectionCandidate choice) =>
-            Rows.Any(row => row.Candidate.Choice.Matches(choice))
+        internal bool Shows(SelectionCandidate choice) =>
+            highlighted.Any(candidate => candidate.Choice.Identity.Equals(choice.Identity))
+            || Rows.Any(row => row.Candidate.Choice.Matches(choice))
             || Drawn.Any(mark =>
                 mark is CandidateMark { Label: not null } labelled && labelled.Candidate.Choice.Matches(choice)
             );
@@ -686,6 +687,7 @@ internal sealed class WorldSelectionOverlay(
     {
         inspectedMark = null;
         drawnView = null;
+        keptOffers = null;
         labels.Clear();
         ResetChoiceList();
     }
@@ -1677,7 +1679,7 @@ internal sealed class WorldSelectionOverlay(
     )
     {
         var camera = pass.Camera;
-        if (relation == null || relation.Points.Length == 0 || marks.Labels(relation.Choice))
+        if (relation == null || relation.Points.Length == 0 || marks.Shows(relation.Choice))
             return;
         var shape = Project(relation, pass, origin);
         if (shape == null)
@@ -1750,7 +1752,9 @@ internal sealed class WorldSelectionOverlay(
         SpatialCandidate? entered = null,
         IReadOnlyList<SpatialCandidate>? ends = null,
         CoverageRoutes? routes = null,
-        bool quietBound = false
+        bool quietBound = false,
+        (SpatialCandidate Mark, bool Linked)? link = null,
+        bool highlightCandidates = false
     )
     {
         covered = uiBounds;
@@ -1762,7 +1766,7 @@ internal sealed class WorldSelectionOverlay(
         FillViewKey(camera, origin, snapshot?.Count ?? -1);
         try
         {
-            var marks = new FrameMarks();
+            var marks = new FrameMarks(highlightCandidates ? candidates : Array.Empty<SpatialCandidate>());
             var mouse = Input.mousePosition;
             var pointer = new Vector2(mouse.x, Screen.height - mouse.y);
             var overUi = covered.Any(r => r.Contains(pointer));
@@ -1884,9 +1888,9 @@ internal sealed class WorldSelectionOverlay(
                     shape = rowHovered ? Project(candidate, pass, origin, Double.PositiveInfinity, out _) : null;
                 }
                 bool hovered = under.Contains(index) || rowHovered;
-                var color = Tone(OfferMark(chosen, hovered));
+                var color = Tone(OfferMark(chosen, hovered || highlightCandidates));
                 var emphasis =
-                    rowHovered ? Emphasis.Strong
+                    rowHovered || hovered && highlightCandidates ? Emphasis.Strong
                     : chosen || hovered ? Emphasis.Detailed
                     : Emphasis.Plain;
                 if (offered && listOpen != null)
@@ -1982,13 +1986,16 @@ internal sealed class WorldSelectionOverlay(
                         end.Choice.Label
                     );
             Relation(marks, confirmed, "Confirmed choice: ", pass, origin, pointer);
-            if (SelectionOffers.ShowsCurrentRelations(confirmed != null))
-            {
+            if (link is { Linked: true } set)
+                Relation(marks, set.Mark, "Linked: ", pass, origin, pointer);
+            var showsCurrent = SelectionOffers.ShowsCurrentRelations(confirmed != null);
+            if (showsCurrent)
                 Relation(marks, followed, "Follows: ", pass, origin, pointer);
-                if (bound != null)
-                    foreach (var relation in bound)
-                        Relation(marks, relation, "Bound: ", pass, origin, pointer, quietBound);
-            }
+            if (link is { Linked: false } unset)
+                Relation(marks, unset.Mark, "Selected: ", pass, origin, pointer);
+            if (showsCurrent && bound != null)
+                foreach (var relation in bound)
+                    Relation(marks, relation, "Bound: ", pass, origin, pointer, quietBound);
             Relation(marks, entered, "Entered segment: ", pass, origin, pointer);
             var zones = VisibleWorld(uiBounds);
             var listed =
@@ -2004,7 +2011,14 @@ internal sealed class WorldSelectionOverlay(
                 if (placed.width > 0)
                     labels.Add(new PlacedLabel(mark, placed, text));
             }
-            DrawTracks(drawn, canvas.Layer(OverlayLayerId.Ribbons), routes, pass, origin);
+            DrawTracks(
+                drawn,
+                canvas.Layer(OverlayLayerId.Ribbons),
+                highlightCandidates ? OfferedTracks(projected) : null,
+                routes,
+                pass,
+                origin
+            );
             DrawOutlines(drawn, canvas.Layer(OverlayLayerId.Frames));
             DrawIcons(drawn, canvas);
             var markers = canvas.Layer(OverlayLayerId.Markers);
@@ -3069,9 +3083,41 @@ internal sealed class WorldSelectionOverlay(
         );
     }
 
+    sealed class DrawnTracks(IReadOnlyList<ProjectedWorldRibbon> tracks)
+    {
+        readonly IReadOnlyList<ScreenRect> fill = WorldStrokeGeometry.Coverage(
+            WorldStrokeGeometry.ClipTriangles(tracks.SelectMany(track => track.Ribbon), WholeScreen())
+        );
+        readonly IReadOnlyList<ScreenTriangle> lines = WorldStrokeGeometry.ClipTriangles(
+            tracks.SelectMany(track => track.Centerline),
+            WholeScreen()
+        );
+
+        internal void Draw(OverlayShapes shapes, Color color)
+        {
+            foreach (var span in fill)
+                shapes.Quad(ToUnityRect(span), new Color(color.r, color.g, color.b, TrackFill));
+            DrawTriangles(shapes, lines, color);
+        }
+    }
+
+    (Shape?[] Shapes, DrawnTracks Tracks)? keptOffers;
+
+    DrawnTracks OfferedTracks(Shape?[] shapes)
+    {
+        if (keptOffers is { } kept && ReferenceEquals(kept.Shapes, shapes))
+            return kept.Tracks;
+        var tracks = new DrawnTracks(
+            shapes.OfType<ObjectShape>().Select(shape => shape.Track).OfType<ProjectedWorldRibbon>().ToArray()
+        );
+        keptOffers = (shapes, tracks);
+        return tracks;
+    }
+
     static void DrawTracks(
         List<Mark> marks,
         OverlayLayer layer,
+        DrawnTracks? offered,
         CoverageRoutes? routes,
         ScreenPass pass,
         Vector3 origin
@@ -3079,6 +3125,7 @@ internal sealed class WorldSelectionOverlay(
     {
         if (
             routes == null
+            && offered == null
             && !marks.Any(mark =>
                 mark.Detailed && mark.Shape is ObjectShape { Track: { } ribbon } && ribbon.Ribbon.Count != 0
             )
@@ -3102,14 +3149,12 @@ internal sealed class WorldSelectionOverlay(
         var islandTriangles = routes == null || routes.IslandPaths.Length == 0 ? null : Stroke(routes.IslandPaths, 5);
         layer.Show();
         layer.Shapes.Clear();
+        offered?.Draw(layer.Shapes, Tone(WorldMark.CandidateHover));
         foreach (var mark in marks)
         {
             if (!mark.Detailed || mark.Shape is not ObjectShape { Track: { } track })
                 continue;
-            var fill = new Color(mark.Color.r, mark.Color.g, mark.Color.b, TrackFill);
-            foreach (var span in WorldStrokeGeometry.Coverage(WorldStrokeGeometry.ClipTriangles(track.Ribbon, visible)))
-                layer.Shapes.Quad(ToUnityRect(span), fill);
-            DrawTriangles(layer.Shapes, WorldStrokeGeometry.ClipTriangles(track.Centerline, visible), mark.Color);
+            new DrawnTracks(new[] { track }).Draw(layer.Shapes, mark.Color);
         }
         if (drawnRoutes is { } shownRoutes)
             DrawTriangles(layer.Shapes, shownRoutes.Triangles, shownRoutes.Routes.Color);

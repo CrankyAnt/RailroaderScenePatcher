@@ -306,11 +306,16 @@ internal sealed class PatcherBehaviour : MonoBehaviour, IDisposable
             )
         );
         var stepRow = new MilestoneStepRow(ui, feedback, (steps.Read, ShowStep));
+        void CancelTrackPick()
+        {
+            if (MilestoneLinks.Picking && Interaction.Selection?.Pending != null)
+                CancelSelection();
+        }
         var milestoneLinks = new MilestoneLinkPanel(
             ui,
             () => attachment,
             SubmitEdit,
-            () => BeginSelection(SelectionKind.TrackSegment, Selected, trackPurpose: TrackPickPurpose.MilestoneLink),
+            (linkable => BeginSelection(SelectionKind.TrackSegment, Selected, linkable: linkable), CancelTrackPick),
             NativeTrackPoses.SegmentsAt,
             stepRow
         );
@@ -323,14 +328,10 @@ internal sealed class PatcherBehaviour : MonoBehaviour, IDisposable
             stepRow,
             (
                 OpenBlock: () => Guided.Enabled ? "Finish or exit the guided task first." : WindowLock.Reason,
-                EditBlock: () => EmptyFileCleanup.CleanupCommandBlock(),
+                EditBlock: () => Inspector.ChoiceBlock ?? EmptyFileCleanup.CleanupCommandBlock(),
                 PickBlock: () => Interaction.Selection == null ? "World selection is unavailable." : null,
                 Open: OpenMilestones,
-                CancelPick: () =>
-                {
-                    if (MilestoneLinks.Picking && Interaction.Selection?.Pending != null)
-                        CancelSelection();
-                },
+                CancelPick: CancelTrackPick,
                 BeginEdit: BeginEdit,
                 Queue: QueueRun,
                 EditEntry: (entry, place, action, change, result, completed) =>
@@ -1724,7 +1725,7 @@ internal sealed class PatcherBehaviour : MonoBehaviour, IDisposable
 
     void FollowShownMilestone()
     {
-        var milestone = presentation is { IsOpen: true } ? Inspector.ShownMilestone : null;
+        var milestone = presentation is { IsOpen: true } ? Inspector.ShownLink.Milestone : null;
         if (steps.LeaveUnless(milestone))
             MilestoneStepped();
         if (milestone != null && StepRow.Outdated(milestone))
@@ -2777,7 +2778,8 @@ internal sealed class PatcherBehaviour : MonoBehaviour, IDisposable
         {
             var crossingNodeFrame = Duplicate.CrossingNodeFrame();
             var marked = Outliner.ShowsMilestones ? Milestones.ChosenEntry : Selected;
-            if (selection.Pending == null && marked == null && crossingNodeFrame == null)
+            var link = Inspector.ShownLink.Track;
+            if (selection.Pending == null && marked == null && crossingNodeFrame == null && link == null)
                 return;
             DrawInspectedIcon(overlay, marked);
             selection.Draw(
@@ -2788,7 +2790,8 @@ internal sealed class PatcherBehaviour : MonoBehaviour, IDisposable
                 InspectedCut(),
                 crossingNodeFrame,
                 PadBinding.MarkedEnds(),
-                CrossingConnections.ShownRoutes()
+                CrossingConnections.ShownRoutes(),
+                link
             );
             WorldMarkingDrawn(ref marksFailed, null);
         }
@@ -2848,7 +2851,8 @@ internal sealed class PatcherBehaviour : MonoBehaviour, IDisposable
         SelectionKind kind,
         SceneObservation? origin,
         CoveragePick? coveragePick = null,
-        TrackPickPurpose trackPurpose = TrackPickPurpose.Other
+        TrackPickPurpose trackPurpose = TrackPickPurpose.Other,
+        HashSet<string>? linkable = null
     )
     {
         CompleteSteppedRefresh();
@@ -2880,9 +2884,16 @@ internal sealed class PatcherBehaviour : MonoBehaviour, IDisposable
                     purpose = "Select where the road crosses the circuit route";
                     break;
             }
-            selection.Begin(kind, origin, origin == null && kind == SelectionKind.SceneObject, excluded, purpose);
+            selection.Begin(
+                kind,
+                origin,
+                origin == null && kind == SelectionKind.SceneObject,
+                excluded,
+                purpose,
+                linkable
+            );
             CrossingConnections.Choosing = coveragePick;
-            MilestoneLinks.Picking = trackPurpose == TrackPickPurpose.MilestoneLink;
+            MilestoneLinks.Picking = linkable != null;
             selectionProblem = null;
             if (selection.Pending?.InspectOnly == false)
                 BeginWorldEditAction();

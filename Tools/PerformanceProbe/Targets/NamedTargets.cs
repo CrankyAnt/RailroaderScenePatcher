@@ -146,7 +146,8 @@ internal static class NamedTargets
                 "System.Collections.Generic.IReadOnlyList`1<System.Double[]>",
                 $"{ModType}World.SpatialCandidate",
                 $"{ModType}World.BindingEnds",
-                $"{ModType}World.CoverageRoutes"
+                $"{ModType}World.CoverageRoutes",
+                "System.Nullable`1<System.ValueTuple`2<System.String, System.Boolean>>"
             )
         ),
         NamedTarget.Mod(
@@ -169,6 +170,8 @@ internal static class NamedTargets
                 $"{ModType}World.SpatialCandidate",
                 $"System.Collections.Generic.IReadOnlyList`1<{ModType}World.SpatialCandidate>",
                 $"{ModType}World.CoverageRoutes",
+                "System.Boolean",
+                $"System.Nullable`1<System.ValueTuple`2<{ModType}World.SpatialCandidate, System.Boolean>>",
                 "System.Boolean"
             )
         ),
@@ -253,6 +256,7 @@ internal static class NamedTargets
                 "System.Void",
                 $"System.Collections.Generic.List`1<{ModType}World.WorldSelectionOverlay+Mark>",
                 $"{ModType}World.Overlay.OverlayLayer",
+                $"{ModType}World.WorldSelectionOverlay+DrawnTracks",
                 $"{ModType}World.CoverageRoutes",
                 $"{ModType}World.WorldSelectionOverlay+ScreenPass",
                 $"{UnityType}Vector3"
@@ -354,7 +358,8 @@ internal static class NamedTargets
                 $"{CoreType}Editing.SelectionKind",
                 $"{CoreType}Scene.SceneObservation",
                 $"System.Nullable`1<{ModType}UI.Panels.CoveragePick>",
-                $"{CoreType}Editing.TrackPickPurpose"
+                $"{CoreType}Editing.TrackPickPurpose",
+                "System.Collections.Generic.HashSet`1<System.String>"
             )
         ),
         NamedTarget.Mod(
@@ -806,7 +811,8 @@ internal static class NamedTargets
                 $"{CoreType}Scene.SceneObservation",
                 "System.Boolean",
                 $"System.Collections.Generic.IReadOnlyList`1<{CoreType}Editing.SelectionIdentity>",
-                "System.String"
+                "System.String",
+                "System.Collections.Generic.HashSet`1<System.String>"
             )
         ),
         NamedTarget.Mod(

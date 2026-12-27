@@ -374,9 +374,17 @@ internal sealed class SpatialSelection
         overlay = new WorldSelectionOverlay(entries, groupMarkingPiece);
     }
 
-    SpatialCandidate[] Offered(SelectionKind kind, bool inspectOnly)
+    SpatialCandidate[] Offered(
+        SelectionKind kind,
+        bool inspectOnly,
+        IReadOnlyList<SelectionIdentity>? excluded,
+        HashSet<string>? limitedTo
+    )
     {
-        var all = scene.Scan(kind, inspectOnly).Where(c => c.Points.Length != 0).ToArray();
+        var all = scene
+            .Scan(kind, inspectOnly)
+            .Where(c => c.Points.Length != 0 && limitedTo?.Contains(c.Choice.Identity.Identifier ?? "") != false)
+            .ToArray();
         if (inspectOnly)
             return all;
         var offered = new HashSet<SelectionCandidate>(SelectionOffers.For(all.Select(c => c.Choice), false, excluded));
@@ -396,13 +404,15 @@ internal sealed class SpatialSelection
     }
 
     IReadOnlyList<SelectionIdentity>? excluded;
+    HashSet<string>? limitedTo;
 
     internal void Begin(
         SelectionKind kind,
         SceneObservation? origin,
         bool inspectOnly = false,
         IReadOnlyList<SelectionIdentity>? excluded = null,
-        string? purpose = null
+        string? purpose = null,
+        HashSet<string>? limitedTo = null
     )
     {
         if (Pending != null)
@@ -410,8 +420,7 @@ internal sealed class SpatialSelection
         if (Camera.main == null)
             throw new InvalidOperationException("The Map Editor camera is unavailable. " + PatcherLog.ReportToAuthor);
         SceneCoordinates.Offset();
-        this.excluded = excluded;
-        var current = Offered(kind, inspectOnly);
+        var current = Offered(kind, inspectOnly, excluded, limitedTo);
         var newSource = origin == null ? null : SpatialSelectionScene.Observe(origin);
         if (current.Length == 0)
             throw new InvalidOperationException(
@@ -429,6 +438,8 @@ internal sealed class SpatialSelection
         session.Begin(kind, purpose, newSource?.Choice, inspectOnly);
         overlay.ClearInteraction();
         candidates = current;
+        this.excluded = excluded;
+        this.limitedTo = limitedTo;
         source = newSource;
         if (!ConfirmedFor(origin))
             confirmedMark = null;
@@ -501,7 +512,7 @@ internal sealed class SpatialSelection
 
     PickResult ResolvePick(PendingSelection pending, Camera camera, Vector2 pointer, IReadOnlyList<Rect> covered)
     {
-        var current = Offered(pending.Kind, pending.InspectOnly);
+        var current = Offered(pending.Kind, pending.InspectOnly, excluded, limitedTo);
         var hits = overlay.Pick(
             current,
             camera,
@@ -651,6 +662,7 @@ internal sealed class SpatialSelection
         source = null;
         candidates = Array.Empty<SpatialCandidate>();
         excluded = null;
+        limitedTo = null;
     }
 
     internal Vector3? FrameMiddle(SceneObservation entry)
@@ -677,10 +689,11 @@ internal sealed class SpatialSelection
         IReadOnlyList<double[]>? cut = null,
         SpatialCandidate? node = null,
         BindingEnds? ends = null,
-        CoverageRoutes? routes = null
+        CoverageRoutes? routes = null,
+        (string Segment, bool Linked)? link = null
     )
     {
-        if (Pending == null && inspected == null && node == null)
+        if (Pending == null && inspected == null && node == null && link == null)
             return;
         var camera = Camera.main;
         if (camera == null)
@@ -725,35 +738,43 @@ internal sealed class SpatialSelection
             covered,
             canvas,
             point,
-            inspected == null ? null : EnteredSegment(ends),
+            entered.Of(inspected == null ? null : ends?.Segment),
             inspected == null ? null : EndMarks(ends),
             routes,
-            quietBound: ObjectOperations.EditsCoverage(inspected?.Identity)
+            quietBound: ObjectOperations.EditsCoverage(inspected?.Identity),
+            link: linkMark.Of(link?.Segment) is { } mark ? (mark, link?.Linked == true) : null,
+            highlightCandidates: limitedTo != null
         );
     }
 
-    string? enteredId;
-    SpatialCandidate? enteredMark;
-    int enteredAt = -100;
+    readonly SegmentMark entered = new(),
+        linkMark = new();
 
-    SpatialCandidate? EnteredSegment(BindingEnds? ends)
+    sealed class SegmentMark
     {
-        if (ends == null)
-            return null;
-        if (ends.Segment == enteredId && Time.frameCount < enteredAt + 20)
-            return enteredMark;
-        enteredId = ends.Segment;
-        enteredAt = Time.frameCount;
-        try
+        string? id;
+        SpatialCandidate? mark;
+        int readAt = -100;
+
+        internal SpatialCandidate? Of(string? segment)
         {
-            var identity = SelectionIdentity.Graph(SelectionKind.TrackSegment, ends.Segment);
-            enteredMark = SpatialSelectionScene.Of(identity.Kind, SpatialSelectionScene.Member(identity));
+            if (segment == null)
+                return null;
+            if (segment == id && Time.frameCount < readAt + 20)
+                return mark;
+            id = segment;
+            readAt = Time.frameCount;
+            try
+            {
+                var identity = SelectionIdentity.Graph(SelectionKind.TrackSegment, segment);
+                mark = SpatialSelectionScene.Of(identity.Kind, SpatialSelectionScene.Member(identity));
+            }
+            catch
+            {
+                mark = null;
+            }
+            return mark;
         }
-        catch
-        {
-            enteredMark = null;
-        }
-        return enteredMark;
     }
 
     static SpatialCandidate[]? EndMarks(BindingEnds? ends)

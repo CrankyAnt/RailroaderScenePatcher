@@ -10,6 +10,7 @@ using RailroaderScenePatcher.Core.Scene;
 using RailroaderScenePatcher.Session;
 using RailroaderScenePatcher.UI.Window;
 using UI.Builder;
+using UnityEngine.UI;
 
 namespace RailroaderScenePatcher.UI.Panels;
 
@@ -17,7 +18,7 @@ internal sealed class MilestoneLinkPanel(
     ScenePatcherUi ui,
     Func<MapEditorAttachment?> attachment,
     EditSubmit edit,
-    Action beginPick,
+    (Action<HashSet<string>> Begin, Action Cancel) pick,
     Func<string, IReadOnlyList<string>> segmentsAt,
     MilestoneStepRow steps
 )
@@ -34,15 +35,17 @@ internal sealed class MilestoneLinkPanel(
         internal bool Own { get; } = own;
     }
 
-    internal readonly struct LinkSubject(
-        object key,
-        TargetIdentity? target,
-        (string Id, bool Unlocks)? milestone = null
-    )
+    internal readonly struct LinkSubject(object key, TargetIdentity? target, bool unlocked = false)
     {
         internal object Key { get; } = key;
         internal TargetIdentity? Target { get; } = target;
-        internal (string Id, bool Unlocks)? Milestone { get; } = milestone;
+        internal bool Unlocked { get; } = unlocked;
+    }
+
+    internal readonly struct ShownLink(string? milestone, (string Segment, bool Linked)? track = null)
+    {
+        internal string? Milestone { get; } = milestone;
+        internal (string Segment, bool Linked)? Track { get; } = track;
     }
 
     (object Key, MilestoneLink? Present, IReadOnlyList<string> Followed)? started;
@@ -70,14 +73,14 @@ internal sealed class MilestoneLinkPanel(
 
     void Start(MilestoneEditing milestones, LinkSubject subject, MilestoneLink? present, IReadOnlyList<string> followed)
     {
-        var justOpened = !ReferenceEquals(started?.Key, subject.Key);
         if (
-            !justOpened
-            && started is { } before
+            started is { } before
+            && ReferenceEquals(before.Key, subject.Key)
             && MilestoneLink.Same(before.Present, present)
             && before.Followed.SequenceEqual(followed, StringComparer.Ordinal)
         )
             return;
+        pick.Cancel();
         started = (subject.Key, present, followed);
         moment = present;
         segment = null;
@@ -88,7 +91,7 @@ internal sealed class MilestoneLinkPanel(
         else if (followed.Count == 1)
             Choose(milestones, followed[0]);
         else
-            milestone = justOpened && subject.Milestone is { Unlocks: false } selected ? selected.Id : null;
+            milestone = null;
     }
 
     IReadOnlyList<string> FollowedSegments(TargetIdentity? target)
@@ -99,16 +102,16 @@ internal sealed class MilestoneLinkPanel(
             : Array.Empty<string>();
     }
 
-    internal string? Draw(UIPanelBuilder builder, SceneObservation inspected, string? block, string? pickBlock)
+    internal ShownLink Draw(UIPanelBuilder builder, SceneObservation inspected, string? block, string? pickBlock)
     {
         ScenePatcherUi.Section(builder, LinkPlace.Name);
         if (attachment()?.Session is not { } session)
         {
             ScenePatcherUi.PlainLabel(builder, EditReasons.EditingLine(block));
-            return null;
+            return default;
         }
         var identity = inspected.Identity;
-        string? shown;
+        ShownLink shown;
         try
         {
             var link = session.MilestoneLinkOf(identity);
@@ -127,8 +130,8 @@ internal sealed class MilestoneLinkPanel(
                         SessionEdits.SetMilestoneLink(identity, chosen)
                     )
             );
-            if (shown != null)
-                steps.Draw(builder, shown);
+            if (shown.Milestone is { } drawn)
+                steps.Draw(builder, drawn);
         }
         catch (Exception e)
         {
@@ -139,7 +142,7 @@ internal sealed class MilestoneLinkPanel(
                         + EditReasons.FullStop(PatcherLog.Reason(e, useBaseException: true))
                 )
             );
-            return null;
+            return default;
         }
         if (
             identity.Structure
@@ -151,7 +154,7 @@ internal sealed class MilestoneLinkPanel(
         return shown;
     }
 
-    internal string? DrawEditor(
+    internal ShownLink DrawEditor(
         UIPanelBuilder builder,
         MilestoneEditing milestones,
         LinkSubject subject,
@@ -166,7 +169,7 @@ internal sealed class MilestoneLinkPanel(
             builder,
             ScenePatcherUi.Breakable(
                 present is { } link ? Sentence("This object", link, milestones)
-                : subject.Milestone is { Unlocks: true }
+                : subject.Unlocked
                     ? "This object has no milestone link of its own. Set one only if it should also wait for another moment."
                 : "This object has no milestone link, so it doesn't wait for a milestone."
             )
@@ -186,18 +189,33 @@ internal sealed class MilestoneLinkPanel(
             milestone = null;
         var delivers = deliveries.Any(option => option.Id == milestone);
         DrawMilestone(builder, milestones, constructions, deliveries, blocks.Edit);
-        DrawSegment(builder, milestones, delivers, followed, blocks.Edit);
+        var segments = milestone == null ? null : milestones.SegmentsOf(milestone);
+        var noTrack =
+            segments is not { Count: 0 } ? null
+            : delivers ? "This milestone doesn't lay track."
+            : "This milestone has no track segments on the map.";
+        DrawSegment(builder, milestones, segments, noTrack ?? SelectMilestone, delivers, followed, blocks.Edit);
         ui.ActionRow(
             builder,
             new[]
             {
-                ScenePatcherUi.Slot(
-                    "Track",
-                    "Select a track segment in the world and click Confirm. This also selects its milestone.",
-                    blocks.Pick,
-                    beginPick,
-                    "Select a track segment"
-                ),
+                noTrack != null
+                    ? default
+                    : ScenePatcherUi.Slot(
+                        "Track",
+                        "Select a highlighted track segment in the world and click Confirm. This also selects its milestone.",
+                        blocks.Pick,
+                        () =>
+                            pick.Begin(
+                                new HashSet<string>(
+                                    (
+                                        segments
+                                        ?? constructions.Concat(deliveries).SelectMany(o => milestones.SegmentsOf(o.Id))
+                                    ).Select(option => option.Id)
+                                )
+                            ),
+                        "Select a track segment"
+                    ),
             },
             null
         );
@@ -230,7 +248,12 @@ internal sealed class MilestoneLinkPanel(
             },
             null
         );
-        return milestone;
+        return new ShownLink(
+            milestone,
+            segment is { } shown
+                ? (shown, present?.Link is { Moment: not LinkMoment.Completed } set && set.Source == shown)
+                : null
+        );
     }
 
     void DrawMilestone(
@@ -264,19 +287,20 @@ internal sealed class MilestoneLinkPanel(
     void DrawSegment(
         UIPanelBuilder builder,
         MilestoneEditing milestones,
+        IReadOnlyList<LinkableSegment>? segments,
+        string emptyReason,
         bool delivers,
         IReadOnlyList<string> followed,
         string? block
     )
     {
         var options = (
-            milestone == null
+            segments == null
                 ? followed
                     .Select(milestones.LinkableSegment)
                     .OfType<LinkableSegment>()
                     .Select(option => (option.Id, option.Label))
-                : milestones
-                    .SegmentsOf(milestone)
+                : segments
                     .OrderBy(option => !followed.Contains(option.Id))
                     .Select(option =>
                         (option.Id, Label: option.Name + (followed.Contains(option.Id) ? " · followed track" : ""))
@@ -291,9 +315,7 @@ internal sealed class MilestoneLinkPanel(
         Choice(
             builder,
             "Track segment",
-            delivers ? "This milestone doesn't lay track."
-                : milestone == null ? SelectMilestone
-                : "This milestone has no track segments on this map.",
+            emptyReason,
             options.Select(option => option.Label).ToArray(),
             options.FindIndex(option => option.Item1 == segment),
             block,
@@ -354,7 +376,11 @@ internal sealed class MilestoneLinkPanel(
     )
     {
         if (options.Length == 0)
-            ScenePatcherUi.Field(builder, caption, emptyReason);
+            ScenePatcherUi
+                .Field(builder, caption, emptyReason)
+                .Height(ScenePatcherUi.ChoiceHeight)
+                .GetComponent<LayoutElement>()
+                .preferredHeight = -1;
         else
             ui.Choice(builder, caption, options, chosen, block, choose);
     }

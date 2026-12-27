@@ -51,6 +51,7 @@ internal sealed class MilestonesPanel(
     string? chosenGroup;
     MilestoneObject? chosen,
         replacement;
+    (string? Change, double[]? Point, string? Unavailable)? milestoneFocus;
     (string? Group, MilestoneObject? Item, NativeSelection Selection, string? Change)? followed;
 
     internal bool Open { get; private set; }
@@ -78,6 +79,7 @@ internal sealed class MilestonesPanel(
         chosenGroup = group;
         chosen = item;
         replacement = null;
+        milestoneFocus = null;
     }
 
     internal bool Toggle(MilestoneGroup group, MilestoneObject? item)
@@ -149,11 +151,37 @@ internal sealed class MilestonesPanel(
     internal (SceneObservation? Entry, double[]? Point, string? Unavailable) FocusTarget()
     {
         if (chosen is not { } item)
-            return (null, null, "Select an object first.");
+        {
+            var (_, place, reason) = FocusOnMilestone();
+            return (null, place, reason);
+        }
         if (item.Native is not { } native)
             return ChosenEntry is { } entry ? (entry, null, null) : (null, null, NotListed);
         var point = attachment()?.Session.Milestones.PositionOf(native);
         return (null, point, point == null ? "No loaded map has this object's position." : null);
+    }
+
+    (string? Change, double[]? Point, string? Unavailable) FocusOnMilestone()
+    {
+        const string selectFirst = "Select a milestone or object first.";
+        var change = session.ChangeStamp();
+        if (String.IsNullOrEmpty(chosenGroup))
+            return (change, null, selectFirst);
+        if (milestoneFocus is { } kept && kept.Change == change)
+            return kept;
+        var (_, group, _, unavailable) = Read();
+        if (group?.Id is not { } milestone)
+            return (change, null, unavailable ?? selectFirst);
+        var place = group.Kind == null ? null : attachment()?.Session.Milestones.CentralPlaceOf(milestone);
+        var focus = (
+            change,
+            place,
+            group.Kind == null ? "This milestone isn't on the map."
+            : place == null ? "This milestone has nothing with a position."
+            : null
+        );
+        milestoneFocus = focus;
+        return focus;
     }
 
     internal (
@@ -281,9 +309,9 @@ internal sealed class MilestonesPanel(
             spacer: true
         );
 
-    internal string? Draw(UIPanelBuilder builder)
+    internal MilestoneLinkPanel.ShownLink Draw(UIPanelBuilder builder)
     {
-        string? shown = null;
+        var shown = default(MilestoneLinkPanel.ShownLink);
         var (groups, group, item, unavailable) = Read();
         var name =
             item != null ? NameOf(item.Native, item.Target)
@@ -292,7 +320,7 @@ internal sealed class MilestonesPanel(
         var kind =
             item != null ? KindOf(item)
             : group == null ? SelectFirst
-            : group.Id == null ? "Links and entries that don't belong to any milestone on this map"
+            : group.Id == null ? "Links and entries that don't belong to any milestone on the map"
             : KindOf(group);
         ScenePatcherUi.Heading(builder, ScenePatcherUi.Literal(name), name, kind).Height(30);
         ui.ScrollBody(builder, ScenePatcherUi.TabBodyMinimumHeight, content =>
@@ -311,10 +339,10 @@ internal sealed class MilestonesPanel(
                 {
                     DrawSummary(content, group);
                     DrawCompletedMark(content, group);
-                    shown = group.Kind == null ? null : group.Id;
+                    shown = new(group.Kind == null ? null : group.Id);
                 }
-                if (shown != null)
-                    steps.Draw(content, shown);
+                if (shown.Milestone is { } milestone)
+                    steps.Draw(content, milestone);
             }
             catch (Exception e)
             {
@@ -329,7 +357,7 @@ internal sealed class MilestonesPanel(
         + EditReasons.FullStop(PatcherLog.Reason(e, useBaseException: true));
 
     internal static string KindOf(MilestoneGroup milestone) =>
-        milestone.Kind is { } kind ? kind + " milestone" : "Milestone not on this map";
+        milestone.Kind is { } kind ? kind + " milestone" : "Milestone not on the map";
 
     internal static string KindOf(MilestoneObject item) =>
         item.Native == null ? "Scene object"
@@ -431,7 +459,7 @@ internal sealed class MilestonesPanel(
             block
         );
 
-    string? DrawObject(
+    MilestoneLinkPanel.ShownLink DrawObject(
         UIPanelBuilder builder,
         MilestoneEditing current,
         IReadOnlyList<MilestoneGroup> groups,
@@ -478,17 +506,13 @@ internal sealed class MilestonesPanel(
                 null
             );
         if (item.Unreadable || item.Native != null && item.Kind == null && item.Link == null)
-            return group?.Kind == null ? null : group.Id;
+            return new(group?.Kind == null ? null : group.Id);
         ScenePatcherUi.Section(builder, "Milestone link");
         var editBlock = block ?? (item.Target != null && entry == null ? NotListed : null);
         var linked = editor.DrawEditor(
             builder,
             current,
-            new MilestoneLinkPanel.LinkSubject(
-                subject,
-                item.Target,
-                group?.Id is { } id ? (id, item.State != null) : null
-            ),
+            new MilestoneLinkPanel.LinkSubject(subject, item.Target, item.State != null && group?.Id != null),
             PresentLink(current, item),
             (
                 editBlock,
@@ -497,7 +521,7 @@ internal sealed class MilestonesPanel(
             ),
             link => SetLink(current, item, link)
         );
-        return linked ?? (item.State != null ? group?.Id : null);
+        return linked.Milestone != null || item.State == null ? linked : new(group?.Id, linked.Track);
     }
 
     static MilestoneLinkPanel.PresentLink? PresentLink(MilestoneEditing current, MilestoneObject item) =>

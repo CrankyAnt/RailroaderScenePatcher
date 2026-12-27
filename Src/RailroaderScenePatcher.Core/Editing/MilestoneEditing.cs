@@ -94,6 +94,17 @@ public sealed class MilestoneEditing
 
     public double[]? PositionOf(string native) => engine.NativeObjects?.PositionOf(native);
 
+    public double[]? CentralPlaceOf(string milestone)
+    {
+        var places = (engine.Milestones?.PlacesOf(milestone) ?? Array.Empty<double[]>())
+            .Concat(UnlocksOf(milestone).Select(PositionOf).OfType<double[]>())
+            .ToArray();
+        if (places.Length == 0)
+            return null;
+        var mean = Enumerable.Range(0, 3).Select(axis => places.Average(place => place[axis])).ToArray();
+        return places.OrderBy(place => place.Zip(mean, (at, middle) => (at - middle) * (at - middle)).Sum()).First();
+    }
+
     public bool InMap(string native) => engine.NativeObjects?.HasObject(native) != false;
 
     public MilestoneObject Unlisted(string? native, TargetIdentity? target) =>
