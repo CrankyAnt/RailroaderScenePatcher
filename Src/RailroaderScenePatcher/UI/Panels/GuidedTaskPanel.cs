@@ -275,6 +275,7 @@ internal sealed class GuidedTaskPanel(
                     KeepInspectorReturn();
                 guided.Start(kind, current, guidedBefore);
                 feedback.View(FeedbackView());
+                feedback.ClearPlace(GuidedPlace);
                 guidedFields = guided.Draft;
                 guidedFlag = guidedFlagBefore = flag;
                 guidedSnap = null;
@@ -718,6 +719,8 @@ internal sealed class GuidedTaskPanel(
                     );
                     if (refusal != null)
                         feedback.Refuse(GuidedPlace, "Review", refusal);
+                    else
+                        feedback.ClearPlace(GuidedPlace);
                 }
                 catch (Exception e)
                 {

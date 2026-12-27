@@ -147,6 +147,8 @@ internal sealed class PadBindingController(
                 Released,
                 Cancelled
             );
+            feedback.ClearPlace(EditFeedback.GizmoStartPlace);
+            failureShownFor = null;
         }
         catch (Exception e)
         {

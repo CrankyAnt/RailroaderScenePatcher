@@ -290,6 +290,8 @@ internal sealed class ReplacementMarkerIdPanel(
             id = editor.Session.GenerateMarkerId(target, markerIdRandom.Next, out reason);
         if (id == null)
             feedback.Refuse(MarkerIdPlace, "Generate replacement ID", reason);
+        else
+            feedback.ClearPlace(MarkerIdPlace);
         return id;
     }
 

@@ -62,6 +62,7 @@ Applies to Railroader 0.6.3.
 - A Map Editor relaunch destroys windows under the old `WindowManager`.
 - A `UIPanel` rebuild keeps old children, before the new ones, until the frame ends.
 - `LazyScrollList` starts with ten rows, grows only when its pool is empty, never removes or reorders rows; reuse rewrites text, title, and colors.
+- `OutlineRowCell` leaves 24 px of a row's width around its text at the top level, and 18 px more for each level below it. The text ends in an ellipsis where it doesn't fit.
 - UI tooltips need `UI`-layer hits; native UI builders leave rows on `Default`.
 - Mod logger `Debug` lines need the flag `-logLevelDebug`.
 - `MessageLog` rows also reach `Player.log`, except `RelayDiagnosticLog.Collect`.

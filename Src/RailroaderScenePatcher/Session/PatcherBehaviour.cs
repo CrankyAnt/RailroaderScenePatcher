@@ -558,6 +558,7 @@ internal sealed class PatcherBehaviour : MonoBehaviour, IDisposable
                     CrossingConnections.CloseForm();
                     EndWorldEditAction();
                 },
+                Edited: OwnChange,
                 TrackTerrain: TrackEditTerrain,
                 WorldClick: () =>
                 {
@@ -797,9 +798,13 @@ internal sealed class PatcherBehaviour : MonoBehaviour, IDisposable
         get => inspected;
         set
         {
-            inspected = value;
             if (value != null)
+            {
+                if (!ReferenceEquals(value.Handle, inspected?.Handle))
+                    DropSelectionProblem();
                 Milestones.Close();
+            }
+            inspected = value;
             Interaction.Selection?.Inspect(value);
         }
     }
@@ -1323,6 +1328,7 @@ internal sealed class PatcherBehaviour : MonoBehaviour, IDisposable
                 if (alert != null)
                     global::UI.Common.ModalAlertController.PresentOkay(alert.Value.Title, alert.Value.Message);
             };
+            attachment.SaveAllowed = () => feedback.ClearPlace(SavePlace);
             attachment.Session.Replayed = identity => replayed.Add(identity);
             attachment.Session.ListedName = ListedName;
             attachment.Session.HistoryNotice = feedback.QueueHistoryNotice;
@@ -1433,7 +1439,7 @@ internal sealed class PatcherBehaviour : MonoBehaviour, IDisposable
         Guided.Cancel();
         CancelGizmo();
         CancelSelection(windowClosed: true);
-        CancelRequest(WindowClosedReason);
+        InterruptRequest(WindowClosedReason);
     }
 
     const string WindowClosedReason = "the window was closed before the request ran";
@@ -1462,7 +1468,7 @@ internal sealed class PatcherBehaviour : MonoBehaviour, IDisposable
         parts?.Guided.Cancel();
         parts?.Interaction.Detach();
         parts?.PadBinding.Cancel();
-        CancelRequest("you left the Map Editor before the request ran");
+        InterruptRequest("you left the Map Editor before the request ran");
         Requests.ObserveTerrain(false);
         Requests.Refreshed();
         pendingEditDrafts = null;
@@ -1759,7 +1765,7 @@ internal sealed class PatcherBehaviour : MonoBehaviour, IDisposable
             CancelGizmo();
             Interaction.ClearSnap();
             Interaction.Selection?.Cancel();
-            CancelRequest(FilePanelState.Reason(fileLock));
+            InterruptRequest(FilePanelState.Reason(fileLock));
             EndWorldEditAction();
             presentation?.ClearFocus();
             ReadPlacement();
@@ -1789,7 +1795,8 @@ internal sealed class PatcherBehaviour : MonoBehaviour, IDisposable
             fileCheckAfterFocus = true;
         applicationFocused = focused;
         if (Requests.Pending && !(presentation != null && presentation.IsOpen))
-            CancelRequest(WindowClosedReason);
+            InterruptRequest(WindowClosedReason);
+        RemoveResultsBeforeRequestReports();
         if (Requests.Pending)
         {
             bool ready;
@@ -1861,8 +1868,6 @@ internal sealed class PatcherBehaviour : MonoBehaviour, IDisposable
             if (replayed.Count != 0 || moved.Count != 0)
                 OwnChange();
             inventory?.CancelFreshnessCheck();
-            if (replayed.Count != 0)
-                feedback.HistoryMoved();
         }
         if (replayFrame != 0 && Time.frameCount >= replayFrame)
         {
@@ -2035,13 +2040,11 @@ internal sealed class PatcherBehaviour : MonoBehaviour, IDisposable
         }
         if (inMapEditor && open && inventory != null)
         {
-            var key = ChangeStamp();
-            if (key != idleKey)
+            if (HistoryMovedSinceLastUpdate())
             {
-                idleKey = key;
+                idleKey = ChangeStamp();
                 urgentCheck = true;
                 nextInventoryCheck = 0;
-                feedback.HistoryMoved();
             }
             feedback.FlushHistoryNotice();
             var previewing = Interaction.GizmoActive || PadBinding.Dragging;
@@ -2184,6 +2187,7 @@ internal sealed class PatcherBehaviour : MonoBehaviour, IDisposable
             {
                 CrossingConnections.CheckEditorContext();
                 Recovery.Track();
+                Outliner.WithdrawStaleFit();
                 var snapshot = PresentationSnapshot();
                 feedback.Inspecting(Selected?.Handle);
                 MarkFollowed();
@@ -2218,6 +2222,19 @@ internal sealed class PatcherBehaviour : MonoBehaviour, IDisposable
             presentation.Tick();
             SyncInputRegions();
         }
+    }
+
+    bool HistoryMovedSinceLastUpdate()
+    {
+        var replayWaits = replayed.Count != 0 && replayFrame == 0;
+        var watched = inMapEditor && inventory != null && presentation is { IsOpen: true };
+        return replayWaits || watched && ChangeStamp() != idleKey;
+    }
+
+    void RemoveResultsBeforeRequestReports()
+    {
+        if (HistoryMovedSinceLastUpdate())
+            feedback.HistoryMoved();
     }
 
     void UpdateFollowingAndPads()
@@ -2414,6 +2431,8 @@ internal sealed class PatcherBehaviour : MonoBehaviour, IDisposable
     {
         if (attachment == null || Selected == null || !Editable)
         {
+            if (terrainFor != null && terrainState == TerrainFollow.Outstanding)
+                feedback.WithdrawFollowUp(TerrainPlace);
             terrainFor = null;
             return "";
         }
@@ -2436,27 +2455,34 @@ internal sealed class PatcherBehaviour : MonoBehaviour, IDisposable
             var was = terrainState;
             terrainState = state;
             terrainOverdueAt = null;
-            if (state == TerrainFollow.Outstanding)
+            switch (was, state)
             {
-                feedback.Follow(TerrainPlace, "Updating terrain…", StatusTone.Plain);
-                terrainOverdueAt = Time.unscaledTime + TerrainOverdueSeconds;
+                case (_, TerrainFollow.Outstanding):
+                    feedback.Follow(TerrainPlace, "Updating terrain…", StatusTone.Plain);
+                    terrainOverdueAt = Time.unscaledTime + TerrainOverdueSeconds;
+                    break;
+                case (_, TerrainFollow.Complete):
+                    feedback.Follow(TerrainPlace, "Terrain updated.", StatusTone.Good);
+                    Interaction.Selection?.ClearSurface();
+                    break;
+                case (_, TerrainFollow.Stopped):
+                    feedback.Follow(
+                        TerrainPlace,
+                        "Terrain update stopped: "
+                            + (output.Error ?? "").TrimEnd('.')
+                            + ". "
+                            + WindowGuidance.RetryOnChanges,
+                        StatusTone.Bad
+                    );
+                    break;
+                case (TerrainFollow.Outstanding, TerrainFollow.None):
+                    feedback.Follow(TerrainPlace, "Terrain unchanged.", StatusTone.Plain);
+                    break;
+                case (TerrainFollow.Outstanding, TerrainFollow.Unknown):
+                case (TerrainFollow.Stopped, TerrainFollow.None):
+                    feedback.WithdrawFollowUp(TerrainPlace);
+                    break;
             }
-            else if (state == TerrainFollow.None && was == TerrainFollow.Outstanding)
-                feedback.Follow(TerrainPlace, "Terrain unchanged.", StatusTone.Plain);
-            else if (state == TerrainFollow.Complete)
-            {
-                feedback.Follow(TerrainPlace, "Terrain updated.", StatusTone.Good);
-                Interaction.Selection?.ClearSurface();
-            }
-            else if (state == TerrainFollow.Stopped)
-                feedback.Follow(
-                    TerrainPlace,
-                    "Terrain update stopped: "
-                        + (output.Error ?? "").TrimEnd('.')
-                        + ". "
-                        + WindowGuidance.RetryOnChanges,
-                    StatusTone.Bad
-                );
         }
         else if (state == TerrainFollow.Outstanding && changeKey != terrainChangeKey)
             terrainOverdueAt = Time.unscaledTime + TerrainOverdueSeconds;
@@ -2545,7 +2571,7 @@ internal sealed class PatcherBehaviour : MonoBehaviour, IDisposable
         presentationSnapshot = null;
         Detach();
         Interaction.Selection?.Cancel();
-        Requests.Cancel("you left the Map Editor before the request ran");
+        Requests.Interrupt("you left the Map Editor before the request ran");
         refreshFrame = 0;
         replayFrame = 0;
         refreshTarget = null;
@@ -2758,6 +2784,12 @@ internal sealed class PatcherBehaviour : MonoBehaviour, IDisposable
             lastWorldMarkingException = detail;
             PatcherLog.Debug(WorldMarkingDiagnostics.DrawFailed + " " + detail);
         }
+    }
+
+    void DropSelectionProblem()
+    {
+        if (selectionProblem?.FromMarkings == false)
+            selectionProblem = null;
     }
 
     void BeginSelection(
@@ -3003,6 +3035,7 @@ internal sealed class PatcherBehaviour : MonoBehaviour, IDisposable
                         try
                         {
                             Interaction.PrepareSnap(snapped.Identity, pin(snapped), confirmed, choice);
+                            feedback.ClearPlace(SnapPlace);
                         }
                         catch (Exception e)
                         {
@@ -3507,11 +3540,14 @@ internal sealed class PatcherBehaviour : MonoBehaviour, IDisposable
                 if (ChangeStamp() != queuedKey)
                 {
                     inventory?.CancelFreshnessCheck();
-                    if (!retryOnHistoryChange)
-                        Refuse(
-                            "the Map Editor's history changed during the scene check. "
-                                + WindowGuidance.SelectActionAgain
-                        );
+                    if (retryOnHistoryChange)
+                        return;
+                    feedback.RefuseInterrupted(
+                        place,
+                        action,
+                        "the Map Editor's history changed during the scene check. " + WindowGuidance.SelectActionAgain
+                    );
+                    refused?.Invoke();
                     return;
                 }
                 if (inventory == null)
@@ -3583,10 +3619,14 @@ internal sealed class PatcherBehaviour : MonoBehaviour, IDisposable
         presentation?.SetEditBusy(Requests.Busy, Requests.WaitingForTerrain, Requests.Pending);
     }
 
-    void CancelRequest(string reason)
+    void CancelRequest(string reason) => EndRequest(Requests.Cancel, reason);
+
+    void InterruptRequest(string reason) => EndRequest(Requests.Interrupt, reason);
+
+    void EndRequest(Func<string, bool> end, string reason)
     {
         var snapPending = Requests.Kind == RequestKind.Snap;
-        if (!Requests.Cancel(reason))
+        if (!end(reason))
             return;
         if (snapPending)
             EndWorldEditAction();
@@ -3606,7 +3646,7 @@ internal sealed class PatcherBehaviour : MonoBehaviour, IDisposable
         if (!Interaction.GizmoHolding)
             Interaction.CloseGizmo();
         Queue(
-            GizmoPlace,
+            EditFeedback.GizmoStartPlace,
             "Gizmo",
             (attached, pin) =>
             {
@@ -3621,6 +3661,7 @@ internal sealed class PatcherBehaviour : MonoBehaviour, IDisposable
                     var held = Selected ?? throw new EditRefusalException(GizmoNeedsObject);
                     standing.Rebind(EditRefusalException.Check(() => pin(held)));
                     standing.SetMode(mode);
+                    feedback.ClearPlace(EditFeedback.GizmoStartPlace);
                 }
                 catch (Exception e)
                 {
@@ -3684,6 +3725,7 @@ internal sealed class PatcherBehaviour : MonoBehaviour, IDisposable
                     attachment?.RefreshChrome();
                 }
             );
+            feedback.ClearPlace(EditFeedback.GizmoStartPlace);
         }
         catch (Exception e)
         {
@@ -3698,7 +3740,7 @@ internal sealed class PatcherBehaviour : MonoBehaviour, IDisposable
         if (!(e is EditRefusalException))
             attachment?.Fault.Fail(EditingFailure.GizmoUnavailable, reason, Selected?.Identity.Path);
         feedback.Report(
-            GizmoPlace,
+            EditFeedback.GizmoStartPlace,
             "Gizmo unavailable: " + (guidance == null ? reason : EditReasons.FullStop(reason) + " " + guidance),
             StatusTone.Bad,
             FeedbackKind.Gizmo,
@@ -3735,7 +3777,10 @@ internal sealed class PatcherBehaviour : MonoBehaviour, IDisposable
     void BeginInspectRefresh(bool preserveFeedback = false, Action? after = null, bool initial = false)
     {
         if (!preserveFeedback)
+        {
             feedback.Refreshed();
+            DropSelectionProblem();
+        }
         Interaction.ClearSnap();
         if (inventory == null)
         {
@@ -3910,6 +3955,7 @@ internal sealed class PatcherBehaviour : MonoBehaviour, IDisposable
                 return;
             }
             JumpTo(new Vector3((float)point[0], (float)point[1], (float)point[2]));
+            feedback.ClearPlace(FocusPlace);
         }
         catch (Exception e)
         {

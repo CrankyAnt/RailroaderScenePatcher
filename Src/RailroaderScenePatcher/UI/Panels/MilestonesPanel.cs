@@ -72,7 +72,11 @@ internal sealed class MilestonesPanel(
     {
         bool IsChosen() => chosenGroup == KeyOf(group) && (item == null ? chosen == null : chosen?.Same(item) == true);
         var clears = IsChosen();
-        ui.LivePresentation.Action(() => Choose(clears ? null : KeyOf(group), clears ? null : item))();
+        ui.LivePresentation.Action(() =>
+        {
+            feedback.ClearPlace(Place);
+            Choose(clears ? null : KeyOf(group), clears ? null : item);
+        })();
         return !clears && IsChosen();
     }
 

@@ -37,6 +37,7 @@ internal sealed class DuplicatePanel(
         Func<bool> Busy,
         Func<bool> FileLocked,
         Action EndEdits,
+        Action Edited,
         Func<Func<Outcome>, Outcome> TrackTerrain,
         Func<Vector2?> WorldClick
     ) session
@@ -263,6 +264,7 @@ internal sealed class DuplicatePanel(
         else
         {
             outliner.ClearCrossingNode();
+            session.Edited();
             feedback.Report(DuplicatePlace, DuplicateState.Removed, StatusTone.Plain);
         }
         ui.Presentation?.RequestRefresh();
@@ -290,6 +292,7 @@ internal sealed class DuplicatePanel(
     void Cancel()
     {
         duplicate.Cancel();
+        feedback.ClearPlace(DuplicatePlace);
         ui.Presentation?.RequestRefresh();
     }
 

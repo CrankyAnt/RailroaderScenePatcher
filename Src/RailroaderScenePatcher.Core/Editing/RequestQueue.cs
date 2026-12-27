@@ -102,7 +102,7 @@ internal sealed class RequestQueue
     internal bool Release(string reason)
     {
         feedback.Released();
-        return Cancel(reason);
+        return Interrupt(reason);
     }
 
     internal bool ReleaseInspection(bool choicePending, Action? cancelChoice, Action? restore, string reason)
@@ -119,6 +119,15 @@ internal sealed class RequestQueue
             return false;
         pending = null;
         feedback.Refuse(request.Place, request.Action, reason, FeedbackKindFor(request.Kind));
+        return true;
+    }
+
+    internal bool Interrupt(string reason)
+    {
+        if (pending is not { Kind: not RequestKind.Gizmo } request)
+            return Cancel(reason);
+        pending = null;
+        feedback.RefuseInterrupted(request.Place, request.Action, reason);
         return true;
     }
 }

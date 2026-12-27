@@ -15,6 +15,7 @@ using TMPro;
 using UI.Builder;
 using UnityEngine;
 using UnityEngine.UI;
+using FitWidths = (float Window, float Column, bool OfMilestones);
 
 namespace RailroaderScenePatcher.UI.Outliner;
 
@@ -176,8 +177,8 @@ internal sealed class OutlinerPanel(
         OutlinerLeastHeight = 120;
     internal const float DefaultWidth = OutlinerWidth,
         MinimumWidth = OutlinerWidth,
-        RowDecoration = 80,
-        OutlineIndent = 16f;
+        NativeRowPadding = 24f,
+        NativeRowIndent = 18f;
     const string OutlinerWidthKey = "window." + ScenePatchWindow.WindowIdentifier + ".outliner-width";
     static readonly FeedbackPlace FitPlace = new("Fit", general: true);
 
@@ -198,6 +199,8 @@ internal sealed class OutlinerPanel(
     SceneObservation? clickedSelection;
     string? clickedCrossingNodeKey;
     UIPanel? rows;
+    IReadOnlyList<UIOutlineItem> drawnRows = Array.Empty<UIOutlineItem>();
+    (EditFeedback.Message Message, FitWidths Widths)? fitMessage;
 
     OutlineList Shown => ShowsMilestones ? milestoneList : objectList;
     internal bool ShowsMilestones => milestones.Open && !ui.LivePresentation.Compact;
@@ -323,6 +326,7 @@ internal sealed class OutlinerPanel(
         try
         {
             PatcherBehaviour.JumpTo(new Vector3((float)point[0], (float)point[1], (float)point[2]));
+            feedback.ClearPlace(PatcherBehaviour.FocusPlace);
         }
         catch (Exception e)
         {
@@ -488,6 +492,7 @@ internal sealed class OutlinerPanel(
             list.DrawnSearch = list.Search;
             items.ConfigureLayout(4f);
             var listing = ShowsMilestones ? MilestoneRows.List(milestones, list.Search, list.Filter) : ListObjects();
+            drawnRows = listing.Rows;
             if (countLine != null)
                 countLine.text = countMarkup(listing.Summary);
             if (listing.EmptyReason is { } emptyReason)
@@ -738,46 +743,56 @@ internal sealed class OutlinerPanel(
         });
     }
 
+    FitWidths CurrentWidths() => (ui.LivePresentation.ContentWidth, width, ShowsMilestones);
+
+    internal void WithdrawStaleFit()
+    {
+        if (fitMessage is not { } shown || shown.Widths == CurrentWidths())
+            return;
+        fitMessage = null;
+        feedback.Withdraw(shown.Message);
+    }
+
+    float RowSurroundings()
+    {
+        var view = ui.LivePresentation.OutlinerView;
+        if (view == null || view.content == null)
+            return NativeRowPadding;
+        return NativeRowPadding + ((RectTransform)view.transform).rect.width - view.content.rect.width;
+    }
+
     void Fit(TMP_Text? measure)
     {
         if (measure == null || inventory() == null)
             return;
         feedback.ClearPlace(FitPlace);
-        float RowWidth(string markup, int depth) =>
-            measure.GetPreferredValues(markup).x + Math.Max(0, depth - 1) * OutlineIndent;
         IEnumerable<float> RowWidths(UIOutlineItem row, int depth) =>
-            row.Children.SelectMany(child => RowWidths(child, depth + 1)).Prepend(RowWidth(row.Text, depth));
-        var widths = (
-            ShowsMilestones
-                ? MilestoneRows.List(milestones, "", OutlinerFilter.All).Rows.SelectMany(row => RowWidths(row, 0))
-                : OutlinerGrouping.FitLabels().Select(label => RowWidth(ScenePatcherUi.Literal(label.Key), label.Value))
-        ).ToArray();
-        var divider = NativePresentation.DividerWidth + 26;
-        Width = InventoryPresentationState.FitWidth(
-            widths,
-            RowDecoration,
-            ui.LivePresentation.ContentWidth,
-            MinimumWidth,
-            ScenePatcherUi.InspectorMinimumWidth,
-            divider
-        );
-        var wanted = InventoryPresentationState.FitWidth(
-            widths,
-            RowDecoration,
-            100000,
-            MinimumWidth,
-            ScenePatcherUi.InspectorMinimumWidth,
-            divider
-        );
-        if (wanted > width + 0.5f)
-            feedback.Report(
-                FitPlace,
-                "Most names need "
-                    + Mathf.RoundToInt(wanted)
-                    + " px. The column is limited to "
-                    + Mathf.RoundToInt(width)
-                    + " px. Widen the window to show more.",
-                StatusTone.Warning
+            row
+                .Children.SelectMany(child => RowWidths(child, depth + 1))
+                .Prepend(Mathf.Ceil(measure.GetPreferredValues(row.Text).x) + 1f + depth * NativeRowIndent);
+        var widths = drawnRows.SelectMany(row => RowWidths(row, 0)).ToArray();
+        float WidthIn(float window) =>
+            InventoryPresentationState.FitWidth(
+                widths,
+                RowSurroundings(),
+                window,
+                MinimumWidth,
+                ScenePatcherUi.InspectorMinimumWidth,
+                NativePresentation.DividerWidth + 26
             );
+        var needed = WidthIn(100000);
+        Width = WidthIn(ui.LivePresentation.ContentWidth);
+        if (needed <= width)
+            return;
+        var message = feedback.Report(
+            FitPlace,
+            "Most names need "
+                + Mathf.RoundToInt(needed)
+                + " px. The column is limited to "
+                + Mathf.RoundToInt(width)
+                + " px. Widen the window to show more.",
+            StatusTone.Warning
+        );
+        fitMessage = (message, CurrentWidths());
     }
 }
