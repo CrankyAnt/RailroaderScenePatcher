@@ -24,6 +24,7 @@ internal sealed class SpatialCandidate
     internal SceneObservation? Observation { get; }
     internal Vector3[] Points { get; }
     internal Vector3[]? ControlPoints { get; }
+    internal (Vector3 Center, float Radius)? Extent { get; }
     internal Vector3[]? Path { get; }
     internal string Details { get; }
     internal Vector3 Position => Points[Points.Length / 2];
@@ -51,7 +52,19 @@ internal sealed class SpatialCandidate
         Details = details;
         Observation = observation;
         ControlPoints = controlPoints;
+        Extent = controlPoints == null ? null : ExtentOf(controlPoints);
         Path = path;
+    }
+
+    static (Vector3 Center, float Radius) ExtentOf(Vector3[] points)
+    {
+        var center = Vector3.zero;
+        foreach (var point in points)
+            center += point / points.Length;
+        var radius = 0f;
+        foreach (var point in points)
+            radius = Mathf.Max(radius, (point - center).magnitude);
+        return (center, radius);
     }
 }
 

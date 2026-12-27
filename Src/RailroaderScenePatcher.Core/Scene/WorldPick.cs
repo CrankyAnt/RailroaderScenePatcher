@@ -116,6 +116,8 @@ public static class WorldPick
     static bool OnMarker(PickTarget target, double x, double y) =>
         target.Marked && Math.Abs(target.X - x) <= SameSpot && Math.Abs(target.Y - y) <= SameSpot;
 
+    static bool Touches(PickTarget target, double x, double y) => target.Area || OnMarker(target, x, y);
+
     public static IReadOnlyList<int> Resolve(double x, double y, IReadOnlyList<PickTarget> targets)
     {
         if (targets == null || targets.Count == 0)
@@ -158,6 +160,24 @@ public static class WorldPick
         return result;
     }
 
+    static readonly WorldPickResult NoHit = new WorldPickResult(
+        Array.Empty<int>(),
+        Array.Empty<int>(),
+        Array.Empty<int>(),
+        false
+    );
+
+    static bool Hits(double x, double y, IReadOnlyList<PickTarget> targets, IReadOnlyList<PickGroup> groups)
+    {
+        for (var i = 0; i < targets.Count; i++)
+            if (Touches(targets[i], x, y))
+                return true;
+        for (var i = 0; i < groups.Count; i++)
+            if (Touches(groups[i].Target, x, y))
+                return true;
+        return false;
+    }
+
     public static WorldPickResult Resolve(
         double x,
         double y,
@@ -167,6 +187,8 @@ public static class WorldPick
     {
         targets = targets ?? Array.Empty<PickTarget>();
         groups = groups ?? Array.Empty<PickGroup>();
+        if (!Hits(x, y, targets, groups))
+            return NoHit;
         var hidden = new HashSet<int>();
         foreach (var group in groups)
         foreach (var member in group.Objects)
@@ -205,9 +227,7 @@ public static class WorldPick
                 if (member >= 0 && member < targets.Count && !objects.Contains(member))
                     objects.Add(member);
         }
-        var hovered = objects
-            .Where(i => !hidden.Contains(i) && (targets[i].Area || OnMarker(targets[i], x, y)))
-            .ToArray();
+        var hovered = objects.Where(i => !hidden.Contains(i) && Touches(targets[i], x, y)).ToArray();
         var onlyGroup = picked.Length == 1 ? groups[picked[0]] : null;
         var isCrossingSetup =
             onlyGroup?.Kind == ComplexKind.GradeCrossingSetup

@@ -672,6 +672,7 @@ internal sealed class WorldSelectionOverlay(
     {
         frameChecks.Clear();
         writtenCameraLine = null;
+        trackViews = null;
         keptBoxes.Clear();
         rendererBoxes?.Clear();
         ClearInteraction();
@@ -687,7 +688,12 @@ internal sealed class WorldSelectionOverlay(
     {
         inspectedMark = null;
         drawnView = null;
-        keptOffers = null;
+        passProjected = null;
+        mappedFor = null;
+        if (groupedFrom is SpatialCandidate[])
+            groupedFrom = null;
+        Array.Clear(passInputs, 0, passInputs.Length);
+        reuse.Forget();
         labels.Clear();
         ResetChoiceList();
     }
@@ -762,7 +768,7 @@ internal sealed class WorldSelectionOverlay(
     MarkedView ViewAt(SpatialCandidate[] candidates, Camera camera, Vector3 origin, SelectionCandidate? chosen)
     {
         budget.Begin();
-        var pass = BeginPass(camera, budgeted: false);
+        var pass = BeginPass(camera, origin, budgeted: false);
         var shapes = ProjectAll(candidates, pass, origin, chosen, out var measured);
         passProjected = shapes;
         var groups = Groups(candidates, measured, pass, origin, chosen, inspectedMark);
@@ -893,23 +899,26 @@ internal sealed class WorldSelectionOverlay(
 
     internal void ScrollChoiceList(float wheel) => choiceList?.List.Scroll(wheel);
 
-    static WorldPickResult Resolve(MarkedView view, Camera camera, Vector3 origin, Vector2 pointer)
+    PickTarget[] pickTargets = Array.Empty<PickTarget>();
+
+    WorldPickResult Resolve(MarkedView view, Camera camera, Vector3 origin, Vector2 pointer)
     {
         var (candidates, shapes, groups) = (view.Candidates, view.Shapes, view.Groups);
         PickTarget Target(Shape? shape, bool marked) =>
             shape == null
                 ? new PickTarget(0, 0, false, false)
                 : new PickTarget(shape.Marker.center.x, shape.Marker.center.y, marked, shape.Covers(pointer));
-        var targets = new PickTarget[shapes.Length];
+        if (pickTargets.Length != shapes.Length)
+            pickTargets = new PickTarget[shapes.Length];
         for (var i = 0; i < shapes.Length; i++)
-            targets[i] =
+            pickTargets[i] =
                 !groups.Absent[i] && shapes[i] is { } shape
                     ? Target(shape, Marked(shape, candidates[i], camera, origin))
                     : Target(null, false);
         return WorldPick.Resolve(
             pointer.x,
             pointer.y,
-            targets,
+            pickTargets,
             groups
                 .Shown.Select(group => new PickGroup(
                     Target(group.Shape, true),
@@ -1392,7 +1401,7 @@ internal sealed class WorldSelectionOverlay(
                 piece,
                 eye,
                 crossing != null ? null : (Func<double, double, double?>)GroundAt,
-                pass.Project,
+                pass.SceneToClip,
                 pass.View
             );
             if (marking.Spread)
@@ -1492,11 +1501,12 @@ internal sealed class WorldSelectionOverlay(
         }
     }
 
-    readonly struct ScreenPass(Camera camera)
+    readonly struct ScreenPass(Camera camera, Vector3 origin)
     {
         internal Camera Camera { get; } = camera;
-        internal Func<WorldPoint, ClipPoint> Project { get; } = Projection(camera);
+        internal Func<WorldPoint, ClipPoint> SceneToClip { get; } = Projection(camera);
         internal ScreenRect View { get; } = ViewOf(camera);
+        internal ClipView MapToClip { get; } = MapView(camera, origin);
         internal OutsideView Outside { get; } = new OutsideView(camera);
     }
 
@@ -1533,14 +1543,14 @@ internal sealed class WorldSelectionOverlay(
     bool deferredGroupPieces;
     Shape?[]? passProjected;
 
-    ScreenPass BeginPass(Camera camera, bool budgeted = true)
+    ScreenPass BeginPass(Camera camera, Vector3 origin, bool budgeted = true)
     {
         passAt = camera.transform.position;
         passEye = Point(passAt);
         passBudgeted = budgeted;
         passProjected = null;
         passStart = readClock.Elapsed.TotalMilliseconds;
-        return new ScreenPass(camera);
+        return new ScreenPass(camera, origin);
     }
 
     static Func<WorldPoint, ClipPoint> Projection(Camera camera)
@@ -1551,6 +1561,23 @@ internal sealed class WorldSelectionOverlay(
             var clip = toClip * new Vector4((float)p.X, (float)p.Y, (float)p.Z, 1);
             return new ClipPoint(clip.x, clip.y, clip.z, clip.w);
         };
+    }
+
+    static ClipView MapView(Camera camera, Vector3 origin)
+    {
+        var toClip = camera.projectionMatrix * camera.worldToCameraMatrix;
+        var rows = new double[16];
+        for (var row = 0; row < 4; row++)
+        {
+            double x = toClip[row, 0],
+                y = toClip[row, 1],
+                z = toClip[row, 2];
+            rows[4 * row] = x;
+            rows[4 * row + 1] = y;
+            rows[4 * row + 2] = z;
+            rows[4 * row + 3] = x * origin.x + y * origin.y + z * origin.z + toClip[row, 3];
+        }
+        return new ClipView(rows, ViewOf(camera));
     }
 
     static ScreenRect ViewOf(Camera camera)
@@ -1640,7 +1667,6 @@ internal sealed class WorldSelectionOverlay(
     }
 
     const double TrackMarkerDistance = 500;
-    const float TrackFill = .22f;
 
     internal static Color Tone(WorldMark mark) =>
         mark switch
@@ -1701,6 +1727,7 @@ internal sealed class WorldSelectionOverlay(
     readonly MarkingReuse reuse = new MarkingReuse(ReuseFrames, IncompleteFrames);
     readonly ObservationPace pace = new ObservationPace();
     readonly double[] viewKey = new double[33];
+    ClipView? drawnMap;
     readonly object?[] passInputs = new object?[4];
     SpatialCandidate? keptSource;
     readonly List<int> moving = new List<int>(),
@@ -1715,25 +1742,34 @@ internal sealed class WorldSelectionOverlay(
         var m = camera.projectionMatrix;
         var view = camera.pixelRect;
         var k = 0;
-        viewKey[k++] = p.x;
-        viewKey[k++] = p.y;
-        viewKey[k++] = p.z;
-        viewKey[k++] = r.x;
-        viewKey[k++] = r.y;
-        viewKey[k++] = r.z;
-        viewKey[k++] = r.w;
+        void Set(double value)
+        {
+            if (viewKey[k] != value)
+            {
+                viewKey[k] = value;
+                drawnMap = null;
+            }
+            k++;
+        }
+        Set(p.x);
+        Set(p.y);
+        Set(p.z);
+        Set(r.x);
+        Set(r.y);
+        Set(r.z);
+        Set(r.w);
         for (var i = 0; i < 16; i++)
-            viewKey[k++] = m[i];
-        viewKey[k++] = view.x;
-        viewKey[k++] = view.y;
-        viewKey[k++] = view.width;
-        viewKey[k++] = view.height;
-        viewKey[k++] = Screen.width;
-        viewKey[k++] = Screen.height;
-        viewKey[k++] = origin.x;
-        viewKey[k++] = origin.y;
-        viewKey[k++] = origin.z;
-        viewKey[k] = inventoryCount;
+            Set(m[i]);
+        Set(view.x);
+        Set(view.y);
+        Set(view.width);
+        Set(view.height);
+        Set(Screen.width);
+        Set(Screen.height);
+        Set(origin.x);
+        Set(origin.y);
+        Set(origin.z);
+        Set(inventoryCount);
     }
 
     internal void Draw(
@@ -1761,7 +1797,7 @@ internal sealed class WorldSelectionOverlay(
         inspectedMark = source;
         budget.Begin();
         Prune();
-        var pass = BeginPass(camera);
+        var pass = BeginPass(camera, origin);
         var snapshot = entries?.Invoke();
         FillViewKey(camera, origin, snapshot?.Count ?? -1);
         try
@@ -1868,8 +1904,11 @@ internal sealed class WorldSelectionOverlay(
                     : Resolve(view, camera, origin, pointer);
             var under = pointed?.HoveredObjects ?? Array.Empty<int>();
             var offers = listOpen?.Offers;
+            var nothingOffered = pending == null || pending.Offers.Count == 0;
             for (var index = 0; index < candidates.Length; index++)
             {
+                if (nothingOffered && projected[index] == null)
+                    continue;
                 var candidate = candidates[index];
                 var shape = projected[index];
                 bool inOffers = pending != null && pending.Offers.Contains(candidate.Choice);
@@ -2011,14 +2050,7 @@ internal sealed class WorldSelectionOverlay(
                 if (placed.width > 0)
                     labels.Add(new PlacedLabel(mark, placed, text));
             }
-            DrawTracks(
-                drawn,
-                canvas.Layer(OverlayLayerId.Ribbons),
-                highlightCandidates ? OfferedTracks(projected) : null,
-                routes,
-                pass,
-                origin
-            );
+            DrawTracks(drawn, canvas, highlightCandidates ? projected : null, routes, pass);
             DrawOutlines(drawn, canvas.Layer(OverlayLayerId.Frames));
             DrawIcons(drawn, canvas);
             var markers = canvas.Layer(OverlayLayerId.Markers);
@@ -2399,7 +2431,7 @@ internal sealed class WorldSelectionOverlay(
         measured = null;
         lastMoves = false;
         lastWaits = false;
-        if (candidate.Points.Length == 0)
+        if (candidate.Points.Length == 0 || OutOfView(candidate, pass))
             return null;
         if (origin != groundOrigin)
         {
@@ -2450,7 +2482,7 @@ internal sealed class WorldSelectionOverlay(
                     world,
                     passEye,
                     whole != null ? null : (Func<double, double, double?>)GroundAt,
-                    pass.Project,
+                    pass.SceneToClip,
                     pass.View,
                     details
                 );
@@ -2459,7 +2491,6 @@ internal sealed class WorldSelectionOverlay(
         }
         ScreenFrame? frame = null;
         HelperIcon? icon = null;
-        ProjectedWorldRibbon? track = null;
         if (candidate.Observation is { } observation && candidate.Choice.Handle is GameObject go && go != null)
         {
             if (far)
@@ -2506,7 +2537,7 @@ internal sealed class WorldSelectionOverlay(
             var result = ObjectMarkingGeometry.Frame(
                 kept.Piece,
                 passEye,
-                pass.Project,
+                pass.SceneToClip,
                 pass.View,
                 decisions?.Framed,
                 frameDistance
@@ -2526,7 +2557,7 @@ internal sealed class WorldSelectionOverlay(
                         Point(pivot),
                         passEye,
                         Colliders(go),
-                        pass.Project,
+                        pass.SceneToClip,
                         pass.View,
                         frameDistance,
                         Basis(go.transform)
@@ -2585,55 +2616,52 @@ internal sealed class WorldSelectionOverlay(
                     (camera.transform.position - SceneCoordinates.ToScene(candidate.Position, origin)).magnitude
                 );
         }
-        if (candidate.ControlPoints != null || (candidate.Path != null && candidate.Path.Length >= 2))
-        {
-            var matrix = camera.projectionMatrix * camera.worldToCameraMatrix;
-            var viewRect = ViewOf(camera);
-            Func<WorldPoint, ClipPoint> clipPoint = p =>
-            {
-                var scene = SceneCoordinates.ToScene(p, origin);
-                var clip = matrix * new Vector4(scene.x, scene.y, scene.z, 1);
-                return new ClipPoint(clip.x, clip.y, clip.z, clip.w);
-            };
-            if (candidate.ControlPoints != null)
-            {
-                if (trackRadius == 0)
-                {
-                    trackRadius = MapEditorAccess.TrackClickSnapRadius();
-                    if (Single.IsNaN(trackRadius) || Single.IsInfinity(trackRadius) || trackRadius <= 0)
-                        throw new InvalidOperationException(
-                            "The game returned an invalid track selection radius. Report this to the Scene Patcher author and include the game's Player.log file."
-                        );
-                }
-                track = WorldRibbonGeometry.ProjectCurve(
-                    candidate.ControlPoints.Select(Point).ToArray(),
-                    trackRadius,
-                    clipPoint,
-                    viewRect,
-                    TrackMinimumRadius
-                );
-            }
-            if (candidate.Path != null && candidate.Path.Length >= 2)
-                track = WorldRibbonGeometry.ProjectPath(
-                    candidate.Path.Select(Point).ToArray(),
-                    StarterCutRule.CarHalfWidth,
-                    clipPoint,
-                    viewRect,
-                    2
-                );
-        }
+        var track = TrackOf(candidate, pass);
         if (!InFront(camera, anchor))
         {
             if (track == null || track.Ribbon.Count == 0)
                 return null;
-            var triangle = track.Ribbon[0];
-            anchor = new Vector3(
-                (float)((triangle.A.X + triangle.B.X + triangle.C.X) / 3),
-                (float)((triangle.A.Y + triangle.B.Y + triangle.C.Y) / 3),
-                camera.nearClipPlane
-            );
+            anchor = new Vector3((float)track.Middle.X, (float)track.Middle.Y, camera.nearClipPlane);
         }
         return ObjectAt(anchor, frame, icon, track);
+    }
+
+    readonly WorldRibbonProjector ribbons = new WorldRibbonProjector();
+
+    ProjectedWorldRibbon? TrackOf(SpatialCandidate candidate, ScreenPass pass)
+    {
+        if (candidate.Path is { Length: >= 2 } path)
+            return ribbons.Path(path.Select(Point).ToArray(), StarterCutRule.CarHalfWidth, pass.MapToClip, 2);
+        return candidate.ControlPoints is { } curve
+            ? ribbons.Curve(
+                Point(curve[0]),
+                Point(curve[1]),
+                Point(curve[2]),
+                Point(curve[3]),
+                TrackRadius,
+                pass.MapToClip,
+                TrackMinimumRadius
+            )
+            : null;
+    }
+
+    bool OutOfView(SpatialCandidate candidate, ScreenPass pass) =>
+        candidate.Extent is { } extent
+        && pass.MapToClip.Outside(Point(extent.Center), extent.Radius + 2 * TrackRadius, ScreenEdge);
+
+    float TrackRadius
+    {
+        get
+        {
+            if (trackRadius != 0)
+                return trackRadius;
+            var radius = MapEditorAccess.TrackClickSnapRadius();
+            if (Single.IsNaN(radius) || Single.IsInfinity(radius) || radius <= 0)
+                throw new InvalidOperationException(
+                    "The game returned an invalid track selection radius. Report this to the Scene Patcher author and include the game's Player.log file."
+                );
+            return trackRadius = radius;
+        }
     }
 
     static string Short(string? label)
@@ -3045,8 +3073,7 @@ internal sealed class WorldSelectionOverlay(
         layer.Show();
         layer.Shapes.Clear();
         foreach (var entry in framed)
-            DrawTriangles(
-                layer.Shapes,
+            layer.Shapes.Triangles(
                 WorldStrokeGeometry.ClipTriangles(
                     ObjectMarkingGeometry.OutlineStroke(
                         entry.Outline,
@@ -3083,101 +3110,25 @@ internal sealed class WorldSelectionOverlay(
         );
     }
 
-    sealed class DrawnTracks(IReadOnlyList<ProjectedWorldRibbon> tracks)
+    OverlayTracks? trackViews;
+
+    void DrawTracks(List<Mark> marks, OverlayCanvas canvas, Shape?[]? offered, CoverageRoutes? routes, ScreenPass pass)
     {
-        readonly IReadOnlyList<ScreenRect> fill = WorldStrokeGeometry.Coverage(
-            WorldStrokeGeometry.ClipTriangles(tracks.SelectMany(track => track.Ribbon), WholeScreen())
-        );
-        readonly IReadOnlyList<ScreenTriangle> lines = WorldStrokeGeometry.ClipTriangles(
-            tracks.SelectMany(track => track.Centerline),
-            WholeScreen()
-        );
-
-        internal void Draw(OverlayShapes shapes, Color color)
-        {
-            foreach (var span in fill)
-                shapes.Quad(ToUnityRect(span), new Color(color.r, color.g, color.b, TrackFill));
-            DrawTriangles(shapes, lines, color);
-        }
-    }
-
-    (Shape?[] Shapes, DrawnTracks Tracks)? keptOffers;
-
-    DrawnTracks OfferedTracks(Shape?[] shapes)
-    {
-        if (keptOffers is { } kept && ReferenceEquals(kept.Shapes, shapes))
-            return kept.Tracks;
-        var tracks = new DrawnTracks(
-            shapes.OfType<ObjectShape>().Select(shape => shape.Track).OfType<ProjectedWorldRibbon>().ToArray()
-        );
-        keptOffers = (shapes, tracks);
-        return tracks;
-    }
-
-    static void DrawTracks(
-        List<Mark> marks,
-        OverlayLayer layer,
-        DrawnTracks? offered,
-        CoverageRoutes? routes,
-        ScreenPass pass,
-        Vector3 origin
-    )
-    {
-        if (
-            routes == null
-            && offered == null
-            && !marks.Any(mark =>
-                mark.Detailed && mark.Shape is ObjectShape { Track: { } ribbon } && ribbon.Ribbon.Count != 0
-            )
-        )
+        if (routes == null && offered == null && !marks.Any(mark => HighlightedTrack(mark) != null))
             return;
-        var visible = WholeScreen();
-        IReadOnlyList<ScreenTriangle> Stroke(IEnumerable<IReadOnlyList<Vector3>> paths, int width) =>
-            WorldStrokeGeometry.ClipTriangles(
-                paths.SelectMany(path =>
-                    WorldRibbonGeometry.ProjectPathStroke(
-                        path.Select(point => Point(SceneCoordinates.ToScene(point, origin))).ToArray(),
-                        pass.Project,
-                        pass.View,
-                        width
-                    )
-                ),
-                visible
-            );
-        (CoverageRoutes Routes, IReadOnlyList<ScreenTriangle> Triangles)? drawnRoutes =
-            routes == null ? null : (routes, Stroke(routes.Paths, 3));
-        var islandTriangles = routes == null || routes.IslandPaths.Length == 0 ? null : Stroke(routes.IslandPaths, 5);
-        layer.Show();
-        layer.Shapes.Clear();
-        offered?.Draw(layer.Shapes, Tone(WorldMark.CandidateHover));
+        if (trackViews?.On(canvas) != true)
+            trackViews = new OverlayTracks(canvas);
+        trackViews.Begin();
+        trackViews.Offer(offered, shape => (shape as ObjectShape)?.Track, Tone(WorldMark.CandidateHover));
         foreach (var mark in marks)
-        {
-            if (!mark.Detailed || mark.Shape is not ObjectShape { Track: { } track })
-                continue;
-            new DrawnTracks(new[] { track }).Draw(layer.Shapes, mark.Color);
-        }
-        if (drawnRoutes is { } shownRoutes)
-            DrawTriangles(layer.Shapes, shownRoutes.Triangles, shownRoutes.Routes.Color);
-        if (islandTriangles != null)
-            DrawTriangles(layer.Shapes, islandTriangles, CoverageRoutes.IslandColor);
-        if (routes != null)
-            foreach (var mark in routes.EndMarks)
-                DrawTriangles(layer.Shapes, Stroke(new[] { mark.Path }, 7), mark.Color);
-        layer.Shapes.Apply();
-        if (drawnRoutes is { } loggedRoutes)
-            loggedRoutes.Routes.LogDraw(loggedRoutes.Triangles.Count);
+            if (HighlightedTrack(mark) is { } track)
+                trackViews.Mark(track, mark.Color);
+        trackViews.Route(routes, drawnMap ??= pass.MapToClip);
+        trackViews.End();
     }
 
-    static void DrawTriangles(OverlayShapes mesh, IReadOnlyList<ScreenTriangle> triangles, Color color)
-    {
-        foreach (var triangle in triangles)
-            mesh.Triangle(
-                new Vector2((float)triangle.A.X, (float)triangle.A.Y),
-                new Vector2((float)triangle.B.X, (float)triangle.B.Y),
-                new Vector2((float)triangle.C.X, (float)triangle.C.Y),
-                color
-            );
-    }
+    static ProjectedWorldRibbon? HighlightedTrack(Mark mark) =>
+        mark.Detailed && mark.Shape is ObjectShape { Track: { Ribbon.Count: not 0 } track } ? track : null;
 
     const float MarkerEdge = 2f,
         StrongGrowth = 2f;
@@ -3205,7 +3156,10 @@ internal sealed class WorldSelectionOverlay(
             strong ? mark.Color : MarkerDark
         );
         var symbol = strong ? MarkerDark : mark.Color;
-        foreach (var bar in ObjectMarkingGeometry.MarkerSymbol(mark.Shape is GroupShape))
+        var bars = ObjectMarkingGeometry.MarkerSymbol(mark.Shape is GroupShape);
+        for (var i = 0; i < bars.Count; i++)
+        {
+            var bar = bars[i];
             mesh.Quad(
                 new Rect(
                     marker.center.x + (float)bar.X,
@@ -3215,5 +3169,6 @@ internal sealed class WorldSelectionOverlay(
                 ),
                 symbol
             );
+        }
     }
 }

@@ -161,6 +161,23 @@ public sealed class ObjectMarkingFrame
     public double Distance { get; }
 }
 
+sealed class StandingPart(
+    IReadOnlyList<ObjectMarkingBox> boxes,
+    IReadOnlyList<WorldPoint>? enclosing,
+    IReadOnlyList<WorldPoint>? corners,
+    WorldPoint? marker,
+    bool cutByGround,
+    bool groundKnown
+)
+{
+    internal IReadOnlyList<ObjectMarkingBox> Boxes { get; } = boxes;
+    internal IReadOnlyList<WorldPoint>? Enclosing { get; } = enclosing;
+    internal IReadOnlyList<WorldPoint>? Corners { get; } = corners;
+    internal WorldPoint? Marker { get; } = marker;
+    internal bool CutByGround { get; } = cutByGround;
+    internal bool GroundKnown { get; } = groundKnown;
+}
+
 public sealed class ObjectMarkingPiece
 {
     internal ObjectMarkingPiece(
@@ -194,6 +211,7 @@ public sealed class ObjectMarkingPiece
     public WorldBox? Bounds { get; }
     bool uncutKnown;
     WorldPoint? uncut;
+    internal StandingPart? Standing { get; set; }
 
     internal WorldPoint? Uncut()
     {
@@ -561,55 +579,27 @@ public static class ObjectMarkingGeometry
         }
         if (decisions == null && kept.Reach is { } reach && OutsideView(reach, project))
             return new ObjectMarkingFrame(null, distance, null, bounds, piece);
-        var sampled = piece
-            .Select(box => new KeyValuePair<ObjectMarkingBox, SampledBox>(box, Sample(CornersOf(box), box.Ground)))
-            .ToList();
-        var stands = sampled.Any(entry => entry.Value.Stands);
-        var standing = new List<KeyValuePair<ObjectMarkingBox, SampledBox>>();
-        foreach (var entry in sampled)
+        var part = decisions == null ? kept.Standing : null;
+        if (part == null)
         {
-            if (stands && !entry.Value.Stands)
-                decisions?.Add(
-                    new BoxDecision(entry.Key, "Part of the object, but below the surface and outside the frame.")
-                );
-            else
-                standing.Add(entry);
+            part = Stand(piece, kept.Axes, decisions);
+            if (part.GroundKnown)
+                kept.Standing = part;
         }
-        List<ScreenPoint>? points = null;
-        IReadOnlyList<WorldPoint>? enclosing = null;
-        WorldPoint? marker = null;
-        if (standing.Count == 1)
+        var finite = true;
+        var points = part.Corners == null ? null : Project(part.Corners, project, view, out finite);
+        var marker = part.Marker;
+        if (points == null && part.Boxes.Count == 1 && part.Boxes[0] is { Oriented.Count: 8 } turned)
         {
-            var source = standing[0].Key;
-            enclosing = CornersOf(source);
-            var drawn = Shape(standing[0].Value, stands);
-            points = Project(drawn, project, view, out var finite);
-            if (points == null && source.Oriented is { Count: 8 })
-            {
-                drawn = Drawn(BoxCorners(source), source.Ground, stands);
-                points = Project(drawn, project, view, out finite);
-            }
+            var drawn = Drawn(BoxCorners(turned), turned.Ground, part.CutByGround);
+            points = Project(drawn, project, view, out finite);
             marker = CenterOf(drawn);
-            decisions?.Add(FrameDecision(source, points != null, finite));
         }
-        else if (
-            standing.Count > 1
-            && BoxAlongPieces(standing.Select(entry => CornersOf(entry.Key)), kept.Axes) is { } joinedBox
-        )
-        {
-            enclosing = joinedBox;
-            var drawn = Drawn(
-                joinedBox,
-                standing.Select(entry => entry.Key.Ground).FirstOrDefault(g => g != null),
-                stands
-            );
-            points = Project(drawn, project, view, out var finite);
-            marker = CenterOf(drawn);
-            foreach (var entry in standing)
-                decisions?.Add(FrameDecision(entry.Key, points != null, finite));
-        }
+        if (decisions != null && part.Corners != null)
+            foreach (var box in part.Boxes)
+                decisions.Add(FrameDecision(box, points != null, finite));
         if (points == null)
-            return new ObjectMarkingFrame(null, distance, null, bounds, piece, null, enclosing, standing.Count);
+            return new ObjectMarkingFrame(null, distance, null, bounds, piece, null, part.Enclosing, part.Boxes.Count);
         return new ObjectMarkingFrame(
             MarginRect(points),
             distance,
@@ -617,8 +607,58 @@ public static class ObjectMarkingGeometry
             bounds,
             piece,
             marker,
+            part.Enclosing,
+            part.Boxes.Count
+        );
+    }
+
+    static StandingPart Stand(IReadOnlyList<ObjectMarkingBox> piece, WorldBasis axes, List<BoxDecision>? decisions)
+    {
+        var groundKnown = true;
+        Func<double, double, double?>? Noted(Func<double, double, double?>? ground) =>
+            ground == null
+                ? null
+                : (x, z) =>
+                {
+                    var height = ground(x, z);
+                    groundKnown &= height.HasValue;
+                    return height;
+                };
+        var sampled = piece.Select(box => (Box: box, Sampled: Sample(CornersOf(box), Noted(box.Ground)))).ToList();
+        var stands = sampled.Any(entry => entry.Sampled.Stands);
+        var standing = sampled.Where(entry => !stands || entry.Sampled.Stands).ToList();
+        if (decisions != null)
+            foreach (var entry in sampled)
+                if (stands && !entry.Sampled.Stands)
+                    decisions.Add(
+                        new BoxDecision(entry.Box, "Part of the object, but below the surface and outside the frame.")
+                    );
+        IReadOnlyList<WorldPoint>? enclosing = null,
+            corners = null;
+        if (standing.Count == 1)
+        {
+            enclosing = CornersOf(standing[0].Box);
+            corners = Shape(standing[0].Sampled, stands);
+        }
+        else if (
+            standing.Count > 1
+            && BoxAlongPieces(standing.Select(entry => CornersOf(entry.Box)), axes) is { } joinedBox
+        )
+        {
+            enclosing = joinedBox;
+            corners = Drawn(
+                joinedBox,
+                Noted(standing.Select(entry => entry.Box.Ground).FirstOrDefault(ground => ground != null)),
+                stands
+            );
+        }
+        return new StandingPart(
+            standing.Select(entry => entry.Box).ToArray(),
             enclosing,
-            standing.Count
+            corners,
+            CenterOf(corners),
+            stands,
+            groundKnown
         );
     }
 
@@ -1275,7 +1315,7 @@ public static class ObjectMarkingGeometry
             foreach (var face in Faces)
             {
                 var polygon = face.Select(index => project(corners[index])).ToList();
-                for (int plane = 0; plane < 6 && polygon.Count != 0; plane++)
+                for (int plane = 0; plane < WorldRibbonGeometry.Planes && polygon.Count != 0; plane++)
                     polygon = WorldRibbonGeometry.ClipPolygon(polygon, plane);
                 foreach (var q in polygon)
                     if (q.W > 0 && !Add(points, q, view))
