@@ -122,15 +122,19 @@ internal sealed class MilestonesPanel(
         ui.LivePresentation.RequestRefresh();
     }
 
-    static bool KeepsRow(
+    bool KeepsRow(
         MilestoneEditing current,
         IReadOnlyList<MilestoneGroup> groups,
         MilestoneObject? item,
         NativeSelection selection
-    ) =>
-        selection.Any
-            ? item?.State == UnlockedState.Missing || selection.Name != null && selection.Name == item?.Native
-            : item?.Native is not { } native || Lists(groups, item) && !current.InMap(native);
+    )
+    {
+        if (!selection.Any)
+            return item?.Native is not { } native || Lists(groups, item) && !current.InMap(native);
+        var renamedAway = item?.Native == followed?.Selection.Name;
+        return item?.State == UnlockedState.Missing && !renamedAway
+            || selection.Name != null && selection.Name == item?.Native;
+    }
 
     static MilestoneObject? Selectable(
         MilestoneEditing current,

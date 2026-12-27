@@ -3480,6 +3480,12 @@ public sealed class PatchEditingSession : IPlacementEditor, IModificationReadout
         );
     }
 
+    public void FollowRename(string from, string to)
+    {
+        if (!historyExecuting)
+            Milestones.FollowRename(from, to);
+    }
+
     public Outcome Cover(
         TargetIdentity target,
         string circuit,

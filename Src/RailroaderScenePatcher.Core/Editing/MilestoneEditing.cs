@@ -328,6 +328,20 @@ public sealed class MilestoneEditing
     public Outcome ClearNativeLink(string name) =>
         change("Clear milestone link", EntrySection.NativeObjects, name, MilestoneLink.Member, null);
 
+    internal void FollowRename(string from, string to)
+    {
+        var key = EntrySection.NativeObjects.Key(from);
+        if (from == to || ownEntries().FirstOrDefault(entry => entry.Key == key)?.Link is not { } link)
+            return;
+        var outcome = SetNativeLink(to, link);
+        if (outcome.Applied)
+            outcome = ClearNativeLink(from);
+        if (!outcome.Applied)
+            PatcherLog.Warning(
+                "The milestone link of " + from + " couldn't follow the rename to " + to + ". " + outcome.Error
+            );
+    }
+
     public Outcome MarkRemoved(string name) => Mark("Mark object as removed", EntrySection.NativeObjects, name, true);
 
     public Outcome ClearRemoved(string name) => Mark("Clear removed mark", EntrySection.NativeObjects, name, null);

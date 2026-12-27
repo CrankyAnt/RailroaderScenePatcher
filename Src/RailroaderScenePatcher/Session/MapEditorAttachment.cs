@@ -296,6 +296,8 @@ internal sealed class MapEditorAttachment : IDisposable, IMapEditorEvents
         }
     }
 
+    void IMapEditorEvents.ObjectRenamed(string from, string to) => Session.FollowRename(from, to);
+
     bool IMapEditorEvents.AllowLeave(Action leave)
     {
         if (pendingExit.Open)

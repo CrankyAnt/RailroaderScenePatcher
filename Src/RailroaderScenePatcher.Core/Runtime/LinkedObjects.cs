@@ -94,38 +94,35 @@ internal sealed class LinkedObjects
     {
         if (Visibility is not { } visibility)
             return;
-        foreach (var linked in objects.Values)
-            Update(visibility, linked, tracks, milestones);
         if (nativeObjects != null)
             foreach (var pair in natives)
-                Update(visibility, pair.Value, tracks, milestones, () => nativeObjects.Find(pair.Key));
+                Attempt(pair.Value, () => Retarget(pair.Value, nativeObjects.Find(pair.Key)));
+        foreach (var linked in objects.Values.Concat(natives.Values))
+            Attempt(linked, () => Update(visibility, linked, tracks, milestones));
         visibility.Refresh();
     }
 
-    void Update(
-        IObjectVisibility visibility,
-        Linked linked,
-        ITrackPoseScene tracks,
-        IMilestoneScene? milestones,
-        Func<object?>? find = null
-    )
+    static void Update(IObjectVisibility visibility, Linked linked, ITrackPoseScene tracks, IMilestoneScene? milestones)
+    {
+        if (linked.Target is not { } target)
+            return;
+        var hidden = !linked.Link.In(tracks, milestones).Shows;
+        if (hidden == linked.Hidden)
+            return;
+        if (hidden)
+            visibility.Hide(target);
+        else
+            visibility.Show(target);
+        linked.Hidden = hidden;
+    }
+
+    void Attempt(Linked linked, Action act)
     {
         if (linked.Failed)
             return;
         try
         {
-            if (find != null)
-                Retarget(linked, find());
-            if (linked.Target is not { } target)
-                return;
-            var hidden = !linked.Link.In(tracks, milestones).Shows;
-            if (hidden == linked.Hidden)
-                return;
-            if (hidden)
-                visibility.Hide(target);
-            else
-                visibility.Show(target);
-            linked.Hidden = hidden;
+            act();
         }
         catch (Exception e)
         {

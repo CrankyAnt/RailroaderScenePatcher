@@ -169,6 +169,7 @@ static class MilestoneLinkTests
         LinksSurviveReadingEditingAndSaving();
         EditedLinksAreUndoneRedoneAndSaved();
         EditedEntriesAreUndoneRedoneAndSaved();
+        ALinkFollowsARenameOfItsObject();
         AnUnlockedObjectIsMissingUntilItIsReplacedOrMarked();
         AMarkWithoutItsMilestoneAndAnUnreadableEntryAreListed();
         ImportNeverDropsUnsavedEntries();
@@ -862,6 +863,150 @@ static class MilestoneLinkTests
                 && refused.ScenePatchFileText == text,
             "Unreadable entries are never replaced"
         );
+    }
+
+    static void Rename(LayeredMap map, FakeTrackScene scene, string from, string to)
+    {
+        scene.Natives.Remove(from, out var native);
+        scene.Natives[to] = native;
+        map.MapEditor.Register(() => Rename(map, scene, to, from), "Rename Object");
+        map.Session.FollowRename(from, to);
+    }
+
+    static void ALinkFollowsARenameOfItsObject()
+    {
+        const string removed = "\"removed\":true",
+            future = "\"milestoneLink\":{\"segment\":\"S1\",\"moment\":\"futureMoment\",\"x\":1.50}";
+        string Linked(string link, string more = "") => "\"milestoneLink\":" + link + more;
+        string File(params (string Name, string? Members)[] entries) =>
+            DocWith(
+                "",
+                entries.All(entry => entry.Members == null)
+                    ? ""
+                    : "\"nativeObjects\":{"
+                        + String.Join(
+                            ",",
+                            entries
+                                .Where(entry => entry.Members != null)
+                                .Select(entry => "\"" + entry.Name + "\":{" + entry.Members + "}")
+                        )
+                        + "},"
+            );
+        foreach (
+            var (what, underlying, own, taken, left, moved) in new (
+                string,
+                string?,
+                string?,
+                string?,
+                string?,
+                string?
+            )[]
+            {
+                ("a linked object", null, Linked(Complete), null, null, Linked(Complete)),
+                ("a replacement", null, Linked(Replacement), null, null, Linked(Replacement)),
+                (
+                    "a linked object with a removed mark",
+                    null,
+                    Linked(Complete, "," + removed),
+                    null,
+                    removed,
+                    Linked(Complete)
+                ),
+                ("an object with only a removed mark", null, removed, null, removed, null),
+                ("a linked object to a linked name", null, Linked(Complete), Linked(Wood), null, Linked(Complete)),
+                (
+                    "a linked object to a marked name",
+                    null,
+                    Linked(Complete),
+                    removed,
+                    null,
+                    Linked(Complete, "," + removed)
+                ),
+                ("a linked object to an unreadable name", null, Linked(Complete), future, Linked(Complete), future),
+                ("an object without an own link to a linked name", null, null, Linked(Wood), null, Linked(Wood)),
+                ("an object that another mod links", Complete, null, null, null, null),
+                ("an object that both mods link", Complete, Linked(Rails), null, null, Linked(Rails)),
+            }
+        )
+        {
+            var (map, scene, _, native, visibility) = InMapEditor(
+                Started,
+                underlying == null ? null : DocWith("", Natives(("n", underlying))),
+                File(("n", own), ("new", taken))
+            );
+            var editor = map.MapEditor;
+            void Holds(string file, bool hidden, string when)
+            {
+                Assert(
+                    SameSections(NotNull(map.Session.ScenePatchFileText), file),
+                    "Renaming " + what + when + ": " + map.Session.ScenePatchFileText
+                );
+                map.Runtime.UpdateLinkedObjects();
+                Assert(visibility.Hidden.Contains(native) == hidden, "Renaming " + what + when + ", in effect");
+            }
+            var renamed = File(("n", left), ("new", moved));
+            var before = File(("n", own), ("new", taken));
+            var linkedBefore = underlying != null || own != null && own != removed;
+            var linkedAfter = moved != null && moved != future;
+            Assert(editor.Save() == null && !editor.IsDirty, "Fixture save");
+            Holds(before, linkedBefore, " before");
+            editor.Group("Rename Object", () => Rename(map, scene, "n", "new"));
+            Assert(editor.UndoGroups.Count == 1 && editor.IsDirty, "Renaming " + what + " is one step");
+            Holds(renamed, linkedAfter, "");
+            editor.Undo();
+            Assert(!editor.IsDirty, "Renaming " + what + " and back leaves nothing to save");
+            Holds(before, linkedBefore, " after Undo");
+            editor.Redo();
+            Holds(renamed, linkedAfter, " after Redo");
+            Assert(editor.Save() == null && !editor.IsDirty, "Renaming " + what + ", Save");
+            Assert(SameSections(NotNull(map.Store.Patch), renamed), "Renaming " + what + ", saved: " + map.Store.Patch);
+        }
+
+        var (edited, renames, _, _, _) = InMapEditor(Started, null, Doc());
+        var history = edited.MapEditor;
+        var states = new List<string> { "" };
+        foreach (
+            var (edit, state) in new (Action, string)[]
+            {
+                (
+                    () => edited.Session.Milestones.SetNativeLink("n", MilestoneLink.FullyBuilt("S1")),
+                    Natives(("n", Complete))
+                ),
+                (
+                    () => history.Group("Rename Object", () => Rename(edited, renames, "n", "new")),
+                    Natives(("new", Complete))
+                ),
+                (
+                    () => edited.Session.Milestones.SetNativeLink("new", MilestoneLink.BuildPhase("S1", "bridgeWood")),
+                    Natives(("new", Wood))
+                ),
+                (
+                    () => history.Group("Rename Object", () => Rename(edited, renames, "new", "last")),
+                    Natives(("last", Wood))
+                ),
+                (() => edited.Session.Milestones.ClearNativeLink("last"), ""),
+            }
+        )
+        {
+            edit();
+            states.Add(state);
+        }
+        void At(int state, string when) =>
+            Assert(
+                SameSections(NotNull(edited.Session.ScenePatchFileText), DocWith("", states[state])),
+                "Step " + state + when + ": " + edited.Session.ScenePatchFileText
+            );
+        At(states.Count - 1, "");
+        for (var state = states.Count - 2; state >= 0; state--)
+        {
+            history.Undo();
+            At(state, " after Undo");
+        }
+        for (var state = 1; state < states.Count; state++)
+        {
+            history.Redo();
+            At(state, " after Redo");
+        }
     }
 
     static void AnUnlockedObjectIsMissingUntilItIsReplacedOrMarked()

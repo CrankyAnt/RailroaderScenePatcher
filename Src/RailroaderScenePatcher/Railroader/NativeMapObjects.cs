@@ -28,6 +28,13 @@ internal sealed class NativeMapObjects : INativeObjectScene
             typeof(GameObject).MakeByRefType()
         );
 
+    internal static readonly bool ReadsNames = MemberCheck.Method<ObjectsEditor>(
+        "TryGetKey",
+        typeof(bool),
+        typeof(MapObjectDTO),
+        typeof(string).MakeByRefType()
+    );
+
     static readonly bool hasSelection =
         MapEditorAccess.RefreshesWindowSelection
         && MemberCheck.Property<MapEditor>("Selection", typeof(MapEditorSelection))
@@ -36,12 +43,7 @@ internal sealed class NativeMapObjects : INativeObjectScene
         && MemberCheck.Method<MapEditorSelection>("Select", typeof(void), typeof(SelectableItem), typeof(bool))
         && MemberCheck.Method<MapEditorSelection>("Clear", typeof(void))
         && MemberCheck.Method<SelectableItem>("FromMapObject", typeof(SelectableItem), typeof(MapObjectDTO))
-        && MemberCheck.Method<ObjectsEditor>(
-            "TryGetKey",
-            typeof(bool),
-            typeof(MapObjectDTO),
-            typeof(string).MakeByRefType()
-        );
+        && ReadsNames;
 
     static readonly bool hasPositions =
         hasMapObjects

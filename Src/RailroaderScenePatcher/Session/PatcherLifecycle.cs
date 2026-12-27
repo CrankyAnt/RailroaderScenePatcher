@@ -45,6 +45,7 @@ internal sealed class PatcherLifecycle
         WorldInputHooks.Connect(() => GizmoController.InputState);
         MapEditorEditingHooks.Install();
         NativeSaveClick.Install();
+        ObjectRenameHook.Install();
         MapEditorReload.Install();
         TrackMarkerRepairHooks.Install(RepairBeforeMarkerCheck, AwaitsModification);
         DeferredRestores.Install(ConstructionSegmentNative.DefersRestore, SceneHierarchy.PathOf);
@@ -53,6 +54,12 @@ internal sealed class PatcherLifecycle
         ClickedTooltips.Install();
         if (NativeSaveClick.Installation.HasFailed)
             PatcherLog.Warning(NativeSaveClick.Installation.Reason);
+        if (ObjectRenameHook.Installation.HasFailed)
+            PatcherLog.Warning(
+                ObjectRenameHook.Installation.Reason
+                    + ". A milestone link keeps the old name of a renamed object. "
+                    + PatcherLog.ReportToAuthor
+            );
         if (TrackMarkerRepairHooks.Installation.HasFailed)
             PatcherLog.Warning(
                 TrackMarkerRepairHooks.Installation.Reason
@@ -326,6 +333,7 @@ internal sealed class PatcherLifecycle
         ReleaseReporter();
         MapEditorReload.Remove();
         NativeSaveClick.Remove();
+        ObjectRenameHook.Remove();
         MapEditorEditingHooks.Remove();
         TrackMarkerRepairHooks.Remove();
         DeferredRestores.Remove();
