@@ -18,13 +18,52 @@ public readonly struct ShownMoment(MilestoneProgress progress, string? finishedP
         : "Completed";
 }
 
+public enum ViewReset
+{
+    Available,
+    AllCompleted,
+    NothingSet,
+}
+
 public sealed class MilestoneView
 {
     readonly Dictionary<string, ShownMoment> set = new(StringComparer.Ordinal);
 
-    public IReadOnlyCollection<string> Milestones => set.Keys;
+    string? selected;
 
-    public ShownMoment At(string milestone) =>
+    public bool GameOrder { get; set; } = true;
+
+    public bool Select(string milestone)
+    {
+        var changes = GameOrder && selected != milestone;
+        selected = milestone;
+        return changes;
+    }
+
+    public (string Milestone, ShownMoment Moment)[] Shown(MilestoneOrder? order, IEnumerable<string> changed) =>
+        (GameOrder && selected != null && order != null ? order.Milestones : set.Keys.Union(changed))
+            .Select(milestone => (milestone, At(milestone, order)))
+            .ToArray();
+
+    ShownMoment At(string milestone, MilestoneOrder? order)
+    {
+        var own = SetAt(milestone);
+        if (!GameOrder || selected == null || order == null || milestone == selected)
+            return own;
+        var required = order.Requires(selected);
+        if (required.Contains(milestone))
+            return new ShownMoment(MilestoneProgress.Completed);
+        return order
+            .Requires(milestone)
+            .All(before =>
+                before != selected
+                && (required.Contains(before) || SetAt(before).Progress == MilestoneProgress.Completed)
+            )
+            ? own
+            : new ShownMoment(MilestoneProgress.NotStarted);
+    }
+
+    ShownMoment SetAt(string milestone) =>
         set.TryGetValue(milestone, out var moment) ? moment : new ShownMoment(MilestoneProgress.Completed);
 
     public void Set(string milestone, ShownMoment moment)
@@ -36,6 +75,12 @@ public sealed class MilestoneView
     }
 
     public void ResetAll() => set.Clear();
+
+    public ViewReset ResetOf(MilestoneOrder? order, IReadOnlyCollection<string> notCompleted) =>
+        set.Count != 0 || notCompleted.Any(id => At(id, order).Progress == MilestoneProgress.Completed)
+            ? ViewReset.Available
+        : notCompleted.Count == 0 ? ViewReset.AllCompleted
+        : ViewReset.NothingSet;
 
     public static ShownMoment[] MomentsOf(MilestoneKind kind, IEnumerable<string> phases)
     {

@@ -76,6 +76,8 @@ public sealed class MilestoneOrder
             AddPrerequisites(milestone.Id, required[milestone.Id]);
     }
 
+    internal IEnumerable<string> Milestones => required.Keys;
+
     public IReadOnlyCollection<string> Requires(string milestone) => required[milestone];
 
     public IReadOnlyCollection<string> DirectlyRequires(string milestone) =>

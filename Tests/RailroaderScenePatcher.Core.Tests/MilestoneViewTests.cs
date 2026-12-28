@@ -16,6 +16,8 @@ static class MilestoneViewTests
     {
         AMilestoneHasTheMomentsOfItsKind();
         EachMilestoneKeepsItsMomentUntilAReset();
+        TheMapFollowsTheGameOrder();
+        OnlyResettableMomentsAreOffered();
         OnlyWhatTheViewChangedReturns();
     }
 
@@ -56,11 +58,147 @@ static class MilestoneViewTests
         )
         {
             change();
-            Assert(view.At("A").Equals(a) && view.At("B").Equals(b), what);
+            Assert(
+                view.Shown(null, "A B".Split(' '))
+                    .OrderBy(shown => shown.Milestone)
+                    .SequenceEqual(new[] { ("A", a), ("B", b) }),
+                what
+            );
             var set = new[] { ("A", a), ("B", b) }.Where(pair => !pair.Item2.Equals(Completed));
             Assert(
-                view.Milestones.OrderBy(id => id, StringComparer.Ordinal).SequenceEqual(set.Select(pair => pair.Item1)),
+                view.Shown(null, Array.Empty<string>()).OrderBy(shown => shown.Milestone).SequenceEqual(set),
                 what + ": the milestones to show again"
+            );
+        }
+    }
+
+    static MilestoneOrder Order() =>
+        new MilestoneOrder(
+            new MilestoneMap(
+                "first; yard first; storage yard; quarry storage; engines first; fuel engines"
+                    .Split("; ")
+                    .Select(milestone => milestone.Split(' '))
+                    .Select(ids => new MilestoneNeeds(ids[0], ids.Skip(1).ToArray()))
+                    .ToArray(),
+                new Dictionary<string, OpenedBy>(),
+                Array.Empty<(string, string, string, string)>(),
+                Array.Empty<IReadOnlyCollection<string>>(),
+                Array.Empty<(IReadOnlyCollection<string>, OpenedBy)>()
+            )
+        );
+
+    static string Uncompleted(MilestoneView view, MilestoneOrder order, params string[] changed) =>
+        String.Join(
+            ", ",
+            view.Shown(order, changed)
+                .Where(shown => !shown.Moment.Equals(Completed))
+                .Select(shown => shown.Milestone + " " + shown.Moment.Label)
+                .OrderBy(text => text, StringComparer.Ordinal)
+        );
+
+    static void TheMapFollowsTheGameOrder()
+    {
+        var order = Order();
+        foreach (
+            var (what, selected, set, on, off) in new (string, string?, (string, ShownMoment)[], string, string)[]
+            {
+                ("Nothing selected or set", null, Array.Empty<(string, ShownMoment)>(), "", ""),
+                ("Nothing selected", null, new[] { ("engines", Started) }, "engines Started", "engines Started"),
+                (
+                    "Later milestones, directly and through others",
+                    "yard",
+                    Array.Empty<(string, ShownMoment)>(),
+                    "quarry Not started, storage Not started",
+                    ""
+                ),
+                (
+                    "The selected milestone at a moment",
+                    "storage",
+                    new[] { ("storage", Ties) },
+                    "quarry Not started, storage Ties finished",
+                    "storage Ties finished"
+                ),
+                (
+                    "Required and later milestones at a moment",
+                    "storage",
+                    new[] { ("first", NotStarted), ("yard", Ties), ("quarry", Started) },
+                    "quarry Not started",
+                    "first Not started, quarry Started, yard Ties finished"
+                ),
+                (
+                    "A milestone without an order at a moment",
+                    "quarry",
+                    new[] { ("fuel", Started) },
+                    "fuel Started",
+                    "fuel Started"
+                ),
+                (
+                    "A milestone without an order that requires one in progress",
+                    "quarry",
+                    new[] { ("engines", Started), ("fuel", Started) },
+                    "engines Started, fuel Not started",
+                    "engines Started, fuel Started"
+                ),
+                (
+                    "A milestone without an order whose requirement the selected one shares",
+                    "quarry",
+                    new[] { ("first", NotStarted) },
+                    "",
+                    "first Not started"
+                ),
+            }
+        )
+        {
+            var view = new MilestoneView();
+            foreach (var (milestone, moment) in set)
+                view.Set(milestone, moment);
+            if (selected != null)
+                view.Select(selected);
+            var shown = Uncompleted(view, order);
+            Assert(shown == on, what + ", in game order: " + shown);
+            view.GameOrder = false;
+            shown = Uncompleted(view, order);
+            Assert(shown == off, what + ", without game order: " + shown);
+            view.GameOrder = true;
+            shown = Uncompleted(view, order);
+            Assert(shown == on, what + ", in game order again: " + shown);
+        }
+        var followed = new MilestoneView();
+        Assert(followed.Select("yard") && !followed.Select("yard"), "A selection changes the view once");
+        Assert(
+            followed.Shown(order, Array.Empty<string>()).Length == 6,
+            "In game order the view covers every milestone"
+        );
+        followed.GameOrder = false;
+        Assert(
+            !followed.Select("quarry") && followed.Shown(order, "storage".Split(' ')).Single().Moment.Equals(Completed),
+            "Without game order a selection changes nothing, and what the order hid returns to completed"
+        );
+    }
+
+    static void OnlyResettableMomentsAreOffered()
+    {
+        var order = Order();
+        foreach (
+            var (what, set, notCompleted, expected) in new[]
+            {
+                ("Everything completed", "", "", ViewReset.AllCompleted),
+                ("Only what the order hides", "", "storage quarry", ViewReset.NothingSet),
+                ("Hidden in the Map Editor", "", "storage fuel", ViewReset.Available),
+                ("A moment that the order overrides", "first", "storage quarry", ViewReset.Available),
+            }
+        )
+        {
+            var view = new MilestoneView();
+            view.Select("yard");
+            if (set != "")
+                view.Set(set, NotStarted);
+            var reset = view.ResetOf(order, notCompleted.Split(' ').Where(id => id != "").ToArray());
+            Assert(reset == expected, what + ": " + reset);
+            view.ResetAll();
+            Assert(
+                Uncompleted(view, order) == "quarry Not started, storage Not started",
+                what + ": a reset keeps the game order"
             );
         }
     }

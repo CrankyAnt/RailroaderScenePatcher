@@ -45,6 +45,7 @@ internal sealed class MilestonesPanel(
         MapEditorObject = "Map Editor object",
         SelectFirst =
             "Select a milestone or object in the list. In the Map Editor, select a Prop, a structure, or a milestone's track.",
+        OrderUnavailable = "The order of milestones is unavailable.",
         StaysCompleted = "It stays completed in their save, even without the mod.",
         NotListed = "This object isn't in the outliner. " + WindowGuidance.ClickRefresh;
     static readonly FeedbackPlace Place = new(Title, general: true);
@@ -381,7 +382,7 @@ internal sealed class MilestonesPanel(
                     DrawSummary(content, group);
                     DrawCompletedMark(content, group);
                     if (group.Kind != null && group.Id is { } selected)
-                        DrawOrder(content, current, groups, selected);
+                        DrawOrder(content, groups, selected);
                     shown = new(group.Kind == null ? null : group.Id);
                 }
                 if (shown.Milestone is { } milestone)
@@ -395,7 +396,8 @@ internal sealed class MilestonesPanel(
         return shown;
     }
 
-    internal void DrawFooter(UIPanelBuilder builder) => steps.DrawResetAll(builder);
+    internal void DrawFooter(UIPanelBuilder builder) =>
+        steps.DrawView(builder, ReadOrder() == null ? OrderUnavailable : null);
 
     static string ReadFailure(Exception e) =>
         "The patcher couldn't read the milestones: "
@@ -477,16 +479,11 @@ internal sealed class MilestonesPanel(
             );
     }
 
-    void DrawOrder(
-        UIPanelBuilder builder,
-        MilestoneEditing current,
-        IReadOnlyList<MilestoneGroup> groups,
-        string milestone
-    )
+    void DrawOrder(UIPanelBuilder builder, IReadOnlyList<MilestoneGroup> groups, string milestone)
     {
-        if (ReadOrder(current) is not { } order)
+        if (ReadOrder() is not { } order)
         {
-            ScenePatcherUi.PlainLabel(builder, "The order of milestones is unavailable.");
+            ScenePatcherUi.PlainLabel(builder, OrderUnavailable);
             return;
         }
         DrawNames("Requires", order.DirectlyRequires(milestone));
@@ -506,14 +503,14 @@ internal sealed class MilestonesPanel(
         }
     }
 
-    MilestoneOrder? ReadOrder(MilestoneEditing current)
+    internal MilestoneOrder? ReadOrder()
     {
         var change = session.ChangeStamp();
         if (readOrder is { } kept && kept.Change == change)
             return kept.Order;
         try
         {
-            var order = current.ReadOrder();
+            var order = attachment()?.Session.Milestones.ReadOrder();
             readOrder = (change, order);
             return order;
         }
@@ -618,7 +615,7 @@ internal sealed class MilestonesPanel(
             ),
             link => SetLink(item, link)
         );
-        return linked.Milestone != null || item.State == null ? linked : new(group?.Id, linked.Tracks);
+        return item.State != null && group is { Kind: not null, Id: { } listed } ? new(listed, linked.Tracks) : linked;
     }
 
     static MilestoneLinkPanel.PresentLink? PresentLink(MilestoneEditing current, MilestoneObject item) =>

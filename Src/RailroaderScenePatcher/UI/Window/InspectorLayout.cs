@@ -216,11 +216,13 @@ internal sealed class InspectorLayout(
         padDragMessage = null;
     }
 
-    internal MilestoneLinkPanel.ShownLink ShownLink { get; private set; }
+    MilestoneLinkPanel.ShownLink shownLink;
+
+    internal MilestoneLinkPanel.ShownLink ShownLink => builtMilestones == milestonesPanel.Open ? shownLink : default;
 
     internal void DrawWindow(UIPanelBuilder builder)
     {
-        ShownLink = default;
+        shownLink = default;
         leftBandSection = null;
         inspectorSection = null;
         rowsDueFrame = -1;
@@ -515,7 +517,7 @@ internal sealed class InspectorLayout(
 
     void DrawInspector(UIPanelBuilder builder)
     {
-        ShownLink = default;
+        shownLink = default;
         builder.ConfigureLayout(4f);
         act.RefreshSeveralModifications();
         Fresh();
@@ -528,7 +530,7 @@ internal sealed class InspectorLayout(
         }
         if (milestonesPanel.Open && !filePanel.Locked)
         {
-            ShownLink = milestonesPanel.Draw(builder);
+            shownLink = milestonesPanel.Draw(builder);
             DrawFooter(builder);
             return;
         }
@@ -1768,7 +1770,7 @@ internal sealed class InspectorLayout(
     internal void DrawMilestoneLink(UIPanelBuilder builder, SceneObservation selected)
     {
         if (Unavailable(EditKind.MilestoneLink) == null)
-            ShownLink = milestoneLinkPanel.Draw(builder, selected, ChoiceBlock ?? Save.EditBlock, CoveragePickBlock);
+            shownLink = milestoneLinkPanel.Draw(builder, selected, ChoiceBlock ?? Save.EditBlock, CoveragePickBlock);
     }
 
     void DrawPadLength(UIPanelBuilder builder)
@@ -2001,31 +2003,18 @@ internal sealed class InspectorLayout(
         ScenePatcherUi.Section(builder, "Starting cars");
         var wreckBlock = Unavailable(EditKind.Wreck) ?? block;
         var identity = selected.Identity;
-        var wreckRow = builder
-            .HStack(row =>
-            {
-                row.AddToggle(
-                    () => act.Wreck() == true,
-                    value =>
-                        act.Edit(
-                            PatcherBehaviour.WreckPlace,
-                            StarterPlacements.WreckAction(value),
-                            SessionEdits.SetStarterWreck(identity, value)
-                        ),
-                    wreckBlock == null
-                );
-                row.AddLabel("Start derailed");
-            })
-            .Height(ScenePatcherUi.RowHeight);
-        if (wreckBlock != null)
-            foreach (var text in wreckRow.GetComponentsInChildren<TMP_Text>(true))
-                text.alpha = InactiveStyle.Alpha;
-        wreckRow.Tooltip(
+        ScenePatcherUi.Toggle(
+            builder,
             "Start derailed",
-            EditReasons.Tooltip(
-                "Start this car cut derailed. To remove the mod's value, choose the setting the car cut has without this mod.",
-                wreckBlock
-            )
+            "Start this car cut derailed. To remove the mod's value, choose the setting the car cut has without this mod.",
+            wreckBlock,
+            () => act.Wreck() == true,
+            value =>
+                act.Edit(
+                    PatcherBehaviour.WreckPlace,
+                    StarterPlacements.WreckAction(value),
+                    SessionEdits.SetStarterWreck(identity, value)
+                )
         );
         DrawMilestoneLink(builder, selected);
         DrawUsedBy(builder, selected);

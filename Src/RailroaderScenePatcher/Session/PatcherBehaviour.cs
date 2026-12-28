@@ -156,8 +156,9 @@ internal sealed class PatcherBehaviour : MonoBehaviour, IDisposable
         trackPointOf,
         cutOf,
         wreckOf;
-    bool queuedCompared,
-        allMilestonesCompleted = true;
+    bool queuedCompared;
+    ViewReset viewReset = ViewReset.AllCompleted;
+    string? steppedLink;
     bool? wreck;
     double[]? trackPoint;
     string? trackPointMissing;
@@ -185,7 +186,7 @@ internal sealed class PatcherBehaviour : MonoBehaviour, IDisposable
     readonly InventoryPresentationState inventoryPresentation = new InventoryPresentationState();
     readonly EditFeedback feedback = new EditFeedback();
     readonly MilestoneSteps steps = new MilestoneSteps();
-    readonly MilestoneView milestoneView = new MilestoneView();
+    MilestoneView milestoneView = new MilestoneView();
     readonly LogOnce milestoneViewFailures = new LogOnce();
     readonly string[] placementFields = { "", "", "", "", "", "" };
     readonly string[] binding = { "", "a", "" };
@@ -314,8 +315,10 @@ internal sealed class PatcherBehaviour : MonoBehaviour, IDisposable
             (
                 Read: steps.Read,
                 Show: ShowStep,
-                AllCompleted: () => allMilestonesCompleted,
+                ViewReset: () => viewReset,
                 ResetAll: ResetMilestones,
+                GameOrder: () => milestoneView.GameOrder,
+                SetGameOrder: SetGameOrder,
                 ChoiceBlock: () => Inspector.ChoiceBlock
             )
         );
@@ -1488,8 +1491,9 @@ internal sealed class PatcherBehaviour : MonoBehaviour, IDisposable
         parts?.Duplicate.Detach();
         parts?.Milestones.Reset();
         steps.Leave();
-        milestoneView.ResetAll();
-        allMilestonesCompleted = true;
+        milestoneView = new MilestoneView();
+        viewReset = ViewReset.AllCompleted;
+        steppedLink = null;
         milestoneRereadFrame = 0;
         presentation?.SetFileLock(FilePanelState.Kind.None);
         parts?.Guided.Cancel();
@@ -1744,13 +1748,16 @@ internal sealed class PatcherBehaviour : MonoBehaviour, IDisposable
         var open = presentation is { IsOpen: true };
         var listed = open && Outliner.ShowsMilestones;
         var milestone = open ? Inspector.ShownLink.Milestone : null;
-        var viewing = listed || milestone != null;
+        if (listed || milestone != steppedLink)
+            steppedLink = null;
+        var viewing = listed || steppedLink != null;
+        var follows = listed && milestone != null && milestoneView.Select(milestone);
         try
         {
-            if (viewing != steps.Viewing && (viewing ? ShowMilestones(milestoneView.Milestones) : steps.Leave()))
+            if ((follows || viewing != steps.Viewing) && (viewing ? ShowMilestones() : steps.Leave()))
                 MilestoneStepped();
             else if (listed)
-                allMilestonesCompleted = !steps.Milestones.NotCompleted().Any();
+                ReadViewReset();
         }
         catch (Exception e)
         {
@@ -1764,13 +1771,15 @@ internal sealed class PatcherBehaviour : MonoBehaviour, IDisposable
             presentation?.RequestRefresh();
     }
 
-    bool ShowMilestones(IEnumerable<string> milestones) =>
-        steps.Show(milestones.Select(milestone => (milestone, milestoneView.At(milestone))));
+    bool ShowMilestones(params IEnumerable<string> changed) =>
+        steps.Show(milestoneView.Shown(Milestones.ReadOrder(), steps.Milestones.Viewed.Keys.Concat(changed)));
 
     void ShowStep(string milestone, ShownMoment moment)
     {
+        steppedLink = milestone;
+        milestoneView.Select(milestone);
         milestoneView.Set(milestone, moment);
-        ShowStepped(milestoneView.Milestones.Append(milestone));
+        ShowStepped(milestone);
     }
 
     void ResetMilestones()
@@ -1779,11 +1788,17 @@ internal sealed class PatcherBehaviour : MonoBehaviour, IDisposable
         ShowStepped(steps.Milestones.NotCompleted());
     }
 
-    void ShowStepped(IEnumerable<string> milestones)
+    void SetGameOrder(bool on)
+    {
+        milestoneView.GameOrder = on;
+        ShowStepped();
+    }
+
+    void ShowStepped(params IEnumerable<string> changed)
     {
         try
         {
-            ShowMilestones(milestones);
+            ShowMilestones(changed);
         }
         finally
         {
@@ -1797,8 +1812,11 @@ internal sealed class PatcherBehaviour : MonoBehaviour, IDisposable
         CancelSteppedRefresh();
         inventory?.CancelFreshnessCheck();
         milestoneRereadFrame = Time.frameCount + 2;
-        allMilestonesCompleted = !steps.Milestones.NotCompleted().Any();
+        ReadViewReset();
     }
+
+    void ReadViewReset() =>
+        viewReset = milestoneView.ResetOf(Milestones.ReadOrder(), steps.Milestones.NotCompleted().ToArray());
 
     void LateUpdate()
     {
@@ -2480,7 +2498,7 @@ internal sealed class PatcherBehaviour : MonoBehaviour, IDisposable
             attachment?.Session.ObservedVersion,
             FilePanel.ImportSnapshot(),
             Milestones.Snapshot(),
-            allMilestonesCompleted,
+            viewReset,
             attachment?.Session.ModificationCount,
             attachment?.Session.HasPendingEmptyFileCleanup,
             attachment?.Session.CanOfferEmptyFileCleanup,

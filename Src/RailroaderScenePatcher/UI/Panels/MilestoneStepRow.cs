@@ -15,8 +15,10 @@ internal sealed class MilestoneStepRow(
     (
         Func<string, (IReadOnlyList<ShownMoment> Moments, int Shown)> Read,
         Action<string, ShownMoment> Show,
-        Func<bool> AllCompleted,
+        Func<ViewReset> ViewReset,
         Action ResetAll,
+        Func<bool> GameOrder,
+        Action<bool> SetGameOrder,
         Func<string?> ChoiceBlock
     ) steps
 )
@@ -81,21 +83,37 @@ internal sealed class MilestoneStepRow(
         });
     }
 
-    internal void DrawResetAll(UIPanelBuilder builder)
+    internal void DrawView(UIPanelBuilder builder, string? orderBlock)
     {
-        ui.ActionRow(
-            builder,
-            new[]
-            {
+        var block = steps.ChoiceBlock();
+        ScenePatcherUi.HRow(builder, row =>
+        {
+            ScenePatcherUi
+                .Toggle(
+                    row,
+                    "Game order",
+                    "Show what the selected milestone requires as completed, and hide what comes after it.",
+                    block ?? orderBlock,
+                    steps.GameOrder,
+                    on => ui.LivePresentation.Action(() => Show(() => steps.SetGameOrder(on)))()
+                )
+                .EqualFlexibleWidth(0);
+            ui.ActButton(
+                row,
                 ScenePatcherUi.Slot(
                     "Reset all views",
                     "Show all milestones as completed again.",
-                    steps.AllCompleted() ? "All milestones already show as completed." : null,
+                    steps.ViewReset() switch
+                    {
+                        ViewReset.AllCompleted => "All milestones already show as completed.",
+                        ViewReset.NothingSet => "You haven't changed the moment of any milestone.",
+                        _ => null,
+                    },
                     () => Show(steps.ResetAll)
                 ),
-            },
-            steps.ChoiceBlock()
-        );
+                block
+            );
+        });
         ScenePatcherUi.Line(
             builder,
             "<style=Footnote>These change only the view. Nothing is saved.</style>",

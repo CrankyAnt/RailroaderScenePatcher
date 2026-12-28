@@ -428,6 +428,29 @@ internal sealed class ScenePatcherUi
     internal static RectTransform WrappedLine(UIPanelBuilder builder, string markup) =>
         builder.AddLabel(markup).TextWrap(TextOverflowModes.Overflow, TextWrappingModes.Normal);
 
+    internal static RectTransform Toggle(
+        UIPanelBuilder builder,
+        string label,
+        string tip,
+        string? block,
+        Func<bool> read,
+        Action<bool> set
+    )
+    {
+        var toggle = builder
+            .HStack(row =>
+            {
+                row.AddToggle(read, set, block == null);
+                row.AddLabel(label);
+            })
+            .Height(RowHeight);
+        if (block != null)
+            foreach (var text in toggle.GetComponentsInChildren<TMP_Text>(true))
+                text.alpha = InactiveStyle.Alpha;
+        toggle.Tooltip(label, EditReasons.Tooltip(tip, block));
+        return toggle;
+    }
+
     internal static RectTransform HRow(
         UIPanelBuilder builder,
         Action<UIPanelBuilder> build,
