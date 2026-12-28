@@ -114,11 +114,10 @@ internal sealed class MilestoneSteps
         );
     }
 
-    bool Shows(Milestone milestone, ShownMoment moment)
-    {
-        var (moments, shown) = ReadMoments(milestone);
-        return shown >= 0 && moments[shown].Equals(moment);
-    }
+    bool Shows(Milestone milestone, ShownMoment moment) =>
+        Milestones.ProgressOf(milestone.Identifier) == moment.Progress
+        && FeaturesAt(milestone, moment.Progress).All(pair => pair.Key.Unlocked == pair.Value)
+        && TrackAt(milestone, moment).All(segment => segment.Current == segment.Wanted);
 
     [MethodImpl(MethodImplOptions.NoInlining)]
     bool ShowMoments(IEnumerable<(string Milestone, ShownMoment Moment)> view)
@@ -144,7 +143,7 @@ internal sealed class MilestoneSteps
         return true;
     }
 
-    IEnumerable<(string, TrackConstructionState, TrackConstructionState)> TrackAt(
+    IEnumerable<(string Id, TrackConstructionState Current, TrackConstructionState Wanted)> TrackAt(
         Milestone milestone,
         ShownMoment moment
     )
