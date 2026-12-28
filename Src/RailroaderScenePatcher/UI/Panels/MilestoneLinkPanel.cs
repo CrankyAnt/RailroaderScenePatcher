@@ -254,8 +254,8 @@ internal sealed class MilestoneLinkPanel(
         var from = OfferOf(milestones, appears.Milestone);
         var until = disappears.Milestone == appears.Milestone ? from : OfferOf(milestones, disappears.Milestone);
         var pickBlock = blocks.Edit ?? blocks.Set ?? blocks.Pick;
-        DrawSection("Appears", "None (already present)", appears, from, null);
-        DrawSection("Disappears", "None (never)", disappears, until, appears.Milestone);
+        DrawSection("Appears", "appears", "None (already present)", appears, from, null);
+        DrawSection("Disappears", "disappears", "None (never)", disappears, until, appears.Milestone);
         var (start, end) = (MomentOf(appears, from), MomentOf(disappears, until));
         var unfinished = Unfinished(appears, from, start)
             ?? Unfinished(disappears, until, end)
@@ -314,9 +314,8 @@ internal sealed class MilestoneLinkPanel(
                 .ToArray()
         );
 
-        void DrawSection(string title, string none, MomentChoice choice, Offer offer, string? first)
+        void DrawSection(string title, string moves, string none, MomentChoice choice, Offer offer, string? first)
         {
-            var moves = title.ToLowerInvariant();
             ScenePatcherUi.Section(builder, title, divider: false);
             DrawMilestone(builder, milestones, moves, none, choice, first, blocks.Edit);
             if (choice.Milestone == null)
