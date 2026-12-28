@@ -97,7 +97,7 @@ internal sealed class MilestoneStepRow(
                 ScenePatcherUi.Slot(
                     "Reset all views",
                     "Show all milestones as completed again. With Game order on, later milestones stay hidden.",
-                    viewer.Reset switch
+                    viewer.ResetState switch
                     {
                         ViewReset.AllCompleted => "All milestones already show as completed.",
                         ViewReset.NothingSet => "You haven't changed the moment of any milestone.",

@@ -2427,7 +2427,7 @@ internal sealed class PatcherBehaviour : MonoBehaviour, IDisposable
             attachment?.Session.ObservedVersion,
             FilePanel.ImportSnapshot(),
             Milestones.Snapshot(),
-            Viewer.Reset,
+            Viewer.ResetState,
             attachment?.Session.ModificationCount,
             attachment?.Session.HasPendingEmptyFileCleanup,
             attachment?.Session.CanOfferEmptyFileCleanup,

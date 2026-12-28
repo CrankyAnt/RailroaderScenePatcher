@@ -756,7 +756,7 @@ internal sealed class MilestonesPanel(
         void Applied()
         {
             if (link != null)
-                editor.LinkSet(link);
+                editor.RememberMilestone(link);
             if (moves)
                 session.RevealRow();
         }

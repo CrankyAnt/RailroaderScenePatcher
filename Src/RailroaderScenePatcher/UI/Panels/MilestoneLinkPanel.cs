@@ -79,13 +79,13 @@ internal sealed class MilestoneLinkPanel(
     readonly MomentChoice appears = new(),
         disappears = new();
     MomentChoice? pickedFor;
-    string? lastSet;
+    string? lastMilestone;
 
     internal bool Picking { get; set; }
 
-    internal void LinkSet(MilestoneLink link) => lastSet = link.Milestone;
+    internal void RememberMilestone(MilestoneLink link) => lastMilestone = link.Milestone;
 
-    internal void Reset() => lastSet = null;
+    internal void Reset() => lastMilestone = null;
 
     internal bool TakePick(ConfirmedSelection? picked)
     {
@@ -195,7 +195,7 @@ internal sealed class MilestoneLinkPanel(
                         completed: applied =>
                         {
                             if (applied && chosen != null)
-                                LinkSet(chosen);
+                                RememberMilestone(chosen);
                         }
                     )
             );
@@ -264,8 +264,8 @@ internal sealed class MilestoneLinkPanel(
         var from = OfferOf(milestones, appears.Milestone);
         var until = disappears.Milestone == appears.Milestone ? from : OfferOf(milestones, disappears.Milestone);
         var pickBlock = blocks.Edit ?? blocks.Set ?? blocks.Pick;
-        DrawSection("Appears", "appears", "None (already present)", appears, from, lastSet);
-        DrawSection("Disappears", "disappears", "None (never)", disappears, until, appears.Milestone ?? lastSet);
+        DrawSection("Appears", "appears", "None (already present)", appears, from, lastMilestone);
+        DrawSection("Disappears", "disappears", "None (never)", disappears, until, appears.Milestone ?? lastMilestone);
         var (start, end) = (MomentOf(appears, from), MomentOf(disappears, until));
         var unfinished = Unfinished(appears, from, start)
             ?? Unfinished(disappears, until, end)

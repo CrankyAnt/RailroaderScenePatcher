@@ -13,9 +13,9 @@ internal sealed class MilestoneViewer(MilestoneSteps steps, Func<MilestoneOrder?
 {
     readonly LogOnce failures = new();
     MilestoneView view = new();
-    string? steppedLink;
+    string? steppedMilestone;
 
-    internal ViewReset Reset { get; private set; } = ViewReset.AllCompleted;
+    internal ViewReset ResetState { get; private set; } = ViewReset.AllCompleted;
 
     internal bool GameOrder => view.GameOrder;
 
@@ -23,16 +23,16 @@ internal sealed class MilestoneViewer(MilestoneSteps steps, Func<MilestoneOrder?
 
     internal void Follow(bool listed, string? milestone)
     {
-        if (listed || milestone != steppedLink)
-            steppedLink = null;
-        var viewing = listed || steppedLink != null;
+        if (listed || milestone != steppedMilestone)
+            steppedMilestone = null;
+        var viewing = listed || steppedMilestone != null;
         var follows = listed && milestone != null && view.Select(milestone);
         try
         {
             if ((follows || viewing != steps.Viewing) && (viewing ? ShowView() : steps.Leave()))
                 Stepped();
             else if (listed)
-                ReadReset();
+                ReadResetState();
         }
         catch (Exception e)
         {
@@ -46,7 +46,7 @@ internal sealed class MilestoneViewer(MilestoneSteps steps, Func<MilestoneOrder?
 
     internal void Show(string milestone, ShownMoment moment)
     {
-        steppedLink = milestone;
+        steppedMilestone = milestone;
         view.Select(milestone);
         view.Set(milestone, moment);
         Step(milestone);
@@ -68,8 +68,8 @@ internal sealed class MilestoneViewer(MilestoneSteps steps, Func<MilestoneOrder?
     {
         steps.Leave();
         view = new MilestoneView();
-        Reset = ViewReset.AllCompleted;
-        steppedLink = null;
+        ResetState = ViewReset.AllCompleted;
+        steppedMilestone = null;
     }
 
     void Step(params IEnumerable<string> changed)
@@ -89,8 +89,8 @@ internal sealed class MilestoneViewer(MilestoneSteps steps, Func<MilestoneOrder?
     void Stepped()
     {
         stepped();
-        ReadReset();
+        ReadResetState();
     }
 
-    void ReadReset() => Reset = view.ResetOf(order(), steps.Milestones.NotCompleted().ToArray());
+    void ReadResetState() => ResetState = view.ResetOf(order(), steps.Milestones.NotCompleted().ToArray());
 }
