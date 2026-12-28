@@ -9,6 +9,7 @@ using RailroaderScenePatcher.Core.Runtime;
 using RailroaderScenePatcher.Core.Scene;
 using RailroaderScenePatcher.Session;
 using RailroaderScenePatcher.UI.Window;
+using TMPro;
 using UI.Builder;
 
 namespace RailroaderScenePatcher.UI.Panels;
@@ -67,6 +68,11 @@ internal sealed class MilestoneLinkPanel(
             Segment,
             Phase;
         internal MomentKind? Kind;
+    }
+
+    sealed class MilestoneOption(string? id, string label) : TMP_Dropdown.OptionData(label)
+    {
+        internal string? Id { get; } = id;
     }
 
     readonly struct Offer(IReadOnlyList<LinkableSegment> segments, IReadOnlyList<MomentKind> kinds)
@@ -368,30 +374,31 @@ internal sealed class MilestoneLinkPanel(
     )
     {
         var listed = milestones.Listed();
-        var options = new List<(string? Id, string Label)> { (null, "No milestone") };
+        var options = new List<TMP_Dropdown.OptionData> { new MilestoneOption(null, "No milestone") };
         if (choice.Milestone is { } id && listed.All(milestone => milestone.Id != id))
-            options.Add((id, id + Missing));
+            options.Add(new MilestoneOption(id, id + Missing));
         AddMilestones(listed.Where(milestone => milestone.Id == first));
-        var headings = new List<int>();
         foreach (var section in listed.GroupBy(milestone => milestone.Kind))
         {
-            headings.Add(options.Count);
-            options.Add((null, MilestoneGroup.HeadingOf(section.Key)));
+            options.Add(new ListHeading(MilestoneGroup.HeadingOf(section.Key)));
             AddMilestones(section);
         }
         ui.Choice(
             builder,
             "Milestone",
             "The milestone that determines when the object " + moves + ".",
-            options.Select(option => option.Label),
-            options.FindIndex(option => option.Id == choice.Milestone),
+            options,
+            options.FindIndex(option => option is MilestoneOption milestone && milestone.Id == choice.Milestone),
             block,
-            index => MoveTo(milestones, choice, options[index].Id),
-            headings: headings
+            index =>
+            {
+                if (options[index] is MilestoneOption picked)
+                    MoveTo(milestones, choice, picked.Id);
+            }
         );
 
         void AddMilestones(IEnumerable<(string Id, string Name, MilestoneKind Kind)> added) =>
-            options.AddRange(added.Select(milestone => ((string?)milestone.Id, milestone.Name)));
+            options.AddRange(added.Select(milestone => new MilestoneOption(milestone.Id, milestone.Name)));
     }
 
     void DrawKind(UIPanelBuilder builder, string moves, MomentChoice choice, Offer offer, string? block)

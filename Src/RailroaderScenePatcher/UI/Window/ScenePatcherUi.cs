@@ -316,16 +316,28 @@ internal sealed class ScenePatcherUi
 
     internal RectTransform Dropdown(
         UIPanelBuilder builder,
-        List<string> labels,
+        IEnumerable<string> labels,
         int current,
         string title,
         string tip,
         string? block,
-        Action<int> choose,
-        IReadOnlyList<int>? headings = null
+        Action<int> choose
+    ) => Dropdown(builder, RowsOf(labels), current, title, tip, block, choose);
+
+    static List<TMP_Dropdown.OptionData> RowsOf(IEnumerable<string> labels) =>
+        labels.Select(label => new TMP_Dropdown.OptionData(label)).ToList();
+
+    RectTransform Dropdown(
+        UIPanelBuilder builder,
+        List<TMP_Dropdown.OptionData> rows,
+        int current,
+        string title,
+        string tip,
+        string? block,
+        Action<int> choose
     )
     {
-        var picker = builder.AddDropdown(labels, current, index =>
+        var picker = builder.AddDropdown(rows.Select(row => row.text).ToList(), current, index =>
         {
             if (index != current)
                 LivePresentation.Action(() => choose(index))();
@@ -340,12 +352,9 @@ internal sealed class ScenePatcherUi
         item.enableAutoSizing = false;
         item.fontSize = shown.fontSizeMin;
         item.overflowMode = shown.overflowMode;
-        if (headings != null)
-        {
-            foreach (var index in headings)
-                dropdown.options[index] = new ListHeading(labels[index]);
+        dropdown.options = rows;
+        if (rows.Any(row => row is ListHeading))
             dropdown.template.gameObject.AddComponent<ListHeadingRows>();
-        }
         dropdown.onValueChanged.AddListener(_ => dropdown.SetValueWithoutNotify(current));
         return picker;
     }
@@ -359,15 +368,26 @@ internal sealed class ScenePatcherUi
         string? block,
         Action<int> choose,
         UiAct? beside = null,
-        string? unchosen = null,
-        IReadOnlyList<int>? headings = null
+        string? unchosen = null
+    ) => Choice(builder, caption, tip, RowsOf(options), chosen, block, choose, beside, unchosen);
+
+    internal void Choice(
+        UIPanelBuilder builder,
+        string caption,
+        string tip,
+        List<TMP_Dropdown.OptionData> rows,
+        int chosen,
+        string? block,
+        Action<int> choose,
+        UiAct? beside = null,
+        string? unchosen = null
     ) =>
         HRow(
             builder,
             row =>
             {
                 FieldLabel(row, caption).Width(ChoiceCaptionWidth);
-                var picker = Dropdown(row, options.ToList(), chosen, caption, tip, block, choose, headings)
+                var picker = Dropdown(row, rows, chosen, caption, tip, block, choose)
                     .Height(ChoiceHeight)
                     .EqualFlexibleWidth(0);
                 if (chosen < 0)
