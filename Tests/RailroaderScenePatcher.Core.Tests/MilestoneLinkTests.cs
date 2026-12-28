@@ -591,32 +591,29 @@ static class MilestoneLinkTests
             Assert(
                 offered.Count == moments.Length
                     && offered.Zip(moments, (moment, json) => Sets(session, moment, json)).All(same => same),
-                "The moments of a segment: " + String.Join(", ", offered.Select(moment => moment.Label))
+                "The moments of a segment: " + String.Join(", ", offered.Select(moment => moment.Phase))
             );
         }
         Assert(session.Milestones.LinkableSegment("gone") == null, "A missing segment offers nothing");
         scene.TrackMilestones["S1"] = new TrackMilestone("C1", "M", true);
-        var segment = session.Milestones.LinkableSegment("S1");
+        scene.TrackMilestones["S2"] = new TrackMilestone("C2", "N", true);
         foreach (
-            var (kind, track, moments) in new[]
+            var (kind, milestone, offered) in new[]
             {
                 (
                     MilestoneKind.Construction,
-                    segment,
-                    new[] { Starts, Wood, Ties, Rails, Starts.Replace("started", "completed") }
+                    "C1",
+                    new[] { MomentKind.Started, MomentKind.BuildPhase, MomentKind.Completed }
                 ),
-                (MilestoneKind.Delivery, null, new[] { Starts, Starts.Replace("started", "completed") }),
-                (MilestoneKind.Activation, null, new[] { Starts.Replace("started", "completed") }),
+                (MilestoneKind.Construction, "C2", new[] { MomentKind.Started, MomentKind.Completed }),
+                (MilestoneKind.Delivery, "M1", new[] { MomentKind.Started, MomentKind.Completed }),
+                (MilestoneKind.Activation, "A1", new[] { MomentKind.Completed }),
             }
         )
-        {
-            var offered = MilestoneEditing.MomentsOf("C1", kind, track);
             Assert(
-                offered.Count == moments.Length
-                    && offered.Zip(moments, (moment, json) => Sets(session, moment, json)).All(same => same),
-                "The moments of a milestone: " + kind
+                MilestoneEditing.MomentsOf(kind, session.Milestones.SegmentsOf(milestone)).SequenceEqual(offered),
+                "The moments of a milestone: " + kind + " " + milestone
             );
-        }
     }
 
     static bool Sets(PatchEditingSession session, MilestoneMoment moment, string json) =>
@@ -925,7 +922,9 @@ static class MilestoneLinkTests
                 ("Adding a moment to", null, Wood, WoodUntilDelivered),
                 ("Changing both moments of", null, WoodUntilDelivered, ReplacementUntilWood),
                 ("Keeping only the moment to disappear of", null, ReplacementUntilWood, UntilWood),
+                ("Adding both moments of", null, null, WoodUntilDelivered),
                 ("Removing", null, Wood, null),
+                ("Removing both moments of", null, WoodUntilDelivered, null),
                 ("Adding over another mod", Ties, null, Wood),
                 ("Removing over another mod", Ties, Wood, null),
                 ("Returning to the link of another mod", Wood, Ties, Wood),
@@ -1312,6 +1311,12 @@ static class MilestoneLinkTests
                 (Natives(("n", Replacement)), "", "n", new[] { "M1" }),
                 (Natives(("kept", Wood)), "", "kept", new[] { "C1", "M1" }),
                 (Natives(("n", UntilWood)), "", "n", new[] { "C1" }),
+                (Natives(("n", WoodUntilTies)), "", "n", new[] { "C1" }),
+                (Natives(("n", WoodUntilDelivered)), "", "n", new[] { "C1", "M1" }),
+                (Natives(("kept", WoodUntilDelivered)), "", "kept", new[] { "C1", "M1" }),
+                (Natives(("n", WoodUntilDelivered.Replace("M1", "M2"))), "", "n", new[] { "C1" }),
+                (Natives(("n", WoodUntilDelivered.Replace("C1", "C2"))), "", "n", new[] { "M1" }),
+                ("", Item("a", WoodUntilDelivered), null, new[] { "C1", "M1" }),
                 (Natives(("n", Wood.Replace("S1", "gone"))), "", "n", new[] { "C1" }),
                 (Natives(("n", Delivered.Replace("M1", "M2"))), "", "n", new string?[] { null }),
                 (Removed, "", "old", new[] { "M1" }),
@@ -1331,12 +1336,13 @@ static class MilestoneLinkTests
             var groups = Groups(new LayeredMap(scene, null, DocWith(items, natives)));
             Assert(
                 groups
-                    .Where(group =>
-                        group.Objects.Any(found =>
-                            found.Native == name && (name != null || TargetIdentity.SameObject(found.Target, P))
-                        )
+                    .SelectMany(group =>
+                        group
+                            .Objects.Where(found =>
+                                found.Native == name && (name != null || TargetIdentity.SameObject(found.Target, P))
+                            )
+                            .Select(_ => group.Id)
                     )
-                    .Select(group => group.Id)
                     .SequenceEqual(expected),
                 natives + items + ": " + String.Join(", ", groups.Select(group => group.Name))
             );

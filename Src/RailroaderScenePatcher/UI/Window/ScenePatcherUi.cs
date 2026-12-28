@@ -310,17 +310,32 @@ internal sealed class ScenePatcherUi
         IEnumerable<string> options,
         int chosen,
         string? block,
-        Action<int> choose
+        Action<int> choose,
+        UiAct? beside = null
     )
     {
         var unchosen = chosen < 0 ? new[] { "None selected" } : Array.Empty<string>();
         FieldLabel(builder, caption);
-        Dropdown(builder, unchosen.Concat(options).ToList(), Math.Max(chosen, 0), caption, null, block, index =>
-            {
-                if (index >= unchosen.Length)
-                    choose(index - unchosen.Length);
-            })
-            .Height(ChoiceHeight);
+        if (beside is not { } act)
+            Picker(builder);
+        else
+            HRow(
+                builder,
+                row =>
+                {
+                    Picker(row).EqualFlexibleWidth(0);
+                    ActButton(row, act);
+                },
+                ChoiceHeight
+            );
+
+        RectTransform Picker(UIPanelBuilder host) =>
+            Dropdown(host, unchosen.Concat(options).ToList(), Math.Max(chosen, 0), caption, null, block, index =>
+                {
+                    if (index >= unchosen.Length)
+                        choose(index - unchosen.Length);
+                })
+                .Height(ChoiceHeight);
     }
 
     internal static void PlainLabel(UIPanelBuilder builder, string value) => builder.AddLabel(Literal(value));

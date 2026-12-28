@@ -1789,7 +1789,7 @@ internal sealed class WorldSelectionOverlay(
         IReadOnlyList<SpatialCandidate>? ends = null,
         CoverageRoutes? routes = null,
         bool quietBound = false,
-        (SpatialCandidate Mark, bool Linked)? link = null,
+        IReadOnlyList<(SpatialCandidate? Mark, bool Linked)>? links = null,
         bool highlightCandidates = false
     )
     {
@@ -2025,13 +2025,17 @@ internal sealed class WorldSelectionOverlay(
                         end.Choice.Label
                     );
             Relation(marks, confirmed, "Confirmed choice: ", pass, origin, pointer);
-            if (link is { Linked: true } set)
-                Relation(marks, set.Mark, "Linked: ", pass, origin, pointer);
+            void Links(bool linked, string label)
+            {
+                foreach (var link in links ?? Array.Empty<(SpatialCandidate? Mark, bool Linked)>())
+                    if (link.Linked == linked)
+                        Relation(marks, link.Mark, label, pass, origin, pointer);
+            }
+            Links(linked: true, "Linked: ");
             var showsCurrent = SelectionOffers.ShowsCurrentRelations(confirmed != null);
             if (showsCurrent)
                 Relation(marks, followed, "Follows: ", pass, origin, pointer);
-            if (link is { Linked: false } unset)
-                Relation(marks, unset.Mark, "Selected: ", pass, origin, pointer);
+            Links(linked: false, "Selected: ");
             if (showsCurrent && bound != null)
                 foreach (var relation in bound)
                     Relation(marks, relation, "Bound: ", pass, origin, pointer, quietBound);

@@ -10,7 +10,6 @@ using RailroaderScenePatcher.Core.Scene;
 using RailroaderScenePatcher.Session;
 using RailroaderScenePatcher.UI.Window;
 using UI.Builder;
-using UnityEngine.UI;
 
 namespace RailroaderScenePatcher.UI.Panels;
 
@@ -25,7 +24,7 @@ internal sealed class MilestoneLinkPanel(
 {
     internal const string SetLink = "Set link",
         ClearLink = "Clear milestone link";
-    const string SelectMilestone = "Select a milestone first.";
+    const string Missing = " · missing";
     static readonly FeedbackPlace LinkPlace = new("Milestone link");
 
     internal readonly struct PresentLink(MilestoneLink link, string? problem, bool own)
@@ -35,23 +34,43 @@ internal sealed class MilestoneLinkPanel(
         internal bool Own { get; } = own;
     }
 
-    internal readonly struct LinkSubject(object key, TargetIdentity? target, bool unlocked = false)
+    internal readonly struct LinkSubject(
+        object key,
+        TargetIdentity? target,
+        string? listedUnder = null,
+        bool unlocked = false
+    )
     {
         internal object Key { get; } = key;
         internal TargetIdentity? Target { get; } = target;
+        internal string? ListedUnder { get; } = listedUnder;
         internal bool Unlocked { get; } = unlocked;
     }
 
-    internal readonly struct ShownLink(string? milestone, (string Segment, bool Linked)? track = null)
+    internal readonly struct ShownLink(string? milestone, IReadOnlyList<(string Segment, bool Linked)>? tracks = null)
     {
         internal string? Milestone { get; } = milestone;
-        internal (string Segment, bool Linked)? Track { get; } = track;
+        internal IReadOnlyList<(string Segment, bool Linked)> Tracks => tracks ?? Array.Empty<(string, bool)>();
+    }
+
+    sealed class MomentChoice
+    {
+        internal string? Milestone,
+            Segment,
+            Phase;
+        internal MomentKind? Kind;
+    }
+
+    readonly struct Offer(IReadOnlyList<LinkableSegment> segments, IReadOnlyList<MomentKind> kinds)
+    {
+        internal IReadOnlyList<LinkableSegment> Segments { get; } = segments;
+        internal IReadOnlyList<MomentKind> Kinds { get; } = kinds;
     }
 
     (object Key, MilestoneLink? Present, IReadOnlyList<string> Followed)? started;
-    string? milestone,
-        segment;
-    MilestoneMoment? moment;
+    readonly MomentChoice appears = new(),
+        disappears = new();
+    MomentChoice? pickedFor;
 
     internal bool Picking { get; set; }
 
@@ -60,15 +79,9 @@ internal sealed class MilestoneLinkPanel(
         if (!Picking)
             return false;
         Picking = false;
-        if (picked?.Identity.Identifier is { } id)
-            segment = id;
+        if (picked?.Identity.Identifier is { } id && pickedFor is { } choice)
+            choice.Segment = id;
         return true;
-    }
-
-    void Choose(MilestoneEditing milestones, string id)
-    {
-        milestone = milestones.MilestoneIdOf(id);
-        segment = milestone == null || milestones.LinkableSegment(id) is { Moments.Count: > 0 } ? id : null;
     }
 
     void Start(MilestoneEditing milestones, LinkSubject subject, MilestoneLink? present, IReadOnlyList<string> followed)
@@ -82,11 +95,51 @@ internal sealed class MilestoneLinkPanel(
             return;
         pick.Cancel();
         started = (subject.Key, present, followed);
-        moment = present?.Appears;
-        segment = moment?.Segment;
-        milestone = present?.Milestone;
-        if (present == null && followed.Count == 1)
-            Choose(milestones, followed[0]);
+        var followedMilestones = followed.Select(milestones.MilestoneIdOf).OfType<string>().Distinct().ToArray();
+        var milestone = present?.Milestone ?? (followedMilestones.Length == 1 ? followedMilestones[0] : null);
+        Load(appears, present?.Appears);
+        Load(disappears, present?.Disappears);
+
+        void Load(MomentChoice choice, MilestoneMoment? moment)
+        {
+            choice.Kind = moment?.Kind;
+            choice.Milestone = moment?.Milestone ?? milestone;
+            choice.Segment = moment?.Segment ?? OnlySegment(milestones.SegmentsOf(choice.Milestone));
+            choice.Phase = moment?.Phase;
+        }
+    }
+
+    string? OnlySegment(IReadOnlyList<LinkableSegment> segments)
+    {
+        var followed = segments.Where(option => IsFollowed(option.Id)).ToArray();
+        var options = followed.Length == 0 ? segments : followed;
+        return options.Count == 1 ? options[0].Id : null;
+    }
+
+    bool IsFollowed(string segment) => started?.Followed.Contains(segment) == true;
+
+    void MoveTo(MilestoneEditing milestones, MomentChoice choice, string? milestone)
+    {
+        if (choice.Milestone == milestone)
+            return;
+        var offer = OfferOf(milestones, milestone);
+        choice.Milestone = milestone;
+        choice.Segment = OnlySegment(offer.Segments);
+        if (choice.Kind is { } kind && !offer.Kinds.Contains(kind))
+            choice.Kind = MomentKind.Completed;
+    }
+
+    static Offer OfferOf(MilestoneEditing milestones, string? milestone)
+    {
+        var segments = milestones.SegmentsOf(milestone);
+        return new Offer(
+            segments,
+            milestones
+                .Listed()
+                .Where(option => option.Id == milestone)
+                .SelectMany(option => MilestoneEditing.MomentsOf(option.Kind, segments))
+                .ToArray()
+        );
     }
 
     IReadOnlyList<string> FollowedSegments(TargetIdentity? target)
@@ -187,59 +240,35 @@ internal sealed class MilestoneLinkPanel(
                         )
                 )
             );
-        var listed = milestones.Listed();
-        if (listed.All(option => option.Id != milestone))
-            milestone = null;
-        DrawMilestone(builder, milestones, listed, blocks.Edit);
-        var segments = milestone == null ? null : milestones.SegmentsOf(milestone);
-        DrawSegment(
-            builder,
-            milestones,
-            segments,
-            segments == null ? SelectMilestone : "This milestone has no track segments to select.",
-            followed,
-            blocks.Edit
-        );
-        ui.ActionRow(
-            builder,
-            new[]
-            {
-                segments is not { Count: > 0 }
-                    ? default
-                    : ScenePatcherUi.Slot(
-                        "Track",
-                        "Select a highlighted track segment in the world and click Confirm.",
-                        blocks.Edit ?? blocks.Set ?? blocks.Pick,
-                        () => pick.Begin(new HashSet<string>(segments.Select(option => option.Id))),
-                        "Select a track segment"
-                    ),
-            },
-            null
-        );
-        var appears = DrawMoment(builder, milestones, listed, blocks.Edit);
-        var chosen =
-            appears == null
-                ? null
-                : new MilestoneLink(
-                    appears,
-                    present?.Link.Disappears,
-                    present is { Problem: null } kept && MilestoneMoment.Same(appears, kept.Link.Appears)
-                        ? kept.Link.Replaces
-                        : null
-                );
+        DrawMilestone(builder, milestones, appears, blocks.Edit, id =>
+        {
+            if (appears.Kind == null || disappears.Kind == null)
+                MoveTo(milestones, disappears, id);
+            MoveTo(milestones, appears, id);
+        });
+        var from = OfferOf(milestones, appears.Milestone);
+        var until = disappears.Milestone == appears.Milestone ? from : OfferOf(milestones, disappears.Milestone);
+        var pickBlock = blocks.Edit ?? blocks.Set ?? blocks.Pick;
+        DrawKind(builder, milestones, "Appears", "Already present", appears, from, blocks.Edit);
+        DrawConstruction(builder, milestones, appears, from.Segments, blocks.Edit, pickBlock);
+        DrawKind(builder, milestones, "Disappears", "Never", disappears, until, blocks.Edit);
+        if (appears.Kind != null && disappears.Kind != null)
+            DrawMilestone(builder, milestones, disappears, blocks.Edit, id => MoveTo(milestones, disappears, id));
+        DrawConstruction(builder, milestones, disappears, until.Segments, blocks.Edit, pickBlock);
+        var chosen = Chosen(milestones, MomentOf(appears, from), MomentOf(disappears, until), present?.Link);
         ui.ActionRow(
             builder,
             new[]
             {
                 ScenePatcherUi.Slot(
                     SetLink,
-                    "Show the object from the selected moment on. The object stays in place.",
+                    "Set when the object appears and disappears. The object stays in place.",
                     blocks.Edit
                         ?? blocks.Set
                         ?? (
-                            chosen == null ? "Select a milestone and a moment first."
+                            chosen == null ? "Select when the object appears or disappears."
                             : MilestoneLink.Same(chosen, present?.Link) ? "The object already has this milestone link."
-                            : null
+                            : milestones.RefusalOf(chosen)
                         ),
                     () => submit(chosen),
                     SupportedEdits.NameOf(EditKind.MilestoneLink)
@@ -255,112 +284,169 @@ internal sealed class MilestoneLinkPanel(
             },
             null
         );
-        return new ShownLink(milestone, segment is { } shown ? (shown, present?.Link.Appears?.Segment == shown) : null);
+        var (shown, offer) =
+            disappears.Kind != null && disappears.Milestone == subject.ListedUnder
+                ? (disappears, until)
+                : (appears, from);
+        return new ShownLink(
+            offer.Kinds.Count != 0 ? shown.Milestone : null,
+            new[] { (Choice: appears, present?.Link.Appears), (Choice: disappears, present?.Link.Disappears) }
+                .Where(track => track.Choice is { Kind: MomentKind.BuildPhase, Segment: not null })
+                .GroupBy(
+                    track => track.Choice.Segment ?? "",
+                    (id, tracks) => (id, tracks.Any(track => track.Item2?.Segment == id))
+                )
+                .ToArray()
+        );
+    }
+
+    MilestoneLink? Chosen(
+        MilestoneEditing milestones,
+        MilestoneMoment? from,
+        MilestoneMoment? until,
+        MilestoneLink? present
+    )
+    {
+        if (from == null && until == null || Unfinished(appears, from) || Unfinished(disappears, until))
+            return null;
+        return new MilestoneLink(
+            from,
+            until,
+            present != null && MilestoneMoment.Same(from, present.Appears) ? milestones.ReplacedBy(present) : null
+        );
+
+        static bool Unfinished(MomentChoice choice, MilestoneMoment? moment) => choice.Kind != null && moment == null;
+    }
+
+    static MilestoneMoment? MomentOf(MomentChoice choice, Offer offer)
+    {
+        if (choice is not { Milestone: { } id, Kind: { } kind } || !offer.Kinds.Contains(kind))
+            return null;
+        return kind switch
+        {
+            MomentKind.Started => MilestoneMoment.Started(id),
+            MomentKind.BuildPhase => offer
+                .Segments.Where(option => option.Id == choice.Segment)
+                .SelectMany(option => option.Moments)
+                .FirstOrDefault(moment => moment.Phase == choice.Phase),
+            _ => MilestoneMoment.Completed(id),
+        };
     }
 
     void DrawMilestone(
         UIPanelBuilder builder,
         MilestoneEditing milestones,
-        IReadOnlyList<(string Id, string Name, MilestoneKind Kind)> listed,
+        MomentChoice choice,
+        string? block,
+        Action<string> choose
+    )
+    {
+        var options = milestones
+            .Listed()
+            .Select(option => (option.Id, Label: MilestoneGroup.LabelOf(option.Kind, option.Name)))
+            .ToList();
+        if (choice.Milestone is { } id && options.All(option => option.Id != id))
+            options.Insert(0, (id, id + Missing));
+        ui.Choice(
+            builder,
+            "Milestone",
+            options.Select(option => option.Label),
+            options.FindIndex(option => option.Id == choice.Milestone),
+            block,
+            index => choose(options[index].Id)
+        );
+    }
+
+    void DrawKind(
+        UIPanelBuilder builder,
+        MilestoneEditing milestones,
+        string caption,
+        string unused,
+        MomentChoice choice,
+        Offer offer,
         string? block
     )
     {
-        var ids = listed.Select(option => option.Id).ToList();
-        Choice(
+        var options = offer.Kinds.Select(kind => (MomentKind?)kind).Prepend(null).ToList();
+        if (!options.Contains(choice.Kind))
+            options.Add(choice.Kind);
+        ui.Choice(
             builder,
-            "Milestone",
-            "This map has no milestones.",
-            listed.Select(option => MilestoneGroup.LabelOf(option.Kind, option.Name)).ToArray(),
-            ids.IndexOf(milestone ?? ""),
-            block,
+            caption,
+            options.Select(kind =>
+                kind switch
+                {
+                    MomentKind.Started => "When the milestone starts",
+                    MomentKind.BuildPhase => "During construction",
+                    MomentKind.Completed => "When the milestone is completed",
+                    _ => unused,
+                }
+            ),
+            options.IndexOf(choice.Kind),
+            block ?? (choice.Milestone == null ? "Select a milestone first." : null),
             index =>
             {
-                milestone = ids[index];
-                var segments = milestones.SegmentsOf(ids[index]);
-                segment = segments.Count == 1 ? segments[0].Id : null;
+                choice.Kind = options[index];
+                if (disappears.Kind == null)
+                    MoveTo(milestones, disappears, appears.Milestone);
+                else if (appears.Kind == null)
+                    MoveTo(milestones, appears, disappears.Milestone);
             }
         );
     }
 
-    void DrawSegment(
+    void DrawConstruction(
         UIPanelBuilder builder,
         MilestoneEditing milestones,
-        IReadOnlyList<LinkableSegment>? segments,
-        string emptyReason,
-        IReadOnlyList<string> followed,
-        string? block
+        MomentChoice choice,
+        IReadOnlyList<LinkableSegment> segments,
+        string? block,
+        string? pickBlock
     )
     {
-        var options = (
-            segments == null
-                ? followed
-                    .Select(milestones.LinkableSegment)
-                    .OfType<LinkableSegment>()
-                    .Select(option => (option.Id, option.Label))
-                : segments
-                    .OrderBy(option => !followed.Contains(option.Id))
-                    .Select(option =>
-                        (option.Id, Label: option.Name + (followed.Contains(option.Id) ? " · followed track" : ""))
-                    )
-        ).ToList();
-        if (segment != null && options.All(option => option.Id != segment))
-            options.Insert(0, (segment, milestones.LinkableSegment(segment)?.Label ?? segment + " · missing"));
-        Choice(
+        if (choice.Kind != MomentKind.BuildPhase)
+            return;
+        var options = segments
+            .OrderBy(option => !IsFollowed(option.Id))
+            .Select(option => (option.Id, Label: option.Name + (IsFollowed(option.Id) ? " · followed track" : "")))
+            .ToList();
+        if (choice.Segment is { } id && options.All(option => option.Id != id))
+            options.Insert(0, (id, milestones.LinkableSegment(id)?.Name ?? id + Missing));
+        ui.Choice(
             builder,
             "Track segment",
-            emptyReason,
-            options.Select(option => option.Label).ToArray(),
-            options.FindIndex(option => option.Id == segment),
+            options.Select(option => option.Label),
+            options.FindIndex(option => option.Id == choice.Segment),
             block,
-            index => Choose(milestones, options[index].Id)
+            index => choice.Segment = options[index].Id,
+            segments.Count == 0
+                ? null
+                : ScenePatcherUi.Slot(
+                    "Track",
+                    "Select a highlighted track segment in the world and click Confirm.",
+                    pickBlock,
+                    () =>
+                    {
+                        pickedFor = choice;
+                        pick.Begin(new HashSet<string>(segments.Select(option => option.Id)));
+                    },
+                    "Select a track segment"
+                )
         );
-    }
-
-    MilestoneMoment? DrawMoment(
-        UIPanelBuilder builder,
-        MilestoneEditing milestones,
-        IReadOnlyList<(string Id, string Name, MilestoneKind Kind)> listed,
-        string? block
-    )
-    {
-        var track = segment == null ? null : milestones.LinkableSegment(segment);
-        var moments = milestone is { } id
-            ? MilestoneEditing.MomentsOf(id, listed.First(option => option.Id == id).Kind, track)
-            : Array.Empty<MilestoneMoment>();
-        var chosen = moments.FirstOrDefault(option => option.SameChoice(moment))
-            ?? (moments.Count == 1 ? moments[0] : null);
-        Choice(
+        var moments = segments
+            .Where(option => option.Id == choice.Segment)
+            .SelectMany(option => option.Moments)
+            .ToList();
+        if (moments.Count == 0)
+            return;
+        ui.Choice(
             builder,
-            "Moment",
-            segment == null ? SelectMilestone
-                : track == null ? "This track segment is missing from the map, so it has no moments."
-                : "This segment is always present, so it has no moment to select. Select a segment that appears or is built during a milestone.",
-            moments.Select(option => option.Label).ToArray(),
-            moments.ToList().FindIndex(option => ReferenceEquals(option, chosen)),
+            "Phase",
+            moments.Select(moment => MilestoneMoment.PhaseLabel(moment.Phase)),
+            moments.FindIndex(moment => moment.Phase == choice.Phase),
             block,
-            index => moment = moments[index]
+            index => choice.Phase = moments[index].Phase
         );
-        return chosen;
-    }
-
-    void Choice(
-        UIPanelBuilder builder,
-        string caption,
-        string emptyReason,
-        string[] options,
-        int chosen,
-        string? block,
-        Action<int> choose
-    )
-    {
-        if (options.Length == 0)
-            ScenePatcherUi
-                .Field(builder, caption, emptyReason)
-                .Height(ScenePatcherUi.ChoiceHeight)
-                .GetComponent<LayoutElement>()
-                .preferredHeight = -1;
-        else
-            ui.Choice(builder, caption, options, chosen, block, choose);
     }
 
     internal static string Sentence(string subject, PresentLink present, MilestoneEditing milestones) =>

@@ -103,7 +103,6 @@ public sealed class LinkableSegment
         Id = id;
         Kind = KindOf(build.Phases);
         Name = id + " · " + LabelOf(Kind);
-        Label = Name + " · " + (milestone?.Title ?? "always present");
         Moments = milestone is { Constructs: true } constructing
             ? build.Phases.Select(phase => MilestoneMoment.BuildPhase(constructing.Id, id, phase)).ToArray()
             : Array.Empty<MilestoneMoment>();
@@ -111,7 +110,6 @@ public sealed class LinkableSegment
 
     public string Id { get; }
     public string Name { get; }
-    public string Label { get; }
     internal TrackKind Kind { get; }
     public IReadOnlyList<MilestoneMoment> Moments { get; }
 
@@ -215,14 +213,6 @@ public sealed class MilestoneMoment
 
     internal static string PhaseLabel(string? phase) => EditReasons.Sentence(Words(phase) + " finished").TrimEnd('.');
 
-    public string Label =>
-        Kind switch
-        {
-            MomentKind.Started => "When the milestone starts",
-            MomentKind.BuildPhase => PhaseLabel(Phase),
-            _ => "When the milestone is completed",
-        };
-
     internal string Describe(Func<string, string>? milestoneName)
     {
         var name = milestoneName?.Invoke(Milestone) ?? Milestone;
@@ -263,8 +253,6 @@ public sealed class MilestoneMoment
 
     public static bool Same(MilestoneMoment? a, MilestoneMoment? b) =>
         a?.Milestone == b?.Milestone && a?.Kind == b?.Kind && a?.Segment == b?.Segment && a?.Phase == b?.Phase;
-
-    public bool SameChoice(MilestoneMoment? other) => Kind == other?.Kind && Phase == other.Phase;
 
     internal bool AlwaysBefore(MilestoneMoment later, ITrackPoseScene? tracks, IMilestoneScene? milestones)
     {
@@ -347,6 +335,8 @@ public sealed class MilestoneLink
     public MilestoneMoment? Disappears { get; }
     public string? Replaces { get; }
     public string Milestone { get; }
+    public IEnumerable<string> Milestones =>
+        new[] { Appears, Disappears }.OfType<MilestoneMoment>().Select(moment => moment.Milestone).Distinct();
 
     public string Describe(Func<string, string>? milestoneName = null, bool hasEffect = true)
     {

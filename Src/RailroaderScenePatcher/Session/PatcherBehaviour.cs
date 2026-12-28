@@ -2779,8 +2779,8 @@ internal sealed class PatcherBehaviour : MonoBehaviour, IDisposable
         {
             var crossingNodeFrame = Duplicate.CrossingNodeFrame();
             var marked = Outliner.ShowsMilestones ? Milestones.ChosenEntry : Selected;
-            var link = Inspector.ShownLink.Track;
-            if (selection.Pending == null && marked == null && crossingNodeFrame == null && link == null)
+            var links = Inspector.ShownLink.Tracks;
+            if (selection.Pending == null && marked == null && crossingNodeFrame == null && links.Count == 0)
                 return;
             DrawInspectedIcon(overlay, marked);
             selection.Draw(
@@ -2792,7 +2792,7 @@ internal sealed class PatcherBehaviour : MonoBehaviour, IDisposable
                 crossingNodeFrame,
                 PadBinding.MarkedEnds(),
                 CrossingConnections.ShownRoutes(),
-                link
+                links
             );
             WorldMarkingDrawn(ref marksFailed, null);
         }

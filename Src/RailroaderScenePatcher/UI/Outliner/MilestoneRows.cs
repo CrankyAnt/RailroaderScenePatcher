@@ -26,7 +26,7 @@ internal static class MilestoneRows
             [MilestoneKind.Delivery] = new("delivery", "Delivery milestones"),
         };
         var unlisted = new List<UIOutlineItem>();
-        var shownLinks = 0;
+        var shownLinks = new HashSet<MilestoneLink>();
         bool Matches(string name) => name.IndexOf(search, StringComparison.OrdinalIgnoreCase) >= 0;
         foreach (var group in groups)
         {
@@ -44,8 +44,8 @@ internal static class MilestoneRows
                 var key = groupKey + "/" + (item.Native != null ? "native/" + item.Native : item.Target?.Text);
                 targets[key] = (group, item);
                 row.AddChild(ObjectRow(key, name, item, entry));
-                if (item.LinkedHere)
-                    shownLinks++;
+                if (item is { LinkedHere: true, Link: { } linked })
+                    shownLinks.Add(linked.Link);
                 if (ReferenceEquals(item, chosen))
                     listed.Select(key, above.Append(groupKey).ToArray());
             }
@@ -69,9 +69,14 @@ internal static class MilestoneRows
             + " of "
             + groups.Count(group => group.Kind != null)
             + " milestones, "
-            + shownLinks
+            + shownLinks.Count
             + " of "
-            + groups.Sum(group => group.Objects.Count(item => item.LinkedHere))
+            + groups
+                .SelectMany(group => group.Objects)
+                .Select(item => item.Link?.Link)
+                .OfType<MilestoneLink>()
+                .Distinct()
+                .Count()
             + " linked objects";
         listed.Click = key => !targets.TryGetValue(key, out var target) || milestones.Toggle(target.Group, target.Item);
         return listed;

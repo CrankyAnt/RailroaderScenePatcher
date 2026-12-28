@@ -135,7 +135,7 @@ internal sealed class MilestonesPanel(
     {
         if (next == null && chosen == null && chosenGroup == milestone)
             return;
-        Choose(next == null ? milestone : chosenGroup, next);
+        Choose(next == null ? milestone : next.Link?.Link.Milestone ?? chosenGroup, next);
         if (next == null ? milestone != null : Lists(groups, next))
             session.RevealFilteredRow();
         else
@@ -153,7 +153,7 @@ internal sealed class MilestonesPanel(
             selection.Segment is { } segment ? new[] { segment }
             : selection.Node is { } node ? session.SegmentsAt(node)
             : Array.Empty<string>();
-        var milestones = segments.Select(current.MilestoneIncludingActivation).Distinct().ToArray();
+        var milestones = segments.Select(current.MilestoneIdOf).Distinct().ToArray();
         return milestones.Length == 1 && milestones[0] is { } id
             ? groups.FirstOrDefault(group => group.Id == id)
             : null;
@@ -602,16 +602,21 @@ internal sealed class MilestonesPanel(
         var linked = editor.DrawEditor(
             builder,
             current,
-            new MilestoneLinkPanel.LinkSubject(subject, item.Target, item.State != null && group?.Id != null),
+            new MilestoneLinkPanel.LinkSubject(
+                subject,
+                item.Target,
+                group?.Id,
+                item.State != null && group?.Id != null
+            ),
             PresentLink(current, item),
             (
                 editBlock,
                 item.Native != null && item.Kind == null ? "The map has no Prop or structure with this name." : null,
                 editBlock ?? session.PickBlock()
             ),
-            link => SetLink(current, item, link)
+            link => SetLink(item, link)
         );
-        return linked.Milestone != null || item.State == null ? linked : new(group?.Id, linked.Track);
+        return linked.Milestone != null || item.State == null ? linked : new(group?.Id, linked.Tracks);
     }
 
     static MilestoneLinkPanel.PresentLink? PresentLink(MilestoneEditing current, MilestoneObject item) =>
@@ -685,11 +690,7 @@ internal sealed class MilestonesPanel(
                     () =>
                     {
                         if (picked != null)
-                            SetLink(
-                                current,
-                                picked,
-                                new MilestoneLink(MilestoneMoment.Completed(milestone), replaces: missing)
-                            );
+                            SetLink(picked, new MilestoneLink(MilestoneMoment.Completed(milestone), replaces: missing));
                     }
                 ),
                 ScenePatcherUi.Slot(
@@ -712,23 +713,19 @@ internal sealed class MilestonesPanel(
         groups.SelectMany(group => group.Objects).FirstOrDefault(option => option.Native == native)
         ?? current.Unlisted(native, null);
 
-    void SetLink(MilestoneEditing current, MilestoneObject item, MilestoneLink? link)
+    void SetLink(MilestoneObject item, MilestoneLink? link)
     {
         var action = link == null ? MilestoneLinkPanel.ClearLink : MilestoneLinkPanel.SetLink;
-        var groups = current.Groups();
-        var target = link?.Milestone;
+        var (groups, shown, _, _) = Read();
         var result = (link == null ? "Link cleared: " : "Link set: ") + NameOf(item.Native, item.Target);
-        if (
-            link != null
-            && item.Link is { } before
-            && groups.FirstOrDefault(group => group.Id == before.Link.Milestone) is { Id: not null } left
-            && left.Id != target
-        )
-            result += ". It was linked to " + left.Name;
-        var moves =
-            link != null
-            && chosen?.Same(item) == true
-            && !groups.Any(group => group.Id == target && group.Objects.Any(item.Same));
+        if (link != null && item.Link is { } before)
+        {
+            var left = before.Link.Milestones.Except(link.Milestones).ToArray();
+            var names = groups.Where(group => left.Contains(group.Id)).Select(group => group.Name).ToArray();
+            if (names.Length != 0)
+                result += ". It was linked to " + String.Join(" and ", names);
+        }
+        var moves = link != null && chosen?.Same(item) == true && !link.Milestones.Contains(shown?.Id);
         void Reveal()
         {
             if (moves)

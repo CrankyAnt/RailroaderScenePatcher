@@ -703,10 +703,10 @@ internal sealed class SpatialSelection
         SpatialCandidate? node = null,
         BindingEnds? ends = null,
         CoverageRoutes? routes = null,
-        (string Segment, bool Linked)? link = null
+        IReadOnlyList<(string Segment, bool Linked)>? links = null
     )
     {
-        if (Pending == null && inspected == null && node == null && link == null)
+        if (Pending == null && inspected == null && node == null && links is not { Count: not 0 })
             return;
         var camera = Camera.main;
         if (camera == null)
@@ -755,13 +755,13 @@ internal sealed class SpatialSelection
             inspected == null ? null : EndMarks(ends),
             routes,
             quietBound: ObjectOperations.EditsCoverage(inspected?.Identity),
-            link: linkMark.Of(link?.Segment) is { } mark ? (mark, link?.Linked == true) : null,
+            links: links?.Zip(linkMarks, (link, marked) => (Mark: marked.Of(link.Segment), link.Linked)).ToArray(),
             highlightCandidates: limitedTo != null
         );
     }
 
-    readonly SegmentMark entered = new(),
-        linkMark = new();
+    readonly SegmentMark entered = new();
+    readonly SegmentMark[] linkMarks = { new(), new() };
 
     sealed class SegmentMark
     {

@@ -147,7 +147,7 @@ internal static class NamedTargets
                 $"{ModType}World.SpatialCandidate",
                 $"{ModType}World.BindingEnds",
                 $"{ModType}World.CoverageRoutes",
-                "System.Nullable`1<System.ValueTuple`2<System.String, System.Boolean>>"
+                "System.Collections.Generic.IReadOnlyList`1<System.ValueTuple`2<System.String, System.Boolean>>"
             )
         ),
         NamedTarget.Mod(
@@ -171,7 +171,7 @@ internal static class NamedTargets
                 $"System.Collections.Generic.IReadOnlyList`1<{ModType}World.SpatialCandidate>",
                 $"{ModType}World.CoverageRoutes",
                 "System.Boolean",
-                $"System.Nullable`1<System.ValueTuple`2<{ModType}World.SpatialCandidate, System.Boolean>>",
+                $"System.Collections.Generic.IReadOnlyList`1<System.ValueTuple`2<{ModType}World.SpatialCandidate, System.Boolean>>",
                 "System.Boolean"
             )
         ),

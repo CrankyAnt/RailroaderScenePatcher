@@ -37,8 +37,8 @@ public sealed class MilestoneEditing
             ? new LinkableSegment(id, build, engine.Milestones?.MilestoneOf(id))
             : null;
 
-    public IReadOnlyList<LinkableSegment> SegmentsOf(string milestone) =>
-        (engine.Milestones?.SegmentsOf(milestone) ?? Array.Empty<string>())
+    public IReadOnlyList<LinkableSegment> SegmentsOf(string? milestone) =>
+        ((milestone == null ? null : engine.Milestones?.SegmentsOf(milestone)) ?? Array.Empty<string>())
             .Select(LinkableSegment)
             .OfType<LinkableSegment>()
             .Where(segment => segment.Moments.Count != 0)
@@ -46,22 +46,18 @@ public sealed class MilestoneEditing
             .ThenBy(segment => segment.Id, StringComparer.Ordinal)
             .ToArray();
 
-    public string? MilestoneIdOf(string segment) => engine.Milestones?.MilestoneOf(segment)?.Id;
+    public string? MilestoneIdOf(string segment) =>
+        engine.Milestones?.MilestoneOf(segment)?.Id ?? engine.Milestones?.ActivationOf(segment);
 
-    public string? MilestoneIncludingActivation(string segment) =>
-        MilestoneIdOf(segment) ?? engine.Milestones?.ActivationOf(segment);
+    public static IReadOnlyList<MomentKind> MomentsOf(MilestoneKind kind, IReadOnlyList<LinkableSegment> segments) =>
+        kind == MilestoneKind.Activation ? new[] { MomentKind.Completed }
+        : segments.Count == 0 ? new[] { MomentKind.Started, MomentKind.Completed }
+        : new[] { MomentKind.Started, MomentKind.BuildPhase, MomentKind.Completed };
 
-    public static IReadOnlyList<MilestoneMoment> MomentsOf(
-        string milestone,
-        MilestoneKind kind,
-        LinkableSegment? segment
-    ) =>
-        kind == MilestoneKind.Activation
-            ? new[] { MilestoneMoment.Completed(milestone) }
-            : (segment?.Moments ?? Array.Empty<MilestoneMoment>())
-                .Prepend(MilestoneMoment.Started(milestone))
-                .Append(MilestoneMoment.Completed(milestone))
-                .ToArray();
+    public string? RefusalOf(MilestoneLink link) => engine.RefusalOf(link)?.Error;
+
+    public string? ReplacedBy(MilestoneLink link) =>
+        link.Replaces is { } native && link.TakesPlaceOf(native, engine.Milestones) ? native : null;
 
     public IReadOnlyList<(string Id, string Name, MilestoneKind Kind)> Listed() =>
         new[] { MilestoneKind.Construction, MilestoneKind.Activation, MilestoneKind.Delivery }
@@ -136,13 +132,15 @@ public sealed class MilestoneEditing
         var entries = ownEntries().ToDictionary(entry => entry.Key, StringComparer.Ordinal);
         var milestones = Milestones();
         var markable = Markable(milestones);
-        var linkedTo = links.ToLookup(linked => linked.Link.Milestone);
+        var linkedTo = links
+            .SelectMany(linked => linked.Link.Milestones.Select(milestone => (milestone, linked)))
+            .ToLookup(pair => pair.milestone, pair => pair.linked);
         var groups = milestones
             .Select(milestone => Group(milestone.Id, milestone.Name, milestone.Kind, milestone.Unlocks))
             .ToList();
         var listed = new HashSet<string?>(groups.Select(group => group.Id));
         var others = links
-            .Where(linked => !listed.Contains(linked.Link.Milestone))
+            .Where(linked => !linked.Link.Milestones.Any(listed.Contains))
             .Select(linked => Read(linked.Native, linked, null))
             .ToList();
         var shown = new HashSet<string?>(
@@ -219,7 +217,8 @@ public sealed class MilestoneEditing
             )
             {
                 Link = link,
-                LinkedHere = link is { } own && (unlockedBy == null || own.Link.Milestone == unlockedBy.Value.Id),
+                LinkedHere =
+                    link is { } own && (unlockedBy == null || own.Link.Milestones.Contains(unlockedBy.Value.Id)),
                 State = state,
                 Replacement = replacement,
                 Marked = entry?.Marked == true,
