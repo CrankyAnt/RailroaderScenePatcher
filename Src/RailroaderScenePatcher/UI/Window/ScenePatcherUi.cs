@@ -36,7 +36,7 @@ internal sealed class ProblemButtonText : MonoBehaviour
     }
 }
 
-internal sealed class ListHeading(string text) : TMP_Dropdown.OptionData(text);
+internal sealed class ListHeading(string text) : TMP_Dropdown.OptionData("— " + text + " —");
 
 internal sealed class ListHeadingRows : MonoBehaviour
 {
