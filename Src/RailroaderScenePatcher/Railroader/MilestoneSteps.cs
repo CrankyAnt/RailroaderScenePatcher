@@ -20,6 +20,7 @@ internal sealed class MilestoneSteps
         MemberCheck.Field<Milestone>("disableFeaturesOnComplete", typeof(List<MapFeature>))
         && MemberCheck.Field<MapFeature>("identifier", typeof(string))
         && MemberCheck.Method<MapFeatureManager>("SetFeatureEnables", typeof(void), typeof(Dictionary<string, bool>))
+        && MemberCheck.Property<Graph>("AllSegments", typeof(IEnumerable<TrackSegment>))
         && MemberCheck.Method<Graph>("GetSegment", typeof(TrackSegment), typeof(string))
         && MemberCheck.Property<TrackSegment>("IsRightOfWay", typeof(bool))
         && MemberCheck.Property<TrackSegment>("ConstructionState", typeof(TrackConstructionState))

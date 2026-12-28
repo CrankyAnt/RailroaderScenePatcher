@@ -30,6 +30,7 @@ internal static class NativeMilestoneMap
         )
         && MemberCheck.Property<MapFeatureManager>("AvailableFeatures", typeof(IEnumerable<MapFeature>))
         && MemberCheck.Method<MapFeature>("ResolveAreasEnableOnUnlock", typeof(IEnumerable<Area>))
+        && MemberCheck.Property<Area>("Industries", typeof(List<Industry>))
         && MemberCheck.Method<MapFeature>("ResolveExcludeIndustries", typeof(IEnumerable<Industry>))
         && MemberCheck.Method<MapFeature>("ResolveIncludeIndustries", typeof(IEnumerable<Industry>))
         && MemberCheck.Method<MapFeature>("ResolveIncludeIndustryComponents", typeof(IEnumerable<IndustryComponent>))
