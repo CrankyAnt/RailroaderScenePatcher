@@ -36,6 +36,39 @@ internal sealed class ProblemButtonText : MonoBehaviour
     }
 }
 
+internal sealed class ListHeading(string text) : TMP_Dropdown.OptionData(text);
+
+internal sealed class ListHeadingRows : MonoBehaviour
+{
+    void Start()
+    {
+        var dropdown = GetComponentInParent<TMP_Dropdown>();
+        var rows = GetComponentsInChildren<Toggle>();
+        Toggle? above = null;
+        for (var i = 0; i < rows.Length; i++)
+        {
+            var row = rows[i];
+            if (dropdown.options[i] is ListHeading)
+            {
+                row.transition = Selectable.Transition.None;
+                row.interactable = false;
+                var text = row.GetComponentInChildren<TMP_Text>();
+                text.fontStyle |= FontStyles.Bold;
+                text.color = dropdown.captionText.color;
+                continue;
+            }
+            if (above != null)
+            {
+                var (down, up) = (above.navigation, row.navigation);
+                down.selectOnDown = down.selectOnRight = row;
+                up.selectOnUp = up.selectOnLeft = above;
+                (above.navigation, row.navigation) = (down, up);
+            }
+            above = row;
+        }
+    }
+}
+
 internal struct UiAct
 {
     internal string Label;
@@ -288,7 +321,8 @@ internal sealed class ScenePatcherUi
         string title,
         string tip,
         string? block,
-        Action<int> choose
+        Action<int> choose,
+        IReadOnlyList<int>? headings = null
     )
     {
         var picker = builder.AddDropdown(labels, current, index =>
@@ -306,6 +340,12 @@ internal sealed class ScenePatcherUi
         item.enableAutoSizing = false;
         item.fontSize = shown.fontSizeMin;
         item.overflowMode = shown.overflowMode;
+        if (headings != null)
+        {
+            foreach (var index in headings)
+                dropdown.options[index] = new ListHeading(labels[index]);
+            dropdown.template.gameObject.AddComponent<ListHeadingRows>();
+        }
         dropdown.onValueChanged.AddListener(_ => dropdown.SetValueWithoutNotify(current));
         return picker;
     }
@@ -319,14 +359,15 @@ internal sealed class ScenePatcherUi
         string? block,
         Action<int> choose,
         UiAct? beside = null,
-        string? unchosen = null
+        string? unchosen = null,
+        IReadOnlyList<int>? headings = null
     ) =>
         HRow(
             builder,
             row =>
             {
                 FieldLabel(row, caption).Width(ChoiceCaptionWidth);
-                var picker = Dropdown(row, options.ToList(), chosen, caption, tip, block, choose)
+                var picker = Dropdown(row, options.ToList(), chosen, caption, tip, block, choose, headings)
                     .Height(ChoiceHeight)
                     .EqualFlexibleWidth(0);
                 if (chosen < 0)

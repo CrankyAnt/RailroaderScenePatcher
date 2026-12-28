@@ -183,7 +183,7 @@ public sealed class MilestoneGroup(string? id, string name, MilestoneKind? kind,
 
     public bool SetByThisMod => Marked || Unreadable;
 
-    public static string LabelOf(MilestoneKind kind, string name) => kind + ": " + name;
+    public static string HeadingOf(MilestoneKind kind) => kind + " milestones";
 }
 
 internal readonly struct MomentState(bool reached, string? problem = null)

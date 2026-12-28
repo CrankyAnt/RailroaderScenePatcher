@@ -21,9 +21,9 @@ internal static class MilestoneRows
         var targets = new Dictionary<string, (MilestoneGroup Group, MilestoneObject? Item)>();
         var folders = new Dictionary<MilestoneKind, UIOutlineItem>
         {
-            [MilestoneKind.Construction] = new("construction", "Construction milestones"),
-            [MilestoneKind.Activation] = new("activation", "Activation milestones"),
-            [MilestoneKind.Delivery] = new("delivery", "Delivery milestones"),
+            [MilestoneKind.Construction] = new("construction", MilestoneGroup.HeadingOf(MilestoneKind.Construction)),
+            [MilestoneKind.Activation] = new("activation", MilestoneGroup.HeadingOf(MilestoneKind.Activation)),
+            [MilestoneKind.Delivery] = new("delivery", MilestoneGroup.HeadingOf(MilestoneKind.Delivery)),
         };
         var unlisted = new List<UIOutlineItem>();
         var shownLinks = new HashSet<MilestoneLink>();
