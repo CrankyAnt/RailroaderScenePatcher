@@ -441,7 +441,7 @@ internal sealed class InspectorLayout(
                         EditReasons.Tooltip(
                             keepDraft ? "Cancel the world choice and keep the object and draft."
                                 : outlinerPanel.ShowsMilestones
-                                    ? "End the selection in this window and cancel a pending world choice. Applied changes stay."
+                                    ? "End the selection here and in the Map Editor, and cancel a pending world choice. Applied changes stay."
                                 : "End the inspection and cancel a pending world choice, gizmo, or snap. Applied changes stay.",
                             clear
                         )

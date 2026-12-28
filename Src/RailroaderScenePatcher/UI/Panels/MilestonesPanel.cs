@@ -55,7 +55,6 @@ internal sealed class MilestonesPanel(
         replacement;
     (string? Change, double[]? Point, string? Unavailable)? milestoneFocus;
     (string? Group, MilestoneObject? Item, NativeSelection Selection, string? Change)? followed;
-    object? cleared;
 
     internal bool Open { get; private set; }
 
@@ -64,7 +63,6 @@ internal sealed class MilestonesPanel(
     internal void Show()
     {
         Open = true;
-        cleared = null;
         if (ReadSelection() is { Any: true } selection && selection.Name != chosen?.Native)
             Choose(null);
     }
@@ -84,34 +82,30 @@ internal sealed class MilestonesPanel(
         chosen = item;
         replacement = null;
         milestoneFocus = null;
-        cleared = null;
     }
 
     internal bool Toggle(MilestoneGroup group, MilestoneObject? item)
     {
         bool IsChosen() => chosenGroup == KeyOf(group) && (item == null ? chosen == null : chosen?.Same(item) == true);
         var clears = IsChosen();
-        ui.LivePresentation.Action(() =>
-        {
-            if (clears)
-            {
-                ClearSelection();
-                return;
-            }
-            feedback.ClearPlace(Place);
-            Choose(KeyOf(group), item);
-            attachment()?.Session.Milestones.SelectObject(item?.Native);
-        })();
+        ui.LivePresentation.Action(() => Select(clears ? null : KeyOf(group), clears ? null : item))();
         return !clears && IsChosen();
+    }
+
+    void Select(string? group, MilestoneObject? item)
+    {
+        feedback.ClearPlace(Place);
+        Choose(group, item);
+        attachment()?.Session.Milestones.SelectObject(chosen?.Native);
     }
 
     internal bool HasSelection => Read() is { Group: not null } or { Item: not null };
 
     internal void ClearSelection()
     {
-        feedback.ClearPlace(Place);
-        Choose(null);
-        cleared = ReadSelection()?.Item;
+        if (!HasSelection)
+            return;
+        Select(null, null);
         session.RebuildRows();
     }
 
@@ -119,9 +113,6 @@ internal sealed class MilestonesPanel(
     {
         if (ReadSelection() is not { } selection || attachment()?.Session.Milestones is not { } current)
             return;
-        if (cleared != null && ReferenceEquals(cleared, selection.Item))
-            return;
-        cleared = null;
         if (Followed(selection).Equals(followed))
             return;
         var (groups, _, item, unavailable) = Read();
