@@ -57,7 +57,14 @@ internal sealed class NativeMilestones : IMilestoneScene
 
     static readonly bool hasTrackState =
         MemberCheck.Property<TrackSegment>("ConstructionState", typeof(TrackConstructionState))
-        && MemberCheck.Property<Graph>("AllSegments", typeof(IEnumerable<TrackSegment>));
+        && MemberCheck.Property<Graph>("AllSegments", typeof(IEnumerable<TrackSegment>))
+        && MemberCheck.Field<Graph>("enabledGroupIds", typeof(List<string>))
+        && MemberCheck.Field<Graph>("availableGroupIds", typeof(List<string>))
+        && MemberCheck.Field<MapFeature>("trackGroupsAvailableOnUnlock", typeof(string[]))
+        && MemberCheck.Field<MapFeature>("gameObjectsEnableOnUnlock", typeof(GameObject[]))
+        && MemberCheck.Field<MapFeature>("areaIdsEnableOnUnlock", typeof(string[]))
+        && MemberCheck.Field<MapFeature>("includeIndustryIds", typeof(string[]))
+        && MemberCheck.Field<MapFeature>("includeIndustryComponentIds", typeof(string[]));
 
     static readonly bool canComplete =
         hasProgress
@@ -147,16 +154,34 @@ internal sealed class NativeMilestones : IMilestoneScene
             return InProgression(id) is { } played ? ProgressOf(played) : MilestoneProgress.NotStarted;
         var completing = milestone.enableFeaturesOnComplete.Where(feature => feature != null).ToArray();
         var viewed = Viewed.TryGetValue(id, out var progress) ? progress : MilestoneProgress.Completed;
-        var started = AllUnlocked(milestone.enableFeaturesOnStart) && viewed != MilestoneProgress.NotStarted;
+        var startOnMap = milestone.enableFeaturesOnStart.All(feature => feature == null || IsOnMap(feature));
+        var started = startOnMap && viewed != MilestoneProgress.NotStarted;
         var completed =
-            completing.Length == 0 ? started && viewed == MilestoneProgress.Completed : AllUnlocked(completing);
+            completing.Length == 0
+                ? started && viewed == MilestoneProgress.Completed
+                : startOnMap && completing.All(feature => feature.Unlocked);
         return completed && IsBuilt(milestone) ? MilestoneProgress.Completed
             : started ? MilestoneProgress.InProgress
             : MilestoneProgress.NotStarted;
     }
 
-    static bool AllUnlocked(IEnumerable<MapFeature> features) =>
-        features.All(feature => feature == null || feature.Unlocked);
+    static bool IsOnMap(MapFeature feature) =>
+        feature.Unlocked
+        || AddsOnlyTrack(feature)
+            && Graph.Shared is var graph
+            && graph != null
+            && (feature.trackGroupsEnableOnUnlock ?? Array.Empty<string>()).All(graph.enabledGroupIds.Contains)
+            && (feature.trackGroupsAvailableOnUnlock ?? Array.Empty<string>()).All(graph.availableGroupIds.Contains);
+
+    static bool AddsOnlyTrack(MapFeature feature) =>
+        new Array?[]
+        {
+            feature.gameObjectsEnableOnUnlock,
+            feature.mapObjectsEnableOnUnlock,
+            feature.areaIdsEnableOnUnlock,
+            feature.includeIndustryIds,
+            feature.includeIndustryComponentIds,
+        }.All(added => added is not { Length: > 0 });
 
     bool IsBuilt(Milestone milestone) =>
         milestone is not TrackConstructionMilestone constructing
