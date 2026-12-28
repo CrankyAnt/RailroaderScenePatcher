@@ -103,8 +103,13 @@ internal static class HelpCatalog
                 },
                 new[]
                 {
-                    "Back & Next",
-                    "Each milestone keeps the moment you set until you reset it. Your map returns to normal when you leave Milestones. Back and Next show a phase for the whole milestone. In play, an object depends on its own track segment.",
+                    "Viewing milestones",
+                    "Each milestone keeps the moment you set until you reset it. Back and Next show a phase for the whole milestone. In play, an object depends on its own track segment.",
+                },
+                new[]
+                {
+                    "Game order",
+                    "With Game order on, the map shows what the selected milestone requires as completed and hides what comes after it. With it off, each milestone shows at the moment you set. Turning Game order on or off keeps those moments.",
                 },
                 new[] { "Markers", "* changed, + added, × refused or not applied, ! detected problem." },
                 new[]
@@ -192,7 +197,7 @@ internal static class HelpCatalog
                 new[]
                 {
                     "Milestone link",
-                    "Select a milestone, and then select when the object appears or disappears. During construction also needs a track segment and a phase."
+                    "Select a milestone. Then select when the object appears or disappears. To use During construction, select a track segment and a phase."
                         + LinkedTrack
                         + Started
                         + BackAndNext,

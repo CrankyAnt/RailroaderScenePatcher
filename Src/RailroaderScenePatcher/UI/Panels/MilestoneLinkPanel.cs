@@ -255,18 +255,23 @@ internal sealed class MilestoneLinkPanel(
         if (appears.Kind != null && disappears.Kind != null)
             DrawMilestone(builder, milestones, disappears, blocks.Edit, id => MoveTo(milestones, disappears, id));
         DrawConstruction(builder, milestones, disappears, until.Segments, blocks.Edit, pickBlock);
-        var chosen = Chosen(milestones, MomentOf(appears, from), MomentOf(disappears, until), present?.Link);
+        var (start, end) = (MomentOf(appears, from), MomentOf(disappears, until));
+        var chosen = Chosen(milestones, start, end, present?.Link);
+        var needsTrack =
+            appears.Kind == MomentKind.BuildPhase && start == null
+            || disappears.Kind == MomentKind.BuildPhase && end == null;
         ui.ActionRow(
             builder,
             new[]
             {
                 ScenePatcherUi.Slot(
                     SetLink,
-                    "Set when the object appears and disappears. The object stays in place.",
+                    "Set when the object appears or disappears. The object stays in place.",
                     blocks.Edit
                         ?? blocks.Set
                         ?? (
-                            chosen == null ? "Select when the object appears or disappears."
+                            needsTrack ? "Select a track segment and a phase."
+                            : chosen == null ? "Select when the object appears or disappears."
                             : MilestoneLink.Same(chosen, present?.Link) ? "The object already has this milestone link."
                             : milestones.RefusalOf(chosen)
                         ),

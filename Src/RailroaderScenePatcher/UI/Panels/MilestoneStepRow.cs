@@ -102,7 +102,7 @@ internal sealed class MilestoneStepRow(
                 row,
                 ScenePatcherUi.Slot(
                     "Reset all views",
-                    "Show all milestones as completed again.",
+                    "Show all milestones as completed again. With Game order on, later milestones stay hidden.",
                     steps.ViewReset() switch
                     {
                         ViewReset.AllCompleted => "All milestones already show as completed.",
