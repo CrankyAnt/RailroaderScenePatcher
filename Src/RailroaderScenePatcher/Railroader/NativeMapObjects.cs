@@ -154,13 +154,17 @@ internal sealed class NativeMapObjects : INativeObjectScene
         if (selection.Count != 1)
             return new NativeSelection(null);
         if (selection.SelectedMapObjects.FirstOrDefault() is { } data)
-            return new NativeSelection(editor.ObjectsEditor.TryGetKey(data, out var name) ? name : null);
+            return new NativeSelection(editor.ObjectsEditor.TryGetKey(data, out var name) ? name : null, item: data);
         return hasTrackSelection ? ReadTrack(selection) : new NativeSelection(null);
     }
 
     [MethodImpl(MethodImplOptions.NoInlining)]
-    static NativeSelection ReadTrack(MapEditorSelection selection) =>
-        new(null, selection.SelectedSegments.FirstOrDefault()?.id, selection.SelectedNodes.FirstOrDefault()?.id);
+    static NativeSelection ReadTrack(MapEditorSelection selection)
+    {
+        var segment = selection.SelectedSegments.FirstOrDefault();
+        var node = selection.SelectedNodes.FirstOrDefault();
+        return new(null, segment?.id, node?.id, (object?)segment ?? node);
+    }
 
     [MethodImpl(MethodImplOptions.NoInlining)]
     static void WriteSelection(string? name)

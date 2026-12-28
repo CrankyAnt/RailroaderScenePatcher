@@ -55,6 +55,7 @@ internal sealed class MilestonesPanel(
         replacement;
     (string? Change, double[]? Point, string? Unavailable)? milestoneFocus;
     (string? Group, MilestoneObject? Item, NativeSelection Selection, string? Change)? followed;
+    object? cleared;
 
     internal bool Open { get; private set; }
 
@@ -63,6 +64,7 @@ internal sealed class MilestonesPanel(
     internal void Show()
     {
         Open = true;
+        cleared = null;
         if (ReadSelection() is { Any: true } selection && selection.Name != chosen?.Native)
             Choose(null);
     }
@@ -82,6 +84,7 @@ internal sealed class MilestonesPanel(
         chosen = item;
         replacement = null;
         milestoneFocus = null;
+        cleared = null;
     }
 
     internal bool Toggle(MilestoneGroup group, MilestoneObject? item)
@@ -90,17 +93,35 @@ internal sealed class MilestonesPanel(
         var clears = IsChosen();
         ui.LivePresentation.Action(() =>
         {
+            if (clears)
+            {
+                ClearSelection();
+                return;
+            }
             feedback.ClearPlace(Place);
-            Choose(clears ? null : KeyOf(group), clears ? null : item);
-            attachment()?.Session.Milestones.SelectObject(chosen?.Native);
+            Choose(KeyOf(group), item);
+            attachment()?.Session.Milestones.SelectObject(item?.Native);
         })();
         return !clears && IsChosen();
+    }
+
+    internal bool HasSelection => Read() is { Group: not null } or { Item: not null };
+
+    internal void ClearSelection()
+    {
+        feedback.ClearPlace(Place);
+        Choose(null);
+        cleared = ReadSelection()?.Item;
+        session.RebuildRows();
     }
 
     internal void FollowMapEditor()
     {
         if (ReadSelection() is not { } selection || attachment()?.Session.Milestones is not { } current)
             return;
+        if (cleared != null && ReferenceEquals(cleared, selection.Item))
+            return;
+        cleared = null;
         if (Followed(selection).Equals(followed))
             return;
         var (groups, _, item, unavailable) = Read();

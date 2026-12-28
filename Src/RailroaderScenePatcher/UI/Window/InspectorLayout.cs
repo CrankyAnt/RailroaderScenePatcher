@@ -430,14 +430,18 @@ internal sealed class InspectorLayout(
                 var clear =
                     keepDraft && !pending
                         ? "No world choice is pending."
-                        : EditReasons.Clear(selected != null, pending);
-                ui.Button(row, "Clear", act.ClearInspection)
+                        : EditReasons.Clear(
+                            outlinerPanel.ShowsMilestones ? milestonesPanel.HasSelection : selected != null,
+                            pending
+                        );
+                ui.Button(row, "Clear", outlinerPanel.ShowsMilestones ? ClearMilestoneSelection : act.ClearInspection)
                     .Inactive(clear != null)
                     .Tooltip(
                         "Clear",
                         EditReasons.Tooltip(
-                            keepDraft
-                                ? "Cancel the world choice and keep the object and draft."
+                            keepDraft ? "Cancel the world choice and keep the object and draft."
+                                : outlinerPanel.ShowsMilestones
+                                    ? "End the selection in this window and cancel a pending world choice. Applied changes stay."
                                 : "End the inspection and cancel a pending world choice, gizmo, or snap. Applied changes stay.",
                             clear
                         )
@@ -458,6 +462,12 @@ internal sealed class InspectorLayout(
                     : ui.HelpButton(row, HelpRegion.Window, "Window");
             })
             .Height(ScenePatcherUi.RowHeight);
+
+    void ClearMilestoneSelection()
+    {
+        act.CancelSelection();
+        milestonesPanel.ClearSelection();
+    }
 
     void CopyIdentity()
     {

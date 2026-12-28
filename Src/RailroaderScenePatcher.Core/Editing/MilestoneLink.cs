@@ -70,13 +70,14 @@ public interface IMilestoneScene
     void Complete(string milestone);
 }
 
-public readonly struct NativeSelection(string? name, string? segment = null, string? node = null)
+public readonly struct NativeSelection(string? name, string? segment = null, string? node = null, object? item = null)
 {
     public static NativeSelection Nothing => default;
     public bool Any { get; } = true;
     public string? Name { get; } = name;
     public string? Segment { get; } = segment;
     public string? Node { get; } = node;
+    public object? Item { get; } = item;
 }
 
 public interface INativeObjectScene

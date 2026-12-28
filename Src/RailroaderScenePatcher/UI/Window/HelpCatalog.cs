@@ -56,7 +56,7 @@ internal static class HelpCatalog
                 new[]
                 {
                     "Clear & Escape",
-                    "Click Clear to end inspection. Press Escape to cancel the current tool. If a choice list is open, the first press closes the list and the second cancels the tool.",
+                    "Click Clear to end the selection in this window. Press Escape to cancel the current tool. If a choice list is open, the first press closes the list and the second cancels the tool.",
                 },
                 new[]
                 {
