@@ -4,6 +4,7 @@ using System;
 using System.Collections.Generic;
 using RailroaderScenePatcher.Core.Editing;
 using RailroaderScenePatcher.Core.Runtime;
+using RailroaderScenePatcher.Session;
 using RailroaderScenePatcher.UI.Window;
 using UI.Builder;
 
@@ -12,15 +13,8 @@ namespace RailroaderScenePatcher.UI.Panels;
 internal sealed class MilestoneStepRow(
     ScenePatcherUi ui,
     EditFeedback feedback,
-    (
-        Func<string, (IReadOnlyList<ShownMoment> Moments, int Shown)> Read,
-        Action<string, ShownMoment> Show,
-        Func<ViewReset> ViewReset,
-        Action ResetAll,
-        Func<bool> GameOrder,
-        Action<bool> SetGameOrder,
-        Func<string?> ChoiceBlock
-    ) steps
+    MilestoneViewer viewer,
+    Func<string?> choiceBlock
 )
 {
     static readonly FeedbackPlace Place = new("Milestone step", general: true);
@@ -76,16 +70,16 @@ internal sealed class MilestoneStepRow(
                     last
                 ),
             },
-            steps.ChoiceBlock()
+            choiceBlock()
         );
 
         UiAct Step(string label, string tip, string? reason, int target) =>
-            ScenePatcherUi.Slot(label, tip, reason, () => Show(() => steps.Show(milestone, moments[target])));
+            ScenePatcherUi.Slot(label, tip, reason, () => Show(() => viewer.Show(milestone, moments[target])));
     }
 
     internal void DrawView(UIPanelBuilder builder, string? orderBlock)
     {
-        var block = steps.ChoiceBlock();
+        var block = choiceBlock();
         ScenePatcherUi.HRow(builder, row =>
         {
             ScenePatcherUi
@@ -94,8 +88,8 @@ internal sealed class MilestoneStepRow(
                     "Game order",
                     "Show what the selected milestone requires as completed, and hide what comes after it.",
                     block ?? orderBlock,
-                    steps.GameOrder,
-                    on => ui.LivePresentation.Action(() => Show(() => steps.SetGameOrder(on)))()
+                    () => viewer.GameOrder,
+                    on => ui.LivePresentation.Action(() => Show(() => viewer.SetGameOrder(on)))()
                 )
                 .EqualFlexibleWidth(0);
             ui.ActButton(
@@ -103,13 +97,13 @@ internal sealed class MilestoneStepRow(
                 ScenePatcherUi.Slot(
                     "Reset all views",
                     "Show all milestones as completed again. With Game order on, later milestones stay hidden.",
-                    steps.ViewReset() switch
+                    viewer.Reset switch
                     {
                         ViewReset.AllCompleted => "All milestones already show as completed.",
                         ViewReset.NothingSet => "You haven't changed the moment of any milestone.",
                         _ => null,
                     },
-                    () => Show(steps.ResetAll)
+                    () => Show(viewer.ResetAll)
                 ),
                 block
             );
@@ -126,7 +120,7 @@ internal sealed class MilestoneStepRow(
     {
         try
         {
-            return steps.Read(milestone);
+            return viewer.Read(milestone);
         }
         catch (Exception e)
         {

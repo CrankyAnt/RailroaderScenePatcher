@@ -157,8 +157,6 @@ internal sealed class PatcherBehaviour : MonoBehaviour, IDisposable
         cutOf,
         wreckOf;
     bool queuedCompared;
-    ViewReset viewReset = ViewReset.AllCompleted;
-    string? steppedLink;
     bool? wreck;
     double[]? trackPoint;
     string? trackPointMissing;
@@ -186,8 +184,6 @@ internal sealed class PatcherBehaviour : MonoBehaviour, IDisposable
     readonly InventoryPresentationState inventoryPresentation = new InventoryPresentationState();
     readonly EditFeedback feedback = new EditFeedback();
     readonly MilestoneSteps steps = new MilestoneSteps();
-    MilestoneView milestoneView = new MilestoneView();
-    readonly LogOnce milestoneViewFailures = new LogOnce();
     readonly string[] placementFields = { "", "", "", "", "", "" };
     readonly string[] binding = { "", "a", "" };
     readonly string[] segmentFields = { "" };
@@ -212,6 +208,7 @@ internal sealed class PatcherBehaviour : MonoBehaviour, IDisposable
         ReplacementMarkerIdPanel markerIds,
         MilestoneLinkPanel milestoneLinks,
         MilestonesPanel milestones,
+        MilestoneViewer viewer,
         MilestoneStepRow stepRow,
         PadBindingController padBinding
     )
@@ -230,6 +227,7 @@ internal sealed class PatcherBehaviour : MonoBehaviour, IDisposable
         internal ReplacementMarkerIdPanel MarkerIds { get; } = markerIds;
         internal MilestoneLinkPanel MilestoneLinks { get; } = milestoneLinks;
         internal MilestonesPanel Milestones { get; } = milestones;
+        internal MilestoneViewer Viewer { get; } = viewer;
         internal MilestoneStepRow StepRow { get; } = stepRow;
         internal PadBindingController PadBinding { get; } = padBinding;
     }
@@ -251,6 +249,7 @@ internal sealed class PatcherBehaviour : MonoBehaviour, IDisposable
     ReplacementMarkerIdPanel MarkerIds => Parts.MarkerIds;
     MilestoneLinkPanel MilestoneLinks => Parts.MilestoneLinks;
     MilestonesPanel Milestones => Parts.Milestones;
+    MilestoneViewer Viewer => Parts.Viewer;
     MilestoneStepRow StepRow => Parts.StepRow;
     PadBindingController PadBinding => Parts.PadBinding;
 
@@ -309,19 +308,8 @@ internal sealed class PatcherBehaviour : MonoBehaviour, IDisposable
                 BeginNumericEdit: BeginNumericWorldEdit
             )
         );
-        var stepRow = new MilestoneStepRow(
-            ui,
-            feedback,
-            (
-                Read: steps.Read,
-                Show: ShowStep,
-                ViewReset: () => viewReset,
-                ResetAll: ResetMilestones,
-                GameOrder: () => milestoneView.GameOrder,
-                SetGameOrder: SetGameOrder,
-                ChoiceBlock: () => Inspector.ChoiceBlock
-            )
-        );
+        var viewer = new MilestoneViewer(steps, () => Milestones.ReadOrder(), MilestoneStepped);
+        var stepRow = new MilestoneStepRow(ui, feedback, viewer, () => Inspector.ChoiceBlock);
         void CancelTrackPick()
         {
             if (MilestoneLinks.Picking && Interaction.Selection?.Pending != null)
@@ -676,6 +664,7 @@ internal sealed class PatcherBehaviour : MonoBehaviour, IDisposable
             markerIds,
             milestoneLinks,
             milestones,
+            viewer,
             stepRow,
             padBinding
         );
@@ -1490,10 +1479,7 @@ internal sealed class PatcherBehaviour : MonoBehaviour, IDisposable
         var parts = collaborators;
         parts?.Duplicate.Detach();
         parts?.Milestones.Reset();
-        steps.Leave();
-        milestoneView = new MilestoneView();
-        viewReset = ViewReset.AllCompleted;
-        steppedLink = null;
+        parts?.Viewer.End();
         milestoneRereadFrame = 0;
         presentation?.SetFileLock(FilePanelState.Kind.None);
         parts?.Guided.Cancel();
@@ -1746,64 +1732,10 @@ internal sealed class PatcherBehaviour : MonoBehaviour, IDisposable
     void FollowMilestoneView()
     {
         var open = presentation is { IsOpen: true };
-        var listed = open && Outliner.ShowsMilestones;
         var milestone = open ? Inspector.ShownLink.Milestone : null;
-        if (listed || milestone != steppedLink)
-            steppedLink = null;
-        var viewing = listed || steppedLink != null;
-        var follows = listed && milestone != null && milestoneView.Select(milestone);
-        try
-        {
-            if ((follows || viewing != steps.Viewing) && (viewing ? ShowMilestones() : steps.Leave()))
-                MilestoneStepped();
-            else if (listed)
-                ReadViewReset();
-        }
-        catch (Exception e)
-        {
-            milestoneViewFailures.Warning(
-                PatcherLog.Reason(e, useBaseException: true),
-                "The patcher couldn't show the milestones at the moments you set. " + PatcherLog.ReportToAuthor,
-                e
-            );
-        }
+        Viewer.Follow(open && Outliner.ShowsMilestones, milestone);
         if (milestone != null && StepRow.Outdated(milestone))
             presentation?.RequestRefresh();
-    }
-
-    bool ShowMilestones(params IEnumerable<string> changed) =>
-        steps.Show(milestoneView.Shown(Milestones.ReadOrder(), steps.Viewed.Concat(changed)));
-
-    void ShowStep(string milestone, ShownMoment moment)
-    {
-        steppedLink = milestone;
-        milestoneView.Select(milestone);
-        milestoneView.Set(milestone, moment);
-        ShowStepped(milestone);
-    }
-
-    void ResetMilestones()
-    {
-        milestoneView.ResetAll();
-        ShowStepped(steps.Milestones.NotCompleted());
-    }
-
-    void SetGameOrder(bool on)
-    {
-        milestoneView.GameOrder = on;
-        ShowStepped();
-    }
-
-    void ShowStepped(params IEnumerable<string> changed)
-    {
-        try
-        {
-            ShowMilestones(changed);
-        }
-        finally
-        {
-            MilestoneStepped();
-        }
     }
 
     void MilestoneStepped()
@@ -1812,11 +1744,7 @@ internal sealed class PatcherBehaviour : MonoBehaviour, IDisposable
         CancelSteppedRefresh();
         inventory?.CancelFreshnessCheck();
         milestoneRereadFrame = Time.frameCount + 2;
-        ReadViewReset();
     }
-
-    void ReadViewReset() =>
-        viewReset = milestoneView.ResetOf(Milestones.ReadOrder(), steps.Milestones.NotCompleted().ToArray());
 
     void LateUpdate()
     {
@@ -2498,7 +2426,7 @@ internal sealed class PatcherBehaviour : MonoBehaviour, IDisposable
             attachment?.Session.ObservedVersion,
             FilePanel.ImportSnapshot(),
             Milestones.Snapshot(),
-            viewReset,
+            Viewer.Reset,
             attachment?.Session.ModificationCount,
             attachment?.Session.HasPendingEmptyFileCleanup,
             attachment?.Session.CanOfferEmptyFileCleanup,
