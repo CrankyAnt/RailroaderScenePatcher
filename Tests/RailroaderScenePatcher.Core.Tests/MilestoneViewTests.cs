@@ -97,11 +97,27 @@ static class MilestoneViewTests
 
     static readonly (string, ShownMoment)[] None = Array.Empty<(string, ShownMoment)>();
 
-    static bool Uncompleted(MilestoneView view, MilestoneOrder order, (string, ShownMoment)[] expected) =>
-        view.Shown(order, Array.Empty<string>())
+    static void AssertUncompleted(
+        MilestoneView view,
+        MilestoneOrder order,
+        (string, ShownMoment)[] expected,
+        string what
+    )
+    {
+        var shown = view.Shown(order, Array.Empty<string>())
             .Where(shown => !shown.Moment.Equals(Completed))
             .OrderBy(shown => shown.Milestone, StringComparer.Ordinal)
-            .SequenceEqual(expected);
+            .ToArray();
+        Assert(
+            shown.SequenceEqual(expected),
+            what
+                + ": "
+                + String.Join(
+                    ", ",
+                    shown.Select(item => item.Milestone + " " + item.Moment.Progress + " " + item.Moment.FinishedPhase)
+                )
+        );
+    }
 
     static void TheMapFollowsTheGameOrder()
     {
@@ -173,11 +189,11 @@ static class MilestoneViewTests
                 view.Set(milestone, moment);
             if (selected != null)
                 view.Select(selected);
-            Assert(Uncompleted(view, order, on), what + ", in game order");
+            AssertUncompleted(view, order, on, what + ", in game order");
             view.GameOrder = false;
-            Assert(Uncompleted(view, order, off), what + ", without game order");
+            AssertUncompleted(view, order, off, what + ", without game order");
             view.GameOrder = true;
-            Assert(Uncompleted(view, order, on), what + ", in game order again");
+            AssertUncompleted(view, order, on, what + ", in game order again");
         }
         var followed = new MilestoneView();
         Assert(followed.Select("yard") && !followed.Select("yard"), "A selection changes the view once");
@@ -199,8 +215,10 @@ static class MilestoneViewTests
         view.Set("first", NotStarted);
         view.Set("yard", Started);
         view.ResetAll();
-        Assert(
-            Uncompleted(view, Order(), new[] { ("quarry", NotStarted), ("storage", NotStarted) }),
+        AssertUncompleted(
+            view,
+            Order(),
+            new[] { ("quarry", NotStarted), ("storage", NotStarted) },
             "After a reset only what comes after the selected milestone is hidden"
         );
     }
