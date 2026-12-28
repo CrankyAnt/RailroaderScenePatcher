@@ -329,7 +329,7 @@ internal sealed class MilestoneLinkPanel(
 
     static string? Unfinished(MomentChoice choice, Offer offer, MilestoneMoment? moment) =>
         choice.Milestone == null || moment != null ? null
-        : offer.Kinds.Count == 0 ? "Select another milestone."
+        : offer.Kinds.Count == 0 ? "Select a different milestone."
         : choice.Kind != MomentKind.BuildPhase || !offer.Kinds.Contains(MomentKind.BuildPhase) ? SelectMoment + "."
         : offer.Segments.All(option => option.Id != choice.Segment) ? SelectSegment + "."
         : SelectPhase + ".";
@@ -385,7 +385,7 @@ internal sealed class MilestoneLinkPanel(
         ui.Choice(
             builder,
             "Moment",
-            "The moment of the milestone at which the object " + moves + ".",
+            "The milestone moment when the object " + moves + ".",
             options.Select(kind =>
                 kind switch
                 {
