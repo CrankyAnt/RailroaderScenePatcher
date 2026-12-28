@@ -242,7 +242,7 @@ A step in the construction of a track segment, such as abutments, ties or rails.
 _Avoid_: Construction phase, stage
 
 **Milestone moment**:
-A point in the course of one **milestone** that a player reaches: it begins, one of its track segments finishes a **build phase**, or it is completed. An **activation milestone** has only its completion.
+A point in the course of one **milestone** that a player reaches: it starts, one of its track segments finishes a **build phase**, or it is completed. An **activation milestone** has only its completion.
 _Avoid_: Milestone phase, stage
 
 **Required milestone**:
