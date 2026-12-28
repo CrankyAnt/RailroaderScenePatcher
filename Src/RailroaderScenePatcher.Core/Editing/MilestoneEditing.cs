@@ -27,6 +27,8 @@ public sealed class MilestoneEditing
         this.change = change;
     }
 
+    public bool HasOwnLinksOrMarks => ownEntries().Count != 0;
+
     public string? LinkProblem(MilestoneLink link) => engine.LinkProblem(link);
 
     public string? ProblemOf(LinkedObject linked) =>
