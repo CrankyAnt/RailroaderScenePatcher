@@ -14,7 +14,7 @@ using UnityEngine;
 
 namespace RailroaderScenePatcher.Railroader;
 
-internal sealed class NativeMilestones : IMilestoneScene
+internal sealed class NativeMilestones(Func<string, MilestoneProgress> viewedAt) : IMilestoneScene
 {
     static readonly bool hasMilestones =
         MemberCheck.Property<Milestone>("Identifier", typeof(string))
@@ -82,8 +82,6 @@ internal sealed class NativeMilestones : IMilestoneScene
     MapFeatureManager? map;
 
     (int Frame, ILookup<string, TrackSegment> ByGroup)? track;
-
-    internal Dictionary<string, MilestoneProgress> Viewed { get; } = new(StringComparer.Ordinal);
 
     public IReadOnlyList<(string Id, string Title)> MilestonesOf(MilestoneKind kind)
     {
@@ -153,7 +151,7 @@ internal sealed class NativeMilestones : IMilestoneScene
         if (!ModScenePatchFiles.IsMapEditor && !StateManager.IsSandbox)
             return InProgression(id) is { } played ? ProgressOf(played) : MilestoneProgress.NotStarted;
         var completing = milestone.enableFeaturesOnComplete.Where(feature => feature != null).ToArray();
-        var viewed = Viewed.TryGetValue(id, out var progress) ? progress : MilestoneProgress.Completed;
+        var viewed = viewedAt(id);
         var startOnMap = milestone.enableFeaturesOnStart.All(feature => feature == null || IsOnMap(feature));
         var started = startOnMap && viewed != MilestoneProgress.NotStarted;
         var completed =

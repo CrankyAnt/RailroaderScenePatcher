@@ -48,10 +48,15 @@ internal sealed class MilestoneSteps
     readonly EarlierState<bool> features = new();
     readonly EarlierState<TrackConstructionState> track = new();
     readonly Dictionary<string, Snapshot.Mow.SegmentData?> trackData = new(StringComparer.Ordinal);
+    readonly Dictionary<string, MilestoneProgress> viewed = new(StringComparer.Ordinal);
     MapFeatureManager? map;
 
-    internal NativeMilestones Milestones { get; } = new();
+    internal MilestoneSteps() =>
+        Milestones = new(id => viewed.TryGetValue(id, out var progress) ? progress : MilestoneProgress.Completed);
+
+    internal NativeMilestones Milestones { get; }
     internal bool Viewing { get; private set; }
+    internal IReadOnlyCollection<string> Viewed => viewed.Keys;
 
     internal (IReadOnlyList<ShownMoment> Moments, int Shown) Read(string milestone)
     {
@@ -69,9 +74,9 @@ internal sealed class MilestoneSteps
     internal bool Leave()
     {
         Viewing = false;
-        if (Milestones.Viewed.Count == 0)
+        if (viewed.Count == 0)
             return false;
-        Milestones.Viewed.Clear();
+        viewed.Clear();
         try
         {
             Restore(features.TakeBack(), track.TakeBack());
@@ -125,7 +130,7 @@ internal sealed class MilestoneSteps
             return false;
         map = MapFeatureManager.Shared;
         foreach (var (milestone, moment) in shown)
-            Milestones.Viewed[milestone.Identifier] = moment.Progress;
+            viewed[milestone.Identifier] = moment.Progress;
         var switched = features.Change(
             shown
                 .SelectMany(item => FeaturesAt(item.Milestone, item.Moment.Progress))

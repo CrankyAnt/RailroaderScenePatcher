@@ -1772,7 +1772,7 @@ internal sealed class PatcherBehaviour : MonoBehaviour, IDisposable
     }
 
     bool ShowMilestones(params IEnumerable<string> changed) =>
-        steps.Show(milestoneView.Shown(Milestones.ReadOrder(), steps.Milestones.Viewed.Keys.Concat(changed)));
+        steps.Show(milestoneView.Shown(Milestones.ReadOrder(), steps.Viewed.Concat(changed)));
 
     void ShowStep(string milestone, ShownMoment moment)
     {
