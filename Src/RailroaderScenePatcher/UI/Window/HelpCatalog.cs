@@ -30,7 +30,7 @@ internal static class HelpCatalog
     }
 
     const string Started =
-            " Started is the moment when the milestone adds the track to the map, before construction starts.",
+            " Started is the moment when the player starts the milestone, before construction or deliveries.",
         LinkedTrack = " The track segment is highlighted in the world. To select a segment in the world, click Track.",
         BackAndNext =
             " Click Back or Next to see the map at each moment of the milestone. This changes nothing in your mod, and the map returns to its previous state afterward.";
