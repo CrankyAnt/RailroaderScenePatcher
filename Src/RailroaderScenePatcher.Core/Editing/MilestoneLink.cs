@@ -38,6 +38,11 @@ public enum MilestoneKind
     Delivery,
 }
 
+public static class MilestoneKinds
+{
+    public static bool HasStart(this MilestoneKind kind) => kind != MilestoneKind.Activation;
+}
+
 public enum MilestoneProgress
 {
     NotStarted,

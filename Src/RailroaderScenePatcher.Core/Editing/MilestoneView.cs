@@ -85,7 +85,7 @@ public sealed class MilestoneView
     public static ShownMoment[] MomentsOf(MilestoneKind kind, IEnumerable<string> phases)
     {
         var moments = new List<ShownMoment> { new(MilestoneProgress.NotStarted) };
-        if (kind != MilestoneKind.Activation)
+        if (kind.HasStart())
             moments.Add(new(MilestoneProgress.InProgress));
         moments.AddRange(phases.Select(phase => new ShownMoment(MilestoneProgress.InProgress, phase)));
         moments.Add(new(MilestoneProgress.Completed));

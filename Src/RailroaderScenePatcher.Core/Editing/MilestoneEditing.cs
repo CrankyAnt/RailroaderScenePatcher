@@ -50,7 +50,7 @@ public sealed class MilestoneEditing
         engine.Milestones?.MilestoneOf(segment)?.Id ?? engine.Milestones?.ActivationOf(segment);
 
     public static IReadOnlyList<MomentKind> MomentsOf(MilestoneKind kind, IReadOnlyList<LinkableSegment> segments) =>
-        kind == MilestoneKind.Activation ? new[] { MomentKind.Completed }
+        !kind.HasStart() ? new[] { MomentKind.Completed }
         : segments.Count == 0 ? new[] { MomentKind.Started, MomentKind.Completed }
         : new[] { MomentKind.Started, MomentKind.BuildPhase, MomentKind.Completed };
 
