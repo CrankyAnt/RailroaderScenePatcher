@@ -15,20 +15,12 @@ namespace RailroaderScenePatcher.Railroader;
 
 internal sealed class MilestoneSteps
 {
-    const string Unavailable = "The state of track and map features is unavailable",
-        TrackAppears = "Track appears";
+    const string Unavailable = "The state of track and map features is unavailable";
     static readonly bool available =
         MemberCheck.Field<Milestone>("disableFeaturesOnComplete", typeof(List<MapFeature>))
         && MemberCheck.Field<MapFeature>("identifier", typeof(string))
-        && new[]
-        {
-            "gameObjectsEnableOnUnlock",
-            "mapObjectsEnableOnUnlock",
-            "areaIdsEnableOnUnlock",
-            "includeIndustryIds",
-            "includeIndustryComponentIds",
-        }.All(name => MemberCheck.Field<MapFeature>(name, typeof(Array)))
         && MemberCheck.Method<MapFeatureManager>("SetFeatureEnables", typeof(void), typeof(Dictionary<string, bool>))
+        && MemberCheck.Method<Graph>("GetSegment", typeof(TrackSegment), typeof(string))
         && MemberCheck.Property<TrackSegment>("IsRightOfWay", typeof(bool))
         && MemberCheck.Property<TrackSegment>("ConstructionState", typeof(TrackConstructionState))
         && MemberCheck.Property<TrackConditionController>("Shared", typeof(TrackConditionController))
@@ -52,47 +44,36 @@ internal sealed class MilestoneSteps
         && MemberCheck.Method<TrackConditionController>("PopulateFromSnapshot", typeof(void), typeof(Snapshot))
         && MemberCheck.Method<TrackConditionController>("MirrorToSegmentCache", typeof(void), typeof(TrackSegment));
 
-    readonly struct Step(string name, bool started, TrackConstructionState unfinished, bool completed = false)
-    {
-        internal string Name { get; } = name;
-        internal bool Started { get; } = started;
-        internal TrackConstructionState Unfinished { get; } = unfinished;
-        internal bool Completed { get; } = completed;
-    }
-
-    sealed class EarlierState(MapFeatureManager map, Dictionary<string, bool> features, Snapshot track)
-    {
-        internal MapFeatureManager Map { get; } = map;
-        internal Dictionary<string, bool> Features { get; } = features;
-        internal Snapshot Track { get; } = track;
-        internal Dictionary<TrackSegment, TrackConstructionState> Segments { get; } = new();
-    }
+    readonly EarlierState<bool> features = new();
+    readonly EarlierState<TrackConstructionState> track = new();
+    readonly Dictionary<string, Snapshot.Mow.SegmentData?> trackData = new(StringComparer.Ordinal);
+    MapFeatureManager? map;
 
     internal NativeMilestones Milestones { get; } = new();
-    (string Milestone, int Step, EarlierState Earlier)? stepped;
+    internal bool Viewing { get; private set; }
 
-    internal (IReadOnlyList<string> Names, int Shown) Read(string milestone)
+    internal (IReadOnlyList<ShownMoment> Moments, int Shown) Read(string milestone)
     {
         MemberCheck.Require(available, Unavailable);
-        return ReadSteps(milestone);
+        return ReadMoments(Milestones.Find(milestone));
     }
 
-    internal void Show(string milestone, int step)
+    internal bool Show(IEnumerable<(string Milestone, ShownMoment Moment)> view)
     {
+        Viewing = true;
         MemberCheck.Require(available, Unavailable);
-        LeaveUnless(milestone);
-        ShowStep(milestone, step);
+        return ShowMoments(view);
     }
 
-    internal bool LeaveUnless(string? milestone)
+    internal bool Leave()
     {
-        if (stepped is not { } left || left.Milestone == milestone)
+        Viewing = false;
+        if (Milestones.Viewed.Count == 0)
             return false;
-        stepped = null;
-        Milestones.ShownBeforeStart = null;
+        Milestones.Viewed.Clear();
         try
         {
-            Restore(left.Earlier);
+            Restore(features.TakeBack(), track.TakeBack());
         }
         catch (Exception e)
         {
@@ -104,151 +85,168 @@ internal sealed class MilestoneSteps
                 e
             );
         }
+        trackData.Clear();
         return true;
     }
 
     [MethodImpl(MethodImplOptions.NoInlining)]
-    (IReadOnlyList<string>, int) ReadSteps(string id)
+    (ShownMoment[] Moments, int Shown) ReadMoments(Milestone milestone)
     {
-        var milestone = Milestones.Find(id);
         var segments = SegmentsOf(milestone);
-        var steps = StepsOf(milestone, segments);
-        bool IsShown(Step step) =>
-            FeaturesAt(milestone, step).All(pair => pair.Key.Unlocked == pair.Value || step.Completed && !pair.Value)
-            && (!step.Started || segments.All(segment => segment.ConstructionState == Unfinished(segment, step)));
+        var phases = PhasesOf(segments);
+        var moments = MilestoneView.MomentsOf(KindOf(milestone), phases.Select(NativeTrackPoses.NameOf));
+        var progress = Milestones.ProgressOf(milestone.Identifier);
         return (
-            steps.Select(step => step.Name).ToArray(),
-            stepped is { } now && now.Milestone == id && now.Step < steps.Count && IsShown(steps[now.Step])
-                ? now.Step
-                : steps.FindLastIndex(IsShown)
+            moments,
+            Array.FindLastIndex(moments, moment =>
+                moment.Progress == progress
+                && (
+                    progress != MilestoneProgress.InProgress
+                    || segments.All(segment => segment.ConstructionState == Unfinished(segment, moment, phases))
+                )
+            )
         );
     }
 
-    [MethodImpl(MethodImplOptions.NoInlining)]
-    void ShowStep(string id, int index)
+    bool Shows(Milestone milestone, ShownMoment moment)
     {
-        var milestone = Milestones.Find(id);
+        var (moments, shown) = ReadMoments(milestone);
+        return shown >= 0 && moments[shown].Equals(moment);
+    }
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    bool ShowMoments(IEnumerable<(string Milestone, ShownMoment Moment)> view)
+    {
+        var shown = view.Select(item => (Milestone: Milestones.Find(item.Milestone), item.Moment))
+            .Where(item => !Shows(item.Milestone, item.Moment))
+            .ToArray();
+        if (shown.Length == 0)
+            return false;
+        map = MapFeatureManager.Shared;
+        foreach (var (milestone, moment) in shown)
+            Milestones.Viewed[milestone.Identifier] = moment.Progress;
+        var switched = features.Change(
+            shown
+                .SelectMany(item => FeaturesAt(item.Milestone, item.Moment.Progress))
+                .Select(pair => (pair.Key.identifier, pair.Key.Unlocked, pair.Value))
+        );
+        var built = track.Change(shown.SelectMany(item => TrackAt(item.Milestone, item.Moment)));
+        RememberData(built.Keys);
+        if (switched.Count != 0)
+            map.SetFeatureEnables(switched);
+        SetStates(built);
+        return true;
+    }
+
+    IEnumerable<(string, TrackConstructionState, TrackConstructionState)> TrackAt(
+        Milestone milestone,
+        ShownMoment moment
+    )
+    {
         var segments = SegmentsOf(milestone);
-        var step = StepsOf(milestone, segments)[index];
-        var features = FeaturesAt(milestone, step);
-        var earlier = stepped?.Earlier ?? Remember(features.Keys);
-        foreach (var segment in segments.Where(segment => !earlier.Segments.ContainsKey(segment)))
-            earlier.Segments.Add(segment, segment.ConstructionState);
-        stepped = (id, index, earlier);
-        Milestones.ShownBeforeStart = step.Started ? null : id;
-        MapFeatureManager.Shared.SetFeatureEnables(
-            features.ToDictionary(pair => pair.Key.identifier, pair => pair.Value)
-        );
-        foreach (var segment in segments)
-            SetState(segment, Unfinished(segment, step));
+        var phases = PhasesOf(segments);
+        return segments.Select(segment => (segment.id, segment.ConstructionState, Unfinished(segment, moment, phases)));
     }
 
-    static EarlierState Remember(IEnumerable<MapFeature> features)
+    void RememberData(IEnumerable<string> segments)
     {
-        var track = default(Snapshot);
-        TrackConditionController.Shared.PopulateSnapshotForSave(ref track);
-        return new EarlierState(
-            MapFeatureManager.Shared,
-            features.ToDictionary(feature => feature.identifier, feature => feature.Unlocked),
-            track
-        );
+        var added = segments.Where(segment => !trackData.ContainsKey(segment)).ToArray();
+        if (added.Length == 0)
+            return;
+        var now = ReadTrackData();
+        foreach (var segment in added)
+            trackData.Add(
+                segment,
+                now.mow.Segments.TryGetValue(segment, out var data) ? data : (Snapshot.Mow.SegmentData?)null
+            );
+    }
+
+    static Snapshot ReadTrackData()
+    {
+        var now = default(Snapshot);
+        TrackConditionController.Shared.PopulateSnapshotForSave(ref now);
+        return now;
     }
 
     [MethodImpl(MethodImplOptions.NoInlining)]
-    static void Restore(EarlierState earlier)
+    void Restore(Dictionary<string, bool> earlierFeatures, Dictionary<string, TrackConstructionState> earlierTrack)
     {
-        if (earlier.Map == null)
+        if (map == null)
             return;
-        earlier.Map.SetFeatureEnables(earlier.Features);
-        foreach (var pair in earlier.Segments)
-            SetState(pair.Key, pair.Value);
-        TrackConditionController.Shared.PopulateFromSnapshot(earlier.Track);
-        foreach (var segment in earlier.Segments.Keys)
+        if (earlierFeatures.Count != 0)
+            map.SetFeatureEnables(earlierFeatures);
+        if (earlierTrack.Count == 0)
+            return;
+        SetStates(earlierTrack);
+        var now = ReadTrackData();
+        foreach (var pair in trackData)
+            if (pair.Value is { } data)
+                now.mow.Segments[pair.Key] = data;
+            else
+                now.mow.Segments.Remove(pair.Key);
+        TrackConditionController.Shared.PopulateFromSnapshot(now);
+        foreach (var segment in earlierTrack.Keys.Select(Graph.Shared.GetSegment).Where(segment => segment != null))
             TrackConditionController.Shared.MirrorToSegmentCache(segment);
     }
 
-    static void SetState(TrackSegment segment, TrackConstructionState state)
+    static void SetStates(Dictionary<string, TrackConstructionState> states)
     {
-        if (segment.ConstructionState != state)
-            TrackConditionController.Shared.SetConstructionState(segment, state);
+        foreach (var pair in states)
+            if (Graph.Shared.GetSegment(pair.Key) is var segment && segment != null)
+                TrackConditionController.Shared.SetConstructionState(segment, pair.Value);
     }
 
-    static TrackConstructionState Unfinished(TrackSegment segment, Step step) =>
-        TrackConditionController.GetUnconstructedState(segment) & step.Unfinished;
+    static TrackConstructionState[] PhasesOf(IEnumerable<TrackSegment> segments) =>
+        NativeTrackPoses
+            .InBuildOrder(
+                segments.Aggregate(TrackConstructionState.Complete, (all, segment) =>
+                    all | TrackConditionController.GetUnconstructedState(segment)
+                )
+            )
+            .ToArray();
 
-    static TrackSegment[] SegmentsOf(Milestone milestone) =>
+    static TrackConstructionState Unfinished(TrackSegment segment, ShownMoment moment, TrackConstructionState[] phases)
+    {
+        if (moment.Progress == MilestoneProgress.Completed)
+            return TrackConstructionState.Complete;
+        var unbuilt = TrackConditionController.GetUnconstructedState(segment);
+        return moment.FinishedPhase is not { } finished
+            ? unbuilt
+            : phases
+                .SkipWhile(phase => NativeTrackPoses.NameOf(phase) != finished)
+                .Skip(1)
+                .Aggregate(TrackConstructionState.Complete, (left, phase) => left | unbuilt & phase);
+    }
+
+    TrackSegment[] SegmentsOf(Milestone milestone) =>
         milestone is TrackConstructionMilestone constructing
-            ? Graph
-                .Shared.SegmentsInGroups(constructing.constructTrackGroups, includeGroupDisabled: true)
-                .Where(segment => segment.IsRightOfWay)
-                .ToArray()
+            ? Milestones.TrackOf(constructing).Where(segment => segment.IsRightOfWay).ToArray()
             : Array.Empty<TrackSegment>();
 
-    static Dictionary<MapFeature, bool> FeaturesAt(Milestone milestone, Step step)
+    static MilestoneKind KindOf(Milestone milestone) =>
+        milestone switch
+        {
+            TrackConstructionMilestone => MilestoneKind.Construction,
+            TrackActivationMilestone => MilestoneKind.Activation,
+            _ => MilestoneKind.Delivery,
+        };
+
+    static Dictionary<MapFeature, bool> FeaturesAt(Milestone milestone, MilestoneProgress progress)
     {
-        var features = new Dictionary<MapFeature, bool>();
+        var states = new Dictionary<MapFeature, bool>();
         void Set(List<MapFeature> changed, bool unlocked)
         {
             foreach (var feature in changed.Where(feature => feature != null))
-                features[feature] = unlocked;
+                states[feature] = unlocked;
         }
         Set(milestone.disableFeaturesOnComplete, true);
         Set(milestone.enableFeaturesOnComplete, false);
-        Set(milestone.enableFeaturesOnStart, step.Started);
-        if (step.Completed)
+        Set(milestone.enableFeaturesOnStart, progress != MilestoneProgress.NotStarted);
+        if (progress == MilestoneProgress.Completed)
         {
             Set(milestone.enableFeaturesOnComplete, true);
             Set(milestone.disableFeaturesOnComplete, false);
         }
-        return features;
-    }
-
-    static bool CompletionShows(Milestone milestone)
-    {
-        var started = milestone.enableFeaturesOnStart.Where(feature => feature != null).ToArray();
-        var laid = new HashSet<string>(started.SelectMany(GroupsOf));
-        return milestone
-            .enableFeaturesOnComplete.Except(started)
-            .Concat(milestone.disableFeaturesOnComplete)
-            .Where(feature => feature != null)
-            .Any(feature =>
-                feature.gameObjectsEnableOnUnlock is { Length: > 0 }
-                || feature.mapObjectsEnableOnUnlock is { Length: > 0 }
-                || feature.areaIdsEnableOnUnlock is { Length: > 0 }
-                || feature.includeIndustryIds is { Length: > 0 }
-                || feature.includeIndustryComponentIds is { Length: > 0 }
-                || GroupsOf(feature).Any(group => !laid.Contains(group))
-            );
-    }
-
-    static string[] GroupsOf(MapFeature feature) => feature.trackGroupsEnableOnUnlock ?? Array.Empty<string>();
-
-    static List<Step> StepsOf(Milestone milestone, TrackSegment[] segments)
-    {
-        const TrackConstructionState complete = TrackConstructionState.Complete;
-        var steps = new List<Step>();
-        if (milestone is not TrackConstructionMilestone)
-        {
-            steps.Add(new("Not completed", started: false, complete));
-            if (milestone.enableFeaturesOnStart.Any(feature => feature != null && GroupsOf(feature).Length > 0))
-                steps.Add(new(TrackAppears, started: true, complete));
-            steps.Add(new("Completed", started: true, complete, completed: true));
-            return steps;
-        }
-        var unfinished = segments.Aggregate(complete, (all, segment) =>
-            all | TrackConditionController.GetUnconstructedState(segment)
-        );
-        steps.Add(new("No track", started: false, unfinished));
-        steps.Add(new(TrackAppears, started: true, unfinished));
-        foreach (var phase in NativeTrackPoses.InBuildOrder(unfinished).ToArray())
-        {
-            unfinished &= ~phase;
-            steps.Add(new(MilestoneMoment.PhaseLabel(NativeTrackPoses.NameOf(phase)), started: true, unfinished));
-        }
-        var built = new Step("Fully built", started: true, complete, completed: true);
-        if (!CompletionShows(milestone))
-            steps.RemoveAt(steps.Count - 1);
-        steps.Add(built);
-        return steps;
+        return states;
     }
 }

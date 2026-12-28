@@ -395,6 +395,8 @@ internal sealed class MilestonesPanel(
         return shown;
     }
 
+    internal void DrawFooter(UIPanelBuilder builder) => steps.DrawResetAll(builder);
+
     static string ReadFailure(Exception e) =>
         "The patcher couldn't read the milestones: "
         + EditReasons.FullStop(PatcherLog.Reason(e, useBaseException: true));

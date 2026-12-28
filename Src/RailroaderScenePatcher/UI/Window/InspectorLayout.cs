@@ -2216,10 +2216,15 @@ internal sealed class InspectorLayout(
             builder,
             filePanel.Locked ? ScenePatcherUi.FilePanelMessageHeight : ScenePatcherUi.InspectorMessageHeight
         );
+        var choosing = filePanel.Locked || duplicatePanel.Open || World.Pending != null;
+        if (milestonesPanel.Open && !choosing)
+        {
+            milestonesPanel.DrawFooter(builder);
+            return;
+        }
         ui.ActionRow(
             builder,
-            filePanel.Locked || duplicatePanel.Open || World.Pending != null ? FooterActs()
-                : milestonesPanel.Open ? Array.Empty<UiAct>()
+            choosing ? FooterActs()
                 : guidedPanel.Enabled ? guidedPanel.Acts()
                 : FooterActs(),
             Save.WindowLock.Reason

@@ -156,7 +156,8 @@ internal sealed class PatcherBehaviour : MonoBehaviour, IDisposable
         trackPointOf,
         cutOf,
         wreckOf;
-    bool queuedCompared;
+    bool queuedCompared,
+        allMilestonesCompleted = true;
     bool? wreck;
     double[]? trackPoint;
     string? trackPointMissing;
@@ -184,6 +185,8 @@ internal sealed class PatcherBehaviour : MonoBehaviour, IDisposable
     readonly InventoryPresentationState inventoryPresentation = new InventoryPresentationState();
     readonly EditFeedback feedback = new EditFeedback();
     readonly MilestoneSteps steps = new MilestoneSteps();
+    readonly MilestoneView milestoneView = new MilestoneView();
+    readonly LogOnce milestoneViewFailures = new LogOnce();
     readonly string[] placementFields = { "", "", "", "", "", "" };
     readonly string[] binding = { "", "a", "" };
     readonly string[] segmentFields = { "" };
@@ -305,7 +308,17 @@ internal sealed class PatcherBehaviour : MonoBehaviour, IDisposable
                 BeginNumericEdit: BeginNumericWorldEdit
             )
         );
-        var stepRow = new MilestoneStepRow(ui, feedback, (steps.Read, ShowStep, () => Inspector.ChoiceBlock));
+        var stepRow = new MilestoneStepRow(
+            ui,
+            feedback,
+            (
+                Read: steps.Read,
+                Show: ShowStep,
+                AllCompleted: () => allMilestonesCompleted,
+                ResetAll: ResetMilestones,
+                ChoiceBlock: () => Inspector.ChoiceBlock
+            )
+        );
         void CancelTrackPick()
         {
             if (MilestoneLinks.Picking && Interaction.Selection?.Pending != null)
@@ -1474,7 +1487,9 @@ internal sealed class PatcherBehaviour : MonoBehaviour, IDisposable
         var parts = collaborators;
         parts?.Duplicate.Detach();
         parts?.Milestones.Reset();
-        steps.LeaveUnless(null);
+        steps.Leave();
+        milestoneView.ResetAll();
+        allMilestonesCompleted = true;
         milestoneRereadFrame = 0;
         presentation?.SetFileLock(FilePanelState.Kind.None);
         parts?.Guided.Cancel();
@@ -1724,20 +1739,51 @@ internal sealed class PatcherBehaviour : MonoBehaviour, IDisposable
             Selected = InventoryPresentationState.CurrentSelection(current, Selected);
     }
 
-    void FollowShownMilestone()
+    void FollowMilestoneView()
     {
-        var milestone = presentation is { IsOpen: true } ? Inspector.ShownLink.Milestone : null;
-        if (steps.LeaveUnless(milestone))
-            MilestoneStepped();
+        var open = presentation is { IsOpen: true };
+        var listed = open && Outliner.ShowsMilestones;
+        var milestone = open ? Inspector.ShownLink.Milestone : null;
+        var viewing = listed || milestone != null;
+        try
+        {
+            if (viewing != steps.Viewing && (viewing ? ShowMilestones(milestoneView.Milestones) : steps.Leave()))
+                MilestoneStepped();
+            else if (listed)
+                allMilestonesCompleted = !steps.Milestones.NotCompleted().Any();
+        }
+        catch (Exception e)
+        {
+            milestoneViewFailures.Warning(
+                PatcherLog.Reason(e, useBaseException: true),
+                "The patcher couldn't show the milestones at the moments you set. " + PatcherLog.ReportToAuthor,
+                e
+            );
+        }
         if (milestone != null && StepRow.Outdated(milestone))
             presentation?.RequestRefresh();
     }
 
-    void ShowStep(string milestone, int step)
+    bool ShowMilestones(IEnumerable<string> milestones) =>
+        steps.Show(milestones.Select(milestone => (milestone, milestoneView.At(milestone))));
+
+    void ShowStep(string milestone, ShownMoment moment)
+    {
+        milestoneView.Set(milestone, moment);
+        ShowStepped(milestoneView.Milestones.Append(milestone));
+    }
+
+    void ResetMilestones()
+    {
+        milestoneView.ResetAll();
+        ShowStepped(steps.Milestones.NotCompleted());
+    }
+
+    void ShowStepped(IEnumerable<string> milestones)
     {
         try
         {
-            steps.Show(milestone, step);
+            ShowMilestones(milestones);
         }
         finally
         {
@@ -1751,6 +1797,7 @@ internal sealed class PatcherBehaviour : MonoBehaviour, IDisposable
         CancelSteppedRefresh();
         inventory?.CancelFreshnessCheck();
         milestoneRereadFrame = Time.frameCount + 2;
+        allMilestonesCompleted = !steps.Milestones.NotCompleted().Any();
     }
 
     void LateUpdate()
@@ -1831,7 +1878,7 @@ internal sealed class PatcherBehaviour : MonoBehaviour, IDisposable
             prepared.Runtime.CompleteMarkedMilestones();
             if (attachment != null)
                 MissingObjectWarnings.FollowEdits();
-            FollowShownMilestone();
+            FollowMilestoneView();
         }
         var focused = Application.isFocused;
         if (focused && !applicationFocused)
@@ -2433,6 +2480,7 @@ internal sealed class PatcherBehaviour : MonoBehaviour, IDisposable
             attachment?.Session.ObservedVersion,
             FilePanel.ImportSnapshot(),
             Milestones.Snapshot(),
+            allMilestonesCompleted,
             attachment?.Session.ModificationCount,
             attachment?.Session.HasPendingEmptyFileCleanup,
             attachment?.Session.CanOfferEmptyFileCleanup,

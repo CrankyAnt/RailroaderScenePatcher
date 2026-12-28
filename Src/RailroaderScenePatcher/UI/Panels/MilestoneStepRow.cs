@@ -13,8 +13,10 @@ internal sealed class MilestoneStepRow(
     ScenePatcherUi ui,
     EditFeedback feedback,
     (
-        Func<string, (IReadOnlyList<string> Names, int Shown)> Read,
-        Action<string, int> Show,
+        Func<string, (IReadOnlyList<ShownMoment> Moments, int Shown)> Read,
+        Action<string, ShownMoment> Show,
+        Func<bool> AllCompleted,
+        Action ResetAll,
         Func<string?> ChoiceBlock
     ) steps
 )
@@ -34,13 +36,13 @@ internal sealed class MilestoneStepRow(
             ScenePatcherUi.PlainLabel(builder, "The moments of this milestone are unavailable.");
             return;
         }
-        var (names, shown) = read;
-        var last = names.Count - 1;
+        var (moments, shown) = read;
+        var last = moments.Count - 1;
         var block = steps.ChoiceBlock();
         drawn = (milestone, shown);
         ScenePatcherUi.HRow(builder, row =>
         {
-            var name = shown < 0 ? "Mixed" : names[shown];
+            var name = shown < 0 ? "Mixed" : moments[shown].Label;
             ScenePatcherUi
                 .Line(
                     row,
@@ -48,12 +50,16 @@ internal sealed class MilestoneStepRow(
                     name,
                     shown < 0
                         ? "The track and map features don't match any moment of this milestone."
-                        : "For viewing only. The map returns to its previous state when you leave this milestone.",
+                        : "For viewing only. The map returns to its previous state when you leave Milestones.",
                     ScenePatcherUi.RowHeight
                 )
                 .EqualFlexibleWidth(0);
             void Step(string label, string tip, string? reason, int target) =>
-                ui.ActButton(row, ScenePatcherUi.Slot(label, tip, reason, () => Show(milestone, target)), block);
+                ui.ActButton(
+                    row,
+                    ScenePatcherUi.Slot(label, tip, reason, () => Show(() => steps.Show(milestone, moments[target]))),
+                    block
+                );
             Step(
                 "Back",
                 "Show the previous moment of this milestone.",
@@ -66,10 +72,39 @@ internal sealed class MilestoneStepRow(
                 shown == last ? "This is the last moment." : null,
                 shown < 0 ? last : shown + 1
             );
+            Step(
+                "Reset view",
+                "Show this milestone as completed again.",
+                shown == last ? "This milestone already shows as completed." : null,
+                last
+            );
         });
     }
 
-    (IReadOnlyList<string> Names, int Shown)? TryRead(string milestone)
+    internal void DrawResetAll(UIPanelBuilder builder)
+    {
+        ui.ActionRow(
+            builder,
+            new[]
+            {
+                ScenePatcherUi.Slot(
+                    "Reset all views",
+                    "Show all milestones as completed again.",
+                    steps.AllCompleted() ? "All milestones already show as completed." : null,
+                    () => Show(steps.ResetAll)
+                ),
+            },
+            steps.ChoiceBlock()
+        );
+        ScenePatcherUi.Line(
+            builder,
+            "<style=Footnote>These change only the view. Nothing is saved.</style>",
+            null,
+            null
+        );
+    }
+
+    (IReadOnlyList<ShownMoment> Moments, int Shown)? TryRead(string milestone)
     {
         try
         {
@@ -82,11 +117,11 @@ internal sealed class MilestoneStepRow(
         }
     }
 
-    void Show(string milestone, int step)
+    void Show(Action show)
     {
         try
         {
-            steps.Show(milestone, step);
+            show();
             feedback.ClearPlace(Place);
         }
         catch (Exception e)

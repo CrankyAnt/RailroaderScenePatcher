@@ -29,11 +29,11 @@ internal static class HelpCatalog
         internal string[][] Terms = Array.Empty<string[]>();
     }
 
-    const string TrackAppears =
-            " Track appears is the moment when the milestone adds the track to the map, before construction begins.",
+    const string Started =
+            " Started is the moment when the milestone adds the track to the map, before construction starts.",
         LinkedTrack = " The track segment is highlighted in the world. To select a segment in the world, click Track.",
         BackAndNext =
-            " Click Back or Next to see the map at each moment of the milestone. This changes nothing in your mod, and the map returns to its previous state when you leave the milestone.";
+            " Click Back or Next to see the map at each moment of the milestone. This changes nothing in your mod, and the map returns to its previous state when you leave Milestones.";
 
     internal static readonly Dictionary<HelpRegion, HelpText> Regions = new Dictionary<HelpRegion, HelpText>
     {
@@ -98,8 +98,13 @@ internal static class HelpCatalog
                     "Props & structures",
                     "Click Milestones, and then select a Prop or structure in the list or in the Map Editor to edit its milestone link. The selection is the same in both."
                         + LinkedTrack
-                        + TrackAppears
+                        + Started
                         + BackAndNext,
+                },
+                new[]
+                {
+                    "Back & Next",
+                    "Each milestone keeps the moment you set until you reset it. Your map returns to normal when you leave Milestones. Back and Next show a phase for the whole milestone. In play, an object depends on its own track segment.",
                 },
                 new[] { "Markers", "* changed, + added, × refused or not applied, ! detected problem." },
                 new[]
@@ -189,7 +194,7 @@ internal static class HelpCatalog
                     "Milestone link",
                     "Select a milestone, and then select when the object appears or disappears. During construction also needs a track segment and a phase."
                         + LinkedTrack
-                        + TrackAppears
+                        + Started
                         + BackAndNext,
                 },
             },
