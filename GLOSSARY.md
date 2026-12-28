@@ -241,8 +241,16 @@ A **milestone** that completes when the player has delivered its goods, after wh
 A step in the construction of a track segment, such as abutments, ties or rails. The kind of segment determines its build phases, so segments of one **construction milestone** can have different ones.
 _Avoid_: Construction phase, stage
 
+**Milestone moment**:
+A point in the course of one **milestone** that a player reaches: it begins, one of its track segments finishes a **build phase**, or it is completed. An **activation milestone** has only its completion.
+_Avoid_: Milestone phase, stage
+
+**Required milestone**:
+A **milestone** without which the player can't start another one, because the game lists it as a prerequisite or because only its track connects the other one to an interchange.
+_Avoid_: Dependency
+
 **Milestone link**:
-The connection, made in a **scene patch file**, of a **scene object** or a native object to the moment from which it shows: a **build phase** of one track segment, the appearance of that segment, or the completion of a **delivery milestone**. It is distinct from a **following placement**, which sets where a **scene object** stands. The window calls a native object a Map Editor object.
+The connection, made in a **scene patch file**, of a **scene object** or a native object to the **milestone moment** at which it appears, the one at which it disappears, or both. It is distinct from a **following placement**, which sets where a **scene object** stands. The window calls a native object a Map Editor object.
 
 **Removed mark**:
 The statement in a **scene patch file** that a native object, which a **delivery milestone** unlocks, is absent from the **mod**'s map on purpose.
