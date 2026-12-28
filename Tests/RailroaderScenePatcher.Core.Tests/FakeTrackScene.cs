@@ -124,6 +124,8 @@ sealed class FakeTrackScene : Scene, ITrackPoseScene, INativeObjectScene, IMiles
 
     public string? ActivationOf(string segment) => null;
 
+    public MilestoneMap ReadOrder() => throw new NotSupportedException();
+
     public MilestoneUnlock? UnlockOf(string deliveryMilestone) =>
         Unlocks.TryGetValue(deliveryMilestone, out var unlock) ? unlock : (MilestoneUnlock?)null;
 }

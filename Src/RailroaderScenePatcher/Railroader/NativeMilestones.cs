@@ -141,6 +141,13 @@ internal sealed class NativeMilestones : IMilestoneScene
         return ReadActivationOf(segment);
     }
 
+    public MilestoneMap ReadOrder()
+    {
+        MemberCheck.Require(hasMilestones, Unavailable);
+        ReadMap();
+        return NativeMilestoneMap.Read(milestones);
+    }
+
     public MilestoneUnlock? UnlockOf(string deliveryMilestone)
     {
         MemberCheck.Require(hasMilestones, Unavailable);
@@ -236,7 +243,7 @@ internal sealed class NativeMilestones : IMilestoneScene
     static IEnumerable<string> EnabledGroups(Milestone milestone) =>
         FeaturesOf(milestone).SelectMany(feature => feature.trackGroupsEnableOnUnlock ?? Array.Empty<string>());
 
-    static IEnumerable<MapFeature> FeaturesOf(Milestone milestone) =>
+    internal static IEnumerable<MapFeature> FeaturesOf(Milestone milestone) =>
         milestone.enableFeaturesOnStart.Concat(milestone.enableFeaturesOnComplete).Where(feature => feature != null);
 
     [MethodImpl(MethodImplOptions.NoInlining)]

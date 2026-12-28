@@ -142,6 +142,7 @@
     <Publicize Include="Railroader:Game.Progression.ProgressionEntityObjectController.activeOnProgressionEnabled" />
     <Publicize Include="Railroader:Game.Progression.ProgressionEntityObjectController.inactiveOnProgressionEnabled" />
     <Publicize Include="Railroader:Game.Progression.DeliveryMilestone.industryComponent" />
+    <Publicize Include="Railroader:Game.Progression.Progression.enableFeaturesAtStart" />
     <Publicize Include="Railroader:Effects.NightLightController._lightIntensityMultiplier" />
     <Publicize Include="Map.Runtime:Map.Runtime.MapManager._maskModifiers" />
     <Publicize Include="Map.Runtime:Map.Runtime.MapManager._heightmapModifiers" />

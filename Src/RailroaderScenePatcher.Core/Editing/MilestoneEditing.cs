@@ -91,6 +91,9 @@ public sealed class MilestoneEditing
                 yield return new LinkedObject(pair.Value.Link, pair.Key, null, pair.Value.Supplier);
     }
 
+    public MilestoneOrder? ReadOrder() =>
+        engine.Milestones is { } milestones ? new MilestoneOrder(milestones.ReadOrder()) : null;
+
     public NativeSelection? Selection => engine.NativeObjects?.Selection;
 
     public void SelectObject(string? native) => engine.NativeObjects?.SelectObject(native);

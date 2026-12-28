@@ -86,7 +86,7 @@ internal static class HelpCatalog
                 new[]
                 {
                     "Milestones",
-                    "Click Milestones to list the milestones, their linked objects, and the objects they unlock. To find a track segment's milestone, select the segment in the Map Editor. The button is red when a milestone has a problem. Click Outliner to return to the scene objects.",
+                    "Click Milestones to list the milestones, their linked objects, and the objects they unlock. To find a track segment's milestone, select the segment in the Map Editor. Requires and Required by show the order of the game's milestones. The button is red when a milestone has a problem. Click Outliner to return to the scene objects.",
                 },
                 new[]
                 {

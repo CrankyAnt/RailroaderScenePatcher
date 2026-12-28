@@ -66,6 +66,7 @@ public interface IMilestoneScene
     MilestoneUnlock? UnlockOf(string deliveryMilestone);
     TrackMilestone? MilestoneOf(string segment);
     string? ActivationOf(string segment);
+    MilestoneMap ReadOrder();
     MilestoneStatus? StatusOf(string milestone);
     void Complete(string milestone);
 }

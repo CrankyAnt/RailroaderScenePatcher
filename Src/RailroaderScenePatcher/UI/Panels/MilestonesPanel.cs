@@ -54,6 +54,7 @@ internal sealed class MilestonesPanel(
     MilestoneObject? chosen,
         replacement;
     (string? Change, double[]? Point, string? Unavailable)? milestoneFocus;
+    (string? Change, MilestoneOrder? Order)? readOrder;
     (string? Group, MilestoneObject? Item, NativeSelection Selection, string? Change)? followed;
 
     internal bool Open { get; private set; }
@@ -73,6 +74,7 @@ internal sealed class MilestonesPanel(
     {
         Close();
         Choose(null);
+        readOrder = null;
     }
 
     void Choose(string? group, MilestoneObject? item = null)
@@ -378,6 +380,8 @@ internal sealed class MilestonesPanel(
                 {
                     DrawSummary(content, group);
                     DrawCompletedMark(content, group);
+                    if (group.Kind != null && group.Id is { } selected)
+                        DrawOrder(content, current, groups, selected);
                     shown = new(group.Kind == null ? null : group.Id);
                 }
                 if (shown.Milestone is { } milestone)
@@ -469,6 +473,53 @@ internal sealed class MilestonesPanel(
                 },
                 block
             );
+    }
+
+    void DrawOrder(
+        UIPanelBuilder builder,
+        MilestoneEditing current,
+        IReadOnlyList<MilestoneGroup> groups,
+        string milestone
+    )
+    {
+        if (ReadOrder(current) is not { } order)
+        {
+            ScenePatcherUi.PlainLabel(builder, "The order of milestones is unavailable.");
+            return;
+        }
+        DrawNames("Requires", order.DirectlyRequires(milestone));
+        DrawNames("Required by", order.DirectlyRequiredBy(milestone));
+
+        void DrawNames(string label, IReadOnlyCollection<string> named)
+        {
+            ScenePatcherUi.FieldLabel(builder, label);
+            if (named.Count == 0)
+                ScenePatcherUi.PlainLabel(builder, "None");
+            foreach (var group in groups.Where(group => group.Id is { } id && named.Contains(id)))
+                ui.ActionRow(builder, new[] { ScenePatcherUi.Slot(group.Name, "Select this milestone.", null, () =>
+                        {
+                            Select(group.Id, null);
+                            session.RevealFilteredRow();
+                        }) }, null);
+        }
+    }
+
+    MilestoneOrder? ReadOrder(MilestoneEditing current)
+    {
+        var change = session.ChangeStamp();
+        if (readOrder is { } kept && kept.Change == change)
+            return kept.Order;
+        try
+        {
+            var order = current.ReadOrder();
+            readOrder = (change, order);
+            return order;
+        }
+        catch (Exception e)
+        {
+            failures.Debug("order", () => "Reading the order of milestones: " + PatcherLog.Reason(e));
+            return null;
+        }
     }
 
     void DrawClear(
