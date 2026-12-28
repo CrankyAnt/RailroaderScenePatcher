@@ -689,6 +689,7 @@ internal sealed class MilestonesPanel(
             ui.Choice(
                 builder,
                 "Object",
+                "The object that the milestone unlocks in place of the missing one.",
                 options.Select(option =>
                     NameOf(option.Native, option.Target)
                     + (option.Native != null ? " · Map Editor selection" : " · scene object")

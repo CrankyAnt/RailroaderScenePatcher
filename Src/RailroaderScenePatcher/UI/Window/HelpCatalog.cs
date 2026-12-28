@@ -197,7 +197,7 @@ internal static class HelpCatalog
                 new[]
                 {
                     "Milestone link",
-                    "Select a milestone. Then select when the object appears or disappears. To use During construction, select a track segment and a phase."
+                    "Under Appears, select the milestone and moment at which the object appears. If the object should disappear again, do the same under Disappears. If you select During construction, also select a track segment and a phase."
                         + LinkedTrack
                         + Started
                         + BackAndNext,

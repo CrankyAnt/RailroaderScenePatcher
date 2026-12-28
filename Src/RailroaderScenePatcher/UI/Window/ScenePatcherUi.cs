@@ -88,6 +88,7 @@ internal sealed class ScenePatcherUi
         TabBodyMinimumHeight = 100,
         RowHeight = 24,
         ChoiceHeight = 26,
+        ChoiceCaptionWidth = 74,
         LineHeight = 20,
         TabStripHeight = 30,
         InspectorMessageHeight = 124,
@@ -285,7 +286,7 @@ internal sealed class ScenePatcherUi
         List<string> labels,
         int current,
         string title,
-        string? tip,
+        string tip,
         string? block,
         Action<int> choose
     )
@@ -295,11 +296,17 @@ internal sealed class ScenePatcherUi
             if (index != current)
                 LivePresentation.Action(() => choose(index))();
         });
-        if ((tip ?? block) != null)
-            picker.Tooltip(title, EditReasons.Tooltip(tip, block));
         var dropdown = picker.GetComponent<TMP_Dropdown>();
+        picker.Tooltip(() =>
+            dropdown.IsExpanded ? TooltipInfo.Empty : new TooltipInfo(title, EditReasons.Tooltip(tip, block))
+        );
         dropdown.interactable = block == null;
-        dropdown.captionText.richText = dropdown.itemText.richText = false;
+        var (shown, item) = (dropdown.captionText, dropdown.itemText);
+        shown.richText = item.richText = false;
+        item.fontSizeMin = shown.fontSizeMin;
+        item.fontSizeMax = shown.fontSizeMax;
+        item.enableAutoSizing = shown.enableAutoSizing;
+        item.overflowMode = shown.overflowMode;
         dropdown.onValueChanged.AddListener(_ => dropdown.SetValueWithoutNotify(current));
         return picker;
     }
@@ -307,36 +314,35 @@ internal sealed class ScenePatcherUi
     internal void Choice(
         UIPanelBuilder builder,
         string caption,
+        string tip,
         IEnumerable<string> options,
         int chosen,
         string? block,
         Action<int> choose,
-        UiAct? beside = null
-    )
-    {
-        var unchosen = chosen < 0 ? new[] { "None selected" } : Array.Empty<string>();
-        FieldLabel(builder, caption);
-        if (beside is not { } act)
-            Picker(builder);
-        else
-            HRow(
-                builder,
-                row =>
+        UiAct? beside = null,
+        string? unchosen = null
+    ) =>
+        HRow(
+            builder,
+            row =>
+            {
+                FieldLabel(row, caption).Width(ChoiceCaptionWidth);
+                var picker = Dropdown(row, options.ToList(), chosen, caption, tip, block, choose)
+                    .Height(ChoiceHeight)
+                    .EqualFlexibleWidth(0);
+                if (chosen < 0)
                 {
-                    Picker(row).EqualFlexibleWidth(0);
+                    var dropdown = picker.GetComponent<TMP_Dropdown>();
+                    var hint = UnityEngine.Object.Instantiate(dropdown.captionText, picker);
+                    hint.text = unchosen;
+                    dropdown.placeholder = hint;
+                    dropdown.SetValueWithoutNotify(chosen);
+                }
+                if (beside is { } act)
                     ActButton(row, act);
-                },
-                ChoiceHeight
-            );
-
-        RectTransform Picker(UIPanelBuilder host) =>
-            Dropdown(host, unchosen.Concat(options).ToList(), Math.Max(chosen, 0), caption, null, block, index =>
-                {
-                    if (index >= unchosen.Length)
-                        choose(index - unchosen.Length);
-                })
-                .Height(ChoiceHeight);
-    }
+            },
+            ChoiceHeight
+        );
 
     internal static void PlainLabel(UIPanelBuilder builder, string value) => builder.AddLabel(Literal(value));
 

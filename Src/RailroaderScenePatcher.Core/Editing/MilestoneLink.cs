@@ -102,7 +102,7 @@ public sealed class LinkableSegment
     {
         Id = id;
         Kind = KindOf(build.Phases);
-        Name = id + " · " + LabelOf(Kind);
+        Name = id + SuffixOf(Kind);
         Moments = milestone is { Constructs: true } constructing
             ? build.Phases.Select(phase => MilestoneMoment.BuildPhase(constructing.Id, id, phase)).ToArray()
             : Array.Empty<MilestoneMoment>();
@@ -119,13 +119,13 @@ public sealed class LinkableSegment
         : phases.Contains("blasting", StringComparer.Ordinal) ? TrackKind.Tunnel
         : TrackKind.Track;
 
-    static string LabelOf(TrackKind kind) =>
+    static string SuffixOf(TrackKind kind) =>
         kind switch
         {
-            TrackKind.SteelBridge => "steel bridge",
-            TrackKind.Trestle => "trestle",
-            TrackKind.Tunnel => "tunnel",
-            _ => "track",
+            TrackKind.SteelBridge => " · steel bridge",
+            TrackKind.Trestle => " · trestle",
+            TrackKind.Tunnel => " · tunnel",
+            _ => "",
         };
 }
 
@@ -217,15 +217,14 @@ public sealed class MilestoneMoment
     {
         var name = milestoneName?.Invoke(Milestone) ?? Milestone;
         var phase = Words(Phase);
-        var plural = phase.EndsWith("s", StringComparison.Ordinal);
         return Kind switch
         {
             MomentKind.Started => name + " starts",
-            MomentKind.BuildPhase => (plural ? "the " : "")
+            MomentKind.BuildPhase => "the "
                 + phase
                 + " of track segment "
                 + Segment
-                + (plural ? " are" : " is")
+                + (phase.EndsWith("s", StringComparison.Ordinal) ? " are" : " is")
                 + " finished",
             _ => name + " is completed",
         };
