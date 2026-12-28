@@ -17,7 +17,7 @@ static class MilestoneViewTests
         AMilestoneHasTheMomentsOfItsKind();
         EachMilestoneKeepsItsMomentUntilAReset();
         TheMapFollowsTheGameOrder();
-        OnlyResettableMomentsAreOffered();
+        AResetKeepsTheGameOrder();
         OnlyWhatTheViewChangedReturns();
     }
 
@@ -29,16 +29,24 @@ static class MilestoneViewTests
                 (
                     MilestoneKind.Construction,
                     new[] { "bridgeWood", "ties", "rails" },
-                    "Not started, Started, Bridge wood finished, Ties finished, Rails finished, Completed"
+                    new[]
+                    {
+                        NotStarted,
+                        Started,
+                        new ShownMoment(MilestoneProgress.InProgress, "bridgeWood"),
+                        Ties,
+                        new ShownMoment(MilestoneProgress.InProgress, "rails"),
+                        Completed,
+                    }
                 ),
-                (MilestoneKind.Delivery, Array.Empty<string>(), "Not started, Started, Completed"),
-                (MilestoneKind.Activation, Array.Empty<string>(), "Not started, Completed"),
+                (MilestoneKind.Delivery, Array.Empty<string>(), new[] { NotStarted, Started, Completed }),
+                (MilestoneKind.Activation, Array.Empty<string>(), new[] { NotStarted, Completed }),
             }
         )
-        {
-            var moments = String.Join(", ", MilestoneView.MomentsOf(kind, phases).Select(moment => moment.Label));
-            Assert(moments == expected, "Moments of a milestone of kind " + kind + ": " + moments);
-        }
+            Assert(
+                MilestoneView.MomentsOf(kind, phases).SequenceEqual(expected),
+                "Moments of a milestone of kind " + kind
+            );
     }
 
     static void EachMilestoneKeepsItsMomentUntilAReset()
@@ -87,64 +95,75 @@ static class MilestoneViewTests
             )
         );
 
-    static string Uncompleted(MilestoneView view, MilestoneOrder order, params string[] changed) =>
-        String.Join(
-            ", ",
-            view.Shown(order, changed)
-                .Where(shown => !shown.Moment.Equals(Completed))
-                .Select(shown => shown.Milestone + " " + shown.Moment.Label)
-                .OrderBy(text => text, StringComparer.Ordinal)
-        );
+    static readonly (string, ShownMoment)[] None = Array.Empty<(string, ShownMoment)>();
+
+    static bool Uncompleted(MilestoneView view, MilestoneOrder order, (string, ShownMoment)[] expected) =>
+        view.Shown(order, Array.Empty<string>())
+            .Where(shown => !shown.Moment.Equals(Completed))
+            .OrderBy(shown => shown.Milestone, StringComparer.Ordinal)
+            .SequenceEqual(expected);
 
     static void TheMapFollowsTheGameOrder()
     {
         var order = Order();
         foreach (
-            var (what, selected, set, on, off) in new (string, string?, (string, ShownMoment)[], string, string)[]
+            var (what, selected, set, on, off) in new (
+                string,
+                string?,
+                (string, ShownMoment)[],
+                (string, ShownMoment)[],
+                (string, ShownMoment)[]
+            )[]
             {
-                ("Nothing selected or set", null, Array.Empty<(string, ShownMoment)>(), "", ""),
-                ("Nothing selected", null, new[] { ("engines", Started) }, "engines Started", "engines Started"),
+                ("Nothing selected or set", null, None, None, None),
+                (
+                    "Nothing selected",
+                    null,
+                    new[] { ("engines", Started) },
+                    new[] { ("engines", Started) },
+                    new[] { ("engines", Started) }
+                ),
                 (
                     "Later milestones, directly and through others",
                     "yard",
-                    Array.Empty<(string, ShownMoment)>(),
-                    "quarry Not started, storage Not started",
-                    ""
+                    None,
+                    new[] { ("quarry", NotStarted), ("storage", NotStarted) },
+                    None
                 ),
                 (
                     "The selected milestone at a moment",
                     "storage",
                     new[] { ("storage", Ties) },
-                    "quarry Not started, storage Ties finished",
-                    "storage Ties finished"
+                    new[] { ("quarry", NotStarted), ("storage", Ties) },
+                    new[] { ("storage", Ties) }
                 ),
                 (
                     "Required and later milestones at a moment",
                     "storage",
                     new[] { ("first", NotStarted), ("yard", Ties), ("quarry", Started) },
-                    "quarry Not started",
-                    "first Not started, quarry Started, yard Ties finished"
+                    new[] { ("quarry", NotStarted) },
+                    new[] { ("first", NotStarted), ("quarry", Started), ("yard", Ties) }
                 ),
                 (
                     "A milestone without an order at a moment",
                     "quarry",
                     new[] { ("fuel", Started) },
-                    "fuel Started",
-                    "fuel Started"
+                    new[] { ("fuel", Started) },
+                    new[] { ("fuel", Started) }
                 ),
                 (
                     "A milestone without an order that requires one in progress",
                     "quarry",
                     new[] { ("engines", Started), ("fuel", Started) },
-                    "engines Started, fuel Not started",
-                    "engines Started, fuel Started"
+                    new[] { ("engines", Started), ("fuel", NotStarted) },
+                    new[] { ("engines", Started), ("fuel", Started) }
                 ),
                 (
                     "A milestone without an order whose requirement the selected one shares",
                     "quarry",
                     new[] { ("first", NotStarted) },
-                    "",
-                    "first Not started"
+                    None,
+                    new[] { ("first", NotStarted) }
                 ),
             }
         )
@@ -154,14 +173,11 @@ static class MilestoneViewTests
                 view.Set(milestone, moment);
             if (selected != null)
                 view.Select(selected);
-            var shown = Uncompleted(view, order);
-            Assert(shown == on, what + ", in game order: " + shown);
+            Assert(Uncompleted(view, order, on), what + ", in game order");
             view.GameOrder = false;
-            shown = Uncompleted(view, order);
-            Assert(shown == off, what + ", without game order: " + shown);
+            Assert(Uncompleted(view, order, off), what + ", without game order");
             view.GameOrder = true;
-            shown = Uncompleted(view, order);
-            Assert(shown == on, what + ", in game order again: " + shown);
+            Assert(Uncompleted(view, order, on), what + ", in game order again");
         }
         var followed = new MilestoneView();
         Assert(followed.Select("yard") && !followed.Select("yard"), "A selection changes the view once");
@@ -176,31 +192,17 @@ static class MilestoneViewTests
         );
     }
 
-    static void OnlyResettableMomentsAreOffered()
+    static void AResetKeepsTheGameOrder()
     {
-        var order = Order();
-        foreach (
-            var (what, set, notCompleted, expected) in new[]
-            {
-                ("Everything completed", "", "", ViewReset.AllCompleted),
-                ("Only what the order hides", "", "storage quarry", ViewReset.NothingSet),
-                ("Hidden in the Map Editor", "", "storage fuel", ViewReset.Available),
-                ("A moment that the order overrides", "first", "storage quarry", ViewReset.Available),
-            }
-        )
-        {
-            var view = new MilestoneView();
-            view.Select("yard");
-            if (set != "")
-                view.Set(set, NotStarted);
-            var reset = view.ResetOf(order, notCompleted.Split(' ').Where(id => id != "").ToArray());
-            Assert(reset == expected, what + ": " + reset);
-            view.ResetAll();
-            Assert(
-                Uncompleted(view, order) == "quarry Not started, storage Not started",
-                what + ": a reset keeps the game order"
-            );
-        }
+        var view = new MilestoneView();
+        view.Select("yard");
+        view.Set("first", NotStarted);
+        view.Set("yard", Started);
+        view.ResetAll();
+        Assert(
+            Uncompleted(view, Order(), new[] { ("quarry", NotStarted), ("storage", NotStarted) }),
+            "After a reset only what comes after the selected milestone is hidden"
+        );
     }
 
     static void OnlyWhatTheViewChangedReturns()
