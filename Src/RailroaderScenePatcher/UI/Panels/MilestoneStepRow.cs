@@ -30,7 +30,7 @@ internal sealed class MilestoneStepRow(
     internal bool Outdated(string milestone) =>
         drawn is { } row && row.Milestone == milestone && TryRead(milestone)?.Shown != row.Shown;
 
-    internal void Draw(UIPanelBuilder builder, string milestone)
+    internal void Draw(UIPanelBuilder builder, string milestone, string? milestoneName = null)
     {
         if (TryRead(milestone) is not { } read)
         {
@@ -40,47 +40,47 @@ internal sealed class MilestoneStepRow(
         }
         var (moments, shown) = read;
         var last = moments.Count - 1;
-        var block = steps.ChoiceBlock();
         drawn = (milestone, shown);
-        ScenePatcherUi.HRow(builder, row =>
-        {
-            var name = shown < 0 ? "Mixed" : moments[shown].Label;
-            ScenePatcherUi
-                .Line(
-                    row,
-                    "Shown: " + ScenePatcherUi.Literal(name),
-                    name,
-                    shown < 0
-                        ? "The track and map features don't match any moment of this milestone."
-                        : "For viewing only. The map returns to its previous state afterward.",
-                    ScenePatcherUi.RowHeight
-                )
-                .EqualFlexibleWidth(0);
-            void Step(string label, string tip, string? reason, int target) =>
-                ui.ActButton(
-                    row,
-                    ScenePatcherUi.Slot(label, tip, reason, () => Show(() => steps.Show(milestone, moments[target]))),
-                    block
-                );
-            Step(
-                "Back",
-                "Show the previous moment of this milestone.",
-                shown == 0 ? "This is the first moment." : null,
-                Math.Max(shown - 1, 0)
+        var name = shown < 0 ? "Mixed" : moments[shown].Label;
+        ScenePatcherUi
+            .WrappedLine(
+                builder,
+                "Shown: " + ScenePatcherUi.Literal(milestoneName == null ? name : milestoneName + ", " + name)
+            )
+            .Tooltip(
+                name,
+                shown < 0
+                    ? "The track and map features don't match any moment of this milestone."
+                    : "For viewing only. The map returns to its previous state afterward."
             );
-            Step(
-                "Next",
-                "Show the next moment of this milestone.",
-                shown == last ? "This is the last moment." : null,
-                shown < 0 ? last : shown + 1
-            );
-            Step(
-                "Reset view",
-                "Show this milestone as completed again.",
-                shown == last ? "This milestone already shows as completed." : null,
-                last
-            );
-        });
+        ui.ActionRow(
+            builder,
+            new[]
+            {
+                Step(
+                    "Back",
+                    "Show the previous moment of this milestone.",
+                    shown == 0 ? "This is the first moment." : null,
+                    Math.Max(shown - 1, 0)
+                ),
+                Step(
+                    "Next",
+                    "Show the next moment of this milestone.",
+                    shown == last ? "This is the last moment." : null,
+                    shown < 0 ? last : shown + 1
+                ),
+                Step(
+                    "Reset view",
+                    "Show this milestone as completed again.",
+                    shown == last ? "This milestone already shows as completed." : null,
+                    last
+                ),
+            },
+            steps.ChoiceBlock()
+        );
+
+        UiAct Step(string label, string tip, string? reason, int target) =>
+            ScenePatcherUi.Slot(label, tip, reason, () => Show(() => steps.Show(milestone, moments[target])));
     }
 
     internal void DrawView(UIPanelBuilder builder, string? orderBlock)

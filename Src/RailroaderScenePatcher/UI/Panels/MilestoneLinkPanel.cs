@@ -47,9 +47,14 @@ internal sealed class MilestoneLinkPanel(
         internal bool Unlocked { get; } = unlocked;
     }
 
-    internal readonly struct ShownLink(string? milestone, IReadOnlyList<(string Segment, bool Linked)>? tracks = null)
+    internal readonly struct ShownLink(
+        string? milestone,
+        bool namesTwo = false,
+        IReadOnlyList<(string Segment, bool Linked)>? tracks = null
+    )
     {
         internal string? Milestone { get; } = milestone;
+        internal bool NamesTwo { get; } = namesTwo;
         internal IReadOnlyList<(string Segment, bool Linked)> Tracks => tracks ?? Array.Empty<(string, bool)>();
     }
 
@@ -179,7 +184,7 @@ internal sealed class MilestoneLinkPanel(
                     )
             );
             if (shown.Milestone is { } drawn)
-                steps.Draw(builder, drawn);
+                steps.Draw(builder, drawn, shown.NamesTwo ? session.Milestones.NameOf(drawn) : null);
         }
         catch (Exception e)
         {
@@ -295,6 +300,7 @@ internal sealed class MilestoneLinkPanel(
                 : (appears, from);
         return new ShownLink(
             offer.Kinds.Count != 0 ? shown.Milestone : null,
+            appears.Milestone != null && disappears.Milestone != null && appears.Milestone != disappears.Milestone,
             new[] { (Choice: appears, present?.Link.Appears), (Choice: disappears, present?.Link.Disappears) }
                 .Where(track => track.Choice is { Kind: MomentKind.BuildPhase, Segment: not null })
                 .GroupBy(

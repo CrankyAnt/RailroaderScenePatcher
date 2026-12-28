@@ -389,7 +389,7 @@ internal sealed class MilestonesPanel(
                     shown = new(group.Kind == null ? null : group.Id);
                 }
                 if (shown.Milestone is { } milestone)
-                    steps.Draw(content, milestone);
+                    steps.Draw(content, milestone, shown.NamesTwo ? current.NameOf(milestone) : null);
             }
             catch (Exception e)
             {
@@ -505,7 +505,7 @@ internal sealed class MilestonesPanel(
                 .WrappedLine(
                     builder,
                     String.Join(
-                        ", ",
+                        " · ",
                         links.Select(
                             (group, index) =>
                                 $"<link=\"{index}\"><style=Link>{ScenePatcherUi.Literal(group.Name)}</style></link>"
@@ -640,7 +640,9 @@ internal sealed class MilestonesPanel(
             ),
             link => SetLink(item, link)
         );
-        return item.State != null && group is { Kind: not null, Id: { } listed } ? new(listed, linked.Tracks) : linked;
+        return item.State != null && group is { Kind: not null, Id: { } listed }
+            ? new(listed, linked.NamesTwo, linked.Tracks)
+            : linked;
     }
 
     static MilestoneLinkPanel.PresentLink? PresentLink(MilestoneEditing current, MilestoneObject item) =>
