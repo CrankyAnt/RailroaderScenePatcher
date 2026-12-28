@@ -1479,6 +1479,7 @@ internal sealed class PatcherBehaviour : MonoBehaviour, IDisposable
         var parts = collaborators;
         parts?.Duplicate.Detach();
         parts?.Milestones.Reset();
+        parts?.MilestoneLinks.Reset();
         parts?.Viewer.End();
         milestoneRereadFrame = 0;
         presentation?.SetFileLock(FilePanelState.Kind.None);

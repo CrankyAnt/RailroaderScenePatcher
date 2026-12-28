@@ -753,8 +753,10 @@ internal sealed class MilestonesPanel(
                 result += ". It was linked to " + String.Join(" and ", names);
         }
         var moves = link != null && chosen?.Same(item) == true && !link.Milestones.Contains(shown?.Id);
-        void Reveal()
+        void Applied()
         {
+            if (link != null)
+                editor.LinkSet(link);
             if (moves)
                 session.RevealRow();
         }
@@ -763,7 +765,7 @@ internal sealed class MilestonesPanel(
                 action,
                 editing => link == null ? editing.ClearNativeLink(native) : editing.SetNativeLink(native, link),
                 result,
-                Reveal
+                Applied
             );
         else if (EntryOf(item.Target) is { } entry)
             session.EditEntry(
@@ -775,7 +777,7 @@ internal sealed class MilestonesPanel(
                 applied =>
                 {
                     if (applied)
-                        Reveal();
+                        Applied();
                 }
             );
     }
