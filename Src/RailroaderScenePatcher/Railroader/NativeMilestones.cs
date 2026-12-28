@@ -57,8 +57,10 @@ internal sealed class NativeMilestones(Func<string, MilestoneProgress> viewedAt)
 
     static readonly bool hasTrackState =
         MemberCheck.Property<TrackSegment>("ConstructionState", typeof(TrackConstructionState))
-        && MemberCheck.Property<Graph>("AllSegments", typeof(IEnumerable<TrackSegment>))
-        && MemberCheck.Field<Graph>("enabledGroupIds", typeof(List<string>))
+        && MemberCheck.Property<Graph>("AllSegments", typeof(IEnumerable<TrackSegment>));
+
+    static readonly bool hasFeatureContent =
+        MemberCheck.Field<Graph>("enabledGroupIds", typeof(List<string>))
         && MemberCheck.Field<Graph>("availableGroupIds", typeof(List<string>))
         && MemberCheck.Field<MapFeature>("trackGroupsAvailableOnUnlock", typeof(string[]))
         && MemberCheck.Field<MapFeature>("gameObjectsEnableOnUnlock", typeof(GameObject[]))
@@ -150,6 +152,7 @@ internal sealed class NativeMilestones(Func<string, MilestoneProgress> viewedAt)
             return null;
         if (!ModScenePatchFiles.IsMapEditor && !StateManager.IsSandbox)
             return InProgression(id) is { } played ? ProgressOf(played) : MilestoneProgress.NotStarted;
+        MemberCheck.Require(hasFeatureContent, Unavailable);
         var completing = milestone.enableFeaturesOnComplete.Where(feature => feature != null).ToArray();
         var viewed = viewedAt(id);
         var startOnMap = milestone.enableFeaturesOnStart.All(feature => feature == null || IsOnMap(feature));
