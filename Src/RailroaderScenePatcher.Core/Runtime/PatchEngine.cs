@@ -3549,7 +3549,8 @@ public sealed class PatchEngine
     }
 
     static string LinkText(JObject value, string name) =>
-        RequiredText(value, name) ?? throw Invalid(InvalidRelationship + "milestoneLink must name a " + name + ".");
+        RequiredText(value, name)
+        ?? throw Invalid(InvalidRelationship + name + " in milestoneLink must be a nonblank string.");
 
     static StarterSetting ParseStarter(JToken token)
     {
