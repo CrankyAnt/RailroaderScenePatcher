@@ -20,6 +20,7 @@ internal static class MissingObjectWarnings
     static MethodInfo? check;
     static Func<string, bool>? accountsFor;
     static bool worldLoaded;
+    static bool silenced;
     static readonly List<object[]> deferred = new();
     static readonly Dictionary<(MapFeature Feature, string Key), bool> accounted = new();
     static readonly NativeCurrentWarnings warnings = new();
@@ -51,6 +52,19 @@ internal static class MissingObjectWarnings
                 "The patcher couldn't prepare to check which objects of a milestone are replaced or removed: "
                     + PatcherLog.Reason(e, useBaseException: true)
             );
+        }
+    }
+
+    internal static void Silence(Action change)
+    {
+        silenced = true;
+        try
+        {
+            change();
+        }
+        finally
+        {
+            silenced = false;
         }
     }
 
@@ -142,6 +156,8 @@ internal static class MissingObjectWarnings
 
     static bool Before(MapFeature feature, string key)
     {
+        if (silenced)
+            return false;
         if (!worldLoaded)
         {
             deferred.Add(new object[] { feature, key });

@@ -133,7 +133,7 @@ internal sealed class MilestoneSteps
         var built = track.Change(shown.SelectMany(item => TrackAt(item.Milestone, item.Moment)));
         RememberData(built.Keys);
         if (switched.Count != 0)
-            map.SetFeatureEnables(switched);
+            MissingObjectWarnings.Silence(() => map.SetFeatureEnables(switched));
         SetStates(built);
         return true;
     }
@@ -174,7 +174,7 @@ internal sealed class MilestoneSteps
         if (map == null)
             return;
         if (earlierFeatures.Count != 0)
-            map.SetFeatureEnables(earlierFeatures);
+            MissingObjectWarnings.Silence(() => map.SetFeatureEnables(earlierFeatures));
         if (earlierTrack.Count == 0)
             return;
         SetStates(earlierTrack);
