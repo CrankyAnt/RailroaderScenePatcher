@@ -303,9 +303,8 @@ internal sealed class ScenePatcherUi
         dropdown.interactable = block == null;
         var (shown, item) = (dropdown.captionText, dropdown.itemText);
         shown.richText = item.richText = false;
-        item.fontSizeMin = shown.fontSizeMin;
-        item.fontSizeMax = shown.fontSizeMax;
-        item.enableAutoSizing = shown.enableAutoSizing;
+        item.enableAutoSizing = false;
+        item.fontSize = shown.fontSizeMin;
         item.overflowMode = shown.overflowMode;
         dropdown.onValueChanged.AddListener(_ => dropdown.SetValueWithoutNotify(current));
         return picker;
