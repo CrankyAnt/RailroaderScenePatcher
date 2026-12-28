@@ -2,13 +2,16 @@
 // SPDX-License-Identifier: MIT
 using System;
 using System.Collections.Generic;
+using System.Globalization;
 using System.Linq;
 using RailroaderScenePatcher.Core.Editing;
 using RailroaderScenePatcher.Core.Runtime;
 using RailroaderScenePatcher.Core.Scene;
 using RailroaderScenePatcher.Session;
 using RailroaderScenePatcher.UI.Window;
+using UI;
 using UI.Builder;
+using UI.Tooltips;
 using UnityEngine;
 using UnityEngine.UI;
 
@@ -441,41 +444,41 @@ internal sealed class MilestonesPanel(
         foreach (var problem in group.Problems)
             builder.AddLabel(ScenePatcherUi.Tint(ScenePatcherUi.Red, problem.Text));
         var block = session.EditBlock();
-        if (group.Kind != null && (group.Marked || group.MarkedByAnotherMod))
+        var completed = group.Marked || group.MarkedByAnotherMod;
+        if (group.Unreadable)
+            DrawRemoveEntry(builder, "this milestone", group.Name, editing => editing.ClearCompleted(milestone), block);
+        else
+            ScenePatcherUi.Toggle(
+                builder,
+                "Mark as completed",
+                group.Marked
+                    ? "Clear the completed mark. The milestone stays completed in saves where the patcher already completed it."
+                    : "Mark this milestone as completed so players don't pay for it or build it. " + StaysCompleted,
+                completed && !group.Marked ? "Another mod marks this milestone as completed." : block,
+                () => completed,
+                on =>
+                    ui.LivePresentation.Action(() =>
+                    {
+                        if (on)
+                            Submit(
+                                "Mark as completed",
+                                editing => editing.MarkCompleted(milestone),
+                                "Marked as completed: " + group.Name
+                            );
+                        else
+                            Submit(
+                                "Clear mark",
+                                editing => editing.ClearCompleted(milestone),
+                                "Mark cleared: " + group.Name
+                            );
+                    })()
+            );
+        if (group.Kind != null && completed)
             ScenePatcherUi.PlainLabel(
                 builder,
                 (group.Marked ? "This mod" : "Another mod")
                     + " marks this milestone as completed. Players don't pay for it or build it. "
                     + StaysCompleted
-            );
-        if (group.SetByThisMod)
-            DrawClear(
-                builder,
-                group.Unreadable,
-                "this milestone",
-                "Clear the completed mark. The milestone stays completed in saves where the patcher already completed it.",
-                group.Name,
-                editing => editing.ClearCompleted(milestone),
-                block
-            );
-        else if (!group.MarkedByAnotherMod)
-            ui.ActionRow(
-                builder,
-                new[]
-                {
-                    ScenePatcherUi.Slot(
-                        "Mark as completed",
-                        "Mark this milestone as completed so players don't pay for it or build it. " + StaysCompleted,
-                        null,
-                        () =>
-                            Submit(
-                                "Mark as completed",
-                                editing => editing.MarkCompleted(milestone),
-                                "Marked as completed: " + group.Name
-                            )
-                    ),
-                },
-                block
             );
     }
 
@@ -492,14 +495,36 @@ internal sealed class MilestonesPanel(
         void DrawNames(string label, IReadOnlyCollection<string> named)
         {
             ScenePatcherUi.FieldLabel(builder, label);
-            if (named.Count == 0)
+            var links = groups.Where(group => group.Id is { } id && named.Contains(id)).ToArray();
+            if (links.Length == 0)
+            {
                 ScenePatcherUi.PlainLabel(builder, "None");
-            foreach (var group in groups.Where(group => group.Id is { } id && named.Contains(id)))
-                ui.ActionRow(builder, new[] { ScenePatcherUi.Slot(group.Name, "Select this milestone.", null, () =>
-                        {
-                            Select(group.Id, null);
-                            session.RevealFilteredRow();
-                        }) }, null);
+                return;
+            }
+            var receiver = ScenePatcherUi
+                .WrappedLine(
+                    builder,
+                    String.Join(
+                        ", ",
+                        links.Select(
+                            (group, index) =>
+                                $"<link=\"{index}\"><style=Link>{ScenePatcherUi.Literal(group.Name)}</style></link>"
+                        )
+                    )
+                )
+                .GetComponent<TextLinkReceiver>();
+            receiver.OnLinkClicked = link =>
+                ui.LivePresentation.Action(() =>
+                {
+                    Select(Linked(link).Id, null);
+                    session.RevealFilteredRow();
+                })();
+            receiver.SetTooltipForLink(link => new TooltipInfo(
+                ScenePatcherUi.Literal(Linked(link).Name),
+                "Select this milestone."
+            ));
+
+            MilestoneGroup Linked(string link) => links[Int32.Parse(link, CultureInfo.InvariantCulture)];
         }
     }
 
@@ -521,11 +546,9 @@ internal sealed class MilestonesPanel(
         }
     }
 
-    void DrawClear(
+    void DrawRemoveEntry(
         UIPanelBuilder builder,
-        bool unreadable,
         string subject,
-        string clearTip,
         string name,
         Func<MilestoneEditing, Outcome> clear,
         string? block
@@ -534,16 +557,12 @@ internal sealed class MilestonesPanel(
             builder,
             new[]
             {
-                unreadable
-                    ? ScenePatcherUi.Slot(
-                        "Remove entry",
-                        "Remove the entry for " + subject + " from the scene patch file.",
-                        null,
-                        () => Submit("Remove entry", clear, "Entry removed: " + name)
-                    )
-                    : ScenePatcherUi.Slot("Clear mark", clearTip, null, () =>
-                        Submit("Clear mark", clear, "Mark cleared: " + name)
-                    ),
+                ScenePatcherUi.Slot(
+                    "Remove entry",
+                    "Remove the entry for " + subject + " from the scene patch file.",
+                    null,
+                    () => Submit("Remove entry", clear, "Entry removed: " + name)
+                ),
             },
             block
         );
@@ -565,14 +584,20 @@ internal sealed class MilestonesPanel(
         if (item.State == UnlockedState.Missing && group?.Id is { } milestone && item.Native is { } missing)
             DrawReplacement(builder, current, groups, milestone, missing, block);
         var name = NameOf(item.Native, item.Target);
-        if (item.Native is { } native && (item.Marked || item.Unreadable))
-            DrawClear(
+        if (item.Native is { } native && item.Unreadable)
+            DrawRemoveEntry(builder, "this Map Editor object", name, editing => editing.ClearRemoved(native), block);
+        else if (item.Native is { } removed && item.Marked)
+            ui.ActionRow(
                 builder,
-                item.Unreadable,
-                "this Map Editor object",
-                "Clear the removed mark for this object. The game warns again while the object is missing.",
-                name,
-                editing => editing.ClearRemoved(native),
+                new[]
+                {
+                    ScenePatcherUi.Slot(
+                        "Clear mark",
+                        "Clear the removed mark for this object. The game warns again while the object is missing.",
+                        null,
+                        () => Submit("Clear mark", editing => editing.ClearRemoved(removed), "Mark cleared: " + name)
+                    ),
+                },
                 block
             );
         var entry = EntryOf(item.Target);

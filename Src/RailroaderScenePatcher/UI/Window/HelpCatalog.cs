@@ -33,7 +33,7 @@ internal static class HelpCatalog
             " Started is the moment when the milestone adds the track to the map, before construction starts.",
         LinkedTrack = " The track segment is highlighted in the world. To select a segment in the world, click Track.",
         BackAndNext =
-            " Click Back or Next to see the map at each moment of the milestone. This changes nothing in your mod, and the map returns to its previous state when you leave Milestones.";
+            " Click Back or Next to see the map at each moment of the milestone. This changes nothing in your mod, and the map returns to its previous state afterward.";
 
     internal static readonly Dictionary<HelpRegion, HelpText> Regions = new Dictionary<HelpRegion, HelpText>
     {
@@ -91,7 +91,7 @@ internal static class HelpCatalog
                 new[]
                 {
                     "Completed milestones",
-                    "Select a milestone and click Mark as completed. Players don't pay for the milestone or build it. It stays completed in their save, even without the mod.",
+                    "Select a milestone, and then select the Mark as completed checkbox. Players don't pay for the milestone or build it. It stays completed in their save, even without the mod.",
                 },
                 new[]
                 {

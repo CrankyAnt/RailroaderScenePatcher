@@ -52,7 +52,7 @@ internal sealed class MilestoneStepRow(
                     name,
                     shown < 0
                         ? "The track and map features don't match any moment of this milestone."
-                        : "For viewing only. The map returns to its previous state when you leave Milestones.",
+                        : "For viewing only. The map returns to its previous state afterward.",
                     ScenePatcherUi.RowHeight
                 )
                 .EqualFlexibleWidth(0);
