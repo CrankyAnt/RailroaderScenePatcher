@@ -45,23 +45,37 @@ internal sealed class NativeMilestones : IMilestoneScene
         && MemberCheck.Property<TrackSegment>("Curve", typeof(BezierCurve))
         && MemberCheck.Field<MapFeature>("gameObjectsEnableOnUnlock", typeof(GameObject[]));
 
-    static readonly bool canComplete =
-        MemberCheck.Property<StateManager>("Shared", typeof(StateManager))
-        && MemberCheck.Property<StateManager>("IsSessionReady", typeof(bool))
-        && MemberCheck.Property<StateManager>("IsHost", typeof(bool))
-        && MemberCheck.Property<StateManager>("IsSandbox", typeof(bool))
+    static readonly bool hasOrder =
+        hasMilestones && MemberCheck.Property<Milestone>("Prerequisites", typeof(IReadOnlyList<Milestone>));
+
+    static readonly bool hasProgress =
+        MemberCheck.Property<StateManager>("IsSandbox", typeof(bool))
         && MemberCheck.Property<Progression>("Shared", typeof(Progression))
         && MemberCheck.Property<Progression>("Milestones", typeof(Milestone[]))
-        && MemberCheck.Method<Progression>("Advance", typeof(void), typeof(Milestone))
         && MemberCheck.Property<Milestone>("Identifier", typeof(string))
-        && MemberCheck.Property<Milestone>("State", typeof(MilestoneState))
+        && MemberCheck.Property<Milestone>("State", typeof(MilestoneState));
+
+    static readonly bool hasTrackState = MemberCheck.Property<TrackSegment>(
+        "ConstructionState",
+        typeof(TrackConstructionState)
+    );
+
+    static readonly bool canComplete =
+        hasProgress
+        && MemberCheck.Property<StateManager>("Shared", typeof(StateManager))
+        && MemberCheck.Property<StateManager>("IsSessionReady", typeof(bool))
+        && MemberCheck.Property<StateManager>("IsHost", typeof(bool))
+        && MemberCheck.Method<Progression>("Advance", typeof(void), typeof(Milestone))
         && MemberCheck.Property<Milestone>("PrerequisitesCompleted", typeof(bool))
         && MemberCheck.Property<DeliveryMilestone>("industryComponent", typeof(ProgressionIndustryComponent));
 
-    const string Unavailable = "The milestones are unavailable";
+    const string Unavailable = "The milestones are unavailable",
+        ProgressionUnavailable = "Railroad progression is unavailable";
     Milestone[] milestones = Array.Empty<Milestone>();
-    readonly Dictionary<string, (MapFeature[] Features, string[] Objects)> deliveries = new(StringComparer.Ordinal);
+    readonly Dictionary<string, string[]> unlocks = new(StringComparer.Ordinal);
     MapFeatureManager? map;
+
+    internal string? ShownBeforeStart { get; set; }
 
     public IReadOnlyList<(string Id, string Title)> MilestonesOf(MilestoneKind kind)
     {
@@ -78,13 +92,13 @@ internal sealed class NativeMilestones : IMilestoneScene
     {
         if (ModScenePatchFiles.IsMapEditor)
             return null;
-        MemberCheck.Require(canComplete, "Railroad progression is unavailable");
+        MemberCheck.Require(canComplete, ProgressionUnavailable);
         return ReadStatus(milestone);
     }
 
     public void Complete(string milestone)
     {
-        MemberCheck.Require(canComplete, "Railroad progression is unavailable");
+        MemberCheck.Require(canComplete, ProgressionUnavailable);
         CompleteInProgression(milestone);
     }
 
@@ -94,21 +108,78 @@ internal sealed class NativeMilestones : IMilestoneScene
         var railroad = StateManager.Shared;
         if (railroad == null || !railroad.IsSessionReady || !StateManager.IsHost || StateManager.IsSandbox)
             return null;
+        return InProgression(id) is { } milestone
+            ? new MilestoneStatus(ProgressOf(milestone), milestone.PrerequisitesCompleted)
+            : null;
+    }
+
+    static Milestone? InProgression(string id)
+    {
         var progression = Progression.Shared;
-        var milestone =
-            progression == null ? null : progression.Milestones.FirstOrDefault(milestone => milestone.Identifier == id);
+        return progression == null
+            ? null
+            : progression.Milestones.FirstOrDefault(milestone => milestone.Identifier == id);
+    }
+
+    static MilestoneProgress ProgressOf(Milestone milestone) =>
+        milestone.State switch
+        {
+            MilestoneState.NotStarted => MilestoneProgress.NotStarted,
+            MilestoneState.Completed => MilestoneProgress.Completed,
+            _ => MilestoneProgress.InProgress,
+        };
+
+    public MilestoneProgress? ProgressOf(string milestone)
+    {
+        MemberCheck.Require(hasMilestones && hasProgress && hasTrackState, Unavailable);
+        return ReadProgress(milestone);
+    }
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    MilestoneProgress? ReadProgress(string id)
+    {
+        ReadMap();
+        var milestone = milestones.FirstOrDefault(milestone => milestone.Identifier == id);
         if (milestone == null)
             return null;
-        return new MilestoneStatus(
-            milestone.State switch
-            {
-                MilestoneState.NotStarted => MilestoneProgress.NotStarted,
-                MilestoneState.Completed => MilestoneProgress.Completed,
-                _ => MilestoneProgress.InProgress,
-            },
-            milestone.PrerequisitesCompleted
-        );
+        if (!ModScenePatchFiles.IsMapEditor && !StateManager.IsSandbox)
+            return InProgression(id) is { } played ? ProgressOf(played) : MilestoneProgress.NotStarted;
+        var completing = milestone.enableFeaturesOnComplete.Where(feature => feature != null).ToArray();
+        var started = AllUnlocked(milestone.enableFeaturesOnStart) && ShownBeforeStart != id;
+        return (completing.Length == 0 ? started : AllUnlocked(completing)) && IsBuilt(milestone)
+                ? MilestoneProgress.Completed
+            : started ? MilestoneProgress.InProgress
+            : MilestoneProgress.NotStarted;
     }
+
+    static bool AllUnlocked(IEnumerable<MapFeature> features) =>
+        features.All(feature => feature == null || feature.Unlocked);
+
+    static bool IsBuilt(Milestone milestone)
+    {
+        if (milestone is not TrackConstructionMilestone constructing)
+            return true;
+        var graph = Graph.Shared ?? throw new InvalidOperationException("The track graph is unavailable");
+        return graph
+            .SegmentsInGroups(constructing.constructTrackGroups, includeGroupDisabled: true)
+            .All(segment => segment.ConstructionState == TrackConstructionState.Complete);
+    }
+
+    public IReadOnlyList<string> PrerequisitesOf(string milestone)
+    {
+        MemberCheck.Require(hasOrder, Unavailable);
+        return ReadPrerequisites(milestone);
+    }
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    string[] ReadPrerequisites(string id)
+    {
+        ReadMap();
+        return milestones.Where(milestone => milestone.Identifier == id).SelectMany(PrerequisitesOf).ToArray();
+    }
+
+    internal static IEnumerable<string> PrerequisitesOf(Milestone milestone) =>
+        milestone.Prerequisites.Where(required => required != null).Select(required => required.Identifier);
 
     [MethodImpl(MethodImplOptions.NoInlining)]
     static void CompleteInProgression(string id)
@@ -148,10 +219,10 @@ internal sealed class NativeMilestones : IMilestoneScene
         return NativeMilestoneMap.Read(milestones);
     }
 
-    public MilestoneUnlock? UnlockOf(string deliveryMilestone)
+    public IReadOnlyList<string>? UnlocksOf(string deliveryMilestone)
     {
         MemberCheck.Require(hasMilestones, Unavailable);
-        return ReadUnlock(deliveryMilestone);
+        return ReadUnlocks(deliveryMilestone);
     }
 
     [MethodImpl(MethodImplOptions.NoInlining)]
@@ -163,15 +234,12 @@ internal sealed class NativeMilestones : IMilestoneScene
         if (map == current)
             return;
         milestones = UnityEngine.Object.FindObjectsByType<Milestone>(FindObjectsSortMode.None);
-        deliveries.Clear();
+        unlocks.Clear();
         foreach (var milestone in milestones.OfType<DeliveryMilestone>())
-        {
-            var features = milestone.enableFeaturesOnComplete.Where(feature => feature != null).ToArray();
-            deliveries[milestone.Identifier] = (
-                features,
-                features.SelectMany(feature => feature.mapObjectsEnableOnUnlock ?? Array.Empty<string>()).ToArray()
-            );
-        }
+            unlocks[milestone.Identifier] = milestone
+                .enableFeaturesOnComplete.Where(feature => feature != null)
+                .SelectMany(feature => feature.mapObjectsEnableOnUnlock ?? Array.Empty<string>())
+                .ToArray();
         map = current;
     }
 
@@ -279,11 +347,9 @@ internal sealed class NativeMilestones : IMilestoneScene
             .FirstOrDefault(opens => opens.trackGroups.Contains(track.groupId));
 
     [MethodImpl(MethodImplOptions.NoInlining)]
-    MilestoneUnlock? ReadUnlock(string deliveryMilestone)
+    string[]? ReadUnlocks(string deliveryMilestone)
     {
         ReadMap();
-        return deliveries.TryGetValue(deliveryMilestone, out var delivery)
-            ? new MilestoneUnlock(delivery.Features.All(feature => feature.Unlocked), delivery.Objects)
-            : null;
+        return unlocks.TryGetValue(deliveryMilestone, out var objects) ? objects : null;
     }
 }

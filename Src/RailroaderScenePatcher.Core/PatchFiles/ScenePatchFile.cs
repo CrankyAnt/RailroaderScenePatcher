@@ -337,7 +337,12 @@ internal sealed class PreservingJson
             Known = ScenePatchSchema.ConstructionSegments,
             Member = name => name == "segments" ? SegmentIds : Unknown,
         };
-        static readonly Shape MilestoneLink = new Shape { Known = ScenePatchSchema.MilestoneLink };
+        static readonly Shape Moment = new Shape { Known = ScenePatchSchema.PhaseMoment };
+        static readonly Shape MilestoneLink = new Shape
+        {
+            Known = ScenePatchSchema.MilestoneLink,
+            Member = name => name == "appears" || name == "disappears" ? Moment : Unknown,
+        };
         static readonly Shape Relationships = new Shape
         {
             Known = ScenePatchSchema.Relationships,

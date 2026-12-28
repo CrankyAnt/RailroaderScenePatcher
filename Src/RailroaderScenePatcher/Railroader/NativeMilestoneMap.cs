@@ -149,10 +149,7 @@ internal static class NativeMilestoneMap
     static MilestoneNeeds NeedsOf(Milestone milestone) =>
         new(
             milestone.Identifier,
-            milestone
-                .Prerequisites.Where(prerequisite => prerequisite != null)
-                .Select(prerequisite => prerequisite.Identifier)
-                .ToArray(),
+            NativeMilestones.PrerequisitesOf(milestone).ToArray(),
             (milestone as IMilestoneRequiresReachableNeighbor)?.TrackGroupsForReachabilityCheck
         );
 }

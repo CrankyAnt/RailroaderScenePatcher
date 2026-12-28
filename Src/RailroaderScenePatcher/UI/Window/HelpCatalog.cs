@@ -187,7 +187,7 @@ internal static class HelpCatalog
                 new[]
                 {
                     "Milestone link",
-                    "Select a milestone, a track segment, and a moment. Players see the object from that moment on."
+                    "Select a milestone and a moment. A build phase also needs a track segment. Players see the object from that moment on."
                         + LinkedTrack
                         + TrackAppears
                         + BackAndNext,

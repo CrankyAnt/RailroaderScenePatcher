@@ -79,7 +79,7 @@ sealed class FakeTrackScene : Scene, ITrackPoseScene, INativeObjectScene, IMiles
     public SegmentBuild? BuildOf(string segment) =>
         Builds.TryGetValue(segment, out var build) ? build : (SegmentBuild?)null;
 
-    public readonly Dictionary<string, MilestoneUnlock> Unlocks = new Dictionary<string, MilestoneUnlock>();
+    public readonly Dictionary<string, string[]> Unlocks = new Dictionary<string, string[]>();
 
     public bool MilestonesUnavailable;
 
@@ -126,6 +126,15 @@ sealed class FakeTrackScene : Scene, ITrackPoseScene, INativeObjectScene, IMiles
 
     public MilestoneMap ReadOrder() => throw new NotSupportedException();
 
-    public MilestoneUnlock? UnlockOf(string deliveryMilestone) =>
-        Unlocks.TryGetValue(deliveryMilestone, out var unlock) ? unlock : (MilestoneUnlock?)null;
+    public IReadOnlyList<string>? UnlocksOf(string deliveryMilestone) =>
+        Unlocks.TryGetValue(deliveryMilestone, out var objects) ? objects : null;
+
+    public MilestoneProgress? ProgressOf(string milestone) =>
+        Progressions.TryGetValue(milestone, out var state) ? state.Progress
+        : Unlocks.ContainsKey(milestone) || TrackMilestones.Values.Any(known => known.Id == milestone)
+            ? MilestoneProgress.NotStarted
+        : (MilestoneProgress?)null;
+
+    public IReadOnlyList<string> PrerequisitesOf(string milestone) =>
+        Progressions.TryGetValue(milestone, out var state) ? state.Prerequisites : Array.Empty<string>();
 }

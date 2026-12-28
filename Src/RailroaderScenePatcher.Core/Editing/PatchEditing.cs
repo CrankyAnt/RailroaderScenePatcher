@@ -3399,7 +3399,8 @@ public sealed class PatchEditingSession : IPlacementEditor, IModificationReadout
         );
 
     public Outcome SetMilestoneLink(TargetIdentity target, MilestoneLink? link, InspectedTarget? inspected = null) =>
-        Change(
+        engine.RefusalOf(link)
+        ?? Change(
             link == null ? "Clear milestone link" : "Edit milestone link",
             target,
             inspected,

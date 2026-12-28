@@ -10,11 +10,10 @@ using RailroaderScenePatcher.Core.Scene;
 
 namespace RailroaderScenePatcher.Core.Editing;
 
-public enum LinkMoment
+public enum MomentKind
 {
-    TrackAppears,
+    Started,
     BuildPhase,
-    FullyBuilt,
     Completed,
 }
 
@@ -23,12 +22,6 @@ public readonly struct SegmentBuild(bool appeared, IReadOnlyList<string> phases,
     public bool Appeared { get; } = appeared;
     public IReadOnlyList<string> Phases { get; } = phases;
     public IReadOnlyList<string> Unfinished { get; } = unfinished;
-}
-
-public readonly struct MilestoneUnlock(bool completed, IReadOnlyList<string> objects)
-{
-    public bool Completed { get; } = completed;
-    public IReadOnlyList<string> Objects { get; } = objects;
 }
 
 public readonly struct TrackMilestone(string id, string title, bool constructs)
@@ -63,7 +56,9 @@ public interface IMilestoneScene
     IReadOnlyList<(string Id, string Title)> MilestonesOf(MilestoneKind kind);
     IReadOnlyList<string> SegmentsOf(string milestone);
     IReadOnlyList<double[]> PlacesOf(string milestone);
-    MilestoneUnlock? UnlockOf(string deliveryMilestone);
+    IReadOnlyList<string> PrerequisitesOf(string milestone);
+    MilestoneProgress? ProgressOf(string milestone);
+    IReadOnlyList<string>? UnlocksOf(string deliveryMilestone);
     TrackMilestone? MilestoneOf(string segment);
     string? ActivationOf(string segment);
     MilestoneMap ReadOrder();
@@ -109,23 +104,16 @@ public sealed class LinkableSegment
         Kind = KindOf(build.Phases);
         Name = id + " · " + LabelOf(Kind);
         Label = Name + " · " + (milestone?.Title ?? "always present");
-        Moments = milestone switch
-        {
-            null => Array.Empty<MilestoneLink>(),
-            { Constructs: false } => new[] { MilestoneLink.TrackAppears(id) },
-            _ => build
-                .Phases.Select(phase => MilestoneLink.BuildPhase(id, phase))
-                .Prepend(MilestoneLink.TrackAppears(id))
-                .Append(MilestoneLink.FullyBuilt(id))
-                .ToArray(),
-        };
+        Moments = milestone is { Constructs: true } constructing
+            ? build.Phases.Select(phase => MilestoneMoment.BuildPhase(constructing.Id, id, phase)).ToArray()
+            : Array.Empty<MilestoneMoment>();
     }
 
     public string Id { get; }
     public string Name { get; }
     public string Label { get; }
     internal TrackKind Kind { get; }
-    public IReadOnlyList<MilestoneLink> Moments { get; }
+    public IReadOnlyList<MilestoneMoment> Moments { get; }
 
     static TrackKind KindOf(IReadOnlyList<string> phases) =>
         phases.Contains("bridgeSteel", StringComparer.Ordinal) ? TrackKind.SteelBridge
@@ -195,7 +183,141 @@ public sealed class MilestoneGroup(string? id, string name, MilestoneKind? kind,
     public static string LabelOf(MilestoneKind kind, string name) => kind + ": " + name;
 }
 
-internal readonly struct LinkState(bool reached, string? problem = null)
+internal readonly struct MomentState(bool reached, string? problem = null)
+{
+    internal bool Reached { get; } = reached;
+    internal string? Problem { get; } = problem;
+}
+
+public sealed class MilestoneMoment
+{
+    MilestoneMoment(string milestone, MomentKind kind, string? segment = null, string? phase = null)
+    {
+        Milestone = milestone;
+        Kind = kind;
+        Segment = segment;
+        Phase = phase;
+    }
+
+    public static MilestoneMoment Started(string milestone) => new(milestone, MomentKind.Started);
+
+    public static MilestoneMoment BuildPhase(string milestone, string segment, string phase) =>
+        new(milestone, MomentKind.BuildPhase, segment, phase);
+
+    public static MilestoneMoment Completed(string milestone) => new(milestone, MomentKind.Completed);
+
+    public string Milestone { get; }
+    public MomentKind Kind { get; }
+    public string? Segment { get; }
+    public string? Phase { get; }
+
+    static string Words(string? phase) => Regex.Replace(phase ?? "", "(?<=.)[A-Z]", " $0").ToLowerInvariant();
+
+    internal static string PhaseLabel(string? phase) => EditReasons.Sentence(Words(phase) + " finished").TrimEnd('.');
+
+    public string Label =>
+        Kind switch
+        {
+            MomentKind.Started => "When the milestone starts",
+            MomentKind.BuildPhase => PhaseLabel(Phase),
+            _ => "When the milestone is completed",
+        };
+
+    internal string Describe(Func<string, string>? milestoneName)
+    {
+        var name = milestoneName?.Invoke(Milestone) ?? Milestone;
+        var phase = Words(Phase);
+        var plural = phase.EndsWith("s", StringComparison.Ordinal);
+        return Kind switch
+        {
+            MomentKind.Started => name + " starts",
+            MomentKind.BuildPhase => (plural ? "the " : "")
+                + phase
+                + " of track segment "
+                + Segment
+                + (plural ? " are" : " is")
+                + " finished",
+            _ => name + " is completed",
+        };
+    }
+
+    internal JObject ToJson()
+    {
+        var value = new JObject
+        {
+            ["milestone"] = Milestone,
+            ["moment"] = Kind switch
+            {
+                MomentKind.Started => "started",
+                MomentKind.BuildPhase => "buildPhase",
+                _ => "completed",
+            },
+        };
+        if (Kind == MomentKind.BuildPhase)
+        {
+            value["segment"] = Segment;
+            value["phase"] = Phase;
+        }
+        return value;
+    }
+
+    public static bool Same(MilestoneMoment? a, MilestoneMoment? b) =>
+        a?.Milestone == b?.Milestone && a?.Kind == b?.Kind && a?.Segment == b?.Segment && a?.Phase == b?.Phase;
+
+    public bool SameChoice(MilestoneMoment? other) => Kind == other?.Kind && Phase == other.Phase;
+
+    internal bool AlwaysBefore(MilestoneMoment later, ITrackPoseScene? tracks, IMilestoneScene? milestones)
+    {
+        if (Milestone != later.Milestone)
+            return milestones != null && Requires(milestones, later.Milestone, Milestone);
+        if (Kind != later.Kind)
+            return Kind < later.Kind;
+        return Segment is { } segment
+            && segment == later.Segment
+            && tracks?.BuildOf(segment) is { } build
+            && build.Phases.SkipWhile(phase => phase != Phase).Skip(1).Contains(later.Phase, StringComparer.Ordinal);
+    }
+
+    static bool Requires(IMilestoneScene milestones, string milestone, string required)
+    {
+        var seen = new HashSet<string>(StringComparer.Ordinal);
+        var open = new Stack<string>(new[] { milestone });
+        while (open.Count != 0)
+            foreach (var earlier in milestones.PrerequisitesOf(open.Pop()))
+            {
+                if (earlier == required)
+                    return true;
+                if (seen.Add(earlier))
+                    open.Push(earlier);
+            }
+        return false;
+    }
+
+    internal MomentState In(ITrackPoseScene tracks, IMilestoneScene milestones)
+    {
+        if (Segment is { } id)
+            return Construction(id, tracks.BuildOf(id), milestones.MilestoneOf(id));
+        return milestones.ProgressOf(Milestone) is not { } progress
+            ? new MomentState(false, "the map has no milestone " + Milestone + ".")
+            : new MomentState(
+                progress == MilestoneProgress.Completed
+                    || Kind == MomentKind.Started && progress == MilestoneProgress.InProgress
+            );
+    }
+
+    MomentState Construction(string id, SegmentBuild? build, TrackMilestone? builder)
+    {
+        if (build is not { } segment)
+            return new MomentState(false, "track segment " + id + " is missing.");
+        if (builder is not { Constructs: true } constructing || constructing.Id != Milestone)
+            return new MomentState(false, "milestone " + Milestone + " doesn't build track segment " + id + ".");
+        if (!segment.Phases.Contains(Phase, StringComparer.Ordinal))
+            return new MomentState(false, "track segment " + id + " has no " + Words(Phase) + " build phase.");
+        return new MomentState(segment.Appeared && !segment.Unfinished.Contains(Phase, StringComparer.Ordinal));
+    }
+}
+
+internal readonly struct LinkState(bool reached, string? problem)
 {
     internal string? Problem { get; } = problem;
     internal bool Shows => reached || Problem != null;
@@ -206,81 +328,44 @@ public sealed class MilestoneLink
     public const string Member = "milestoneLink",
         RequiredVersion = "1.1.0";
 
-    MilestoneLink(LinkMoment moment, string source, string? phase = null, string? replaces = null)
+    public MilestoneLink(MilestoneMoment? appears, MilestoneMoment? disappears = null, string? replaces = null)
     {
-        Moment = moment;
-        Source = source;
-        Phase = phase;
+        Milestone = (appears ?? disappears)?.Milestone
+            ?? throw new InvalidPatchDefinitionException(
+                "Invalid relationship: milestoneLink must name a moment at which the object appears or disappears."
+            );
+        if (replaces != null && appears?.Kind != MomentKind.Completed)
+            throw new InvalidPatchDefinitionException(
+                "Invalid relationship: an object that replaces another one must appear when the milestone is completed."
+            );
+        Appears = appears;
+        Disappears = disappears;
         Replaces = replaces;
     }
 
-    public static MilestoneLink TrackAppears(string segment) => new(LinkMoment.TrackAppears, segment);
-
-    public static MilestoneLink BuildPhase(string segment, string phase) => new(LinkMoment.BuildPhase, segment, phase);
-
-    public static MilestoneLink FullyBuilt(string segment) => new(LinkMoment.FullyBuilt, segment);
-
-    public static MilestoneLink Completed(string deliveryMilestone, string? replaces) =>
-        new(LinkMoment.Completed, deliveryMilestone, replaces: replaces);
-
-    public LinkMoment Moment { get; }
-    public string Source { get; }
-    public string? Phase { get; }
+    public MilestoneMoment? Appears { get; }
+    public MilestoneMoment? Disappears { get; }
     public string? Replaces { get; }
+    public string Milestone { get; }
 
-    static string Words(string? phase) => Regex.Replace(phase ?? "", "(?<=.)[A-Z]", " $0").ToLowerInvariant();
-
-    internal const string TrackAppearsLabel = "Track appears";
-
-    internal static string PhaseLabel(string? phase) => EditReasons.Sentence(Words(phase) + " finished").TrimEnd('.');
-
-    public string MomentLabel =>
-        Moment switch
-        {
-            LinkMoment.TrackAppears => TrackAppearsLabel,
-            LinkMoment.BuildPhase => PhaseLabel(Phase),
-            LinkMoment.FullyBuilt => "Segment fully built",
-            _ => "Delivery milestone completed",
-        };
-
-    public string Describe(Func<string, string>? milestoneName = null) =>
-        Moment switch
-        {
-            LinkMoment.TrackAppears => "track segment " + Source + " appears",
-            LinkMoment.BuildPhase => "the " + Words(Phase) + " build phase of track segment " + Source + " finishes",
-            LinkMoment.FullyBuilt => "track segment " + Source + " is fully built",
-            _ => DeliveryName(milestoneName) + " completes" + (Replaces == null ? "" : ", in place of " + ReplacedName),
-        };
-
-    internal string Summary(Func<string, string>? milestoneName) =>
-        Moment switch
-        {
-            LinkMoment.Completed => DeliveryName(milestoneName)
-                + (Replaces == null ? "" : " (in place of " + ReplacedName + ")"),
-            LinkMoment.FullyBuilt => "track segment " + Source + " (fully built)",
-            _ => "track segment " + Source + " (" + MomentLabel.ToLowerInvariant() + ")",
-        };
-
-    string DeliveryName(Func<string, string>? milestoneName) =>
-        "delivery milestone " + (milestoneName?.Invoke(Source) ?? Source);
-
-    string ReplacedName => "Map Editor object " + Replaces;
+    public string Describe(Func<string, string>? milestoneName = null, bool hasEffect = true)
+    {
+        string Moment(string verb, MilestoneMoment? moment) =>
+            moment == null ? "" : verb + (hasEffect ? "s" : "") + " when " + moment.Describe(milestoneName);
+        return (hasEffect ? "" : "should ")
+            + Moment("appear", Appears)
+            + (Replaces == null ? "" : ", in place of Map Editor object " + Replaces + (Disappears == null ? "" : ","))
+            + (Appears == null || Disappears == null ? "" : " and ")
+            + Moment("disappear", Disappears);
+    }
 
     internal JObject ToJson()
     {
-        var value = new JObject
-        {
-            [Moment == LinkMoment.Completed ? "milestone" : "segment"] = Source,
-            ["moment"] = Moment switch
-            {
-                LinkMoment.TrackAppears => "trackAppears",
-                LinkMoment.BuildPhase => "buildPhase",
-                LinkMoment.FullyBuilt => "fullyBuilt",
-                _ => "completed",
-            },
-        };
-        if (Phase != null)
-            value["phase"] = Phase;
+        var value = new JObject();
+        if (Appears != null)
+            value["appears"] = Appears.ToJson();
+        if (Disappears != null)
+            value["disappears"] = Disappears.ToJson();
         if (Replaces != null)
             value["replaces"] = Replaces;
         return value;
@@ -288,45 +373,36 @@ public sealed class MilestoneLink
 
     internal static bool IsIn(JObject item) => (item["relationships"] as JObject)?[Member] != null;
 
-    internal bool SameMoment(MilestoneLink? other) => Moment == other?.Moment && Phase == other.Phase;
+    public static bool Same(MilestoneLink? a, MilestoneLink? b) =>
+        MilestoneMoment.Same(a?.Appears, b?.Appears)
+        && MilestoneMoment.Same(a?.Disappears, b?.Disappears)
+        && a?.Replaces == b?.Replaces;
 
-    internal static bool Same(MilestoneLink? a, MilestoneLink? b) =>
-        a?.Source == b?.Source && a?.Moment == b?.Moment && a?.Phase == b?.Phase && a?.Replaces == b?.Replaces;
+    internal string? NeverShows(ITrackPoseScene? tracks, IMilestoneScene? milestones) =>
+        Appears is not { } appears || Disappears is not { } disappears ? null
+        : MilestoneMoment.Same(appears, disappears)
+            ? "The object would never show because it appears and disappears at the same moment."
+        : disappears.AlwaysBefore(appears, tracks, milestones)
+            ? "The object would never show because it disappears before it appears."
+        : null;
 
-    internal LinkState In(ITrackPoseScene tracks, IMilestoneScene? milestones) =>
-        Moment == LinkMoment.Completed ? Completion(milestones) : Construction(tracks.BuildOf(Source));
-
-    internal bool TakesPlaceOf(string nativeObject, IMilestoneScene? milestones) =>
-        Replaces == nativeObject && Completion(milestones).Problem == null;
-
-    LinkState Construction(SegmentBuild? build)
-    {
-        if (build is not { } segment)
-            return new LinkState(false, "track segment " + Source + " is missing.");
-        if (Phase != null && !segment.Phases.Contains(Phase, StringComparer.Ordinal))
-            return new LinkState(false, "track segment " + Source + " has no " + Words(Phase) + " build phase.");
-        return new LinkState(
-            segment.Appeared
-                && Moment switch
-                {
-                    LinkMoment.TrackAppears => true,
-                    LinkMoment.BuildPhase => !segment.Unfinished.Contains(Phase, StringComparer.Ordinal),
-                    _ => segment.Unfinished.Count == 0,
-                }
-        );
-    }
-
-    LinkState Completion(IMilestoneScene? milestones)
+    internal LinkState In(ITrackPoseScene tracks, IMilestoneScene? milestones)
     {
         if (milestones == null)
             throw new InvalidOperationException("The milestones are unavailable in this scene");
-        if (milestones.UnlockOf(Source) is not { } unlock)
-            return new LinkState(false, "the map has no delivery milestone " + Source + ".");
-        if (Replaces != null && !unlock.Objects.Contains(Replaces, StringComparer.Ordinal))
-            return new LinkState(
-                false,
-                "delivery milestone " + Source + " doesn't unlock a Map Editor object named " + Replaces + "."
-            );
-        return new LinkState(unlock.Completed);
+        var appears = Appears?.In(tracks, milestones) ?? new MomentState(true);
+        var disappears = Disappears?.In(tracks, milestones) ?? new MomentState(false);
+        return new LinkState(
+            appears.Reached && !disappears.Reached,
+            appears.Problem ?? disappears.Problem ?? ReplacementProblem(milestones)
+        );
     }
+
+    internal bool TakesPlaceOf(string nativeObject, IMilestoneScene? milestones) =>
+        Replaces == nativeObject && milestones != null && ReplacementProblem(milestones) == null;
+
+    string? ReplacementProblem(IMilestoneScene milestones) =>
+        Replaces == null || milestones.UnlocksOf(Milestone)?.Contains(Replaces, StringComparer.Ordinal) == true
+            ? null
+            : "milestone " + Milestone + " doesn't unlock a Map Editor object named " + Replaces + ".";
 }

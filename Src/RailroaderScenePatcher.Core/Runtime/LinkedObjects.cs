@@ -128,7 +128,7 @@ internal sealed class LinkedObjects
         {
             linked.Failed = true;
             PatcherLog.Warning(
-                "The patcher couldn't hide an object until "
+                "The patcher couldn't show or hide an object that "
                     + linked.Link.Describe()
                     + ". The object stays visible. "
                     + PatcherLog.ReportToAuthor,

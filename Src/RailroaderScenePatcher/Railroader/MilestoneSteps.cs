@@ -15,7 +15,8 @@ namespace RailroaderScenePatcher.Railroader;
 
 internal sealed class MilestoneSteps
 {
-    const string Unavailable = "The state of track and map features is unavailable";
+    const string Unavailable = "The state of track and map features is unavailable",
+        TrackAppears = "Track appears";
     static readonly bool available =
         MemberCheck.Field<Milestone>("disableFeaturesOnComplete", typeof(List<MapFeature>))
         && MemberCheck.Field<MapFeature>("identifier", typeof(string))
@@ -67,7 +68,7 @@ internal sealed class MilestoneSteps
         internal Dictionary<TrackSegment, TrackConstructionState> Segments { get; } = new();
     }
 
-    readonly NativeMilestones milestones = new();
+    internal NativeMilestones Milestones { get; } = new();
     (string Milestone, int Step, EarlierState Earlier)? stepped;
 
     internal (IReadOnlyList<string> Names, int Shown) Read(string milestone)
@@ -88,6 +89,7 @@ internal sealed class MilestoneSteps
         if (stepped is not { } left || left.Milestone == milestone)
             return false;
         stepped = null;
+        Milestones.ShownBeforeStart = null;
         try
         {
             Restore(left.Earlier);
@@ -108,7 +110,7 @@ internal sealed class MilestoneSteps
     [MethodImpl(MethodImplOptions.NoInlining)]
     (IReadOnlyList<string>, int) ReadSteps(string id)
     {
-        var milestone = milestones.Find(id);
+        var milestone = Milestones.Find(id);
         var segments = SegmentsOf(milestone);
         var steps = StepsOf(milestone, segments);
         bool IsShown(Step step) =>
@@ -125,7 +127,7 @@ internal sealed class MilestoneSteps
     [MethodImpl(MethodImplOptions.NoInlining)]
     void ShowStep(string id, int index)
     {
-        var milestone = milestones.Find(id);
+        var milestone = Milestones.Find(id);
         var segments = SegmentsOf(milestone);
         var step = StepsOf(milestone, segments)[index];
         var features = FeaturesAt(milestone, step);
@@ -133,6 +135,7 @@ internal sealed class MilestoneSteps
         foreach (var segment in segments.Where(segment => !earlier.Segments.ContainsKey(segment)))
             earlier.Segments.Add(segment, segment.ConstructionState);
         stepped = (id, index, earlier);
+        Milestones.ShownBeforeStart = step.Started ? null : id;
         MapFeatureManager.Shared.SetFeatureEnables(
             features.ToDictionary(pair => pair.Key.identifier, pair => pair.Value)
         );
@@ -228,7 +231,7 @@ internal sealed class MilestoneSteps
         {
             steps.Add(new("Not completed", started: false, complete));
             if (milestone.enableFeaturesOnStart.Any(feature => feature != null && GroupsOf(feature).Length > 0))
-                steps.Add(new(MilestoneLink.TrackAppearsLabel, started: true, complete));
+                steps.Add(new(TrackAppears, started: true, complete));
             steps.Add(new("Completed", started: true, complete, completed: true));
             return steps;
         }
@@ -236,11 +239,11 @@ internal sealed class MilestoneSteps
             all | TrackConditionController.GetUnconstructedState(segment)
         );
         steps.Add(new("No track", started: false, unfinished));
-        steps.Add(new(MilestoneLink.TrackAppearsLabel, started: true, unfinished));
+        steps.Add(new(TrackAppears, started: true, unfinished));
         foreach (var phase in NativeTrackPoses.InBuildOrder(unfinished).ToArray())
         {
             unfinished &= ~phase;
-            steps.Add(new(MilestoneLink.PhaseLabel(NativeTrackPoses.NameOf(phase)), started: true, unfinished));
+            steps.Add(new(MilestoneMoment.PhaseLabel(NativeTrackPoses.NameOf(phase)), started: true, unfinished));
         }
         var built = new Step("Fully built", started: true, complete, completed: true);
         if (!CompletionShows(milestone))

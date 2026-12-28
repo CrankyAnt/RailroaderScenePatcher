@@ -11,7 +11,7 @@ using RailroaderScenePatcher.Core.Scene;
 
 static class MilestoneLinkTests
 {
-    static readonly string[] Trestle =  { "rails", "ties", "bridgeWood" },
+    static readonly string[] Trestle =  { "bridgeWood", "ties", "rails" },
         Unlocked =  { "old", "kept" },
         Unlinkable =  { "kept", "mask" },
         Sections =  { "nativeObjects", "milestones" };
@@ -21,21 +21,48 @@ static class MilestoneLinkTests
 
     static readonly SegmentBuild? Absent = new SegmentBuild(false, Trestle, Array.Empty<string>()),
         Started = new SegmentBuild(true, Trestle, Trestle),
-        Halfway = new SegmentBuild(true, Trestle, new[] { "rails", "ties" }),
+        Halfway = new SegmentBuild(true, Trestle, new[] { "ties", "rails" }),
         Built = new SegmentBuild(true, Trestle, Array.Empty<string>());
 
-    const string Appears = "{\"segment\":\"S1\",\"moment\":\"trackAppears\"}",
-        Wood = "{\"segment\":\"S1\",\"moment\":\"buildPhase\",\"phase\":\"bridgeWood\"}",
-        Rails = "{\"segment\":\"S1\",\"moment\":\"buildPhase\",\"phase\":\"rails\"}",
-        Steel = "{\"segment\":\"S1\",\"moment\":\"buildPhase\",\"phase\":\"bridgeSteel\"}",
-        Complete = "{\"segment\":\"S1\",\"moment\":\"fullyBuilt\"}",
-        Delivered = "{\"milestone\":\"M1\",\"moment\":\"completed\"}",
-        Replacement = "{\"milestone\":\"M1\",\"moment\":\"completed\",\"replaces\":\"old\"}",
-        WrongReplacement = "{\"milestone\":\"M1\",\"moment\":\"completed\",\"replaces\":\"other\"}",
+    const string Starts = "{\"appears\":{\"milestone\":\"C1\",\"moment\":\"started\"}}",
+        Wood =
+            "{\"appears\":{\"milestone\":\"C1\",\"moment\":\"buildPhase\",\"segment\":\"S1\",\"phase\":\"bridgeWood\"}}",
+        Ties = "{\"appears\":{\"milestone\":\"C1\",\"moment\":\"buildPhase\",\"segment\":\"S1\",\"phase\":\"ties\"}}",
+        Rails = "{\"appears\":{\"milestone\":\"C1\",\"moment\":\"buildPhase\",\"segment\":\"S1\",\"phase\":\"rails\"}}",
+        Steel =
+            "{\"appears\":{\"milestone\":\"C1\",\"moment\":\"buildPhase\",\"segment\":\"S1\",\"phase\":\"bridgeSteel\"}}",
+        UntilWood =
+            "{\"disappears\":{\"milestone\":\"C1\",\"moment\":\"buildPhase\",\"segment\":\"S1\",\"phase\":\"bridgeWood\"}}",
+        UntilSteel =
+            "{\"disappears\":{\"milestone\":\"C1\",\"moment\":\"buildPhase\",\"segment\":\"S1\",\"phase\":\"bridgeSteel\"}}",
+        WoodUntilTies =
+            "{\"appears\":{\"milestone\":\"C1\",\"moment\":\"buildPhase\",\"segment\":\"S1\",\"phase\":\"bridgeWood\"},\"disappears\":{\"milestone\":\"C1\",\"moment\":\"buildPhase\",\"segment\":\"S1\",\"phase\":\"ties\"}}",
+        WoodUntilDelivered =
+            "{\"appears\":{\"milestone\":\"C1\",\"moment\":\"buildPhase\",\"segment\":\"S1\",\"phase\":\"bridgeWood\"},\"disappears\":{\"milestone\":\"M1\",\"moment\":\"completed\"}}",
+        DeliveryStarts = "{\"appears\":{\"milestone\":\"M1\",\"moment\":\"started\"}}",
+        Delivered = "{\"appears\":{\"milestone\":\"M1\",\"moment\":\"completed\"}}",
+        UntilStarted = "{\"disappears\":{\"milestone\":\"M1\",\"moment\":\"started\"}}",
+        UntilDelivered = "{\"disappears\":{\"milestone\":\"M1\",\"moment\":\"completed\"}}",
+        DuringDelivery =
+            "{\"appears\":{\"milestone\":\"M1\",\"moment\":\"started\"},\"disappears\":{\"milestone\":\"M1\",\"moment\":\"completed\"}}",
+        Replacement = "{\"appears\":{\"milestone\":\"M1\",\"moment\":\"completed\"},\"replaces\":\"old\"}",
+        ReplacementUntilWood =
+            "{\"appears\":{\"milestone\":\"M1\",\"moment\":\"completed\"},\"disappears\":{\"milestone\":\"C1\",\"moment\":\"buildPhase\",\"segment\":\"S1\",\"phase\":\"bridgeWood\"},\"replaces\":\"old\"}",
+        WrongReplacement = "{\"appears\":{\"milestone\":\"M1\",\"moment\":\"completed\"},\"replaces\":\"other\"}",
         Removed = "\"nativeObjects\":{\"old\":{\"removed\":true}},",
         Marked = "\"milestones\":{\"M1\":{\"completed\":true}},";
 
-    static MilestoneUnlock Unlock(bool completed) => new MilestoneUnlock(completed, Unlocked);
+    static (FakeTrackScene Scene, Box Box) LinkScene()
+    {
+        var (scene, box) = UnderlyingModTests.BoxScene();
+        scene.TrackMilestones["S1"] = new TrackMilestone("C1", "C", true);
+        scene.Unlocks["M1"] = Unlocked;
+        return (scene, box);
+    }
+
+    static MilestoneMoment Phase(string phase) => MilestoneMoment.BuildPhase("C1", "S1", phase);
+
+    static MilestoneLink Link(string phase) => new MilestoneLink(Phase(phase));
 
     static string Item(string id, string link, string extra = "", string path = "p") =>
         "\""
@@ -85,14 +112,14 @@ static class MilestoneLinkTests
         readonly PatchRuntime runtime;
 
         public Play(SegmentBuild? build, params string[] mods)
-            : this(build, Unlock(false), mods) { }
+            : this(build, MilestoneProgress.NotStarted, mods) { }
 
-        public Play(SegmentBuild? build, MilestoneUnlock? unlock, params string[] mods)
+        public Play(SegmentBuild? build, MilestoneProgress? delivery, params string[] mods)
         {
-            (Scene, Box) = UnderlyingModTests.BoxScene();
+            (Scene, Box) = LinkScene();
             Scene.Natives["n"] = Native;
             Set(build);
-            Set(unlock);
+            Set(delivery);
             runtime = new PatchRuntime(new PatchEngine(Scene), new TestDiagnostics(), "1.1.0", "game");
             runtime.HideUntilLinked(Visibility);
             Load(mods);
@@ -118,17 +145,20 @@ static class MilestoneLinkTests
                 Scene.Builds.Remove("S1");
         }
 
-        void Set(MilestoneUnlock? unlock)
+        void Set(MilestoneProgress? delivery)
         {
-            if (unlock is { } known)
-                Scene.Unlocks["M1"] = known;
-            else
+            Scene.Progressions.Remove("M1");
+            if (delivery == null)
                 Scene.Unlocks.Remove("M1");
+            else
+                Scene.Unlocks["M1"] = Unlocked;
+            if (delivery is { } progress and not MilestoneProgress.NotStarted)
+                Scene.Progressions["M1"] = (progress, Array.Empty<string>());
         }
 
-        public void Reach(MilestoneUnlock? unlock)
+        public void Reach(MilestoneProgress? delivery)
         {
-            Set(unlock);
+            Set(delivery);
             runtime.UpdateLinkedObjects();
         }
 
@@ -152,7 +182,9 @@ static class MilestoneLinkTests
     public static void Run()
     {
         AnObjectShowsFromItsMoment();
-        AnObjectShowsFromTheCompletionOfItsDeliveryMilestone();
+        AnObjectFollowsTheStateOfItsMilestone();
+        TheTwoMomentsCanBelongToDifferentMilestones();
+        ALinkThatNeverShowsItsObjectIsRefused();
         OnlyAReplacedOrRemovedObjectIsNoLongerExpected();
         ALinkFollowsTheNativeObjectOfItsName();
         TheGameAndTheModderCanStillHideALinkedObject();
@@ -189,11 +221,14 @@ static class MilestoneLinkTests
         foreach (
             var (link, shown) in new[]
             {
-                (Appears, new[] { false, true, true, true, true }),
                 (Wood, new[] { false, false, true, true, true }),
                 (Rails, new[] { false, false, false, true, true }),
-                (Complete, new[] { false, false, false, true, true }),
+                (Ties, new[] { false, false, false, true, true }),
                 (Steel, new[] { true, true, true, true, true }),
+                (Wood.Replace("C1", "M1"), new[] { true, true, true, true, true }),
+                (UntilWood, new[] { true, true, false, false, true }),
+                (UntilSteel, new[] { true, true, true, true, true }),
+                (WoodUntilTies, new[] { false, false, true, false, true }),
             }
         )
         {
@@ -217,33 +252,118 @@ static class MilestoneLinkTests
         }
     }
 
-    static void AnObjectShowsFromTheCompletionOfItsDeliveryMilestone()
+    static void AnObjectFollowsTheStateOfItsMilestone()
     {
+        var states = new MilestoneProgress?[]
+        {
+            MilestoneProgress.NotStarted,
+            MilestoneProgress.InProgress,
+            MilestoneProgress.Completed,
+            null,
+        };
         foreach (
-            var (link, missing, shown) in new[]
+            var (link, shown) in new[]
             {
-                (Delivered, false, new[] { false, true, false }),
-                (Replacement, false, new[] { false, true, false }),
-                (Delivered, true, new[] { true, true, true }),
-                (WrongReplacement, false, new[] { true, true, true }),
+                (DeliveryStarts, new[] { false, true, true, true }),
+                (Delivered, new[] { false, false, true, true }),
+                (Replacement, new[] { false, false, true, true }),
+                (WrongReplacement, new[] { true, true, true, true }),
+                (UntilStarted, new[] { true, false, false, true }),
+                (UntilDelivered, new[] { true, true, false, true }),
+                (DuringDelivery, new[] { false, true, false, true }),
             }
         )
         {
             var file = DocWith(Item("a", link) + "," + Item("b", link, path: "q"), Natives(("n", link)));
-            MilestoneUnlock? State(int i) => missing ? null : Unlock(i == 1);
-            var played = new Play(Absent, State(0), file);
-            for (var i = 0; i < shown.Length; i++)
+            var played = new Play(Absent, states[0], file);
+            for (var i = 0; i < states.Length; i++)
             {
-                var loaded = new Play(Absent, State(i), file);
-                played.Reach(State(i));
+                var loaded = new Play(Absent, states[i], file);
+                played.Reach(states[i]);
                 foreach (var play in new[] { loaded, played })
                     Assert(
                         new[] { play.Box, (Box)play.Scene.Objects["q"].Single(), play.Native }.All(box =>
                             play.Shown(box) == shown[i]
                         ),
-                        link + (missing ? " without its milestone" : "") + " at step " + i
+                        link + " in state " + i
                     );
             }
+        }
+    }
+
+    static void TheTwoMomentsCanBelongToDifferentMilestones()
+    {
+        foreach (
+            var (build, delivery, shown) in new (SegmentBuild?, MilestoneProgress?, bool)[]
+            {
+                (Started, MilestoneProgress.NotStarted, false),
+                (Halfway, MilestoneProgress.InProgress, true),
+                (Built, MilestoneProgress.Completed, false),
+                (Started, MilestoneProgress.Completed, false),
+                (Missing, MilestoneProgress.Completed, true),
+                (Started, null, true),
+            }
+        )
+            Assert(
+                new Play(build, delivery, Doc(Item("a", WoodUntilDelivered))).Shown() == shown,
+                "The build phase of one milestone and the completion of another: " + build + ", " + delivery
+            );
+    }
+
+    static void ALinkThatNeverShowsItsObjectIsRefused()
+    {
+        const string same = "same moment",
+            before = "before it appears";
+        var started = MilestoneMoment.Started("C1");
+        var completed = MilestoneMoment.Completed("C1");
+        var otherSegment = MilestoneMoment.BuildPhase("C1", "S2", "bridgeWood");
+        foreach (
+            var (appears, disappears, reason) in new (MilestoneMoment?, MilestoneMoment?, string?)[]
+            {
+                (started, started, same),
+                (Phase("ties"), Phase("ties"), same),
+                (completed, completed, same),
+                (Phase("bridgeWood"), started, before),
+                (completed, started, before),
+                (completed, Phase("rails"), before),
+                (Phase("rails"), Phase("bridgeWood"), before),
+                (MilestoneMoment.Started("later"), completed, before),
+                (MilestoneMoment.Started("last"), completed, before),
+                (MilestoneMoment.Completed("last"), started, before),
+                (started, Phase("bridgeWood"), null),
+                (started, completed, null),
+                (Phase("bridgeWood"), Phase("rails"), null),
+                (Phase("rails"), otherSegment, null),
+                (otherSegment, Phase("rails"), null),
+                (completed, MilestoneMoment.Started("last"), null),
+                (completed, MilestoneMoment.Started("M1"), null),
+                (MilestoneMoment.Completed("M1"), started, null),
+                (null, started, null),
+            }
+        )
+        {
+            var (map, scene, _, _, _) = InMapEditor(Built, null, Doc());
+            scene.TrackMilestones["S2"] = scene.TrackMilestones["S1"];
+            scene.Builds["S2"] = NotNull(Built);
+            scene.Progressions["later"] = (MilestoneProgress.NotStarted, new[] { "C1" });
+            scene.Progressions["last"] = (MilestoneProgress.NotStarted, new[] { "M1", "later" });
+            var link = new MilestoneLink(appears, disappears);
+            foreach (
+                var outcome in new[]
+                {
+                    map.Session.SetMilestoneLink(P, link),
+                    map.Session.Milestones.SetNativeLink("n", link),
+                }
+            )
+                Assert(
+                    outcome.Applied == (reason == null)
+                        && (reason == null ? outcome.Error == null : NotNull(outcome.Error).Contains(reason)),
+                    link.Describe() + ": " + outcome.Error
+                );
+            Assert(
+                NotNull(map.Session.ScenePatchFileText).Contains(MilestoneLink.Member) == (reason == null),
+                "A refused link changes nothing: " + link.Describe()
+            );
         }
     }
 
@@ -262,7 +382,7 @@ static class MilestoneLinkTests
                 (
                     "a later link of the replacement to something else",
                     false,
-                    new[] { Doc(Item("a", Replacement)), Doc(Item("a", Complete)) }
+                    new[] { Doc(Item("a", Replacement)), Doc(Item("a", Ties)) }
                 ),
                 (
                     "a replacement of an object that the milestone doesn't unlock",
@@ -273,7 +393,7 @@ static class MilestoneLinkTests
         )
         foreach (var completed in new[] { false, true })
         {
-            var play = new Play(Built, Unlock(completed), mods);
+            var play = new Play(Built, completed ? MilestoneProgress.Completed : MilestoneProgress.NotStarted, mods);
             Assert(play.AccountsFor("old") == accounted, "The missing object with " + what);
             Assert(!play.AccountsFor("kept"), "Another missing object of the same milestone with " + what);
             Assert(!play.AccountsFor("other"), "A missing object of another milestone with " + what);
@@ -284,7 +404,7 @@ static class MilestoneLinkTests
 
     static void ALinkFollowsTheNativeObjectOfItsName()
     {
-        var play = new Play(Started, DocWith(Item("a", Wood), Natives(("gone", Wood), ("n", Complete))));
+        var play = new Play(Started, DocWith(Item("a", Wood), Natives(("gone", Wood), ("n", Ties))));
         Assert(
             play.Visibility.Hidden.SetEquals(new object[] { play.Box, play.Native }),
             "A name that is not in the map changes nothing else"
@@ -310,11 +430,11 @@ static class MilestoneLinkTests
 
     static void TheGameAndTheModderCanStillHideALinkedObject()
     {
-        var disabled = new Play(Started, Doc(Item("a", Complete, "\"active\":false,")));
+        var disabled = new Play(Started, Doc(Item("a", Ties, "\"active\":false,")));
         disabled.Reach(Built);
         Assert(!disabled.Shown(), "A disabled object stays hidden after its moment");
 
-        var play = new Play(Started, Doc(Item("a", Complete)));
+        var play = new Play(Started, Doc(Item("a", Ties)));
         var writes = play.Scene.MutationCalls;
         play.Box.Active = false;
         play.Reach(Built);
@@ -342,22 +462,22 @@ static class MilestoneLinkTests
     {
         var moved =
             "\"m\":{\"target\":{\"scene\":\"s\",\"path\":\"p\",\"component\":\"c\"},\"active\":true,\"dependsOn\":[]}";
-        Assert(!new Play(Halfway, Doc(Item("a", Complete)), Doc(moved)).Shown(), "Another edit keeps the link");
-        Assert(new Play(Halfway, Doc(Item("a", Complete)), Doc(Item("b", Wood))).Shown(), "The later link is used");
+        Assert(!new Play(Halfway, Doc(Item("a", Ties)), Doc(moved)).Shown(), "Another edit keeps the link");
+        Assert(new Play(Halfway, Doc(Item("a", Ties)), Doc(Item("b", Wood))).Shown(), "The later link is used");
     }
 
     static void ALinkKeepsThePlaceAndEndsWithTheLoad()
     {
-        var play = new Play(Started, Doc(Item("a", Complete)));
+        var play = new Play(Started, Doc(Item("a", Ties)));
         Assert(play.Box.X == 1 && !play.Shown(), "A link leaves the place of an object without another edit");
         play.Load(Doc());
         Assert(play.Shown(), "A reload without the link shows the object");
-        play.Load(Doc(Item("a", Complete)));
+        play.Load(Doc(Item("a", Ties)));
         play.Unload();
         var calls = play.Visibility.Calls;
         play.Reach(Built);
         Assert(play.Visibility.Calls == calls, "Nothing is written after the map unloads");
-        play.Load(Doc(Item("a", Complete)));
+        play.Load(Doc(Item("a", Ties)));
         Assert(play.Shown(), "The next load follows the link again");
     }
 
@@ -367,11 +487,10 @@ static class MilestoneLinkTests
         string edited
     )
     {
-        var (scene, box) = UnderlyingModTests.BoxScene();
+        var (scene, box) = LinkScene();
         var native = new Box();
         scene.Natives["n"] = native;
         scene.Builds["S1"] = NotNull(build);
-        scene.Unlocks["M1"] = Unlock(false);
         var visibility = new Visibility();
         var map = new LayeredMap(scene, underlying, edited, beforeLoad: runtime => runtime.HideUntilLinked(visibility));
         return (map, scene, box, native, visibility);
@@ -379,7 +498,7 @@ static class MilestoneLinkTests
 
     static void HidingALinkedObjectIsNoEdit()
     {
-        var file = DocWith(Item("a", Complete), Natives(("n", Complete)));
+        var file = DocWith(Item("a", Ties), Natives(("n", Ties)));
         var saves = new List<(string?, string?)>();
         foreach (var build in new[] { Started, Built })
         {
@@ -425,7 +544,7 @@ static class MilestoneLinkTests
         var (map, scene, box, native, visibility) = InMapEditor(
             Halfway,
             Doc(Item("u", Rails)),
-            DocWith(Item("a", Wood) + "," + Item("b", Complete, path: "q"), Natives(("n", Complete)))
+            DocWith(Item("a", Wood) + "," + Item("b", Ties, path: "q"), Natives(("n", Ties)))
         );
         var other = (Box)scene.Objects["q"].Single();
         void Hides(string when, params object[] hidden)
@@ -442,7 +561,7 @@ static class MilestoneLinkTests
         Hides("after Redo", box, native);
         map.MapEditor.Undo();
         Assert(!map.Runtime.AccountsForMissing("old"), "No link or mark accounts for the missing object yet");
-        map.Store.Patch = DocWith(Item("a", Complete) + "," + Item("b", Wood, path: "q"), Removed);
+        map.Store.Patch = DocWith(Item("a", Ties) + "," + Item("b", Wood, path: "q"), Removed);
         Assert(map.Session.UseFileVersion(ShownFile.Version(map.Session)).Applied, "The file version is used");
         Hides("after changing one link, reaching another and removing the native one", box);
         Assert(map.Runtime.AccountsForMissing("old"), "A new mark accounts for the missing object at the next update");
@@ -452,16 +571,13 @@ static class MilestoneLinkTests
 
     static void ASegmentOffersTheMomentsThatItHas()
     {
-        var (scene, _) = UnderlyingModTests.BoxScene();
+        var (scene, _) = LinkScene();
         var session = new LayeredMap(scene, null, Doc()).Session;
         foreach (
             var (milestone, moments) in new[]
             {
-                (
-                    new TrackMilestone("m", "M", true),
-                    new[] { Appears, Rails, Rails.Replace("rails", "ties"), Wood, Complete }
-                ),
-                (new TrackMilestone("m", "M", false), new[] { Appears }),
+                (new TrackMilestone("C1", "M", true), new[] { Wood, Ties, Rails }),
+                (new TrackMilestone("C1", "M", false), Array.Empty<string>()),
                 ((TrackMilestone?)null, Array.Empty<string>()),
             }
         )
@@ -474,15 +590,37 @@ static class MilestoneLinkTests
             var offered = NotNull(session.Milestones.LinkableSegment("S1")).Moments;
             Assert(
                 offered.Count == moments.Length
-                    && offered.Zip(moments, (link, json) => Sets(session, link, json)).All(same => same),
-                "The moments of a segment: " + String.Join(", ", offered.Select(link => link.Describe()))
+                    && offered.Zip(moments, (moment, json) => Sets(session, moment, json)).All(same => same),
+                "The moments of a segment: " + String.Join(", ", offered.Select(moment => moment.Label))
             );
         }
         Assert(session.Milestones.LinkableSegment("gone") == null, "A missing segment offers nothing");
+        scene.TrackMilestones["S1"] = new TrackMilestone("C1", "M", true);
+        var segment = session.Milestones.LinkableSegment("S1");
+        foreach (
+            var (kind, track, moments) in new[]
+            {
+                (
+                    MilestoneKind.Construction,
+                    segment,
+                    new[] { Starts, Wood, Ties, Rails, Starts.Replace("started", "completed") }
+                ),
+                (MilestoneKind.Delivery, null, new[] { Starts, Starts.Replace("started", "completed") }),
+                (MilestoneKind.Activation, null, new[] { Starts.Replace("started", "completed") }),
+            }
+        )
+        {
+            var offered = MilestoneEditing.MomentsOf("C1", kind, track);
+            Assert(
+                offered.Count == moments.Length
+                    && offered.Zip(moments, (moment, json) => Sets(session, moment, json)).All(same => same),
+                "The moments of a milestone: " + kind
+            );
+        }
     }
 
-    static bool Sets(PatchEditingSession session, MilestoneLink link, string json) =>
-        session.SetMilestoneLink(P, link).Applied
+    static bool Sets(PatchEditingSession session, MilestoneMoment moment, string json) =>
+        session.SetMilestoneLink(P, new MilestoneLink(moment)).Applied
         && JToken.DeepEquals(
             JObject
                 .Parse(NotNull(session.ScenePatchFileText))
@@ -518,21 +656,25 @@ static class MilestoneLinkTests
         foreach (
             var (link, build, listed) in new[]
             {
-                (Complete, Built, false),
-                (Complete, Absent, false),
-                (Complete, Missing, true),
+                (Ties, Built, false),
+                (Ties, Absent, false),
+                (Ties, Missing, true),
                 (Steel, Built, true),
                 (Delivered, Missing, false),
                 (Replacement, Missing, false),
                 (WrongReplacement, Missing, true),
                 (Delivered.Replace("M1", "M2"), Missing, true),
+                (UntilWood, Built, false),
+                (UntilWood, Missing, true),
+                (UntilSteel, Built, true),
+                (WoodUntilDelivered, Built, false),
+                (WoodUntilDelivered.Replace("M1", "M2"), Built, true),
             }
         )
         {
-            var (scene, _) = UnderlyingModTests.BoxScene();
+            var (scene, _) = LinkScene();
             if (build is { } known)
                 scene.Builds["S1"] = known;
-            scene.Unlocks["M1"] = Unlock(false);
             var file = Doc(Item("a", link));
             var map = underlying ? new LayeredMap(scene, file, Doc()) : new LayeredMap(scene, null, file);
             var when = link + (underlying ? ", underlying" : "");
@@ -556,23 +698,23 @@ static class MilestoneLinkTests
         foreach (
             var (name, link, build, listed) in new[]
             {
-                ("n", Complete, Built, false),
-                ("n", Complete, Absent, false),
-                ("n", Complete, Missing, true),
+                ("n", Ties, Built, false),
+                ("n", Ties, Absent, false),
+                ("n", Ties, Missing, true),
                 ("n", Steel, Built, true),
-                ("gone", Complete, Built, true),
-                ("mask", Complete, Built, true),
+                ("gone", Ties, Built, true),
+                ("mask", Ties, Built, true),
                 ("n", Replacement, Missing, false),
                 ("n", Delivered.Replace("M1", "M2"), Missing, true),
+                ("n", UntilSteel, Built, true),
             }
         )
         {
-            var (scene, _) = UnderlyingModTests.BoxScene();
+            var (scene, _) = LinkScene();
             scene.Natives["n"] = null;
             scene.Unlinkable.Add("mask");
             if (build is { } known)
                 scene.Builds["S1"] = known;
-            scene.Unlocks["M1"] = Unlock(false);
             var file = DocWith("", Natives((name, link)));
             var map = underlying ? new LayeredMap(scene, file, Doc()) : new LayeredMap(scene, null, file);
             var faulty = Faulty(map).Where(found => found.State != UnlockedState.Missing).ToArray();
@@ -594,7 +736,7 @@ static class MilestoneLinkTests
 
     static (PatchEditingSession Session, ActionMapEditor History, Store Store, Box Box) Editing(string file)
     {
-        var (scene, box) = UnderlyingModTests.BoxScene();
+        var (scene, box) = LinkScene();
         var (session, history, store) = Editing(scene, file);
         return (session, history, store, box);
     }
@@ -669,10 +811,10 @@ static class MilestoneLinkTests
         )
         {
             static string Entry(string text) => text.Length == 0 ? "" : ", \"" + text + "\"";
-            var (scene, _) = UnderlyingModTests.BoxScene();
+            var (scene, _) = LinkScene();
             var (session, history, store) = Editing(
                 scene,
-                DocWith("", Natives(("n", Wood), ("same", Wood), ("m", Wood)))
+                DocWith("", Natives(("n", Wood), ("same", Wood), ("m", UntilWood)))
             );
             store.Info = Info(Entry(before));
             if (version != null)
@@ -694,15 +836,15 @@ static class MilestoneLinkTests
             Assert(store.InfoWrites == writes, "Another Save writes nothing new with " + what);
         }
 
-        var (recovering, _) = UnderlyingModTests.BoxScene();
+        var (recovering, _) = LinkScene();
         recovering.PropMods["n"] = (bridge, "1.0.0");
         var (edited, map, files) = Editing(recovering, DocWith("", Natives(("n", Wood))));
         files.Info = Info("");
         foreach (
             var (what, failInfo, link, json) in new[]
             {
-                ("write of Info.json", true, MilestoneLink.FullyBuilt("S1"), Complete),
-                ("lookup of the Prop's mod", false, MilestoneLink.TrackAppears("S1"), Appears),
+                ("write of Info.json", true, Link("ties"), Ties),
+                ("lookup of the Prop's mod", false, new MilestoneLink(MilestoneMoment.Started("C1")), Starts),
             }
         )
         {
@@ -729,7 +871,7 @@ static class MilestoneLinkTests
 
     static void LinksSurviveReadingEditingAndSaving()
     {
-        const string future = "{\"segment\":\"S1\",\"moment\":\"futureMoment\",\"detail\":{\"x\":1}}";
+        const string future = "{\"appears\":{\"milestone\":\"C1\",\"moment\":\"futureMoment\",\"detail\":{\"x\":1}}}";
         var natives =
             "\"nativeObjects\":{\"n\":{\"milestoneLink\":"
             + Replacement
@@ -767,26 +909,31 @@ static class MilestoneLinkTests
     {
         var links = new Dictionary<string, MilestoneLink>
         {
-            [Wood] = MilestoneLink.BuildPhase("S1", "bridgeWood"),
-            [Steel] = MilestoneLink.BuildPhase("S1", "bridgeSteel"),
-            [Complete] = MilestoneLink.FullyBuilt("S1"),
-            [Replacement] = MilestoneLink.Completed("M1", "old"),
+            [Wood] = Link("bridgeWood"),
+            [Steel] = Link("bridgeSteel"),
+            [Ties] = Link("ties"),
+            [Replacement] = Replaces,
+            [UntilWood] = new MilestoneLink(null, Phase("bridgeWood")),
+            [WoodUntilDelivered] = new MilestoneLink(Phase("bridgeWood"), MilestoneMoment.Completed("M1")),
+            [ReplacementUntilWood] = new MilestoneLink(MilestoneMoment.Completed("M1"), Phase("bridgeWood"), "old"),
         };
         foreach (
             var (what, underlying, edited, set) in new (string, string?, string?, string?)[]
             {
                 ("Adding", null, null, Wood),
                 ("Changing", null, Steel, Replacement),
+                ("Adding a moment to", null, Wood, WoodUntilDelivered),
+                ("Changing both moments of", null, WoodUntilDelivered, ReplacementUntilWood),
+                ("Keeping only the moment to disappear of", null, ReplacementUntilWood, UntilWood),
                 ("Removing", null, Wood, null),
-                ("Adding over another mod", Complete, null, Wood),
-                ("Removing over another mod", Complete, Wood, null),
-                ("Returning to the link of another mod", Wood, Complete, Wood),
+                ("Adding over another mod", Ties, null, Wood),
+                ("Removing over another mod", Ties, Wood, null),
+                ("Returning to the link of another mod", Wood, Ties, Wood),
             }
         )
         {
-            var (scene, _) = UnderlyingModTests.BoxScene();
+            var (scene, _) = LinkScene();
             scene.Builds["S1"] = NotNull(Built);
-            scene.Unlocks["M1"] = Unlock(false);
             var map = new LayeredMap(
                 scene,
                 underlying == null ? null : Doc(Item("u", underlying)),
@@ -796,7 +943,7 @@ static class MilestoneLinkTests
             {
                 var json = own ?? underlying;
                 Assert(
-                    map.Session.MilestoneLinkOf(P)?.Describe() == (json == null ? null : links[json].Describe())
+                    MilestoneLink.Same(map.Session.MilestoneLinkOf(P), json == null ? null : links[json])
                         && map.Session.HasMilestoneLink(P) == (own != null),
                     what + " " + when + ": " + map.Session.ScenePatchFileText
                 );
@@ -824,13 +971,14 @@ static class MilestoneLinkTests
         }
     }
 
-    static readonly MilestoneLink Replaces = MilestoneLink.Completed("M1", "old");
+    static readonly MilestoneLink Replaces = new MilestoneLink(MilestoneMoment.Completed("M1"), replaces: "old");
 
     static void EditedEntriesAreUndoneRedoneAndSaved()
     {
         const string marked = "{\"removed\":true}",
             completed = "{\"completed\":true}",
-            unreadable = "{\"milestoneLink\":{\"segment\":\"S1\",\"moment\":\"futureMoment\",\"x\":1.50}}";
+            unreadable =
+                "{\"milestoneLink\":{\"appears\":{\"milestone\":\"C1\",\"moment\":\"futureMoment\",\"x\":1.50}}}";
         string Linked(string link, string more = "") => "{\"milestoneLink\":" + link + more + "}";
         foreach (
             var (what, key, before, edit, after, accounts) in new (
@@ -853,8 +1001,8 @@ static class MilestoneLinkTests
                 (
                     "Changing a link",
                     "nativeObjects/n",
-                    Linked(Complete),
-                    session => session.SetNativeLink("n", MilestoneLink.BuildPhase("S1", "bridgeWood")),
+                    Linked(Ties),
+                    session => session.SetNativeLink("n", Link("bridgeWood")),
                     Linked(Wood),
                     false
                 ),
@@ -872,8 +1020,8 @@ static class MilestoneLinkTests
                     "Linking a marked object",
                     "nativeObjects/old",
                     marked,
-                    session => session.SetNativeLink("old", MilestoneLink.FullyBuilt("S1")),
-                    Linked(Complete, ",\"removed\":true"),
+                    session => session.SetNativeLink("old", Link("ties")),
+                    Linked(Ties, ",\"removed\":true"),
                     true
                 ),
                 (
@@ -964,7 +1112,7 @@ static class MilestoneLinkTests
     static void ALinkFollowsARenameOfItsObject()
     {
         const string removed = "\"removed\":true",
-            future = "\"milestoneLink\":{\"segment\":\"S1\",\"moment\":\"futureMoment\",\"x\":1.50}";
+            future = "\"milestoneLink\":{\"appears\":{\"milestone\":\"C1\",\"moment\":\"futureMoment\",\"x\":1.50}}";
         string Linked(string link, string more = "") => "\"milestoneLink\":" + link + more;
         string File(params (string Name, string? Members)[] entries) =>
             DocWith(
@@ -990,30 +1138,24 @@ static class MilestoneLinkTests
                 string?
             )[]
             {
-                ("a linked object", null, Linked(Complete), null, null, Linked(Complete)),
+                ("a linked object", null, Linked(Ties), null, null, Linked(Ties)),
                 ("a replacement", null, Linked(Replacement), null, null, Linked(Replacement)),
                 (
-                    "a linked object with a removed mark",
+                    "an object with both moments",
                     null,
-                    Linked(Complete, "," + removed),
+                    Linked(ReplacementUntilWood),
                     null,
-                    removed,
-                    Linked(Complete)
+                    null,
+                    Linked(ReplacementUntilWood)
                 ),
+                ("a linked object with a removed mark", null, Linked(Ties, "," + removed), null, removed, Linked(Ties)),
                 ("an object with only a removed mark", null, removed, null, removed, null),
-                ("a linked object to a linked name", null, Linked(Complete), Linked(Wood), null, Linked(Complete)),
-                (
-                    "a linked object to a marked name",
-                    null,
-                    Linked(Complete),
-                    removed,
-                    null,
-                    Linked(Complete, "," + removed)
-                ),
-                ("a linked object to an unreadable name", null, Linked(Complete), future, Linked(Complete), future),
+                ("a linked object to a linked name", null, Linked(Ties), Linked(Wood), null, Linked(Ties)),
+                ("a linked object to a marked name", null, Linked(Ties), removed, null, Linked(Ties, "," + removed)),
+                ("a linked object to an unreadable name", null, Linked(Ties), future, Linked(Ties), future),
                 ("an object without an own link to a linked name", null, null, Linked(Wood), null, Linked(Wood)),
-                ("an object that another mod links", Complete, null, null, null, null),
-                ("an object that both mods link", Complete, Linked(Rails), null, null, Linked(Rails)),
+                ("an object that another mod links", Ties, null, null, null, null),
+                ("an object that both mods link", Ties, Linked(Rails), null, null, Linked(Rails)),
             }
         )
         {
@@ -1056,18 +1198,12 @@ static class MilestoneLinkTests
         foreach (
             var (edit, state) in new (Action, string)[]
             {
-                (
-                    () => edited.Session.Milestones.SetNativeLink("n", MilestoneLink.FullyBuilt("S1")),
-                    Natives(("n", Complete))
-                ),
+                (() => edited.Session.Milestones.SetNativeLink("n", Link("ties")), Natives(("n", Ties))),
                 (
                     () => history.Group("Rename Object", () => Rename(edited, renames, "n", "new")),
-                    Natives(("new", Complete))
+                    Natives(("new", Ties))
                 ),
-                (
-                    () => edited.Session.Milestones.SetNativeLink("new", MilestoneLink.BuildPhase("S1", "bridgeWood")),
-                    Natives(("new", Wood))
-                ),
+                (() => edited.Session.Milestones.SetNativeLink("new", Link("bridgeWood")), Natives(("new", Wood))),
                 (
                     () => history.Group("Rename Object", () => Rename(edited, renames, "new", "last")),
                     Natives(("last", Wood))
@@ -1120,10 +1256,9 @@ static class MilestoneLinkTests
         )
         foreach (var underlying in new[] { false, true })
         {
-            var (scene, _) = UnderlyingModTests.BoxScene();
+            var (scene, _) = LinkScene();
             scene.Natives["n"] = null;
             scene.Unlinkable.UnionWith(Unlinkable);
-            scene.Unlocks["M1"] = Unlock(false);
             var file = DocWith(items, natives);
             var map = underlying ? new LayeredMap(scene, file, Doc()) : new LayeredMap(scene, null, file);
             var unlocked = Groups(map)
@@ -1176,8 +1311,8 @@ static class MilestoneLinkTests
                 (Natives(("n", Delivered)), "", "n", new[] { "M1" }),
                 (Natives(("n", Replacement)), "", "n", new[] { "M1" }),
                 (Natives(("kept", Wood)), "", "kept", new[] { "C1", "M1" }),
-                (Natives(("n", Wood.Replace("S1", "S2"))), "", "n", new string?[] { null }),
-                (Natives(("n", Wood.Replace("S1", "gone"))), "", "n", new string?[] { null }),
+                (Natives(("n", UntilWood)), "", "n", new[] { "C1" }),
+                (Natives(("n", Wood.Replace("S1", "gone"))), "", "n", new[] { "C1" }),
                 (Natives(("n", Delivered.Replace("M1", "M2"))), "", "n", new string?[] { null }),
                 (Removed, "", "old", new[] { "M1" }),
                 (Removed.Replace("old", "other"), "", "other", new string?[] { null }),
@@ -1185,16 +1320,14 @@ static class MilestoneLinkTests
                 ("\"nativeObjects\":{\"n\":{\"active\":false}},", "", "n", new string?[] { null }),
                 ("", Item("a", Wood), null, new[] { "C1" }),
                 ("", Item("a", Delivered), null, new[] { "M1" }),
-                ("", Item("a", Wood.Replace("S1", "gone")), null, new string?[] { null }),
+                ("", Item("a", Wood.Replace("C1", "gone")), null, new string?[] { null }),
             }
         )
         {
-            var (scene, _) = UnderlyingModTests.BoxScene();
+            var (scene, _) = LinkScene();
             scene.Natives["n"] = null;
             scene.Unlinkable.UnionWith(Unlinkable);
-            scene.Builds["S1"] = scene.Builds["S2"] = NotNull(Built);
-            scene.TrackMilestones["S1"] = new TrackMilestone("C1", "C", true);
-            scene.Unlocks["M1"] = Unlock(false);
+            scene.Builds["S1"] = NotNull(Built);
             var groups = Groups(new LayeredMap(scene, null, DocWith(items, natives)));
             Assert(
                 groups
@@ -1214,10 +1347,9 @@ static class MilestoneLinkTests
     {
         var other = Natives(("other", Wood));
         var changed = Natives(("n", Rails));
-        var before = Natives(("n", Complete));
+        var before = Natives(("n", Ties));
         const string unreadable = "\"milestones\":{\"M1\":{\"completed\":false}},";
-        Func<MilestoneEditing, Outcome> link =
-                milestones => milestones.SetNativeLink("n", MilestoneLink.BuildPhase("S1", "bridgeWood")),
+        Func<MilestoneEditing, Outcome> link = milestones => milestones.SetNativeLink("n", Link("bridgeWood")),
             mark = milestones => milestones.MarkCompleted("M1"),
             clear = milestones => milestones.ClearCompleted("M1");
         foreach (
@@ -1373,7 +1505,7 @@ static class MilestoneLinkTests
         foreach (var import in new[] { true, false })
         {
             var (session, history, store, _) = Editing(Doc(Item("a", Wood)));
-            store.Patch = Doc(Item("a", Complete));
+            store.Patch = Doc(Item("a", Ties));
             session.CheckFileVersion();
             Assert(session.VersionState == FileVersionState.Changed, "Another link is a changed file");
             if (import)
@@ -1387,12 +1519,12 @@ static class MilestoneLinkTests
                 Assert(session.UseFileVersion(session.ObservedVersion).Applied, "The file version is used");
             Assert(session.Edit(P, null, false).Applied && history.Save() == null, "Fixture save");
             Assert(
-                JToken.DeepEquals(LinkIn(store), JObject.Parse(Complete)),
+                JToken.DeepEquals(LinkIn(store), JObject.Parse(Ties)),
                 (import ? "Import" : "The file version") + " brings the link: " + store.Patch
             );
         }
         var (kept, keptHistory, keptStore, _) = Editing(Doc(Item("a", Wood)));
-        keptStore.Patch = Doc(Item("a", Complete));
+        keptStore.Patch = Doc(Item("a", Ties));
         kept.CheckFileVersion();
         Assert(
             kept.KeepEditorVersion(kept.ObservedVersion).Applied
@@ -1431,14 +1563,14 @@ static class MilestoneLinkTests
                 "\"nativeObjects\":{\"n\":{}},",
                 "\"nativeObjects\":{\"n\":{\"removed\":false}},",
                 "\"nativeObjects\":{\"n\":{\"removed\":\"true\"}},",
-                "\"nativeObjects\":{\"n\":{\"milestoneLink\":" + Complete + ",\"active\":false}},",
-                Natives(("n", "{\"segment\":\"S1\",\"moment\":\"futureMoment\"}")),
+                "\"nativeObjects\":{\"n\":{\"milestoneLink\":" + Ties + ",\"active\":false}},",
+                Natives(("n", "{\"appears\":{\"milestone\":\"C1\",\"moment\":\"futureMoment\"}}")),
                 "\"milestones\":true,",
                 "\"milestones\":{\"M1\":{\"completed\":false}},",
             }
         )
         {
-            var file = DocWith(Item("a", Complete), natives);
+            var file = DocWith(Item("a", Ties), natives);
             var play = new Play(Started, file);
             Assert(
                 play.Visibility.Hidden.SetEquals(new object[] { play.Box }),
@@ -1460,18 +1592,24 @@ static class MilestoneLinkTests
             {
                 "true",
                 "{}",
-                "{\"moment\":\"trackAppears\"}",
-                "{\"segment\":\"\",\"moment\":\"fullyBuilt\"}",
-                "{\"segment\":\"S1\",\"moment\":\"buildPhase\"}",
-                "{\"segment\":\"S1\",\"moment\":\"fullyBuilt\",\"phase\":\"rails\"}",
-                "{\"segment\":\"S1\",\"moment\":\"futureMoment\"}",
-                "{\"segment\":\"M1\",\"moment\":\"completed\"}",
-                "{\"milestone\":\"M1\",\"moment\":\"fullyBuilt\"}",
-                "{\"milestone\":\"M1\",\"moment\":\"completed\",\"replaces\":true}",
+                "{\"appears\":true}",
+                "{\"appears\":{}}",
+                "{\"appears\":{\"moment\":\"started\"}}",
+                "{\"appears\":{\"milestone\":\"\",\"moment\":\"started\"}}",
+                "{\"appears\":{\"milestone\":\"C1\",\"moment\":\"started\",\"segment\":\"S1\"}}",
+                "{\"appears\":{\"milestone\":\"C1\",\"moment\":\"buildPhase\",\"phase\":\"rails\"}}",
+                "{\"appears\":{\"milestone\":\"C1\",\"moment\":\"buildPhase\",\"segment\":\"S1\"}}",
+                "{\"appears\":{\"milestone\":\"C1\",\"moment\":\"futureMoment\"}}",
+                "{\"appears\":{\"milestone\":\"C1\",\"moment\":\"started\"},\"disappears\":{\"moment\":\"completed\"}}",
+                "{\"replaces\":\"old\"}",
+                "{\"appears\":{\"milestone\":\"M1\",\"moment\":\"started\"},\"replaces\":\"old\"}",
+                "{\"disappears\":{\"milestone\":\"M1\",\"moment\":\"completed\"},\"replaces\":\"old\"}",
+                "{\"appears\":{\"milestone\":\"M1\",\"moment\":\"completed\"},\"replaces\":true}",
+                "{\"milestone\":\"M1\",\"moment\":\"completed\"}",
             }
         )
         {
-            var (scene, box) = UnderlyingModTests.BoxScene();
+            var (scene, box) = LinkScene();
             var outcome = new PatchEngine(scene).Apply(Doc(Item("a", link, "\"active\":false,"))).Outcomes["a"];
             Assert(!outcome.Applied && box.Active, "Refused as a whole: " + link);
         }

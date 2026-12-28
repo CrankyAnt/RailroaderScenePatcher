@@ -409,7 +409,7 @@ internal sealed class MilestonesPanel(
 
     static void DrawSummary(UIPanelBuilder builder, MilestoneGroup group)
     {
-        if (group.Kind is null or MilestoneKind.Activation)
+        if (group.Kind == null)
             return;
         var linked = group.Objects.Count(item => item.LinkedHere);
         var unlocked = group.Objects.Count(item => item.State != null);
@@ -685,7 +685,11 @@ internal sealed class MilestonesPanel(
                     () =>
                     {
                         if (picked != null)
-                            SetLink(current, picked, MilestoneLink.Completed(milestone, missing));
+                            SetLink(
+                                current,
+                                picked,
+                                new MilestoneLink(MilestoneMoment.Completed(milestone), replaces: missing)
+                            );
                     }
                 ),
                 ScenePatcherUi.Slot(
@@ -712,12 +716,12 @@ internal sealed class MilestonesPanel(
     {
         var action = link == null ? MilestoneLinkPanel.ClearLink : MilestoneLinkPanel.SetLink;
         var groups = current.Groups();
-        var target = link == null ? null : current.MilestoneIdOf(link);
+        var target = link?.Milestone;
         var result = (link == null ? "Link cleared: " : "Link set: ") + NameOf(item.Native, item.Target);
         if (
             link != null
             && item.Link is { } before
-            && groups.FirstOrDefault(group => group.Id == current.MilestoneIdOf(before.Link)) is { Id: not null } left
+            && groups.FirstOrDefault(group => group.Id == before.Link.Milestone) is { Id: not null } left
             && left.Id != target
         )
             result += ". It was linked to " + left.Name;

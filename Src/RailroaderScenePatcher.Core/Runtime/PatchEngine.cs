@@ -2077,6 +2077,11 @@ public sealed class PatchEngine
     internal string? LinkProblem(MilestoneLink link) =>
         SceneTracks is { HasTrackGraph: true } tracks ? link.In(tracks, Milestones).Problem : null;
 
+    internal Outcome? RefusalOf(MilestoneLink? link) =>
+        link?.NeverShows(SceneTracks, Milestones) is { } reason
+            ? new Outcome { Error = reason, Failure = FailureKind.Refused }
+            : null;
+
     internal string? NativeLinkProblem(string name, MilestoneLink link) =>
         NativeObjects?.HasLinkable(name) == false
             ? "the map has no Prop or structure named " + name + "."
@@ -3512,28 +3517,39 @@ public sealed class PatchEngine
 
     static MilestoneLink ParseLink(JToken token)
     {
-        if (token is not JObject value || RequiredText(value, "moment") is not { } moment)
-            throw Invalid(InvalidRelationship + "milestoneLink must be an object that names a moment.");
-        string Text(string name) =>
-            RequiredText(value, name) ?? throw Invalid(InvalidRelationship + "milestoneLink must name a " + name + ".");
-        MilestoneLink Of(IReadOnlyList<string> allowed, Func<MilestoneLink> link)
-        {
-            RequireSchema(value, allowed, UnsupportedRelationship);
-            return link();
-        }
+        if (token is not JObject value)
+            throw Invalid(InvalidRelationship + "milestoneLink must be an object with appears, disappears, or both.");
+        RequireSchema(value, ScenePatchSchema.MilestoneLink, UnsupportedRelationship);
+        MilestoneMoment? Moment(string name) => value[name] is { } moment ? ParseMoment(moment, name) : null;
+        return new MilestoneLink(
+            Moment("appears"),
+            Moment("disappears"),
+            value["replaces"] == null ? null : LinkText(value, "replaces")
+        );
+    }
+
+    static MilestoneMoment ParseMoment(JToken token, string name)
+    {
+        if (token is not JObject value)
+            throw Invalid(InvalidRelationship + name + " must be an object with a milestone and a moment.");
+        var moment = LinkText(value, "moment");
+        RequireSchema(
+            value,
+            moment == "buildPhase" ? ScenePatchSchema.PhaseMoment : ScenePatchSchema.MilestoneMoment,
+            UnsupportedRelationship
+        );
+        var milestone = LinkText(value, "milestone");
         return moment switch
         {
-            "trackAppears" => Of(ScenePatchSchema.SegmentLink, () => MilestoneLink.TrackAppears(Text("segment"))),
-            "fullyBuilt" => Of(ScenePatchSchema.SegmentLink, () => MilestoneLink.FullyBuilt(Text("segment"))),
-            "buildPhase" => Of(ScenePatchSchema.PhaseLink, () =>
-                MilestoneLink.BuildPhase(Text("segment"), Text("phase"))
-            ),
-            "completed" => Of(ScenePatchSchema.CompletionLink, () =>
-                MilestoneLink.Completed(Text("milestone"), value["replaces"] == null ? null : Text("replaces"))
-            ),
+            "started" => MilestoneMoment.Started(milestone),
+            "buildPhase" => MilestoneMoment.BuildPhase(milestone, LinkText(value, "segment"), LinkText(value, "phase")),
+            "completed" => MilestoneMoment.Completed(milestone),
             _ => throw Unsupported(UnsupportedRelationship + ": this patcher version has no moment \"" + moment + "\""),
         };
     }
+
+    static string LinkText(JObject value, string name) =>
+        RequiredText(value, name) ?? throw Invalid(InvalidRelationship + "milestoneLink must name a " + name + ".");
 
     static StarterSetting ParseStarter(JToken token)
     {

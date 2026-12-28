@@ -41,19 +41,34 @@ public sealed class MilestoneEditing
         (engine.Milestones?.SegmentsOf(milestone) ?? Array.Empty<string>())
             .Select(LinkableSegment)
             .OfType<LinkableSegment>()
+            .Where(segment => segment.Moments.Count != 0)
             .OrderBy(segment => segment.Kind == TrackKind.Track)
             .ThenBy(segment => segment.Id, StringComparer.Ordinal)
             .ToArray();
-
-    public string? MilestoneIdOf(MilestoneLink link) =>
-        link.Moment == LinkMoment.Completed ? link.Source : MilestoneIdOf(link.Source);
 
     public string? MilestoneIdOf(string segment) => engine.Milestones?.MilestoneOf(segment)?.Id;
 
     public string? MilestoneIncludingActivation(string segment) =>
         MilestoneIdOf(segment) ?? engine.Milestones?.ActivationOf(segment);
 
-    public IReadOnlyList<(string Id, string Name)> MilestonesOf(MilestoneKind kind)
+    public static IReadOnlyList<MilestoneMoment> MomentsOf(
+        string milestone,
+        MilestoneKind kind,
+        LinkableSegment? segment
+    ) =>
+        kind == MilestoneKind.Activation
+            ? new[] { MilestoneMoment.Completed(milestone) }
+            : (segment?.Moments ?? Array.Empty<MilestoneMoment>())
+                .Prepend(MilestoneMoment.Started(milestone))
+                .Append(MilestoneMoment.Completed(milestone))
+                .ToArray();
+
+    public IReadOnlyList<(string Id, string Name, MilestoneKind Kind)> Listed() =>
+        new[] { MilestoneKind.Construction, MilestoneKind.Activation, MilestoneKind.Delivery }
+            .SelectMany(kind => MilestonesOf(kind).Select(milestone => (milestone.Id, milestone.Name, kind)))
+            .ToArray();
+
+    (string Id, string Name)[] MilestonesOf(MilestoneKind kind)
     {
         var listed = engine.Milestones?.MilestonesOf(kind) ?? Array.Empty<(string, string)>();
         var titles = listed.ToLookup(milestone => milestone.Title, StringComparer.OrdinalIgnoreCase);
@@ -67,8 +82,7 @@ public sealed class MilestoneEditing
             .ToArray();
     }
 
-    public string NameOf(string id) =>
-        MilestonesOf(MilestoneKind.Delivery).FirstOrDefault(milestone => milestone.Id == id).Name ?? id;
+    public string NameOf(string id) => Listed().FirstOrDefault(milestone => milestone.Id == id).Name ?? id;
 
     IEnumerable<LinkedObject> Links()
     {
@@ -122,13 +136,13 @@ public sealed class MilestoneEditing
         var entries = ownEntries().ToDictionary(entry => entry.Key, StringComparer.Ordinal);
         var milestones = Milestones();
         var markable = Markable(milestones);
-        var linkedTo = links.ToLookup(linked => MilestoneIdOf(linked.Link));
+        var linkedTo = links.ToLookup(linked => linked.Link.Milestone);
         var groups = milestones
             .Select(milestone => Group(milestone.Id, milestone.Name, milestone.Kind, milestone.Unlocks))
             .ToList();
         var listed = new HashSet<string?>(groups.Select(group => group.Id));
         var others = links
-            .Where(linked => !listed.Contains(MilestoneIdOf(linked.Link)))
+            .Where(linked => !listed.Contains(linked.Link.Milestone))
             .Select(linked => Read(linked.Native, linked, null))
             .ToList();
         var shown = new HashSet<string?>(
@@ -205,7 +219,7 @@ public sealed class MilestoneEditing
             )
             {
                 Link = link,
-                LinkedHere = link is { } own && (unlockedBy == null || MilestoneIdOf(own.Link) == unlockedBy.Value.Id),
+                LinkedHere = link is { } own && (unlockedBy == null || own.Link.Milestone == unlockedBy.Value.Id),
                 State = state,
                 Replacement = replacement,
                 Marked = entry?.Marked == true,
@@ -239,17 +253,14 @@ public sealed class MilestoneEditing
     }
 
     (string Id, string Name, MilestoneKind Kind, string[] Unlocks)[] Milestones() =>
-        new[] { MilestoneKind.Construction, MilestoneKind.Activation, MilestoneKind.Delivery }
-            .SelectMany(kind =>
-                MilestonesOf(kind)
-                    .Select(milestone =>
-                        (
-                            milestone.Id,
-                            milestone.Name,
-                            kind,
-                            kind == MilestoneKind.Delivery ? UnlocksOf(milestone.Id) : Array.Empty<string>()
-                        )
-                    )
+        Listed()
+            .Select(milestone =>
+                (
+                    milestone.Id,
+                    milestone.Name,
+                    milestone.Kind,
+                    milestone.Kind == MilestoneKind.Delivery ? UnlocksOf(milestone.Id) : Array.Empty<string>()
+                )
             )
             .ToArray();
 
@@ -266,7 +277,7 @@ public sealed class MilestoneEditing
         );
 
     string[] UnlocksOf(string deliveryMilestone) =>
-        (engine.Milestones?.UnlockOf(deliveryMilestone)?.Objects ?? Array.Empty<string>())
+        (engine.Milestones?.UnlocksOf(deliveryMilestone) ?? Array.Empty<string>())
             .Distinct(StringComparer.Ordinal)
             .ToArray();
 
@@ -333,6 +344,9 @@ public sealed class MilestoneEditing
             : null;
 
     public Outcome SetNativeLink(string name, MilestoneLink link) =>
+        engine.RefusalOf(link) ?? WriteNativeLink(name, link);
+
+    Outcome WriteNativeLink(string name, MilestoneLink link) =>
         change("Edit milestone link", EntrySection.NativeObjects, name, MilestoneLink.Member, link.ToJson());
 
     public Outcome ClearNativeLink(string name) =>
@@ -343,7 +357,7 @@ public sealed class MilestoneEditing
         var key = EntrySection.NativeObjects.Key(from);
         if (from == to || ownEntries().FirstOrDefault(entry => entry.Key == key)?.Link is not { } link)
             return;
-        var outcome = SetNativeLink(to, link);
+        var outcome = WriteNativeLink(to, link);
         if (outcome.Applied)
             outcome = ClearNativeLink(from);
         if (!outcome.Applied)
