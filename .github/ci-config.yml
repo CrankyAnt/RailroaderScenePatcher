@@ -96,6 +96,10 @@ parts:
         display-name: Scene Patcher
         category: main
         update-mod-version: true
+local-workflows:
+  - workflow: .github/workflows/nexus-upload.yml
+    request: 300
+    waits-for: nexus-release.content-type
 dependabot:
   nuget:
     - /Src/RailroaderScenePatcher
