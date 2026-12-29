@@ -146,7 +146,8 @@ internal static class NamedTargets
                 "System.Collections.Generic.IReadOnlyList`1<System.Double[]>",
                 $"{ModType}World.SpatialCandidate",
                 $"{ModType}World.BindingEnds",
-                $"{ModType}World.CoverageRoutes"
+                $"{ModType}World.CoverageRoutes",
+                "System.Collections.Generic.IReadOnlyList`1<System.ValueTuple`2<System.String, System.Boolean>>"
             )
         ),
         NamedTarget.Mod(
@@ -169,6 +170,8 @@ internal static class NamedTargets
                 $"{ModType}World.SpatialCandidate",
                 $"System.Collections.Generic.IReadOnlyList`1<{ModType}World.SpatialCandidate>",
                 $"{ModType}World.CoverageRoutes",
+                "System.Boolean",
+                $"System.Collections.Generic.IReadOnlyList`1<System.ValueTuple`2<{ModType}World.SpatialCandidate, System.Boolean>>",
                 "System.Boolean"
             )
         ),
@@ -229,7 +232,7 @@ internal static class NamedTargets
         NamedTarget.Mod(
             "RailroaderScenePatcher.World.WorldSelectionOverlay",
             "Resolve",
-            MethodShape.Static(
+            MethodShape.Instance(
                 $"{CoreType}Scene.WorldPickResult",
                 $"{ModType}World.WorldSelectionOverlay+MarkedView",
                 $"{UnityType}Camera",
@@ -249,13 +252,13 @@ internal static class NamedTargets
         NamedTarget.Mod(
             "RailroaderScenePatcher.World.WorldSelectionOverlay",
             "DrawTracks",
-            MethodShape.Static(
+            MethodShape.Instance(
                 "System.Void",
                 $"System.Collections.Generic.List`1<{ModType}World.WorldSelectionOverlay+Mark>",
-                $"{ModType}World.Overlay.OverlayLayer",
+                $"{ModType}World.Overlay.OverlayCanvas",
+                $"{ModType}World.WorldSelectionOverlay+Shape[]",
                 $"{ModType}World.CoverageRoutes",
-                $"{ModType}World.WorldSelectionOverlay+ScreenPass",
-                $"{UnityType}Vector3"
+                $"{ModType}World.WorldSelectionOverlay+ScreenPass"
             )
         ),
         NamedTarget.Mod(
@@ -354,7 +357,8 @@ internal static class NamedTargets
                 $"{CoreType}Editing.SelectionKind",
                 $"{CoreType}Scene.SceneObservation",
                 $"System.Nullable`1<{ModType}UI.Panels.CoveragePick>",
-                $"{CoreType}Editing.TrackPickPurpose"
+                $"{CoreType}Editing.TrackPickPurpose",
+                "System.Collections.Generic.HashSet`1<System.String>"
             )
         ),
         NamedTarget.Mod(
@@ -806,7 +810,8 @@ internal static class NamedTargets
                 $"{CoreType}Scene.SceneObservation",
                 "System.Boolean",
                 $"System.Collections.Generic.IReadOnlyList`1<{CoreType}Editing.SelectionIdentity>",
-                "System.String"
+                "System.String",
+                "System.Collections.Generic.HashSet`1<System.String>"
             )
         ),
         NamedTarget.Mod(

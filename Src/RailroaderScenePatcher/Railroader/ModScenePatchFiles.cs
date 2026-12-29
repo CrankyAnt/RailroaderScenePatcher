@@ -4,10 +4,13 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
+using System.Runtime.CompilerServices;
 using AssetPack.Common;
+using AssetPack.Runtime;
 using Game;
 using Model.Database;
 using Model.Definition.Data;
+using Newtonsoft.Json.Linq;
 using RailroaderScenePatcher.Core.Editing;
 using RailroaderScenePatcher.Core.PatchFiles;
 using RailroaderScenePatcher.Core.Runtime;
@@ -30,24 +33,49 @@ internal static class ModScenePatchFiles
             root,
             null,
             text => Written?.Invoke(text),
-            infoWritten: info => UpdateGameDependency(root, DependencyMetadata.Entry(info, PatcherId))
+            infoWritten: info => UpdateGameDependencies(root, info)
         );
     }
 
-    static void UpdateGameDependency(string root, string? dependency)
+    static void UpdateGameDependencies(string root, string text)
     {
         var info = PackAt(root)?.Info;
         if (info == null)
             throw new InvalidOperationException("The game has no details of the edited mod");
-        if (dependency == null && info.Dependencies?.Required == null)
-            return;
         info.Dependencies ??= new AssetPackDependencies();
-        var required = info.Dependencies.Required ??= new List<string>();
-        static bool NamesPatcher(string entry) => DependencyMetadata.IsFor(entry, PatcherId);
-        var index = required.FindIndex(NamesPatcher);
-        required.RemoveAll(NamesPatcher);
-        if (dependency != null)
-            required.Insert(index < 0 ? required.Count : index, dependency);
+        info.Dependencies.Required = DependencyMetadata
+            .RequiredEntries(JObject.Parse(text))
+            .Select(entry => entry.Text)
+            .ToList();
+    }
+
+    static readonly bool findsPropMods =
+        MemberCheck.Method<AssetPackManager>(
+            "TryGetStoreForDefinition",
+            typeof(bool),
+            typeof(string),
+            typeof(AssetPackRuntimeStore).MakeByRefType()
+        )
+        && MemberCheck.Property<AssetPackRuntimeStore>("Domain", typeof(string))
+        && MemberCheck.Property<AssetPackInfo>("Version", typeof(string));
+
+    internal static (string Id, string Version)? ModOfProp(string definition) =>
+        findsPropMods ? ReadModOfProp(definition) : null;
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    static (string Id, string Version)? ReadModOfProp(string definition)
+    {
+        if (
+            String.IsNullOrEmpty(definition)
+            || AssetPackManager.Shared is not { } manager
+            || !manager.TryGetStoreForDefinition(definition, out var store)
+            || store.Domain == "rr"
+        )
+            return null;
+        var root = Path.GetFullPath(store.BasePath);
+        return !String.Equals(root, ActiveRoot(), StringComparison.OrdinalIgnoreCase) && PackAt(root) is { } pack
+            ? (store.Identifier, pack.Info.Version ?? "")
+            : null;
     }
 
     static AssetPackManager.PackEntry? PackAt(string root) =>

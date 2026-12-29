@@ -14,7 +14,7 @@ public enum DependencyProblem
     Unreadable,
 }
 
-internal sealed class PatcherDependency(IStorage storage, string patcherId)
+internal sealed class InfoDependencies(IStorage storage, string patcherId)
 {
     string? known;
 
@@ -59,7 +59,10 @@ internal sealed class PatcherDependency(IStorage storage, string patcherId)
 
     internal bool CanRemove() => DependencyMetadata.Remove(storage.ReadModInfo(), patcherId, out _) != null;
 
-    internal bool Raise(string minimum) => Change(info => DependencyMetadata.Raise(info, patcherId, minimum));
+    internal bool Raise(string minimum) => RaiseMod(patcherId, minimum);
+
+    internal bool RaiseMod(string modId, string minimum) =>
+        Change(info => DependencyMetadata.Raise(info, modId, minimum));
 
     internal bool Restore(string entry) => Change(info => DependencyMetadata.Restore(info, patcherId, entry));
 

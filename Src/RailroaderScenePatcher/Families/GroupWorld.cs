@@ -140,7 +140,7 @@ internal sealed class GroupWorld : IGroupWorld, IConstructionSegmentWorld, IDisp
     readonly HashSet<GameObject> membershipEdits = new();
     readonly HashSet<GameObject> fullDisables = new();
     readonly HashSet<GameObject> disabledGroups = new();
-    static readonly Dictionary<GameObject, Dictionary<Component, Action>> partialDisables = new();
+    static readonly HiddenMembers partialDisables = new();
 
     public void Dispose()
     {
@@ -233,7 +233,7 @@ internal sealed class GroupWorld : IGroupWorld, IConstructionSegmentWorld, IDisp
         SharedEnabled(go) ?? CullingActivity.Desired(go.activeSelf, culling?.Desired(go));
 
     internal static bool Enabled(GameObject go) =>
-        !partialDisables.ContainsKey(go) && (SharedEnabled(go) ?? EnabledApartFromCulling(go));
+        !partialDisables.Hides(go) && (SharedEnabled(go) ?? EnabledApartFromCulling(go));
 
     static bool? SharedEnabled(GameObject? go) =>
         go != null && switches != null && (RailBridgeRoot(go) || RailBridgeRoot(NativeSceneObjects.TopObjectOf(go)))
@@ -998,7 +998,7 @@ internal sealed class GroupWorld : IGroupWorld, IConstructionSegmentWorld, IDisp
             ownGroup == null ? null : ownGroup.enabled,
             bridge ? Colliders(t) : null,
             rail ? TrackScenery(root) : null,
-            partialDisables.ContainsKey(root)
+            partialDisables.Hides(root)
         );
     }
 
@@ -1023,9 +1023,7 @@ internal sealed class GroupWorld : IGroupWorld, IConstructionSegmentWorld, IDisp
                 chain &= node.gameObject.activeSelf;
             var local = root.InverseTransformPoint(c.transform.position);
             var turn = Quaternion.Inverse(root.rotation) * c.transform.rotation;
-            var enabled =
-                c.enabled
-                || partialDisables.TryGetValue(root.gameObject, out var suppressed) && suppressed.ContainsKey(c);
+            var enabled = c.enabled || HiddenMembers.Holds(c);
             found.Add(
                 new ColliderState(
                     Relative(root, c.transform) + "|" + c.GetType().FullName + "|" + c.GetInstanceID(),
@@ -1242,7 +1240,8 @@ internal sealed class GroupWorld : IGroupWorld, IConstructionSegmentWorld, IDisp
             .Any(part => part != root.transform && NativeSceneObjects.IsSeparatePart(part.gameObject));
         if (selective)
         {
-            SuppressMembers(root);
+            partialDisables.Hide(root);
+            disabledGroups.Add(root);
             if (fullDisables.Contains(root))
             {
                 Switch(root, true);
@@ -1257,81 +1256,10 @@ internal sealed class GroupWorld : IGroupWorld, IConstructionSegmentWorld, IDisp
         }
     }
 
-    void SuppressMembers(GameObject root)
-    {
-        if (!partialDisables.TryGetValue(root, out var restores))
-        {
-            partialDisables.Add(root, restores = new Dictionary<Component, Action>());
-            disabledGroups.Add(root);
-        }
-        foreach (
-            var component in restores
-                .Keys.Where(component =>
-                    component == null || NativeSceneObjects.SeparateFrom(root.transform, component.transform)
-                )
-                .ToArray()
-        )
-        {
-            restores[component]();
-            restores.Remove(component);
-        }
-        foreach (var component in root.GetComponentsInChildren<Component>(true))
-        {
-            if (
-                component == null
-                || restores.ContainsKey(component)
-                || NativeSceneObjects.SeparateFrom(root.transform, component.transform)
-            )
-                continue;
-            if (component is Renderer draw && !draw.forceRenderingOff)
-            {
-                restores.Add(draw, () =>
-                {
-                    if (draw != null)
-                        draw.forceRenderingOff = false;
-                });
-                draw.forceRenderingOff = true;
-            }
-            else if (component is Collider shape && shape.enabled)
-            {
-                restores.Add(shape, () =>
-                {
-                    if (shape != null)
-                        shape.enabled = true;
-                });
-                shape.enabled = false;
-            }
-            else if (
-                component is Behaviour behaviour
-                && behaviour.enabled
-                && (
-                    behaviour is Light
-                    || behaviour is BulkScenery
-                    || SceneObjectRules.HoldsGroundMask(new[] { behaviour.GetType().FullName })
-                    || behaviour.GetType().FullName == InteractiveBindings.PickableToggle
-                )
-            )
-            {
-                restores.Add(behaviour, () =>
-                {
-                    if (behaviour != null)
-                        behaviour.enabled = true;
-                });
-                behaviour.enabled = false;
-            }
-        }
-        Physics.SyncTransforms();
-    }
-
     void EnableMembers(GameObject root)
     {
-        if (!partialDisables.TryGetValue(root, out var restores))
-            return;
-        foreach (var restore in restores.Values)
-            restore();
-        partialDisables.Remove(root);
+        partialDisables.Show(root);
         disabledGroups.Remove(root);
-        Physics.SyncTransforms();
     }
 
     public void SetPartActive(object target, bool active) => Switch(PartObject(target), active);

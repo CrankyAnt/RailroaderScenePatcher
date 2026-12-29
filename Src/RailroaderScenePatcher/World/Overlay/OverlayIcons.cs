@@ -1,10 +1,8 @@
 // SPDX-FileCopyrightText: 2026 CrankyAnt
 // SPDX-License-Identifier: MIT
 using System;
-using System.Collections.Generic;
 using RailroaderScenePatcher.Core.Scene;
 using UnityEngine;
-using UnityEngine.UI;
 
 namespace RailroaderScenePatcher.World.Overlay;
 
@@ -19,53 +17,31 @@ internal sealed class OverlayIcons
         mesh.raycastTarget = false;
     }
 
-    internal void Clear()
-    {
-        mesh.Vertices.Clear();
-        mesh.Indices.Clear();
-    }
+    internal void Clear() => mesh.Begin();
 
     internal void Add(HelperIcon icon, Vector2 center)
     {
-        if (mesh.Vertices.Count >= 4 * MaximumIcons)
+        if (mesh.VertexCount >= 4 * MaximumIcons)
             return;
         var cells = IconSheet.Cells;
         var place = HelperIcons.Place(icon, center.x, center.y);
-        float left = (float)place.X,
-            top = (float)place.Y,
-            right = (float)place.Right,
-            bottom = (float)place.Bottom;
-        float u0 = (float)cells[2 * (int)icon],
-            u1 = (float)cells[2 * (int)icon + 1],
-            v0 = IconSheet.Bottom,
-            v1 = IconSheet.Top;
-        var first = mesh.Vertices.Count;
-        Add(new Vector2(left, top), new Vector2(u0, v1));
-        Add(new Vector2(right, top), new Vector2(u1, v1));
-        Add(new Vector2(right, bottom), new Vector2(u1, v0));
-        Add(new Vector2(left, bottom), new Vector2(u0, v0));
-        mesh.Indices.Add(first);
-        mesh.Indices.Add(first + 1);
-        mesh.Indices.Add(first + 2);
-        mesh.Indices.Add(first);
-        mesh.Indices.Add(first + 2);
-        mesh.Indices.Add(first + 3);
+        mesh.Quad(
+            Rect.MinMaxRect((float)place.X, (float)place.Y, (float)place.Right, (float)place.Bottom),
+            Color.white,
+            Rect.MinMaxRect(
+                (float)cells[2 * (int)icon],
+                IconSheet.Bottom,
+                (float)cells[2 * (int)icon + 1],
+                IconSheet.Top
+            )
+        );
     }
 
     internal void Apply()
     {
-        mesh.SetVerticesDirty();
+        mesh.End();
         if (mesh.Painted != IconSheet.Texture)
             mesh.SetMaterialDirty();
-    }
-
-    void Add(Vector2 screen, Vector2 uv)
-    {
-        var vertex = UIVertex.simpleVert;
-        vertex.position = OverlayCanvas.ToCanvas(screen);
-        vertex.color = Color.white;
-        vertex.uv0 = uv;
-        mesh.Vertices.Add(vertex);
     }
 }
 
@@ -113,17 +89,8 @@ internal static class IconSheet
     }
 }
 
-internal sealed class OverlayIconMesh : Graphic
+internal sealed class OverlayIconMesh : OverlayMesh
 {
-    internal readonly List<UIVertex> Vertices = new List<UIVertex>();
-    internal readonly List<int> Indices = new List<int>();
     internal Texture? Painted { get; private set; }
     public override Texture mainTexture => Painted = IconSheet.Texture;
-
-    protected override void OnPopulateMesh(VertexHelper vh)
-    {
-        vh.Clear();
-        if (Indices.Count != 0)
-            vh.AddUIVertexStream(Vertices, Indices);
-    }
 }

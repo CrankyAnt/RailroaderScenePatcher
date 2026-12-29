@@ -148,7 +148,6 @@ internal static class OutlinerGrouping
         }
     }
 
-    static IReadOnlyList<OutlineNode>? lastTops;
     static HashSet<SceneCategory> kindCategories = new();
     static IReadOnlyList<SceneObservation>? wholeFrom;
     static BuildContext? wholeContext;
@@ -536,7 +535,6 @@ internal static class OutlinerGrouping
     internal static void WorldUnloaded()
     {
         InvalidatePlaces();
-        lastTops = null;
         modObjectNames = new();
         crossingNames = new(StringComparer.Ordinal);
         wholeTrackPoint = null;
@@ -1061,7 +1059,6 @@ internal static class OutlinerGrouping
         Func<SceneObservation, double[]?>? trackPoint
     )
     {
-        lastTops = null;
         var entries = inventory ?? rows ?? Array.Empty<SceneObservation>();
         Prepare(entries, trackPoint);
         var groupIndex = GroupIndexFor(entries);
@@ -1117,7 +1114,7 @@ internal static class OutlinerGrouping
             if (u.Row == null && GroupNodeOf(u) is { } node)
                 result.GroupNodes[u.Key] = node;
         }
-        result.Tops = lastTops = tops;
+        result.Tops = tops;
         result.GroupIndex = groupIndex;
         result.Listed = tops.Sum(t => t.Count);
         result.Unplaced = tops.Where(t =>
@@ -1421,27 +1418,7 @@ internal static class OutlinerGrouping
                 + (node.Count == 1 ? " object" : " objects")
         );
 
-    static string WithoutMarkup(string text) => text.Replace("<", "\\u003c").Replace(">", "\\u003e");
-
-    internal static IReadOnlyList<KeyValuePair<string, int>> FitLabels()
-    {
-        var labels = new List<KeyValuePair<string, int>>();
-        void Walk(OutlineNode node, int depth)
-        {
-            labels.Add(
-                new KeyValuePair<string, int>(
-                    (node.Row == null ? "(" + node.Count.ToString(CultureInfo.InvariantCulture) + ") " : "")
-                        + node.Label,
-                    depth
-                )
-            );
-            foreach (var child in node.Children)
-                Walk(child, depth + 1);
-        }
-        foreach (var top in lastTops ?? Array.Empty<OutlineNode>())
-            Walk(top, 0);
-        return labels;
-    }
+    internal static string WithoutMarkup(string text) => text.Replace("<", "\\u003c").Replace(">", "\\u003e");
 
     static bool detailLogged;
 

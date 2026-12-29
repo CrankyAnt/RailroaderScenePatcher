@@ -25,6 +25,13 @@ Applies to Railroader 0.6.3.
 - `TryGetLocationFromGamePoint` skips segments in disabled track groups.
 - Only the Map Editor's `TrackAnchorReposer` reapplies `TrackRelativePosition` after node changes.
 - Track edits never clear the `TrackSpan.Length` points cache.
+- Enabling a track group raises no `OnConstructionStateChanged` for segments without build phases. `TrackSegment.ConstructionState` means nothing while `GroupEnabled` is false.
+- The values of `TrackConstructionState` aren't in build order. `TrackMaintenanceProfile.constructionRequirements` is.
+- `SetConstructionState` also overwrites a segment's wear and class. Completing it sets both for the target class; any other state clears them.
+- `PopulateFromSnapshot` reapplies the state to enabled segments only. A segment outside the graph, or in a disabled track group, keeps its cached state, and an Undo that brings the segment back doesn't correct it.
+- The track groups of a `TrackActivationMilestone` are enabled and complete from the start. The milestone changes only `Available`.
+- `Progression.Advance` starts a milestone before it completes it. A `DeliveryMilestone` whose industry is missing from the map throws in between and stays in progress in the save.
+- `NeighborTrackIsReachable` isn't saved. `TrackReachabilityManager` sets it again after loading and one frame after track changes.
 - `MapEditor.Save` writes no `circuitSets`.
 - `CurveMeshBuilderBase.Generate` destroys every `meshContainer` child, scene-saved ones too.
 - `TrackCurveMeshBuilder` regenerates on culling events while rendererless and visible or within band 1. Past the end of its track that throws, and the objects after it miss their culling event. An empty `_renderers` array stops the rebuild; null doesn't.
@@ -40,10 +47,17 @@ Applies to Railroader 0.6.3.
 - `RendererCuller.Awake` disables only enabled renderers, hiding them from nested cullers.
 - Touching `CullingManager` after `MapWillUnloadEvent` recreates destroyed managers.
 - `RendererCuller` and `CircleMapMask` ignore moves after enabling.
+- `MaskComponentBase.Rebuild` registers the terrain changes of a disabled mask too. The Map Editor calls it for every mask of an object that it moves. Only `OnDisable` removes them without a replacement, and a disabled mask doesn't receive it, so switching `enabled` on and off clears them.
 - `PropInstance` loads its model within band 2 or while occupied, root `DontSave`.
 - `Pile.RebuildCollider` destroys the old collider object, not its mesh.
 - Within band 1, `Pile` and `LogPond` draw without renderers; only `Pile` adds a collider.
+- `LanternController` and `NightLightController` keep writing `Light.enabled`, never `Light.color`.
 - `NightLightController.Awake` records the current intensity as full brightness.
+- `MapFeatureManager` checks the map object names of every feature on each load, unlocked or not, before `OnWorldLoad` runs. It checks a feature again when it switches. For a name that the map lacks it adds a warning to the **Log** window, which then opens even if the warning is removed. The check reads the loaded data, so an object deleted in the Map Editor gives no warning until the map is opened again.
+- `MapObjectActivation` sets the root's activity from the map feature and, with a track anchor, the track group. A group is enabled when its milestone starts.
+- The Map Editor destroys and spawns a native object under the same name for many edits. The game always appends a spawned map object as the last child of its root, and renames it in place. `MapObjectManager.Objects` keeps the loaded data there; `ObjectsEditor.Objects` holds the edited data.
+- Undo and Redo of a rename call `ObjectsEditor.Rename` again, with the names swapped, inside the running step.
+- The Map Editor selects a native object by the screen distance to the place in its data, not by its colliders or model. **Save** writes native objects from that data, never from the scene.
 - `WorldTransformer` shifts every `WorldTransformerTarget`, so nested targets move twice.
 
 ## Input, UI, and logging
@@ -53,6 +67,7 @@ Applies to Railroader 0.6.3.
 - A Map Editor relaunch destroys windows under the old `WindowManager`.
 - A `UIPanel` rebuild keeps old children, before the new ones, until the frame ends.
 - `LazyScrollList` starts with ten rows, grows only when its pool is empty, never removes or reorders rows; reuse rewrites text, title, and colors.
+- `OutlineRowCell` leaves 24 px of a row's width around its text at the top level, and 18 px more for each level below it. The text ends in an ellipsis where it doesn't fit.
 - UI tooltips need `UI`-layer hits; native UI builders leave rows on `Default`.
 - Mod logger `Debug` lines need the flag `-logLevelDebug`.
 - `MessageLog` rows also reach `Player.log`, except `RelayDiagnosticLog.Collect`.

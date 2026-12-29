@@ -298,6 +298,7 @@ internal sealed class OverlayLayer
     OverlayShapes? shapes;
     int shown = -1;
     internal RectTransform Root { get; }
+    internal Action? Hidden { get; set; }
 
     internal OverlayLayer(OverlayCanvas canvas, RectTransform root)
     {
@@ -324,7 +325,11 @@ internal sealed class OverlayLayer
     {
         var on = shown == frame;
         if (Root.gameObject.activeSelf != on)
+        {
             Root.gameObject.SetActive(on);
+            if (!on)
+                Hidden?.Invoke();
+        }
         return on;
     }
 }

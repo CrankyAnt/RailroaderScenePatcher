@@ -258,6 +258,80 @@ public sealed class PatchRuntime
     LoadedScenePatchFile? editedFile;
     readonly HashSet<object> detached = new(ByIdentity.Instance);
 
+    readonly LinkedObjects linkedObjects = new();
+    MilestoneLinks loadedLinks = new();
+    (ScenePatchFile?, int, int)? followedRevision;
+    bool milestoneEffectsSuspended;
+    readonly HashSet<string> markedMilestones = new(StringComparer.Ordinal);
+
+    public void HideUntilLinked(IObjectVisibility visibility) => linkedObjects.Visibility ??= visibility;
+
+    public void UpdateLinkedObjects()
+    {
+        if (milestoneEffectsSuspended)
+            return;
+        FollowLinks();
+        if (engine.SceneTracks is { HasTrackGraph: true } tracks)
+            linkedObjects.Update(tracks, engine.NativeObjects, engine.Milestones);
+    }
+
+    public void CompleteMarkedMilestones()
+    {
+        if (milestoneEffectsSuspended || engine.Milestones is not { } milestones)
+            return;
+        foreach (var milestone in markedMilestones.ToArray())
+            try
+            {
+                if (
+                    milestones.StatusOf(milestone) is not { } status
+                    || status is { Progress: MilestoneProgress.NotStarted, PrerequisitesCompleted: false }
+                )
+                    continue;
+                markedMilestones.Remove(milestone);
+                if (status.Progress == MilestoneProgress.NotStarted)
+                    milestones.Complete(milestone);
+            }
+            catch (Exception e)
+            {
+                markedMilestones.Remove(milestone);
+                PatcherLog.Warning(
+                    "The patcher couldn't complete milestone "
+                        + milestone
+                        + ", which a mod marks as completed. "
+                        + PatcherLog.ReportToAuthor,
+                    e
+                );
+            }
+    }
+
+    public bool AccountsForMissing(string nativeObject) =>
+        linkedObjects.AccountsFor(nativeObject, engine.NativeObjects, engine.Milestones);
+
+    void FollowLinks()
+    {
+        var edited = engine.Edited;
+        var revision = edited?.LinkRevision ?? default;
+        if (followedRevision == revision)
+            return;
+        followedRevision = revision;
+        var links = new MilestoneLinks(loadedLinks);
+        foreach (var modification in edited?.Linked() ?? Enumerable.Empty<PatchEngine.Modification>())
+            if (modification.State.Link is { } link && engine.ResolveOrNull(modification.Identity) is { } target)
+                links.Objects[target] = link;
+        links.Add(edited?.Entries ?? Array.Empty<SectionEntry>());
+        linkedObjects.Follow(links);
+    }
+
+    public void SuspendMilestoneEffects() => milestoneEffectsSuspended = true;
+
+    public void ReleaseMilestoneEffects()
+    {
+        loadedLinks = new MilestoneLinks();
+        markedMilestones.Clear();
+        followedRevision = null;
+        linkedObjects.Follow(loadedLinks);
+    }
+
     public PatchRuntime(PatchEngine engine, IPatchDiagnostics diagnostics, string patcherVersion, string gameVersion)
     {
         this.engine = engine ?? throw new ArgumentNullException(nameof(engine));
@@ -312,6 +386,7 @@ public sealed class PatchRuntime
             logOnce: true,
             layered
         );
+        ReleaseMilestoneEffects();
         engine.ResetUnderlying(mods);
         editedFile = null;
         var scenePatchFiles = new List<LoadedScenePatchFile>();
@@ -340,8 +415,16 @@ public sealed class PatchRuntime
             if (mod.Source.Underlying || engine.EditorTools != null && !mod.EditTarget)
                 engine.AddUnderlying(mod.Source, scenePatchFile.Result);
             if (mod.EditTarget)
-                engine.UseEdited(new EditedModifications(mod.Source.Identifier, () => Applied(scenePatchFile.Result)));
+                engine.UseEdited(
+                    new EditedModifications(
+                        mod.Source.Identifier,
+                        () => scenePatchFile.Result.File,
+                        id => scenePatchFile.Result.Outcomes.TryGetValue(id, out var outcome) && outcome.Applied
+                    )
+                );
             ObserveOffTrack(scenePatchFile.Result);
+            if (!mod.EditTarget)
+                ObserveLinks(scenePatchFile.Result, mod.Source);
             try
             {
                 ReportResult(scenePatchFile.Result, mod.Source);
@@ -361,6 +444,8 @@ public sealed class PatchRuntime
                     "Couldn't show a scene patch failure report: " + PatcherLog.Reason(e);
             }
         }
+        milestoneEffectsSuspended = false;
+        UpdateLinkedObjects();
         if (notices != null)
             ObserveOverlap(scenePatchFiles, notices, requirements ?? DeclaredBy(mods));
         return scenePatchFiles;
@@ -383,12 +468,6 @@ public sealed class PatchRuntime
         );
     }
 
-    static IEnumerable<JObject> Applied(ScenePatchFileResult result) =>
-        result
-            .Outcomes.Where(outcome => outcome.Value.Applied)
-            .Select(outcome => result.Modifications?[outcome.Key])
-            .OfType<JObject>();
-
     void ObserveOffTrack(ScenePatchFileResult result)
     {
         foreach (var item in result.Outcomes)
@@ -402,6 +481,24 @@ public sealed class PatchRuntime
             )
                 detached.Add(target);
         }
+    }
+
+    void ObserveLinks(ScenePatchFileResult result, PatchSource source)
+    {
+        foreach (var item in result.Outcomes)
+            if (
+                item.Value is { Applied: true, ResolvedTarget: { } target }
+                && result.Modifications?[item.Key] is JObject entry
+                && MilestoneLink.IsIn(entry)
+                && PatchEngine.Parse(entry, source.Identifier, item.Key).State.Link is { } link
+            )
+                loadedLinks.Objects[target] = link;
+        loadedLinks.Add(result.Entries);
+        markedMilestones.UnionWith(
+            result
+                .Entries.Where(entry => entry.Marked && entry.Section == EntrySection.Milestones)
+                .Select(entry => entry.Name)
+        );
     }
 
     public bool SettlesOffTrack(object marker) => detached.Contains(marker);
@@ -602,6 +699,11 @@ public sealed class PatchRuntime
                         item.Value.Cause,
                         withoutReport: item.Value.ErrorWithoutReport
                     )
+                );
+        foreach (var entry in result.Entries)
+            if (entry.Error is { } error)
+                Deliver(() =>
+                    Report(source, entry.Key, null, error, FailureCause.InvalidDefinition, scenePatchFile: true)
                 );
         if (fault != null)
             throw fault;

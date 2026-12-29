@@ -15,6 +15,7 @@ internal enum EditKind
     Move,
     Rotate,
     Follow,
+    MilestoneLink,
     Activity,
     Binding,
     PadLength,
@@ -45,6 +46,7 @@ internal static class SupportedEdits
             EditKind.Move => "Move",
             EditKind.Rotate => "Rotate",
             EditKind.Follow => "Follow a track",
+            EditKind.MilestoneLink => "Set milestone link",
             EditKind.Activity => "Activity",
             EditKind.Binding => "Set track binding",
             EditKind.PadLength => "Set pad length",
@@ -145,6 +147,7 @@ internal static class SupportedEdits
             new Edit(EditKind.Move, move),
             new Edit(EditKind.Rotate, move),
             new Edit(EditKind.Follow, move),
+            new Edit(EditKind.MilestoneLink, move),
         };
         var enabled = live?.Enabled ?? entry.Enabled;
         edits.Add(

@@ -34,6 +34,8 @@ internal sealed class InspectorLayout(
     GuidedTaskPanel guidedPanel,
     CrossingConnectionsPanel crossingPanel,
     ReplacementMarkerIdPanel markerIdPanel,
+    MilestoneLinkPanel milestoneLinkPanel,
+    MilestonesPanel milestonesPanel,
     PadBindingController padBinding,
     EmptyFileCleanupPanel cleanupPanel,
     ScenePatchFileRecoveryPanel recoveryPanel,
@@ -87,6 +89,7 @@ internal sealed class InspectorLayout(
         builtLocked,
         builtDuplicate,
         builtByPlace,
+        builtMilestones,
         builtNoEditableObjects;
     IReadOnlyList<SceneObservation>? builtEntries;
     int builtCount;
@@ -131,7 +134,11 @@ internal sealed class InspectorLayout(
             return false;
         if (builtNoEditableObjects != InventoryPresentationState.FoundNoEditableObjects(Inspected.Inventory))
             return false;
-        if (builtFilter != outlinerPanel.Filter || builtByPlace != OutlinerGrouping.ByPlace)
+        if (
+            builtMilestones != milestonesPanel.Open
+            || builtFilter != outlinerPanel.Filter
+            || builtByPlace != OutlinerGrouping.ByPlace
+        )
             return false;
         if (builtChange != Save.Change || builtProblems != Inspected.ProblemStamp())
             return false;
@@ -209,8 +216,13 @@ internal sealed class InspectorLayout(
         padDragMessage = null;
     }
 
+    MilestoneLinkPanel.ShownLink shownLink;
+
+    internal MilestoneLinkPanel.ShownLink ShownLink => builtMilestones == milestonesPanel.Open ? shownLink : default;
+
     internal void DrawWindow(UIPanelBuilder builder)
     {
+        shownLink = default;
         leftBandSection = null;
         inspectorSection = null;
         rowsDueFrame = -1;
@@ -227,6 +239,7 @@ internal sealed class InspectorLayout(
         builtEntries = Inspected.Inventory?.Entries;
         builtCount = builtEntries?.Count ?? 0;
         builtNoEditableObjects = InventoryPresentationState.FoundNoEditableObjects(Inspected.Inventory);
+        builtMilestones = milestonesPanel.Open;
         builtFilter = outlinerPanel.Filter;
         builtByPlace = OutlinerGrouping.ByPlace;
         builtChange = Save.Change;
@@ -388,23 +401,25 @@ internal sealed class InspectorLayout(
                         )
                     );
                 var groupNode = selected == null ? outlinerPanel.CrossingNode : null;
-                var focus =
-                    groupNode != null
-                        ? (groupNode.Point == null ? "This crossing has no position." : null)
-                        : EditReasons.Focus(selected != null, Inspected.FocusUnavailable);
+                var (entry, point, focus) =
+                    outlinerPanel.ShowsMilestones ? milestonesPanel.FocusTarget()
+                    : groupNode != null
+                        ? (null, groupNode.Point, groupNode.Point == null ? "This crossing has no position." : null)
+                    : (selected, null, EditReasons.Focus(selected != null, Inspected.FocusUnavailable));
                 var starter = selected != null && selected.FamilyId == FamilyId.StarterPlacement;
                 ui.Button(row, "Focus", () =>
                     {
-                        if (selected != null)
-                            act.Focus(selected);
-                        else
-                            outlinerPanel.FocusCrossingNode();
+                        if (entry != null)
+                            act.Focus(entry);
+                        else if (point != null)
+                            act.FocusPoint(point);
                     })
                     .Inactive(focus != null)
                     .Tooltip(
                         "Focus",
                         EditReasons.Tooltip(
-                            groupNode != null ? "Move the camera to the selected crossing."
+                            outlinerPanel.ShowsMilestones ? "Move the camera to the selected milestone or object."
+                                : groupNode != null ? "Move the camera to the selected crossing."
                                 : starter
                                     ? "Move the camera to the marker's track point, where the start setup places its cars."
                                 : "Move the camera to the inspected object.",
@@ -417,14 +432,18 @@ internal sealed class InspectorLayout(
                 var clear =
                     keepDraft && !pending
                         ? "No world choice is pending."
-                        : EditReasons.Clear(selected != null, pending);
-                ui.Button(row, "Clear", act.ClearInspection)
+                        : EditReasons.Clear(
+                            outlinerPanel.ShowsMilestones ? milestonesPanel.HasSelection : selected != null,
+                            pending
+                        );
+                ui.Button(row, "Clear", outlinerPanel.ShowsMilestones ? ClearMilestoneSelection : act.ClearInspection)
                     .Inactive(clear != null)
                     .Tooltip(
                         "Clear",
                         EditReasons.Tooltip(
-                            keepDraft
-                                ? "Cancel the world choice and keep the object and draft."
+                            keepDraft ? "Cancel the world choice and keep the object and draft."
+                                : outlinerPanel.ShowsMilestones
+                                    ? "End the selection here and in the Map Editor, and cancel a pending world choice. Applied changes stay."
                                 : "End the inspection and cancel a pending world choice, gizmo, or snap. Applied changes stay.",
                             clear
                         )
@@ -445,6 +464,12 @@ internal sealed class InspectorLayout(
                     : ui.HelpButton(row, HelpRegion.Window, "Window");
             })
             .Height(ScenePatcherUi.RowHeight);
+
+    void ClearMilestoneSelection()
+    {
+        act.CancelSelection();
+        milestonesPanel.ClearSelection();
+    }
 
     void CopyIdentity()
     {
@@ -492,6 +517,7 @@ internal sealed class InspectorLayout(
 
     void DrawInspector(UIPanelBuilder builder)
     {
+        shownLink = default;
         builder.ConfigureLayout(4f);
         act.RefreshSeveralModifications();
         Fresh();
@@ -499,6 +525,12 @@ internal sealed class InspectorLayout(
         if (duplicatePanel.Open && !filePanel.Locked)
         {
             duplicatePanel.Draw(builder);
+            DrawFooter(builder);
+            return;
+        }
+        if (milestonesPanel.Open && !filePanel.Locked)
+        {
+            shownLink = milestonesPanel.Draw(builder);
             DrawFooter(builder);
             return;
         }
@@ -1633,24 +1665,15 @@ internal sealed class InspectorLayout(
                 : current ?? "Unavailable"
             );
         }
-        var picker = builder
-            .AddDropdown(labels, currentIndex, index =>
-            {
-                if (index >= options.Count || index == currentIndex)
-                    return;
-                ui.LivePresentation.Action(() =>
-                    act.Edit(
-                        BellSoundPlace,
-                        SupportedEdits.NameOf(EditKind.BellSound),
-                        SessionEdits.SetCrossingBell(identity, options[index].Identifier)
-                    )
-                )();
-            })
-            .Tooltip(BellSound, EditReasons.Tooltip(BellSoundTip, block));
-        var dropdown = picker.GetComponent<TMP_Dropdown>();
-        dropdown.interactable = block == null;
-        dropdown.captionText.richText = dropdown.itemText.richText = false;
-        dropdown.onValueChanged.AddListener(_ => dropdown.SetValueWithoutNotify(currentIndex));
+        ui.Dropdown(builder, labels, currentIndex, BellSound, BellSoundTip, block, index =>
+        {
+            if (index < options.Count)
+                act.Edit(
+                    BellSoundPlace,
+                    SupportedEdits.NameOf(EditKind.BellSound),
+                    SessionEdits.SetCrossingBell(identity, options[index].Identifier)
+                );
+        });
     }
 
     static string BellOptionLabel(CrossingBellOption option, bool sharedName) =>
@@ -1731,6 +1754,7 @@ internal sealed class InspectorLayout(
             DrawPadLength(builder);
         if (marker)
             markerIdPanel.Draw(builder, selected);
+        DrawMilestoneLink(builder, selected);
         ui.ObservedBindings(
             builder,
             selected.ConnectionReferences,
@@ -1741,6 +1765,12 @@ internal sealed class InspectorLayout(
                 : null,
             interactive: selected.Interactive
         );
+    }
+
+    internal void DrawMilestoneLink(UIPanelBuilder builder, SceneObservation selected)
+    {
+        if (Unavailable(EditKind.MilestoneLink) == null)
+            shownLink = milestoneLinkPanel.Draw(builder, selected, ChoiceBlock ?? Save.EditBlock, CoveragePickBlock);
     }
 
     void DrawPadLength(UIPanelBuilder builder)
@@ -1901,6 +1931,7 @@ internal sealed class InspectorLayout(
             "The game uses these segments' construction state to show or hide bridge parts. Enter segment IDs separated by commas and click Set. The bridge stays in place.",
             column => false
         );
+        DrawMilestoneLink(builder, selected);
         ui.ObservedBindings(
             builder,
             selected.ConnectionReferences,
@@ -1972,32 +2003,20 @@ internal sealed class InspectorLayout(
         ScenePatcherUi.Section(builder, "Starting cars");
         var wreckBlock = Unavailable(EditKind.Wreck) ?? block;
         var identity = selected.Identity;
-        var wreckRow = builder
-            .HStack(row =>
-            {
-                row.AddToggle(
-                    () => act.Wreck() == true,
-                    value =>
-                        act.Edit(
-                            PatcherBehaviour.WreckPlace,
-                            StarterPlacements.WreckAction(value),
-                            SessionEdits.SetStarterWreck(identity, value)
-                        ),
-                    wreckBlock == null
-                );
-                row.AddLabel("Start derailed");
-            })
-            .Height(ScenePatcherUi.RowHeight);
-        if (wreckBlock != null)
-            foreach (var text in wreckRow.GetComponentsInChildren<TMP_Text>(true))
-                text.alpha = InactiveStyle.Alpha;
-        wreckRow.Tooltip(
+        ScenePatcherUi.Toggle(
+            builder,
             "Start derailed",
-            EditReasons.Tooltip(
-                "Start this car cut derailed. To remove the mod's value, choose the setting the car cut has without this mod.",
-                wreckBlock
-            )
+            "Start this car cut derailed. To remove the mod's value, choose the setting the car cut has without this mod.",
+            wreckBlock,
+            () => act.Wreck() == true,
+            value =>
+                act.Edit(
+                    PatcherBehaviour.WreckPlace,
+                    StarterPlacements.WreckAction(value),
+                    SessionEdits.SetStarterWreck(identity, value)
+                )
         );
+        DrawMilestoneLink(builder, selected);
         DrawUsedBy(builder, selected);
     }
 
@@ -2186,10 +2205,16 @@ internal sealed class InspectorLayout(
             builder,
             filePanel.Locked ? ScenePatcherUi.FilePanelMessageHeight : ScenePatcherUi.InspectorMessageHeight
         );
+        var choosing = filePanel.Locked || duplicatePanel.Open || World.Pending != null;
+        if (milestonesPanel.Open && !choosing)
+        {
+            milestonesPanel.DrawFooter(builder);
+            return;
+        }
         ui.ActionRow(
             builder,
-            guidedPanel.Enabled && !filePanel.Locked && !duplicatePanel.Open && World.Pending == null
-                ? guidedPanel.Acts()
+            choosing ? FooterActs()
+                : guidedPanel.Enabled ? guidedPanel.Acts()
                 : FooterActs(),
             Save.WindowLock.Reason
         );

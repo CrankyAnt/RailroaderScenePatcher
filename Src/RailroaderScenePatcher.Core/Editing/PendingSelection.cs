@@ -229,7 +229,7 @@ public sealed class PendingSelection
     public string OfferListInstruction =>
         crossingSetup && ListOpen ? "Select a crossing object from the list." : SeveralOffers;
     public const string NoOffer = NoOfferStart + "Try a different point.";
-    public const string NoObjectOffer = NoOffer + " To change a prop, use the Map Editor.";
+    public const string NoObjectOffer = NoOffer + " To change a Map Editor object, use the Map Editor.";
     const string NoOfferStart = "No candidate where you clicked. ";
 
     public static string CurrentBindingOffer(SelectionIdentity current) =>

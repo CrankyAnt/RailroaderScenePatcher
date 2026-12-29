@@ -300,8 +300,6 @@ internal static class DependencyMetadata
                 yield return (token, text);
     }
 
-    internal static string? Entry(string info, string modId) => Find(Read(info), modId)?.Text;
-
     const string MissingInfo = "The mod's Info.json is missing",
         UnreadableInfo = "The mod's Info.json is unreadable: ";
 
@@ -424,13 +422,15 @@ public sealed class PatchEditingSession : IPlacementEditor, IModificationReadout
     public const string NativeData = "native map data",
         PatchData = "scene patch file",
         Metadata = "dependency metadata",
+        ModDependencies = "mod dependencies",
         TerrainData = "terrain data";
     public const string ImportSaveRefusal = "An import is open in Scene Patcher. Click Import or Cancel first.";
     public const string FollowingPlacementVersion = "0.5.0";
     public const string DetectionIdCodeLetter = "P";
     public const string SeveralModifications =
         "This scene patch file has more than one modification for this object. Combine them into one modification in the file.";
-    const string RemoveAllName = "Remove all modifications";
+    const string RemoveAllName = "Remove all modifications",
+        DiscardedStep = "This Undo or Redo step has no effect because you discarded the edit.";
 
     public static string TerrainTiles(int count) =>
         count.ToString(CultureInfo.InvariantCulture) + (count == 1 ? " terrain tile" : " terrain tiles");
@@ -453,7 +453,7 @@ public sealed class PatchEditingSession : IPlacementEditor, IModificationReadout
     readonly PatchFileVersionAndRecovery versionRecovery;
     readonly PatchImportCoordinator imports;
     readonly EmptyFileCleanupCoordinator cleanup;
-    readonly PatcherDependency dependency;
+    readonly InfoDependencies dependency;
     bool historyExecuting,
         alignNativeCleanPending;
     readonly ConditionalWeakTable<Action, Action<StepEffect>> patchActions =
@@ -468,6 +468,8 @@ public sealed class PatchEditingSession : IPlacementEditor, IModificationReadout
     long savedIdentity;
     bool uncertain;
     string? unrecovered;
+
+    public MilestoneEditing Milestones { get; }
 
     public string ModId => scenePatchFileKey;
     public string ScenePatchFileKey => scenePatchFileKey;
@@ -559,7 +561,7 @@ public sealed class PatchEditingSession : IPlacementEditor, IModificationReadout
         && scenePatchFile != null
         && Blocked == null
         && VersionState == FileVersionState.None
-        && !refused.HeldBy(scenePatchFile.Modifications);
+        && !refused.HeldBy(scenePatchFile);
 
     public ScenePatchFileResult? LastReread => versionRecovery.LastReread;
     public string? LastBackup => versionRecovery.LastBackup;
@@ -596,13 +598,14 @@ public sealed class PatchEditingSession : IPlacementEditor, IModificationReadout
         return outcome;
     }
 
-    static bool HasModifications(JToken? root) => (root as JObject)?["modifications"] is JObject { Count: > 0 };
+    static bool HasContent(JToken? root) =>
+        (root as JObject)?["modifications"] is JObject { Count: > 0 } || ScenePatchFile.EntryCount(root) != 0;
 
-    static bool HasModifications(string? text)
+    static bool HasContent(string? text)
     {
         try
         {
-            return text != null && HasModifications(PreservingJson.Parse(text).Root);
+            return text != null && HasContent(PreservingJson.Parse(text).Root);
         }
         catch (Exception e) when (e is JsonException || e is ArgumentException)
         {
@@ -614,10 +617,10 @@ public sealed class PatchEditingSession : IPlacementEditor, IModificationReadout
     {
         var (outcome, readFile, readText) = versionRecovery.CheckFileVersion(scenePatchFile != null, ChangedOutside);
         if (readFile)
-            cleanup.CancelIfFileChanged(ModificationCount, readText, ChangedOutside);
+            cleanup.CancelIfFileChanged(ContentCount, readText, ChangedOutside);
         if (outcome == FileVersionCheckOutcome.Failed)
         {
-            cleanup.CancelPending(ModificationCount);
+            cleanup.CancelPending(ContentCount);
             imports.CancelImport();
             versionRecovery.ReserveVersionBackupIfNeeded();
         }
@@ -632,7 +635,7 @@ public sealed class PatchEditingSession : IPlacementEditor, IModificationReadout
         dependency.Check(
             readFile
                 && !HasPendingEmptyFileCleanup
-                && (outcome == FileVersionCheckOutcome.Clean ? HasModifications(saved) : HasModifications(readText))
+                && (outcome == FileVersionCheckOutcome.Clean ? HasContent(saved) : HasContent(readText))
         );
     }
 
@@ -686,7 +689,7 @@ public sealed class PatchEditingSession : IPlacementEditor, IModificationReadout
                 scenePatchFile = loaded;
                 AdoptSavedText(text);
                 imports.ResetStartState(loaded);
-                dependency.Check(HasModifications(saved));
+                dependency.Check(HasContent(saved));
                 blockedState = null;
                 ResetApplied(loaded.Modifications);
             }
@@ -761,13 +764,14 @@ public sealed class PatchEditingSession : IPlacementEditor, IModificationReadout
         && !FreshStartPending
         && !versionRecovery.AcceptedVersion;
     public int ModificationCount => scenePatchFile?.Modifications.Count ?? 0;
-    public bool CanOfferEmptyFileCleanup => cleanup.CanOffer(CanChooseCleanup, ModificationCount, diskText != null);
-    public bool HasPendingEmptyFileCleanup => cleanup.HasPending(ModificationCount);
+    int ContentCount => ModificationCount + ScenePatchFile.EntryCount(scenePatchFile?.Root);
+    public bool CanOfferEmptyFileCleanup => cleanup.CanOffer(CanChooseCleanup, ContentCount, diskText != null);
+    public bool HasPendingEmptyFileCleanup => cleanup.HasPending(ContentCount);
     public IReadOnlyList<string> CleanupUnknownContent => EmptyFileCleanupCoordinator.UnknownContent(scenePatchFile);
 
     bool NothingToCleanUp()
     {
-        if (!CanChooseCleanup || diskText != null || cleanup.RestoreDeletedFile(ModificationCount))
+        if (!CanChooseCleanup || diskText != null || cleanup.RestoreDeletedFile(ContentCount))
             return false;
         try
         {
@@ -780,7 +784,8 @@ public sealed class PatchEditingSession : IPlacementEditor, IModificationReadout
         }
     }
 
-    IReadOnlyList<string>? CleanupQuestion() => NothingToCleanUp() ? null : CleanupUnknownContent;
+    IReadOnlyList<string>? CleanupQuestion() =>
+        ContentCount != ModificationCount || NothingToCleanUp() ? null : CleanupUnknownContent;
 
     public IReadOnlyList<string>? CleanupForRemoveAll() =>
         ModificationCount == 0 || ManagedEntries().Count != 0 ? null : CleanupQuestion();
@@ -904,7 +909,7 @@ public sealed class PatchEditingSession : IPlacementEditor, IModificationReadout
             ChangedSinceShown(shownVersion)
             || !CanChooseCleanup
             || ModificationCount == 0
-            || choice != null && ManagedEntries().Count != 0
+            || choice != null && (ManagedEntries().Count != 0 || ContentCount != ModificationCount)
         )
             return new Outcome { Error = CleanupReviewChanged };
         var priorSteps = imports.SnapshotStepKeys();
@@ -1354,7 +1359,7 @@ public sealed class PatchEditingSession : IPlacementEditor, IModificationReadout
                 name,
                 step => ModObjectEffect(step, key, entries, owned, generation, keyGeneration)
             );
-            NotifyHistory("This Undo or Redo step has no effect because you discarded the edit.", StatusTone.Plain);
+            NotifyHistory(DiscardedStep, StatusTone.Plain);
             return;
         }
         List<KeyValuePair<string, JObject>>? inverse;
@@ -1569,10 +1574,17 @@ public sealed class PatchEditingSession : IPlacementEditor, IModificationReadout
         this.storage = storage ?? throw new ArgumentNullException(nameof(storage));
         this.scenePatchFileKey = scenePatchFileKey ?? "";
         scene = engine.Scene;
-        engine.UseEdited(new EditedModifications(this.scenePatchFileKey, AppliedOverEdits));
+        engine.UseEdited(
+            new EditedModifications(this.scenePatchFileKey, () => scenePatchFile, id => NotAppliedOf(id) == null)
+        );
+        Milestones = new MilestoneEditing(
+            engine,
+            () => Blocked == null && scenePatchFile != null ? scenePatchFile.Entries : Array.Empty<SectionEntry>(),
+            ChangeEntry
+        );
         versionRecovery = new PatchFileVersionAndRecovery(engine, storage, this.scenePatchFileKey);
         imports = new PatchImportCoordinator(engine, this.scenePatchFileKey, versionRecovery);
-        dependency = new PatcherDependency(storage, patcherId);
+        dependency = new InfoDependencies(storage, patcherId);
         cleanup = new EmptyFileCleanupCoordinator(storage, dependency);
         identity = new HistoryIdentity(history);
         savedIdentity = identity.Current;
@@ -1613,7 +1625,7 @@ public sealed class PatchEditingSession : IPlacementEditor, IModificationReadout
                 {
                     scenePatchFile = loaded;
                     AdoptSavedText(diskText);
-                    dependency.Check(HasModifications(saved));
+                    dependency.Check(HasContent(saved));
                     imports.ResetStartState(loaded);
                     ResetApplied(loaded.Modifications);
                 }
@@ -1657,6 +1669,8 @@ public sealed class PatchEditingSession : IPlacementEditor, IModificationReadout
             var minimum = "0.1.0";
             if (scenePatchFile == null)
                 return minimum;
+            if (ScenePatchFile.EntryCount(scenePatchFile.Root) != 0)
+                minimum = MilestoneLink.RequiredVersion;
             foreach (var item in scenePatchFile.Items)
             {
                 var targetObj = item["target"] as JObject;
@@ -1686,6 +1700,8 @@ public sealed class PatchEditingSession : IPlacementEditor, IModificationReadout
                     minimum = Max(minimum, CrossingCoverageScene.RequiredVersion);
                 if (rels?["constructionSegments"] != null)
                     minimum = Max(minimum, ConstructionSegmentRule.RequiredVersion);
+                if (rels?[MilestoneLink.Member] != null)
+                    minimum = Max(minimum, MilestoneLink.RequiredVersion);
                 if (item[ReplacementMarkerIds.Member] != null)
                     minimum = Max(minimum, ReplacementMarkerIds.RequiredVersion);
                 if (item["starterPlacement"] != null)
@@ -1793,17 +1809,7 @@ public sealed class PatchEditingSession : IPlacementEditor, IModificationReadout
     internal Refusal? ActivityRefusal(TargetIdentity target) =>
         Resolve(target) is { } resolved ? scene.ActivityRefusal(resolved) : null;
 
-    public object? Resolve(TargetIdentity target)
-    {
-        try
-        {
-            return engine.ResolveUnique(target);
-        }
-        catch (InvalidOperationException)
-        {
-            return null;
-        }
-    }
+    public object? Resolve(TargetIdentity target) => engine.ResolveOrNull(target);
 
     internal PatchEngine Engine => engine;
 
@@ -1987,7 +1993,8 @@ public sealed class PatchEditingSession : IPlacementEditor, IModificationReadout
                 placement,
                 createsObject ? null : state.Following,
                 added,
-                position
+                position,
+                Milestones.NameOf
             );
             if (state.CrossingBell != null)
             {
@@ -2034,13 +2041,19 @@ public sealed class PatchEditingSession : IPlacementEditor, IModificationReadout
     public bool HasTrackUpdates =>
         engine.UnderlyingTrackUsers.Count != 0
         || engine.UnderlyingFollowers.Any()
+        || engine.UnderlyingLinks.Count != 0
         || padFaults.Length != 0
         || scene.WaitingForTrack.Count != 0
         || scenePatchFile != null
             && Blocked == null
             && scenePatchFile.Items.Any(m =>
-                RecordsFollowingPlacement(m) || MayTargetPad(m["target"] as JObject) || BindsPads(m)
-            );
+                RecordsFollowingPlacement(m)
+                || MilestoneLink.IsIn(m)
+                || MayTargetPad(m["target"] as JObject)
+                || BindsPads(m)
+            )
+        || engine.UnderlyingNativeLinks.Count != 0
+        || Blocked == null && ScenePatchFile.EntriesIn(scenePatchFile?.Root, EntrySection.NativeObjects).Count != 0;
 
     static bool BindsPads(JObject item) => item[ModObjects.PartTrackLocationsMember] != null;
 
@@ -2605,13 +2618,6 @@ public sealed class PatchEditingSession : IPlacementEditor, IModificationReadout
         && (edit.Overrides(scenePatchFileKey) || !EntriesAt(identity).Any(item => PlacesInstead(item, identity)))
             ? edit
             : null;
-
-    IEnumerable<JObject> AppliedOverEdits() =>
-        scenePatchFile?.Items.Where(item =>
-            (item["placement"] as JObject)?[OverriddenEdit.Member] != null
-            && NotAppliedOf(ScenePatchFile.Key(item)) == null
-        )
-        ?? Enumerable.Empty<JObject>();
 
     string? TakeOverBlock(EditorToolsEdit edit) =>
         engine.EditorTools is not { } tools ? ManagedObject.NotManaged
@@ -3391,6 +3397,94 @@ public sealed class PatchEditingSession : IPlacementEditor, IModificationReadout
             null,
             "segments-"
         );
+
+    public Outcome SetMilestoneLink(TargetIdentity target, MilestoneLink? link, InspectedTarget? inspected = null) =>
+        engine.RefusalOf(link)
+        ?? Change(
+            link == null ? "Clear milestone link" : "Edit milestone link",
+            target,
+            inspected,
+            existing =>
+                SetRelationship(
+                    target,
+                    existing,
+                    MilestoneLink.Member,
+                    link == null ? null : link.ToJson(),
+                    "This mod sets no milestone link for this object."
+                ),
+            null,
+            "link-"
+        );
+
+    public bool HasMilestoneLink(TargetIdentity target) => AnyEntryFor(target, MilestoneLink.IsIn);
+
+    public MilestoneLink? MilestoneLinkOf(TargetIdentity target)
+    {
+        if (Resolve(target) is not { } resolved)
+            return null;
+        var own = scenePatchFile == null ? null : Own(resolved).FirstOrDefault(MilestoneLink.IsIn);
+        return own == null ? engine.UnderlyingSettings(resolved)?.Link : PatchEngine.Parse(own).State.Link;
+    }
+
+    Outcome ChangeEntry(string action, EntrySection section, string name, string member, JToken? value)
+    {
+        var outcome = new Outcome();
+        try
+        {
+            Editable.RequireReadable(section);
+            var before = Editable.Entry(section, name);
+            var error = Editable.Entries.FirstOrDefault(entry => entry.Key == section.Key(name))?.Error;
+            if (error != null && value != null)
+                throw new InvalidOperationException(error);
+            var after = error == null && before is JObject held ? PreservingJson.Copy(held) : new JObject();
+            if (value == null)
+                after.Remove(member);
+            else
+                after[member] = value;
+            var next = after.Count == 0 ? null : after;
+            outcome.Unchanged = PreservingJson.SameValue(before, next);
+            if (!outcome.Unchanged)
+            {
+                Editable.ReplaceEntry(section, name, next);
+                RecordStep(
+                    action,
+                    section.Key(name),
+                    (generation, keyGeneration) =>
+                        ReplayEntry(action, section, name, before, generation, keyGeneration),
+                    (_, _, _) => { }
+                );
+            }
+            outcome.Applied = true;
+        }
+        catch (Exception e)
+        {
+            Fail(outcome, e);
+        }
+        return outcome;
+    }
+
+    void ReplayEntry(string action, EntrySection section, string name, JToken? value, int generation, int keyGeneration)
+    {
+        var inverse = value;
+        if (StepIsCurrent(section.Key(name), generation, keyGeneration))
+        {
+            inverse = Editable.Entry(section, name);
+            Editable.ReplaceEntry(section, name, value);
+        }
+        else
+            NotifyHistory(DiscardedStep, StatusTone.Plain);
+        RegisterPatchAction(
+            () => ReplayEntry(action, section, name, inverse, generation, keyGeneration),
+            action,
+            _ => { }
+        );
+    }
+
+    public void FollowRename(string from, string to)
+    {
+        if (!historyExecuting)
+            Milestones.FollowRename(from, to);
+    }
 
     public Outcome Cover(
         TargetIdentity target,
@@ -4371,19 +4465,19 @@ public sealed class PatchEditingSession : IPlacementEditor, IModificationReadout
             && state.PadLength == under.PadLength
         )
             result.Remove(CrossingPadScene.LengthMember);
-        var relationships = result["relationships"] as JObject;
-        if (
-            relationships != null
-            && Changed(existing?["relationships"]?["trackMarker"], relationships["trackMarker"])
-            && state.Marker != null
-            && under.Marker != null
-            && MarkerBinding.Same(state.Marker, under.Marker)
-        )
+        void DropRelationship(string relation, bool matchesUnderlying)
         {
-            relationships.Remove("trackMarker");
+            if (
+                !matchesUnderlying
+                || result["relationships"] is not JObject relationships
+                || !Changed(existing?["relationships"]?[relation], relationships[relation])
+            )
+                return;
+            relationships.Remove(relation);
             if (!relationships.HasValues)
                 result.Remove("relationships");
         }
+        DropRelationship("trackMarker", under.Marker != null && MarkerBinding.Same(state.Marker, under.Marker));
         var starter = result["starterPlacement"] as JObject;
         if (
             starter != null
@@ -4402,31 +4496,18 @@ public sealed class PatchEditingSession : IPlacementEditor, IModificationReadout
             starter.Remove("wreck");
         if (starter != null && !starter.Properties().Any(p => p.Name != "setup"))
             result.Remove("starterPlacement");
-        relationships = result["relationships"] as JObject;
-        if (
-            relationships != null
-            && Changed(existing?["relationships"]?["constructionSegments"], relationships["constructionSegments"])
-            && state.Segments != null
-            && under.Segments != null
-            && ConstructionSegments.Same(state.Segments, under.Segments)
-        )
-        {
-            relationships.Remove("constructionSegments");
-            if (!relationships.HasValues)
-                result.Remove("relationships");
-        }
-        if (
-            underlyingMods?.CrossingBell != null
-            && result["relationships"] is JObject sounding
-            && Changed(existing?["relationships"]?[CrossingBellChoice.Member], sounding[CrossingBellChoice.Member])
-            && state.CrossingBell != null
-            && state.CrossingBell == under.CrossingBell
-        )
-        {
-            sounding.Remove(CrossingBellChoice.Member);
-            if (!sounding.HasValues)
-                result.Remove("relationships");
-        }
+        DropRelationship(
+            "constructionSegments",
+            under.Segments != null && ConstructionSegments.Same(state.Segments, under.Segments)
+        );
+        DropRelationship(
+            CrossingBellChoice.Member,
+            underlyingMods?.CrossingBell != null && state.CrossingBell == under.CrossingBell
+        );
+        DropRelationship(
+            MilestoneLink.Member,
+            underlyingMods?.Link != null && MilestoneLink.Same(state.Link, underlyingMods.Link)
+        );
         if (
             result["relationships"] is JObject linked
             && linked["crossingCoverage"] is JObject coverage
@@ -4552,7 +4633,7 @@ public sealed class PatchEditingSession : IPlacementEditor, IModificationReadout
                 name,
                 step => ReplayEffect(step, slot, value, before.Dependents, generation, keyGeneration)
             );
-            NotifyHistory("This Undo or Redo step has no effect because you discarded the edit.", StatusTone.Plain);
+            NotifyHistory(DiscardedStep, StatusTone.Plain);
             return;
         }
         var file = Editable;
@@ -4691,7 +4772,20 @@ public sealed class PatchEditingSession : IPlacementEditor, IModificationReadout
             "\n",
             ProblemsOf(scenePatchFile == null ? Array.Empty<JObject>() : scenePatchFile.Items, _ => true)
                 .Select(problem => problem.Text)
+                .Concat(MilestoneProblemTexts())
         );
+
+    string[] MilestoneProblemTexts()
+    {
+        try
+        {
+            return Milestones.Problems().Select(problem => problem.Text).ToArray();
+        }
+        catch (Exception e)
+        {
+            return new[] { PatcherLog.Reason(e, useBaseException: true) };
+        }
+    }
 
     static bool Matches(TargetIdentity? found, TargetIdentity target) =>
         TargetIdentity.SameObject(found, target)
@@ -5346,16 +5440,13 @@ public sealed class PatchEditingSession : IPlacementEditor, IModificationReadout
             if (scenePatchFile == null)
                 return false;
             if (HasPendingEmptyFileCleanup)
-                return cleanup.PendingFileDeletion(ModificationCount, diskText != null);
-            if (
-                cleanup.RestoreDeletedFile(ModificationCount)
-                || cleanup.KeepNewEmptyFile(ModificationCount, diskText != null)
-            )
+                return cleanup.PendingFileDeletion(ContentCount, diskText != null);
+            if (cleanup.RestoreDeletedFile(ContentCount) || cleanup.KeepNewEmptyFile(ContentCount, diskText != null))
                 return true;
             if (FreshStartPending || versionRecovery.AcceptedVersion)
                 return true;
             if (saved == null)
-                return scenePatchFile.Modifications.Count != 0;
+                return ContentCount != 0;
             if (compared != (scenePatchFile, scenePatchFile.Version))
             {
                 differs =
@@ -5392,11 +5483,11 @@ public sealed class PatchEditingSession : IPlacementEditor, IModificationReadout
         {
             if (
                 HasPendingEmptyFileCleanup
-                || cleanup.RestoreDeletedFile(ModificationCount) && cleanup.RemovedDependency != null
+                || cleanup.RestoreDeletedFile(ContentCount) && cleanup.RemovedDependency != null
             )
                 return true;
             return scenePatchFile != null
-                && scenePatchFile.Modifications.Count != 0
+                && ContentCount != 0
                 && DependencyProblem == DependencyProblem.None
                 && dependency.Outstanding(MinimumPatcherVersion);
         }
@@ -5438,7 +5529,7 @@ public sealed class PatchEditingSession : IPlacementEditor, IModificationReadout
 
     public SaveCheck CheckBeforeSave()
     {
-        if (scenePatchFile is not { } file)
+        if (scenePatchFile == null)
             return SaveCheck.Allow;
         if (Import != null)
             return SaveCheck.Refuse(ImportSaveRefusal);
@@ -5459,10 +5550,10 @@ public sealed class PatchEditingSession : IPlacementEditor, IModificationReadout
                 );
             }
         }
-        return DependencyCheck(file);
+        return DependencyCheck();
     }
 
-    SaveCheck DependencyCheck(ScenePatchFile file)
+    SaveCheck DependencyCheck()
     {
         if (HasPendingEmptyFileCleanup)
             try
@@ -5474,7 +5565,7 @@ public sealed class PatchEditingSession : IPlacementEditor, IModificationReadout
             {
                 return SaveCheck.Refuse(EmptyFileCleanupCoordinator.DependencyNotRemoved + PatcherLog.Reason(e));
             }
-        if (file.Modifications.Count == 0)
+        if (ContentCount == 0)
             return SaveCheck.Allow;
         try
         {
@@ -5500,15 +5591,15 @@ public sealed class PatchEditingSession : IPlacementEditor, IModificationReadout
             SaveEmptyFileCleanup();
             return;
         }
-        cleanup.CancelIfModificationsPresent(ModificationCount);
+        cleanup.CancelIfModificationsPresent(ContentCount);
         StoreLastPlaces();
         StoreOverriddenEdits();
-        if (cleanup.RestoreDeletedFile(ModificationCount) && cleanup.RemovedDependency is { } removed)
+        if (cleanup.RestoreDeletedFile(ContentCount) && cleanup.RemovedDependency is { } removed)
         {
             if (cleanup.RestoreDependency(removed))
                 written.Add(Metadata);
         }
-        if (scenePatchFile.Modifications.Count != 0)
+        if (ContentCount != 0)
         {
             try
             {
@@ -5519,6 +5610,7 @@ public sealed class PatchEditingSession : IPlacementEditor, IModificationReadout
             {
                 throw new InvalidOperationException("The patcher dependency was not written: " + e.Message, e);
             }
+            RequirePropMods(scenePatchFile);
         }
         if (!PatchOutstanding)
             return;
@@ -5544,6 +5636,29 @@ public sealed class PatchEditingSession : IPlacementEditor, IModificationReadout
             throw new InvalidOperationException("The scene patch file was not written: " + e.Message, e);
         }
         CheckFileVersion();
+    }
+
+    void RequirePropMods(ScenePatchFile file)
+    {
+        var required = new HashSet<(string Id, string Version)>();
+        var raised = false;
+        foreach (var entry in file.Entries.Where(entry => entry.Link != null))
+            try
+            {
+                if (engine.NativeObjects?.PropModOf(entry.Name) is { } mod && required.Add(mod))
+                    raised |= dependency.RaiseMod(mod.Id, mod.Version);
+            }
+            catch (Exception e)
+            {
+                PatcherLog.Warning(
+                    "Save couldn't record the mod that supplies the linked Prop "
+                        + entry.Name
+                        + " as a required mod in Info.json",
+                    e
+                );
+            }
+        if (raised)
+            written.Add(ModDependencies);
     }
 
     void StoreLastPlaces(HashSet<string>? keys = null)
@@ -5606,7 +5721,7 @@ public sealed class PatchEditingSession : IPlacementEditor, IModificationReadout
     {
         try
         {
-            cleanup.CancelIfFileChanged(ModificationCount, storage.ReadScenePatchFile(), ChangedOutside);
+            cleanup.CancelIfFileChanged(ContentCount, storage.ReadScenePatchFile(), ChangedOutside);
             if (!HasPendingEmptyFileCleanup)
             {
                 CheckFileVersion();

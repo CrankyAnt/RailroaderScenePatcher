@@ -2,7 +2,6 @@
 // SPDX-License-Identifier: MIT
 using System;
 using System.Collections.Generic;
-using System.Linq;
 
 namespace RailroaderScenePatcher.Core.Scene;
 
@@ -58,64 +57,6 @@ public readonly struct ScreenTriangle
 
 public static class WorldStrokeGeometry
 {
-    public static IReadOnlyList<ScreenTriangle> Triangulate(
-        ScreenPoint a,
-        ScreenPoint b,
-        double radius,
-        bool extend,
-        IEnumerable<ScreenRect> visibleZones
-    )
-    {
-        if (visibleZones == null)
-            throw new ArgumentNullException(nameof(visibleZones));
-        if (!Finite(a.X) || !Finite(a.Y) || !Finite(b.X) || !Finite(b.Y) || !Finite(radius) || radius < 0)
-            throw new ArgumentOutOfRangeException(
-                nameof(radius),
-                "World stroke coordinates and radius must be finite; radius must be nonnegative"
-            );
-        var triangles = new List<ScreenTriangle>();
-        if (radius == 0)
-            return triangles;
-        double dx = b.X - a.X,
-            dy = b.Y - a.Y;
-        double length = Math.Sqrt(dx * dx + dy * dy);
-        if (length == 0 && !extend)
-            return triangles;
-        double ux = length == 0 ? 1 : dx / length,
-            uy = length == 0 ? 0 : dy / length;
-        double end = extend ? radius : 0;
-        var quad = new List<ScreenPoint>
-        {
-            new ScreenPoint(a.X - ux * end + uy * radius, a.Y - uy * end - ux * radius),
-            new ScreenPoint(b.X + ux * end + uy * radius, b.Y + uy * end - ux * radius),
-            new ScreenPoint(b.X + ux * end - uy * radius, b.Y + uy * end + ux * radius),
-            new ScreenPoint(a.X - ux * end - uy * radius, a.Y - uy * end + ux * radius),
-        };
-        foreach (var zone in visibleZones)
-        {
-            if (!Finite(zone.X) || !Finite(zone.Y) || !Finite(zone.Right) || !Finite(zone.Bottom))
-                throw new ArgumentOutOfRangeException(nameof(visibleZones), "Visible screen edges must be finite");
-            if (zone.Width <= 0 || zone.Height <= 0)
-                continue;
-            var polygon = Clip(quad, true, zone.X, true);
-            polygon = Clip(polygon, true, zone.Right, false);
-            polygon = Clip(polygon, false, zone.Y, true);
-            polygon = Clip(polygon, false, zone.Bottom, false);
-            if (polygon.Count < 3)
-                continue;
-            var first = Submitted(polygon[0]);
-            for (int i = 1; i + 1 < polygon.Count; i++)
-            {
-                var second = Submitted(polygon[i]);
-                var third = Submitted(polygon[i + 1]);
-                double area = (second.X - first.X) * (third.Y - first.Y) - (second.Y - first.Y) * (third.X - first.X);
-                if (area != 0)
-                    triangles.Add(new ScreenTriangle(first, second, third));
-            }
-        }
-        return triangles;
-    }
-
     public static IReadOnlyList<ScreenTriangle> ClipTriangles(
         IEnumerable<ScreenTriangle> source,
         IEnumerable<ScreenRect> visibleZones
@@ -134,6 +75,11 @@ public static class WorldStrokeGeometry
                 throw new ArgumentOutOfRangeException(nameof(visibleZones));
             if (zone.Width <= 0 || zone.Height <= 0)
                 continue;
+            if (Inside(triangle.A, zone) && Inside(triangle.B, zone) && Inside(triangle.C, zone))
+            {
+                Submit(triangle.A, triangle.B, triangle.C, result);
+                continue;
+            }
             var polygon = new List<ScreenPoint> { triangle.A, triangle.B, triangle.C };
             polygon = Clip(polygon, true, zone.X, true);
             polygon = Clip(polygon, true, zone.Right, false);
@@ -141,17 +87,23 @@ public static class WorldStrokeGeometry
             polygon = Clip(polygon, false, zone.Bottom, false);
             if (polygon.Count < 3)
                 continue;
-            var first = Submitted(polygon[0]);
             for (int i = 1; i + 1 < polygon.Count; i++)
-            {
-                var second = Submitted(polygon[i]);
-                var third = Submitted(polygon[i + 1]);
-                double area = (second.X - first.X) * (third.Y - first.Y) - (second.Y - first.Y) * (third.X - first.X);
-                if (area != 0)
-                    result.Add(new ScreenTriangle(first, second, third));
-            }
+                Submit(polygon[0], polygon[i], polygon[i + 1], result);
         }
         return result;
+    }
+
+    static bool Inside(ScreenPoint point, ScreenRect zone) =>
+        point.X >= zone.X && point.X <= zone.Right && point.Y >= zone.Y && point.Y <= zone.Bottom;
+
+    static void Submit(ScreenPoint a, ScreenPoint b, ScreenPoint c, List<ScreenTriangle> triangles)
+    {
+        ScreenPoint first = Submitted(a),
+            second = Submitted(b),
+            third = Submitted(c);
+        double area = (second.X - first.X) * (third.Y - first.Y) - (second.Y - first.Y) * (third.X - first.X);
+        if (area != 0)
+            triangles.Add(new ScreenTriangle(first, second, third));
     }
 
     static bool Finite(double value) => !Double.IsNaN(value) && !Double.IsInfinity(value);
@@ -184,71 +136,6 @@ public static class WorldStrokeGeometry
             previous = current;
             previousCoordinate = coordinate;
             previousInside = inside;
-        }
-        return result;
-    }
-
-    public static IReadOnlyList<ScreenRect> Coverage(IEnumerable<ScreenTriangle> triangles)
-    {
-        var rows = new SortedDictionary<int, List<double[]>>();
-        foreach (var t in triangles ?? Enumerable.Empty<ScreenTriangle>())
-        {
-            double minY = Math.Min(t.A.Y, Math.Min(t.B.Y, t.C.Y)),
-                maxY = Math.Max(t.A.Y, Math.Max(t.B.Y, t.C.Y));
-            if (
-                Double.IsNaN(minY)
-                || Double.IsNaN(maxY)
-                || Double.IsInfinity(minY)
-                || Double.IsInfinity(maxY)
-                || maxY - minY > 100000
-            )
-                continue;
-            var edges = new[] { new[] { t.A, t.B }, new[] { t.B, t.C }, new[] { t.C, t.A } };
-            for (int row = (int)Math.Floor(minY); row <= (int)Math.Floor(maxY); row++)
-            {
-                double y = row + 0.5,
-                    left = Double.PositiveInfinity,
-                    right = Double.NegativeInfinity;
-                if (y < minY || y > maxY)
-                    continue;
-                foreach (var edge in edges)
-                {
-                    double y0 = edge[0].Y,
-                        y1 = edge[1].Y;
-                    if ((y < y0 && y < y1) || (y > y0 && y > y1) || y0 == y1)
-                        continue;
-                    var x = edge[0].X + (edge[1].X - edge[0].X) * (y - y0) / (y1 - y0);
-                    if (x < left)
-                        left = x;
-                    if (x > right)
-                        right = x;
-                }
-                if (!(right > left))
-                    continue;
-                if (!rows.TryGetValue(row, out var spans))
-                    rows.Add(row, spans = new List<double[]>());
-                spans.Add(new[] { left, right });
-            }
-        }
-        var result = new List<ScreenRect>();
-        foreach (var row in rows)
-        {
-            row.Value.Sort((a, b) => a[0].CompareTo(b[0]));
-            double start = row.Value[0][0],
-                end = row.Value[0][1];
-            foreach (var span in row.Value)
-            {
-                if (span[0] <= end)
-                {
-                    if (span[1] > end)
-                        end = span[1];
-                    continue;
-                }
-                result.Add(ScreenRect.FromEdges((float)start, row.Key, (float)end, row.Key + 1));
-                start = span[0];
-                end = span[1];
-            }
-            result.Add(ScreenRect.FromEdges((float)start, row.Key, (float)end, row.Key + 1));
         }
         return result;
     }

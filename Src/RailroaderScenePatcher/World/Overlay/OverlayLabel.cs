@@ -18,6 +18,7 @@ internal sealed class OverlayLabel : IOverlayView
     readonly Image stripe;
     readonly TextMeshProUGUI caption;
     string? shown;
+    Rect placed;
     public GameObject Root { get; }
 
     internal OverlayLabel(OverlayCanvas canvas, RectTransform parent)
@@ -45,7 +46,11 @@ internal sealed class OverlayLabel : IOverlayView
 
     internal void Set(Rect screen, Color stripeColor, string text)
     {
-        OverlayCanvas.Place(rect, screen);
+        if (placed != screen)
+        {
+            placed = screen;
+            OverlayCanvas.Place(rect, screen);
+        }
         if (stripe.color != stripeColor)
             stripe.color = stripeColor;
         if (shown == text)

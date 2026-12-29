@@ -225,6 +225,40 @@ A named set of track that the map enables or makes available as a whole, for exa
 **Progression**:
 The game's unlocking of stations and industries as play advances. A progression controller switches the **scene objects** of a station on or off from the station's progression state.
 
+**Milestone**:
+A step in the game's **progression** that the player starts and that the game completes, such as building a branch, reopening existing track or installing a diesel fueling stand.
+
+**Construction milestone**:
+A **milestone** that lays out one or more **track groups** and completes when every segment in them is built.
+
+**Activation milestone**:
+A **milestone** that reopens existing track and completes as soon as the player starts it.
+
+**Delivery milestone**:
+A **milestone** that completes when the player has delivered its goods, after which the game unlocks its **map features**.
+
+**Build phase**:
+A step in the construction of a track segment, such as abutments, ties or rails. The kind of segment determines its build phases, so segments of one **construction milestone** can have different ones.
+_Avoid_: Construction phase, stage
+
+**Milestone moment**:
+A point in the course of one **milestone** that a player reaches: it starts, one of its track segments finishes a **build phase**, or it is completed. An **activation milestone** has only its completion.
+_Avoid_: Milestone phase, stage
+
+**Required milestone**:
+A **milestone** without which the player can't start another one, because the game lists it as a prerequisite or because only its track connects the other one to an interchange.
+_Avoid_: Dependency
+
+**Milestone link**:
+The connection, made in a **scene patch file**, of a **scene object** or a native object to the **milestone moment** at which it appears, the one at which it disappears, or both. It is distinct from a **following placement**, which sets where a **scene object** stands. The window calls a native object a Map Editor object.
+
+**Removed mark**:
+The statement in a **scene patch file** that a native object, which a **delivery milestone** unlocks, is absent from the **mod**'s map on purpose.
+
+**Completed mark**:
+The statement in a **scene patch file** that a **milestone** counts as completed for players, who then don't pay for it or build it.
+_Avoid_: Disabled milestone, skipped milestone
+
 **Map feature**:
 A part of the map that the game unlocks as a whole, such as a branch, a facility or a signal system, switching on the tracks and **scene objects** it names.
 
@@ -272,6 +306,10 @@ _Avoid_: Authored addition
 
 **Modification**:
 An entry in a **scene patch file**, identified by its modification ID, that holds the **mod values** a **supplying mod** sets for one **existing target**, one **mod object** or one **child object** of a **mod object**.
+
+**Format version**:
+The number in a **scene patch file** that states which file format it follows. It is distinct from the minimum patcher version in a **patcher dependency**, which rises when a **mod** uses a newer function of the patcher.
+_Avoid_: File version
 
 **Patcher dependency**:
 A **supplying mod**'s declared dependency on the patcher, with the minimum patcher version that the **mod** requires.
@@ -499,15 +537,19 @@ _Avoid_: Object list
 One of the two arrangements of the **outliner**, By **category** or By **place**, which hold the same rows.
 _Avoid_: Mode
 
+**Milestone list**:
+The searchable tree of **milestones** by kind in **scene patch editing**, with the objects that have a **milestone link** to each and the objects that each unlocks. It takes the place of the **outliner**; the window calls it Milestones.
+_Avoid_: Milestone view, outliner view
+
 **Inspection only**:
 The state of an **inventory** **scene object** that no supported **family** covers and that the **native map editor** does not edit.
 _Avoid_: Inspection only category
 
 **Problems filter**:
-The **outliner** filter that limits the list to **scene objects** with a detected **problem**.
+The filter of the **outliner** and the **milestone list** that limits that list to the objects with one of its detected **problems**.
 
 **Problem**:
-A defect of one **scene object**, or of the edited **mod**'s **modification** of it, that the modder can repair with the patcher for that object, such as a **duplicate marker ID**, a **broken binding** or a **modification** that isn't applied.
+A defect of one **scene object**, or of the edited **mod**'s **modification** of it, that the modder can repair with the patcher for that object, such as a **duplicate marker ID**, a **broken binding** or a **modification** that isn't applied. A **milestone link**, **removed mark** or **completed mark** without effect, and a missing object that a **delivery milestone** unlocks, are problems of the **milestone list**.
 
 **Recheck**:
 The explicit action that compares an inspected **scene object** with the **scene patch file** again, applies the file's state where they differ, and lifts the block of an **incomplete cleanup** once they agree. A refresh of the **inventory** alone applies nothing.

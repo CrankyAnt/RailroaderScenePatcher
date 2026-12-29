@@ -78,6 +78,9 @@ internal static class SessionEdits
     internal static SessionEdit SetConstructionSegments(TargetIdentity target, IReadOnlyList<string>? ids) =>
         (session, inspection) => session.SetConstructionSegments(target, ids, inspection);
 
+    internal static SessionEdit SetMilestoneLink(TargetIdentity target, MilestoneLink? link) =>
+        (session, inspection) => session.SetMilestoneLink(target, link, inspection);
+
     internal static SessionEdit SetPadLength(TargetIdentity target, double? length) =>
         (session, inspection) => session.SetPadLength(target, length, inspection);
 
@@ -146,7 +149,7 @@ internal sealed class InspectorActions(
         Action ReadNumericPlacement
     ) commands,
     Action<SceneObservation> inspectCandidate,
-    Action<SceneObservation> focus,
+    (Action<SceneObservation> Entry, Action<double[]> Point) focus,
     Action<SceneObservation?> select,
     Action<SelectionKind> beginSnap,
     Action<int> changePlacementMode,
@@ -174,7 +177,8 @@ internal sealed class InspectorActions(
         DiscardSnap = commands.DiscardSnap,
         ReadNumericPlacement = commands.ReadNumericPlacement;
     internal readonly Action<SceneObservation> InspectCandidate = inspectCandidate,
-        Focus = focus;
+        Focus = focus.Entry;
+    internal readonly Action<double[]> FocusPoint = focus.Point;
     internal readonly Action<SceneObservation?> Select = select;
     internal readonly Action<SelectionKind> BeginSnap = beginSnap;
     internal readonly Action<int> ChangePlacementMode = changePlacementMode;

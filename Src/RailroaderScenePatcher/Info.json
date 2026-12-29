@@ -2,7 +2,7 @@
   "identifier": "crankyant/scene-patcher",
   "name": "Scene Patcher",
   "author": "CrankyAnt",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "url": "https://www.nexusmods.com/railroader/mods/2760",
   "assemblies": ["RailroaderScenePatcher.dll"],
   "dependencies": {

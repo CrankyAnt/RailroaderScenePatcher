@@ -2,6 +2,9 @@
 // SPDX-License-Identifier: MIT
 using System;
 using System.Collections.Generic;
+using System.Linq;
+using System.Runtime.CompilerServices;
+using Game.Mow;
 using RailroaderScenePatcher.Core.Editing;
 using RailroaderScenePatcher.Core.Runtime;
 using RailroaderScenePatcher.Core.Scene;
@@ -66,6 +69,101 @@ internal sealed class NativeTrackPoses : ITrackPoseScene, ISegmentGeometry, ICon
 
     public bool HasNode(string node) =>
         (Graph.Shared ?? throw new InvalidOperationException("The track graph is unavailable")).GetNode(node) != null;
+
+    static readonly bool hasNodeSegments =
+        MemberCheck.Method<Graph>("GetNode", typeof(TrackNode), typeof(string))
+        && MemberCheck.Method<Graph>("SegmentsConnectedTo", typeof(IReadOnlyList<TrackSegment>), typeof(TrackNode))
+        && MemberCheck.Field<TrackSegment>("id", typeof(string));
+
+    internal static IReadOnlyList<string> SegmentsAt(string node) =>
+        hasNodeSegments ? ReadSegmentsAt(node) : Array.Empty<string>();
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    static string[] ReadSegmentsAt(string node)
+    {
+        var shared = Graph.Shared ?? throw new InvalidOperationException("The track graph is unavailable");
+        var found = shared.GetNode(node);
+        return found == null
+            ? Array.Empty<string>()
+            : shared.SegmentsConnectedTo(found).Select(segment => segment.id).ToArray();
+    }
+
+    static readonly bool hasSegmentState =
+        MemberCheck.Property<TrackSegment>("GroupEnabled", typeof(bool))
+        && MemberCheck.Property<TrackSegment>("ConstructionState", typeof(TrackConstructionState))
+        && MemberCheck.Method<TrackConditionController>(
+            "GetUnconstructedState",
+            typeof(TrackConstructionState),
+            typeof(TrackSegment)
+        )
+        && MemberCheck.Field<TrackConditionController>("profile", typeof(TrackMaintenanceProfile))
+        && MemberCheck.Field<TrackMaintenanceProfile>(
+            "constructionRequirements",
+            typeof(TrackMaintenanceProfile.ConstructionRequirement[])
+        );
+    static readonly Dictionary<TrackConstructionState, string[]> phases = new();
+    static TrackMaintenanceProfile? phaseOrder;
+
+    public SegmentBuild? BuildOf(string segment)
+    {
+        MemberCheck.Require(hasSegmentState, "The construction state of track segments is unavailable");
+        return ReadBuild(segment);
+    }
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    static SegmentBuild? ReadBuild(string segment)
+    {
+        var shared = Graph.Shared ?? throw new InvalidOperationException("The track graph is unavailable");
+        var track = shared.GetSegment(segment);
+        return track == null
+            ? null
+            : new SegmentBuild(
+                track.GroupEnabled,
+                Phases(TrackConditionController.GetUnconstructedState(track)),
+                Phases(track.ConstructionState)
+            );
+    }
+
+    static string[] Phases(TrackConstructionState state)
+    {
+        var profile = Profile;
+        if (phaseOrder != profile)
+        {
+            phaseOrder = profile;
+            phases.Clear();
+        }
+        return phases.TryGetValue(state, out var names)
+            ? names
+            : phases[state] = InBuildOrder(state).Select(NameOf).ToArray();
+    }
+
+    static TrackMaintenanceProfile? Profile
+    {
+        get
+        {
+            var controller = TrackConditionController.Shared;
+            return controller == null ? null : controller.profile;
+        }
+    }
+
+    internal static IEnumerable<TrackConstructionState> InBuildOrder(TrackConstructionState state)
+    {
+        var profile = Profile;
+        var buildOrder =
+            profile == null
+                ? Enumerable.Empty<TrackConstructionState>()
+                : profile.constructionRequirements.Select(requirement => requirement.constructionState);
+        return buildOrder
+            .Concat(Enum.GetValues(typeof(TrackConstructionState)).Cast<TrackConstructionState>())
+            .Distinct()
+            .Where(phase => phase != 0 && (phase & (phase - 1)) == 0 && (state & phase) != 0);
+    }
+
+    internal static string NameOf(TrackConstructionState phase)
+    {
+        var name = phase.ToString().Substring("Needs".Length);
+        return Char.ToLowerInvariant(name[0]) + name.Substring(1);
+    }
 
     static TrackPose PoseOf(FollowAnchor anchor)
     {

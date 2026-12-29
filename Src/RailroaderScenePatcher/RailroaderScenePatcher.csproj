@@ -133,12 +133,16 @@
     <Publicize Include="Railroader:Scenery.Pile.maxHeight" />
     <Publicize Include="Railroader:Scenery.LogPond.width" />
     <Publicize Include="Railroader:Scenery.LogPond.length" />
+    <Publicize Include="Railroader:Game.Mow.TrackConditionController.profile" />
+    <Publicize Include="Railroader:Game.Mow.TrackConditionController.MirrorToSegmentCache" />
     <Publicize Include="Railroader:Game.Mow.TrackConstructionScenery._cachedSegments" />
     <Publicize Include="Railroader:Game.Mow.TrackConstructionScenery.UpdateVisibility" />
     <Publicize Include="Railroader:AutoTrestle.AutoTrestle._beamMatrices" />
     <Publicize Include="Railroader:AutoTrestle.AutoTrestle._hasGenerated" />
     <Publicize Include="Railroader:Game.Progression.ProgressionEntityObjectController.activeOnProgressionEnabled" />
     <Publicize Include="Railroader:Game.Progression.ProgressionEntityObjectController.inactiveOnProgressionEnabled" />
+    <Publicize Include="Railroader:Game.Progression.DeliveryMilestone.industryComponent" />
+    <Publicize Include="Railroader:Game.Progression.Progression.enableFeaturesAtStart" />
     <Publicize Include="Railroader:Effects.NightLightController._lightIntensityMultiplier" />
     <Publicize Include="Map.Runtime:Map.Runtime.MapManager._maskModifiers" />
     <Publicize Include="Map.Runtime:Map.Runtime.MapManager._heightmapModifiers" />
@@ -154,6 +158,7 @@
     <Publicize Include="Railroader:UI.PressInput+ActivateState" />
     <Publicize Include="Railroader:UI.PressInput+ActivateState._pressClaimed" />
     <Publicize Include="Railroader:UI.PressInput+ActivateState._startedThisFrame" />
+    <Publicize Include="Railroader:UI.Diagnostics.MessageLogWindow._autoShowPending" />
     <Publicize Include="Railroader:UI.Windows.Window.draggablePanel" />
     <Publicize Include="Railroader:UI.Windows.Window.resizer" />
     <Publicize Include="Railroader:UI.Tooltips.UITooltipController._calloutCanvasGroup" />

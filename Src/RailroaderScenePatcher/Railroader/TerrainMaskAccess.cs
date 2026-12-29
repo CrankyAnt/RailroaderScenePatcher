@@ -52,6 +52,8 @@ internal static class TerrainMaskAccess
     [MethodImpl(MethodImplOptions.NoInlining)]
     internal static HashSet<string>? ModifierKeys(MaskComponentBase? mask) => mask != null ? mask._modifierKeys : null;
 
+    internal static bool Registered(MaskComponentBase mask) => hasModifierKeys && ModifierKeys(mask) is { Count: > 0 };
+
     [MethodImpl(MethodImplOptions.NoInlining)]
     internal static List<MaskTarget>? MaskTargets(MapMaskBase? mask) => mask != null ? mask.maskTargets : null;
 

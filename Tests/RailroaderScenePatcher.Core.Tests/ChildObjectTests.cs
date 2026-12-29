@@ -641,6 +641,8 @@ static class ChildObjectTests
         public TrackPose TrackPose(FollowAnchor anchor) => Pose;
 
         public TrackLocation? TrackAt(double[] position) => null;
+
+        public SegmentBuild? BuildOf(string segment) => null;
     }
 
     static void FollowingPartKeepsItsPlaceWhenTheGroupMoves()

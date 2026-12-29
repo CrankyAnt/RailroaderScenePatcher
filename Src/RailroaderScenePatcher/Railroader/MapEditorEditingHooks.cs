@@ -6,6 +6,7 @@ using Core;
 using Game.MapEditor;
 using HarmonyLib;
 using RailroaderScenePatcher.Core.Runtime;
+using Track.Data;
 using GameManager = UI.Menu.GlobalGameManager;
 
 namespace RailroaderScenePatcher.Railroader;
@@ -19,6 +20,7 @@ internal interface IMapEditorEvents
     bool IsDirty();
     bool BeforeHistory(bool undo);
     void AfterHistory(Exception? error);
+    void ObjectRenamed(string from, string to);
     bool AllowLeave(Action leave);
     bool AllowRelaunch(string mapIdentifier);
 }
@@ -254,6 +256,53 @@ internal static class MapEditorEditingHooks
                     leaving = false;
                 }
             });
+    }
+}
+
+internal static class ObjectRenameHook
+{
+    const string Id = "crankyant.scene-patcher.object-rename";
+    static HarmonyScope? harmony;
+    internal static HookInstall Installation { get; private set; } = HookInstall.NotInstalled;
+
+    internal static void Install()
+    {
+        if (harmony != null || Installation.HasFailed)
+            return;
+        try
+        {
+            harmony = HarmonyHost.Install(Id, patcher =>
+                patcher.Patch(
+                    MapEditorAccess.RenameObjectMethod(),
+                    prefix: new HarmonyMethod(typeof(ObjectRenameHook), nameof(BeforeRename)),
+                    postfix: new HarmonyMethod(typeof(ObjectRenameHook), nameof(AfterRename))
+                )
+            );
+            Installation = HookInstall.Installed;
+        }
+        catch (Exception e)
+        {
+            Installation = HookInstall.Failed(
+                "The patcher couldn't connect milestone links to renames in the Map Editor: "
+                    + PatcherLog.Reason(e, useBaseException: true)
+            );
+        }
+    }
+
+    internal static void Remove()
+    {
+        harmony?.Dispose();
+        harmony = null;
+        Installation = Installation.Removed();
+    }
+
+    static void BeforeRename(ObjectsEditor __instance, MapObjectDTO dto, out string? __state) =>
+        __state = __instance.TryGetKey(dto, out var name) ? name : null;
+
+    static void AfterRename(string newKey, string? __state)
+    {
+        if (__state != null)
+            MapEditorEditingHooks.Attached?.ObjectRenamed(__state, newKey);
     }
 }
 

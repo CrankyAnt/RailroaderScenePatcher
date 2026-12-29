@@ -29,6 +29,12 @@ internal static class HelpCatalog
         internal string[][] Terms = Array.Empty<string[]>();
     }
 
+    const string Started =
+            " Started is the moment when the player starts the milestone, before construction or deliveries.",
+        LinkedTrack = " The track segment is highlighted in the world. To select a segment in the world, click Track.",
+        BackAndNext =
+            " Click Back or Next to see the map at each moment of the milestone. This changes nothing in your mod, and the map returns to its previous state afterward.";
+
     internal static readonly Dictionary<HelpRegion, HelpText> Regions = new Dictionary<HelpRegion, HelpText>
     {
         [HelpRegion.Window] = new HelpText
@@ -50,7 +56,7 @@ internal static class HelpCatalog
                 new[]
                 {
                     "Clear & Escape",
-                    "Click Clear to end inspection. Press Escape to cancel the current tool. If a choice list is open, the first press closes the list and the second cancels the tool.",
+                    "Click Clear to end the selection. Press Escape to cancel the current tool. If a choice list is open, the first press closes the list and the second cancels the tool.",
                 },
                 new[]
                 {
@@ -77,17 +83,45 @@ internal static class HelpCatalog
                     "Views",
                     "In the By category view, objects are grouped by category, then kind, then place. In the By place view, they're grouped by place, then category, then kind.",
                 },
+                new[]
+                {
+                    "Milestones",
+                    "Click Milestones to list the milestones, their linked objects, and the objects they unlock. To find a track segment's milestone, select the segment in the Map Editor. Requires and Required by show the order of the game's milestones. The button is red when a milestone has a problem. Click Outliner to return to the scene objects.",
+                },
+                new[]
+                {
+                    "Completed milestones",
+                    "Select a milestone, and then select the Mark as completed checkbox. Players don't pay for the milestone or build it. It stays completed in their save, even without the mod.",
+                },
+                new[]
+                {
+                    "Props & structures",
+                    "Click Milestones, and then select a Prop or structure in the list or in the Map Editor to edit its milestone link. The selection is the same in both."
+                        + LinkedTrack
+                        + Started
+                        + BackAndNext,
+                },
+                new[]
+                {
+                    "Viewing milestones",
+                    "Each milestone keeps the moment you set until you reset it. Back and Next show a phase for the whole milestone. In play, an object depends on its own track segment.",
+                },
+                new[]
+                {
+                    "Game order",
+                    "With Game order on, the map shows what the selected milestone requires as completed and hides what comes after it. With it off, each milestone shows at the moment you set. Turning Game order on or off keeps those moments.",
+                },
                 new[] { "Markers", "* changed, + added, × refused or not applied, ! detected problem." },
                 new[]
                 {
                     "Filters",
-                    "Click Changed, Disabled, or Problems to list only those objects. A dimmed group contains matching objects even though the group itself doesn't match the search or filter.",
+                    "Click Changed, Disabled, or Problems to list only those objects or milestones. A dimmed group contains matching objects even though the group itself doesn't match the search or filter.",
                 },
                 new[] { "Collapse all", "Click Collapse all to close every group in the list." },
                 new[]
                 {
                     "Focus & Fit names",
-                    "Click Focus to move the camera to the selection. Click Fit to size the name column.",
+                    "Click Focus to move the camera to the selection, or to where a missing object stood. Click Fit to size the name column.",
                 },
             },
             GuideLabel = "Outliner guide",
@@ -137,7 +171,7 @@ internal static class HelpCatalog
         [HelpRegion.Connections] = new HelpText
         {
             Title = "Connections",
-            Intro = "Edit track bindings, crossing coverage, bell sounds, marker IDs, and construction segments.",
+            Intro = "Edit bindings, crossings, marker IDs, construction segments, and milestone links.",
             Terms = new[]
             {
                 new[]
@@ -159,6 +193,14 @@ internal static class HelpCatalog
                 {
                     "Marker IDs & segments",
                     "Set a replacement ID to fix a duplicate. Update construction segments after rebuilding track.",
+                },
+                new[]
+                {
+                    "Milestone link",
+                    "Under Appears, select the milestone and moment when the object appears. To make the object disappear, do the same under Disappears. If you select During construction, also select a track segment and a phase."
+                        + LinkedTrack
+                        + Started
+                        + BackAndNext,
                 },
             },
             GuideLabel = "Connections guide",

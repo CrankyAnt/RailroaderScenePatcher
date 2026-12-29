@@ -261,6 +261,7 @@ internal sealed class FilePanel(
             if (attachment() is not { } editor)
                 throw new InvalidOperationException("editing is unavailable");
             editor.Session.ChooseImportVersion(conflict, useFile);
+            feedback.ClearPlace(ImportPlace);
         }
         catch (Exception e)
         {

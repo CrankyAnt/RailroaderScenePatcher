@@ -51,6 +51,7 @@ internal sealed class MapEditorAttachment : IDisposable, IMapEditorEvents
     Action? dismissExit;
     internal Action VersionChanged = () => { };
     internal Action<SaveCheck> SaveRefused = _ => { };
+    internal Action SaveAllowed = () => { };
     internal string FileLabel => "[" + Session.ScenePatchFileKey + "] scene patch file";
 
     internal string Outstanding()
@@ -152,7 +153,10 @@ internal sealed class MapEditorAttachment : IDisposable, IMapEditorEvents
             );
         }
         if (check.Allowed)
+        {
+            SaveAllowed();
             return true;
+        }
         try
         {
             if (!unexpected)
@@ -291,6 +295,8 @@ internal sealed class MapEditorAttachment : IDisposable, IMapEditorEvents
             Fault.Fail(EditingFailure.HistoryCheck, PatcherLog.Reason(e, useBaseException: true) ?? "");
         }
     }
+
+    void IMapEditorEvents.ObjectRenamed(string from, string to) => Session.FollowRename(from, to);
 
     bool IMapEditorEvents.AllowLeave(Action leave)
     {

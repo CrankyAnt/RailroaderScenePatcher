@@ -33,7 +33,10 @@ internal sealed class GroundMaskWorld : IGroundMaskWorld
 
     internal static IReadOnlyList<GameObject> Holders(GameObject? go, out bool flattens)
     {
-        var found = go == null ? Array.Empty<MaskComponentBase>() : Components(go).Where(c => c.enabled).ToArray();
+        var found =
+            go == null
+                ? Array.Empty<MaskComponentBase>()
+                : Components(go).Where(c => c.enabled || HiddenMembers.Holds(c)).ToArray();
         flattens = found.Any(Flattens);
         return found.Select(c => c.gameObject).Distinct().ToArray();
     }

@@ -36,6 +36,39 @@ internal sealed class ProblemButtonText : MonoBehaviour
     }
 }
 
+internal sealed class ListHeading(string text) : TMP_Dropdown.OptionData("— " + text + " —");
+
+internal sealed class ListHeadingRows : MonoBehaviour
+{
+    void Start()
+    {
+        var dropdown = GetComponentInParent<TMP_Dropdown>();
+        var rows = GetComponentsInChildren<Toggle>();
+        Toggle? above = null;
+        for (var i = 0; i < rows.Length; i++)
+        {
+            var row = rows[i];
+            if (dropdown.options[i] is ListHeading)
+            {
+                row.transition = Selectable.Transition.None;
+                row.interactable = false;
+                var text = row.GetComponentInChildren<TMP_Text>();
+                text.fontStyle |= FontStyles.Bold;
+                text.color = dropdown.captionText.color;
+                continue;
+            }
+            if (above != null)
+            {
+                var (down, up) = (above.navigation, row.navigation);
+                down.selectOnDown = down.selectOnRight = row;
+                up.selectOnUp = up.selectOnLeft = above;
+                (above.navigation, row.navigation) = (down, up);
+            }
+            above = row;
+        }
+    }
+}
+
 internal struct UiAct
 {
     internal string Label;
@@ -87,6 +120,8 @@ internal sealed class ScenePatcherUi
     internal const float InspectorMinimumWidth = 350,
         TabBodyMinimumHeight = 100,
         RowHeight = 24,
+        ChoiceHeight = 26,
+        ChoiceCaptionWidth = 74,
         LineHeight = 20,
         TabStripHeight = 30,
         InspectorMessageHeight = 124,
@@ -279,6 +314,96 @@ internal sealed class ScenePatcherUi
         return button;
     }
 
+    internal RectTransform Dropdown(
+        UIPanelBuilder builder,
+        IEnumerable<string> labels,
+        int current,
+        string title,
+        string tip,
+        string? block,
+        Action<int> choose
+    ) => Dropdown(builder, RowsOf(labels), current, title, tip, block, choose);
+
+    static List<TMP_Dropdown.OptionData> RowsOf(IEnumerable<string> labels) =>
+        labels.Select(label => new TMP_Dropdown.OptionData(label)).ToList();
+
+    RectTransform Dropdown(
+        UIPanelBuilder builder,
+        List<TMP_Dropdown.OptionData> rows,
+        int current,
+        string title,
+        string tip,
+        string? block,
+        Action<int> choose
+    )
+    {
+        var picker = builder.AddDropdown(rows.Select(row => row.text).ToList(), current, index =>
+        {
+            if (index != current)
+                LivePresentation.Action(() => choose(index))();
+        });
+        var dropdown = picker.GetComponent<TMP_Dropdown>();
+        picker.Tooltip(() =>
+            dropdown.IsExpanded ? TooltipInfo.Empty : new TooltipInfo(title, EditReasons.Tooltip(tip, block))
+        );
+        dropdown.interactable = block == null;
+        var (shown, item) = (dropdown.captionText, dropdown.itemText);
+        shown.richText = item.richText = false;
+        item.enableAutoSizing = false;
+        item.fontSize = shown.fontSizeMin;
+        item.overflowMode = shown.overflowMode;
+        dropdown.options = rows;
+        if (rows.Any(row => row is ListHeading))
+            dropdown.template.gameObject.AddComponent<ListHeadingRows>();
+        dropdown.onValueChanged.AddListener(_ => dropdown.SetValueWithoutNotify(current));
+        return picker;
+    }
+
+    internal void Choice(
+        UIPanelBuilder builder,
+        string caption,
+        string tip,
+        IEnumerable<string> options,
+        int chosen,
+        string? block,
+        Action<int> choose,
+        UiAct? beside = null,
+        string? unchosen = null
+    ) => Choice(builder, caption, tip, RowsOf(options), chosen, block, choose, beside, unchosen);
+
+    internal void Choice(
+        UIPanelBuilder builder,
+        string caption,
+        string tip,
+        List<TMP_Dropdown.OptionData> rows,
+        int chosen,
+        string? block,
+        Action<int> choose,
+        UiAct? beside = null,
+        string? unchosen = null
+    ) =>
+        HRow(
+            builder,
+            row =>
+            {
+                FieldLabel(row, caption).Width(ChoiceCaptionWidth);
+                var picker = Dropdown(row, rows, chosen, caption, tip, block, choose)
+                    .Height(ChoiceHeight)
+                    .EqualFlexibleWidth(0);
+                if (chosen < 0)
+                {
+                    var dropdown = picker.GetComponent<TMP_Dropdown>();
+                    var hint = UnityEngine.Object.Instantiate(dropdown.captionText, picker);
+                    hint.text = unchosen;
+                    dropdown.placeholder = hint;
+                    dropdown.SetValueWithoutNotify(chosen);
+                }
+                if (beside is { } act)
+                    ActButton(row, act);
+            },
+            ChoiceHeight
+        );
+
     internal static void PlainLabel(UIPanelBuilder builder, string value) => builder.AddLabel(Literal(value));
 
     internal static RectTransform FieldLabel(UIPanelBuilder builder, string label) =>
@@ -368,6 +493,29 @@ internal sealed class ScenePatcherUi
 
     internal static RectTransform WrappedLine(UIPanelBuilder builder, string markup) =>
         builder.AddLabel(markup).TextWrap(TextOverflowModes.Overflow, TextWrappingModes.Normal);
+
+    internal static RectTransform Toggle(
+        UIPanelBuilder builder,
+        string label,
+        string tip,
+        string? block,
+        Func<bool> read,
+        Action<bool> set
+    )
+    {
+        var toggle = builder
+            .HStack(row =>
+            {
+                row.AddToggle(read, set, block == null);
+                row.AddLabel(label);
+            })
+            .Height(RowHeight);
+        if (block != null)
+            foreach (var text in toggle.GetComponentsInChildren<TMP_Text>(true))
+                text.alpha = InactiveStyle.Alpha;
+        toggle.Tooltip(label, EditReasons.Tooltip(tip, block));
+        return toggle;
+    }
 
     internal static RectTransform HRow(
         UIPanelBuilder builder,

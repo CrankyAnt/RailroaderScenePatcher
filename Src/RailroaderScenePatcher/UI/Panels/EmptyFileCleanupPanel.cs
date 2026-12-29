@@ -285,7 +285,16 @@ internal sealed class EmptyFileCleanupPanel(
                     return;
                 }
                 session.RemovedAll(drafts);
-                feedback.Report(RecoveryPlace, outcome.Notice ?? "All modifications removed.", StatusTone.Plain);
+                feedback.Report(
+                    RecoveryPlace,
+                    outcome.Notice
+                        ?? (
+                            editor.Session.Milestones.HasOwnLinksOrMarks
+                                ? "All scene object modifications removed. Links of props and structures and milestone marks stay in the file. Clear them under Milestones."
+                                : "All modifications removed."
+                        ),
+                    StatusTone.Plain
+                );
                 editor.RefreshChrome();
             }
             catch (Exception e)

@@ -91,7 +91,8 @@ internal sealed class EditFeedback
 {
     internal static readonly FeedbackPlace CopyIdPlace = new("Copy ID", general: true),
         HistoryPlace = new("Undo/Redo", fileLevel: true),
-        GizmoPlace = new("Gizmo");
+        GizmoPlace = new("Gizmo"),
+        GizmoStartPlace = new("Gizmo");
     internal const string UnchangedResult = "The object already has this value.";
 
     internal static string EditResult(string action, bool unchanged, bool reverted, string? completed) =>
@@ -171,7 +172,6 @@ internal sealed class EditFeedback
         StatusTone tone,
         long order,
         bool followUp,
-        bool kept,
         FeedbackKind kind,
         RefusalCode refusalCode
     )
@@ -181,7 +181,6 @@ internal sealed class EditFeedback
         internal StatusTone Tone => tone;
         internal long Order => order;
         internal bool FollowUp => followUp;
-        internal bool Kept => kept;
         internal FeedbackKind Kind => kind;
         internal RefusalCode RefusalCode => refusalCode;
         internal Recovery? Recovery { get; set; }
@@ -196,19 +195,10 @@ internal sealed class EditFeedback
         bool followUp,
         FeedbackKind kind = FeedbackKind.Normal,
         RefusalCode refusalCode = RefusalCode.None
-    ) =>
-        new Message(
-            place,
-            message ?? "",
-            tone,
-            ++messageOrder,
-            followUp,
-            ReferenceEquals(inspected, released),
-            kind,
-            refusalCode
-        );
+    ) => new Message(place, message ?? "", tone, ++messageOrder, followUp, kind, refusalCode);
 
     readonly List<Message> messages = new List<Message>();
+    Message? interrupted;
     internal IReadOnlyList<Message> Messages => messages;
     internal FeedbackPlace? Place => messages.Count == 0 ? null : messages[0].Source;
     internal string Result => messages.Count == 0 ? "" : messages[0].Text;
@@ -245,7 +235,7 @@ internal sealed class EditFeedback
     {
         if (handle == null || ReferenceEquals(handle, inspected))
             return;
-        if (inspected != null && !preserve)
+        if (!preserve)
             messages.Clear();
         inspected = handle;
     }
@@ -253,10 +243,8 @@ internal sealed class EditFeedback
     internal void Released()
     {
         messages.Clear();
-        inspected = released;
+        inspected = null;
     }
-
-    static readonly object released = new object();
 
     internal void Refreshed()
     {
@@ -283,18 +271,18 @@ internal sealed class EditFeedback
         if (view == context)
             return;
         if (context != null && !preserve)
-            messages.RemoveAll(m => !m.Source.General && !m.Kept);
+            messages.RemoveAll(m => !m.Source.General && m != interrupted);
         context = view;
     }
 
     internal void HistoryMoved()
     {
-        messages.RemoveAll(m => !m.Kept);
+        messages.RemoveAll(m => m != interrupted);
     }
 
     internal void ChoiceStarted()
     {
-        messages.RemoveAll(m => !m.Kept);
+        messages.RemoveAll(m => m != interrupted);
     }
 
     internal void InventoryCurrent()
@@ -365,7 +353,12 @@ internal sealed class EditFeedback
 
     internal void ClearPlace(FeedbackPlace place)
     {
-        messages.RemoveAll(m => m.Source == place && !m.Kept);
+        messages.RemoveAll(m => m.Source == place);
+    }
+
+    internal void WithdrawFollowUp(FeedbackPlace place)
+    {
+        messages.RemoveAll(m => m.FollowUp && m.Source == place);
     }
 
     internal void Withdraw(Message message)
@@ -387,6 +380,12 @@ internal sealed class EditFeedback
 
     internal void Refuse(FeedbackPlace place, string action, string? reason, FeedbackKind kind = FeedbackKind.Normal) =>
         Report(place, action + " refused. " + EditReasons.Sentence(reason), StatusTone.Bad, kind);
+
+    internal void RefuseInterrupted(FeedbackPlace place, string action, string reason)
+    {
+        Refuse(place, action, reason);
+        interrupted = messages[0];
+    }
 
     internal void Refuse(
         FeedbackPlace place,

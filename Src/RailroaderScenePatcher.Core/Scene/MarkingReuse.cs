@@ -71,6 +71,7 @@ public sealed class MarkingReuse
     public void Forget()
     {
         kept = false;
+        inputs = Array.Empty<object?>();
     }
 }
 

@@ -218,26 +218,22 @@ internal static class ProductTargets
                     )
                 )
             ),
-            ProbeTarget.Typed("RailroaderScenePatcher.Core.Scene.WorldRibbonGeometry.ProjectCurve/5", () =>
-                Static(() =>
-                    WorldRibbonGeometry.ProjectCurve(
-                        Arg<IReadOnlyList<WorldPoint>>(),
+            ProbeTarget.Typed("RailroaderScenePatcher.Core.Scene.WorldRibbonProjector.Curve/7", () =>
+                Instance<WorldRibbonProjector>(x =>
+                    x.Curve(
+                        Arg<WorldPoint>(),
+                        Arg<WorldPoint>(),
+                        Arg<WorldPoint>(),
+                        Arg<WorldPoint>(),
                         Arg<double>(),
-                        Arg<Func<WorldPoint, ClipPoint>>(),
-                        Arg<ScreenRect>(),
+                        Arg<ClipView>(),
                         Arg<double>()
                     )
                 )
             ),
-            ProbeTarget.Typed("RailroaderScenePatcher.Core.Scene.WorldRibbonGeometry.ProjectPath/5", () =>
-                Static(() =>
-                    WorldRibbonGeometry.ProjectPath(
-                        Arg<IReadOnlyList<WorldPoint>>(),
-                        Arg<double>(),
-                        Arg<Func<WorldPoint, ClipPoint>>(),
-                        Arg<ScreenRect>(),
-                        Arg<double>()
-                    )
+            ProbeTarget.Typed("RailroaderScenePatcher.Core.Scene.WorldRibbonProjector.Path/4", () =>
+                Instance<WorldRibbonProjector>(x =>
+                    x.Path(Arg<IReadOnlyList<WorldPoint>>(), Arg<double>(), Arg<ClipView>(), Arg<double>())
                 )
             ),
             ProbeTarget.Typed("RailroaderScenePatcher.Core.Scene.ObjectMarkingGeometry.PieceOf/4", () =>

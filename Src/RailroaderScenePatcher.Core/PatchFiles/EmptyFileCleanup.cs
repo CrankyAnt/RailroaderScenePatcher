@@ -16,7 +16,7 @@ public enum EmptyFileChoice
     Cancel,
 }
 
-internal sealed class EmptyFileCleanupCoordinator(IStorage storage, PatcherDependency dependency)
+internal sealed class EmptyFileCleanupCoordinator(IStorage storage, InfoDependencies dependency)
 {
     sealed class EmptyFileRemoval
     {

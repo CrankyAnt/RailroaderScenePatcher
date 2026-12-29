@@ -13,6 +13,7 @@ using Game;
 using Game.MapEditor;
 using Game.State;
 using HarmonyLib;
+using Track.Data;
 using UI.Common;
 using UI.Gizmos;
 using UnityEngine;
@@ -241,6 +242,8 @@ internal static class MapEditorAccess
         return true;
     }
 
+    internal static bool RefreshesWindowSelection => hasRefreshWindowSelection;
+
     internal static void RefreshWindowSelection(MapEditorController? controller)
     {
         if (controller == null)
@@ -363,6 +366,12 @@ internal static class MapEditorAccess
     internal static MethodInfo RelaunchEditorMethod() =>
         HarmonyHost.FindMethod(typeof(StateManager), nameof(StateManager.RelaunchEditorWithMap), typeof(string))
         ?? throw new MissingMethodException("Native Map Editor relaunch unavailable");
+
+    internal static MethodInfo RenameObjectMethod()
+    {
+        MemberCheck.Require(NativeMapObjects.ReadsNames, typeof(ObjectsEditor), "TryGetKey");
+        return HarmonyHost.Method(typeof(ObjectsEditor), "Rename", typeof(MapObjectDTO), typeof(string));
+    }
 
     internal static (
         MethodInfo Save,
