@@ -48,3 +48,10 @@ Testing and profiling helpers under `Tools/`; keys in parentheses toggle a windo
   - The tag `v<version>` publishes a stable release. The tag `beta-v<version>` publishes a beta as a prerelease on GitHub, which doesn't become the latest release. Each release, stable or beta, takes the next higher `major.minor.patch` number, because the game doesn't read a version such as `1.1.1-beta`.
   - `verify-release.sh <folder> <tag>` runs the checks that CI runs before publication, on a ZIP in that folder.
   - A new Harmony version can merge other code: compare `Harmony-merged-code.txt` with it.
+
+## Wiki
+
+- **WikiBanners** draws the banners at the top of the Wiki pages as WebP files. It needs Python 3.12 or later, ImageMagick, and Microsoft Edge or Google Chrome.
+  - `python Tools/WikiBanners/Draw-Banners.py <folder> [banner ...]` draws the named banners, or all of them. In a clone of the Wiki, the folder is `images/design`.
+  - A new page gets a scene function and a line in `BANNERS`. The number there is the tile of the line that the landscape shows. `kit.py` holds the objects, the colors and the lettering.
+  - The banner `use-rr-editor-tools` has no scene here; only its picture in the Wiki exists.
