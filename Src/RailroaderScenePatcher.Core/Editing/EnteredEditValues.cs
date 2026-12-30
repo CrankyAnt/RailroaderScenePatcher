@@ -50,8 +50,7 @@ public static class EnteredEditValues
     internal const string SamePlacement = "The fields already show the object's current placement.",
         SameBinding = "The fields already show the marker's current binding.",
         AlreadyDetached = "The marker is already detached.",
-        SameLocation = "The fields already show the marker's current track location.",
-        SameActivity = "The object already has the selected enabled or disabled state.";
+        SameLocation = "The fields already show the marker's current track location.";
 
     internal static bool IsDraft(string[]? fields, string[]? observed, string[]? submitted) =>
         fields != null && observed != null && !ReferenceEquals(fields, submitted) && !fields.SequenceEqual(observed);
@@ -61,16 +60,8 @@ public static class EnteredEditValues
         string[]? observed,
         bool editing,
         bool gizmo,
-        bool guided,
         bool pending
-    ) =>
-        fields != null
-        && observed != null
-        && !editing
-        && !gizmo
-        && !guided
-        && !pending
-        && !IsDraft(fields, observed, null);
+    ) => fields != null && observed != null && !editing && !gizmo && !pending && !IsDraft(fields, observed, null);
 
     internal static bool CarriesGroupPiece(bool sameObject, bool keptCurrent) => sameObject && !keptCurrent;
 

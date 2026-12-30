@@ -162,7 +162,6 @@ internal sealed class OutlinerPanel(
         Func<WindowLock> FileLock,
         Action<Action> LeaveCircuitEditor,
         Func<object, string, Action, bool> AskBeforeSelecting,
-        Func<SceneObservation, bool> GuidedSelect,
         Action ClearInspection,
         Action<SceneObservation> Select,
         Action ReadPlacement,
@@ -735,7 +734,7 @@ internal sealed class OutlinerPanel(
 
     void SelectRow(SceneObservation observation, bool afterDuplicate)
     {
-        if (!session.GuidedSelect(observation) || !InventoryPresentationState.CanSelect(inventory(), observation))
+        if (!InventoryPresentationState.CanSelect(inventory(), observation))
             return;
         session.LeaveCircuitEditor(() =>
         {

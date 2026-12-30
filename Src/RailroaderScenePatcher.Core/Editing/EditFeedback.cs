@@ -51,28 +51,23 @@ internal enum InspectorTab
 
 internal readonly struct FeedbackView : IEquatable<FeedbackView>
 {
-    readonly InspectorTab? tab;
+    readonly InspectorTab tab;
     readonly int placementMode;
-    readonly GuidedTaskStep? guidedStep;
 
-    FeedbackView(InspectorTab? tab, int placementMode, GuidedTaskStep? guidedStep)
+    FeedbackView(InspectorTab tab, int placementMode)
     {
         this.tab = tab;
         this.placementMode = placementMode;
-        this.guidedStep = guidedStep;
     }
 
     internal static FeedbackView Inspector(InspectorTab tab, int placementMode) =>
-        new(tab, tab == InspectorTab.Placement ? placementMode : 0, null);
+        new(tab, tab == InspectorTab.Placement ? placementMode : 0);
 
-    internal static FeedbackView Guided(GuidedTaskStep step) => new(null, 0, step);
-
-    public bool Equals(FeedbackView other) =>
-        tab == other.tab && placementMode == other.placementMode && guidedStep == other.guidedStep;
+    public bool Equals(FeedbackView other) => tab == other.tab && placementMode == other.placementMode;
 
     public override bool Equals(object? obj) => obj is FeedbackView other && Equals(other);
 
-    public override int GetHashCode() => (tab, placementMode, guidedStep).GetHashCode();
+    public override int GetHashCode() => (tab, placementMode).GetHashCode();
 
     public static bool operator ==(FeedbackView left, FeedbackView right) => left.Equals(right);
 
@@ -266,11 +261,11 @@ internal sealed class EditFeedback
 
     FeedbackView? context;
 
-    internal void View(FeedbackView view, bool preserve = false)
+    internal void View(FeedbackView view)
     {
         if (view == context)
             return;
-        if (context != null && !preserve)
+        if (context != null)
             messages.RemoveAll(m => !m.Source.General && m != interrupted);
         context = view;
     }

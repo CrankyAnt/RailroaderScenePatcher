@@ -98,8 +98,8 @@ internal static class PadBindingWindow
     internal static string PadGizmoState(bool dragging) =>
         dragging ? PadGizmoDragging : "Drag the gizmo to move the pad along the track.";
 
-    internal static bool ShowsPadGizmo(bool pad, bool connections, bool editable, bool choicePending, bool guided) =>
-        pad && connections && editable && !choicePending && !guided;
+    internal static bool ShowsPadGizmo(bool pad, bool connections, bool editable, bool choicePending) =>
+        pad && connections && editable && !choicePending;
 
     internal static bool PadGizmoBlocks(bool handleUnderPointer, bool dragging, bool fieldEdited) =>
         handleUnderPointer || dragging || fieldEdited;

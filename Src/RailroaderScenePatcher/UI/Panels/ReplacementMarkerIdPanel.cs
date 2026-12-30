@@ -23,12 +23,7 @@ internal sealed class ReplacementMarkerIdPanel(
     EditFeedback feedback,
     EditSubmit edit,
     (Func<string?> Edit, Func<string?> Starter, Func<EditKind, string?> Unavailable) blocks,
-    (
-        Action<SceneObservation> Select,
-        Action<InspectorTab> ShowTab,
-        Func<GuidedTaskKind, string?> GuidedBlock,
-        Action<GuidedTaskKind> StartGuided
-    ) actions
+    (Action<SceneObservation> Select, Action<InspectorTab> ShowTab) actions
 )
 {
     internal static readonly FeedbackPlace MarkerIdPlace = new("Replacement ID");
@@ -124,7 +119,7 @@ internal sealed class ReplacementMarkerIdPanel(
         }
     }
 
-    internal string? MarkerIdBlock() =>
+    string? MarkerIdBlock() =>
         blocks.Unavailable(EditKind.MarkerId)
         ?? InspectedBlock()
         ?? (SupportsReplacementId ? null : ReplacementMarkerIdState.MarkerIdUnavailable(false, null, 0, false));
@@ -136,7 +131,7 @@ internal sealed class ReplacementMarkerIdPanel(
         var block = MarkerIdBlock();
         var current = CurrentMarkerId();
         ScenePatcherUi.Section(builder, "Replacement ID");
-        DrawRow(builder, markerIdFields, block, identity);
+        DrawRow(builder, block, identity);
         if (block == null)
             ScenePatcherUi.PlainLabel(builder, ReplacementMarkerIdState.ReplacementIdInstruction);
         var clear = ReplacementMarkerIdState.ClearMarkerIdReason(
@@ -269,12 +264,12 @@ internal sealed class ReplacementMarkerIdPanel(
         actions.ShowTab(InspectorTab.Connections);
     }
 
-    internal void DrawRow(UIPanelBuilder builder, string[] fields, string? block, TargetIdentity? target) =>
+    void DrawRow(UIPanelBuilder builder, string? block, TargetIdentity? target) =>
         ui.IdRow(
             builder,
             "Replacement ID",
-            fields[0],
-            value => fields[0] = value,
+            markerIdFields[0],
+            value => markerIdFields[0] = value,
             block,
             ReplacementMarkerIdState.ReplacementIdTip,
             "Generate replacement ID",
@@ -312,7 +307,7 @@ internal sealed class ReplacementMarkerIdPanel(
         );
     }
 
-    internal void DrawDuplicateIdTasks(UIPanelBuilder builder)
+    internal void DrawDuplicateIdRepair(UIPanelBuilder builder)
     {
         var current = selected();
         var offers = ReplacementMarkerIdState.OffersDuplicateRepair(
@@ -327,31 +322,18 @@ internal sealed class ReplacementMarkerIdPanel(
             )
         )
             return;
-        var reason = ReplacementMarkerIdState.DuplicateRepairReason(
-            offers,
-            actions.GuidedBlock(GuidedTaskKind.MarkerId),
-            CurrentMarkerId()
-        );
-        var section = MarkerIdBlock();
+        var reason = ReplacementMarkerIdState.DuplicateRepairReason(offers, MarkerIdBlock(), CurrentMarkerId());
         ScenePatcherUi.HRow(
             builder,
             row =>
             {
                 ui.ProblemButton(row, ReplacementMarkerIdState.RepairDuplicateId, () =>
-                        actions.StartGuided(GuidedTaskKind.MarkerId)
+                        actions.ShowTab(InspectorTab.Connections)
                     )
                     .Inactive(reason != null)
                     .Tooltip(
                         ReplacementMarkerIdState.RepairDuplicateId,
-                        EditReasons.Tooltip("Start a guided task that gives this marker a replacement ID.", reason)
-                    );
-                ui.ProblemButton(row, ReplacementMarkerIdState.SetIdOnConnections, () =>
-                        actions.ShowTab(InspectorTab.Connections)
-                    )
-                    .Inactive(section != null)
-                    .Tooltip(
-                        ReplacementMarkerIdState.SetIdOnConnections,
-                        EditReasons.Tooltip(ReplacementMarkerIdState.SetIdOnConnectionsTip, section)
+                        EditReasons.Tooltip(ReplacementMarkerIdState.RepairDuplicateIdTip, reason)
                     );
             },
             spacer: true

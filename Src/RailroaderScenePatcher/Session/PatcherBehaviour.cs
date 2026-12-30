@@ -203,7 +203,6 @@ internal sealed class PatcherBehaviour : MonoBehaviour, IDisposable
         EmptyFileCleanupPanel emptyFileCleanup,
         ScenePatchFileRecoveryPanel recovery,
         DuplicatePanel duplicate,
-        GuidedTaskPanel guided,
         CrossingConnectionsPanel crossingConnections,
         ReplacementMarkerIdPanel markerIds,
         MilestoneLinkPanel milestoneLinks,
@@ -222,7 +221,6 @@ internal sealed class PatcherBehaviour : MonoBehaviour, IDisposable
         internal EmptyFileCleanupPanel EmptyFileCleanup { get; } = emptyFileCleanup;
         internal ScenePatchFileRecoveryPanel Recovery { get; } = recovery;
         internal DuplicatePanel Duplicate { get; } = duplicate;
-        internal GuidedTaskPanel Guided { get; } = guided;
         internal CrossingConnectionsPanel CrossingConnections { get; } = crossingConnections;
         internal ReplacementMarkerIdPanel MarkerIds { get; } = markerIds;
         internal MilestoneLinkPanel MilestoneLinks { get; } = milestoneLinks;
@@ -244,7 +242,6 @@ internal sealed class PatcherBehaviour : MonoBehaviour, IDisposable
     EmptyFileCleanupPanel EmptyFileCleanup => Parts.EmptyFileCleanup;
     ScenePatchFileRecoveryPanel Recovery => Parts.Recovery;
     DuplicatePanel Duplicate => Parts.Duplicate;
-    GuidedTaskPanel Guided => Parts.Guided;
     CrossingConnectionsPanel CrossingConnections => Parts.CrossingConnections;
     ReplacementMarkerIdPanel MarkerIds => Parts.MarkerIds;
     MilestoneLinkPanel MilestoneLinks => Parts.MilestoneLinks;
@@ -273,8 +270,7 @@ internal sealed class PatcherBehaviour : MonoBehaviour, IDisposable
             },
             (
                 Target: () =>
-                    !Guided.Enabled
-                    && Selected != null
+                    Selected != null
                     && Inspector.ActiveTab == InspectorTab.Placement
                     && Inspector.PlacementMode == SupportedEdits.GizmoMode
                     && !IsPad
@@ -331,7 +327,7 @@ internal sealed class PatcherBehaviour : MonoBehaviour, IDisposable
             milestoneLinks,
             stepRow,
             (
-                OpenBlock: () => Guided.Enabled ? "Finish or exit the guided task first." : WindowLock.Reason,
+                OpenBlock: () => WindowLock.Reason,
                 EditBlock: () => Inspector.ChoiceBlock ?? EmptyFileCleanup.CleanupCommandBlock(),
                 PickBlock: () => Interaction.Selection == null ? "World selection is unavailable." : null,
                 SegmentsAt: NativeTrackPoses.SegmentsAt,
@@ -346,7 +342,7 @@ internal sealed class PatcherBehaviour : MonoBehaviour, IDisposable
                 {
                     Outliner.RevealNextSelection();
                     SelectEntry(entry);
-                    Inspector.ActiveTab = InspectorTab.Connections;
+                    Inspector.ShowTab(InspectorTab.Connections);
                 },
                 RevealRow: () => Outliner.RevealMilestoneRow(),
                 RevealFilteredRow: () => Outliner.RevealFilteredMilestoneRow(),
@@ -365,7 +361,6 @@ internal sealed class PatcherBehaviour : MonoBehaviour, IDisposable
                 LeaveCircuitEditor: next => CrossingConnections.LeaveCircuitEditor(next),
                 AskBeforeSelecting: (target, name, select) =>
                     Duplicate.AskBeforeOutlinerSelection(target, name, select),
-                GuidedSelect: observation => Guided.Select(observation),
                 ClearInspection: ClearInspection,
                 Select: observation =>
                 {
@@ -446,17 +441,12 @@ internal sealed class PatcherBehaviour : MonoBehaviour, IDisposable
             () => attachment,
             () => crossingCoverageScene,
             feedback,
-            (
-                Edit: SubmitEdit,
-                Queue: QueueRun,
-                ChangeStamp: ChangeStamp,
-                EditBlock: EditBlock,
-                FileLocked: () => FilePanel.Locked,
-                Guided: () => Guided.Enabled
+            (Edit: SubmitEdit, Queue: QueueRun, ChangeStamp: ChangeStamp, EditBlock: EditBlock, FileLocked: () =>
+                FilePanel.Locked
             ),
             (
                 ActiveTab: () => Inspector.ActiveTab,
-                ShowTab: tab => Inspector.ActiveTab = tab,
+                ShowTab: tab => Inspector.ShowTab(tab),
                 ChoiceBlock: () => Inspector.ChoiceBlock,
                 PickBlock: () => Inspector.CoveragePickBlock,
                 DrawBell: builder => Inspector.DrawCrossingBell(builder),
@@ -496,61 +486,7 @@ internal sealed class PatcherBehaviour : MonoBehaviour, IDisposable
                     Selected = InventoryPresentationState.CurrentSelection(inventory, entry);
                     ReadPlacement();
                 },
-                ShowTab: tab => Inspector.ActiveTab = tab,
-                GuidedBlock: kind => Guided.Block(kind),
-                StartGuided: kind =>
-                {
-                    Milestones.Close();
-                    Guided.Start(kind);
-                }
-            )
-        );
-        var guided = new GuidedTaskPanel(
-            ui,
-            () => Selected,
-            () => inventory,
-            () => attachment,
-            () => prepared?.Capabilities,
-            feedback,
-            markerIds,
-            (
-                Edit: SubmitEdit,
-                Queue: QueueRun,
-                Pending: () => Requests.Pending,
-                CancelRequest: CancelRequest,
-                EditBlock: blocks.Edit,
-                StarterBlock: blocks.Starter,
-                ReadPlacement: ReadPlacement,
-                Reselect: entry =>
-                {
-                    Selected = InventoryPresentationState.CurrentSelection(inventory, entry);
-                    ReadPlacement();
-                }
-            ),
-            (
-                ActiveTab: () => Inspector.ActiveTab,
-                ShowTab: tab => Inspector.ActiveTab = tab,
-                FeedbackView: () => Inspector.FeedbackView(),
-                ChoiceBlock: () => Inspector.ChoiceBlock,
-                Unavailable: blocks.Unavailable,
-                BindingUnavailable: () => Inspector.BindingUnavailable(),
-                EnteredPlacement: (fields, own, observation) => Inspector.EnteredPlacement(fields, own, observation)
-            ),
-            interaction,
-            (
-                BeginSelection: (kind, origin, purpose) => BeginSelection(kind, origin, trackPurpose: purpose),
-                CancelSelection: CancelSelection,
-                BeginSnap: BeginSnap,
-                CancelGizmo: CancelGizmo
-            ),
-            (
-                PlacementValues: PlacementValues,
-                CurrentPlacement: CurrentPlacement,
-                CurrentBinding: CurrentBinding,
-                CurrentWreck: CurrentWreck,
-                StoredBinding: location => location == null ? null : PadBinding.StoredBinding(location),
-                GroupCenter: () => InspectedGroupPiece(Selected) != null,
-                ShownPosition: ShownPosition
+                ShowTab: tab => Inspector.ShowTab(tab)
             )
         );
         var duplicate = new DuplicatePanel(
@@ -595,7 +531,6 @@ internal sealed class PatcherBehaviour : MonoBehaviour, IDisposable
             (
                 ConnectionsOpen: () => Inspector.ActiveTab == InspectorTab.Connections,
                 EditBlock: EditBlock,
-                Guided: () => Guided.Enabled,
                 Busy: () => Requests.Busy,
                 Refreshing: () => refreshFrame != 0 || replayFrame != 0,
                 ChangeStamp: ChangeStamp,
@@ -617,7 +552,6 @@ internal sealed class PatcherBehaviour : MonoBehaviour, IDisposable
             outliner,
             filePanel,
             duplicate,
-            guided,
             crossingConnections,
             markerIds,
             milestoneLinks,
@@ -631,7 +565,6 @@ internal sealed class PatcherBehaviour : MonoBehaviour, IDisposable
             ui,
             inspector,
             outliner,
-            guided,
             crossingConnections,
             () => Duplicate.CrossingNodeLabel(),
             () => Selected,
@@ -645,7 +578,6 @@ internal sealed class PatcherBehaviour : MonoBehaviour, IDisposable
                 GroupCenter: () => InspectedGroupPiece(Selected) != null,
                 TrackPoint: InspectedTrackPoint,
                 FocusUnavailable: FocusUnavailable,
-                Pending: () => Requests.Pending,
                 EditBlock: EditBlock
             )
         );
@@ -659,7 +591,6 @@ internal sealed class PatcherBehaviour : MonoBehaviour, IDisposable
             emptyFileCleanup,
             recovery,
             duplicate,
-            guided,
             crossingConnections,
             markerIds,
             milestoneLinks,
@@ -793,7 +724,7 @@ internal sealed class PatcherBehaviour : MonoBehaviour, IDisposable
     {
         Interaction.ClearSnap();
         Selected = entry;
-        Inspector.ActiveTab = tab;
+        Inspector.ShowTab(tab);
         feedback.Inspecting(entry.Handle);
         feedback.View(Inspector.FeedbackView());
     }
@@ -1451,7 +1382,6 @@ internal sealed class PatcherBehaviour : MonoBehaviour, IDisposable
     void WindowClosed()
     {
         CancelSteppedRefresh();
-        Guided.Cancel();
         CancelGizmo();
         CancelSelection(windowClosed: true);
         InterruptRequest(WindowClosedReason);
@@ -1483,7 +1413,6 @@ internal sealed class PatcherBehaviour : MonoBehaviour, IDisposable
         parts?.Viewer.End();
         milestoneRereadFrame = 0;
         presentation?.SetFileLock(FilePanelState.Kind.None);
-        parts?.Guided.Cancel();
         parts?.Interaction.Detach();
         parts?.PadBinding.Cancel();
         InterruptRequest("you left the Map Editor before the request ran");
@@ -1548,7 +1477,6 @@ internal sealed class PatcherBehaviour : MonoBehaviour, IDisposable
             );
         var gizmoTarget =
             open
-            && !Guided.Enabled
             && Selected != null
             && (placement && Inspector.PlacementMode == SupportedEdits.GizmoMode && !IsPad || connections && IsPad)
                 ? Selected.Handle
@@ -1650,8 +1578,6 @@ internal sealed class PatcherBehaviour : MonoBehaviour, IDisposable
 
     void InspectObservation(SceneObservation observation)
     {
-        if (!Guided.Select(observation))
-            return;
         var entry =
             inventory == null ? null
             : inventory.Entries.Any(e => ReferenceEquals(e, observation)) ? observation
@@ -1944,7 +1870,6 @@ internal sealed class PatcherBehaviour : MonoBehaviour, IDisposable
             if (IsManaged)
             {
                 Duplicate.End();
-                Guided.Leave();
                 CancelGizmo();
                 DiscardSnap();
             }
@@ -2245,7 +2170,7 @@ internal sealed class PatcherBehaviour : MonoBehaviour, IDisposable
                 Inspector.ShowLivePlacement();
                 Inspector.ShowLiveGizmoDrag(Interaction.GizmoActive);
                 LogChoiceProblem();
-                feedback.View(Guided.Enabled ? Guided.FeedbackView() : Inspector.FeedbackView());
+                feedback.View(Inspector.FeedbackView());
                 PadBinding.Arm();
                 if (
                     presentation.HelpRegion is { } help
@@ -2382,11 +2307,6 @@ internal sealed class PatcherBehaviour : MonoBehaviour, IDisposable
         }
         return String.Join(
             "|",
-            Guided.Enabled,
-            Guided.Step,
-            Guided.Kind,
-            Guided.Message,
-            Guided.Recovery,
             Inspector.ActiveTab,
             presentation?.HelpRegion,
             Inspector.CandidateDetails,
@@ -2937,19 +2857,6 @@ internal sealed class PatcherBehaviour : MonoBehaviour, IDisposable
 
     void ClearInspection()
     {
-        if (
-            Guided.Enabled
-            && (Guided.Step == GuidedTaskStep.Values || Guided.Step == GuidedTaskStep.Review)
-            && Interaction.Selection?.Pending != null
-        )
-        {
-            CancelSelection();
-            presentation?.RequestRefresh();
-            return;
-        }
-        if (!Guided.Select(null))
-            return;
-        Guided.Cancel();
         var waited = Requests.ReleaseInspection(
             Interaction.Selection?.Pending != null,
             CancelSelection,
@@ -3193,7 +3100,6 @@ internal sealed class PatcherBehaviour : MonoBehaviour, IDisposable
                 );
                 return;
             }
-            Interaction.PlaceTrack(at);
         }
         catch (Exception e)
         {
@@ -3416,20 +3322,10 @@ internal sealed class PatcherBehaviour : MonoBehaviour, IDisposable
             return;
         bool editing = !ReferenceEquals(numericEditField, null),
             shown = Interaction.Gizmo != null,
-            guided = Guided.Enabled,
             pending = Requests.Pending || refreshFrame != 0;
-        if (editing || shown || guided || pending)
+        if (editing || shown || pending)
             return;
-        if (
-            !EnteredEditValues.MayFollowGroupMiddle(
-                placementFields,
-                CurrentPlacement(),
-                editing,
-                shown,
-                guided,
-                pending
-            )
-        )
+        if (!EnteredEditValues.MayFollowGroupMiddle(placementFields, CurrentPlacement(), editing, shown, pending))
             return;
         var row = Selected;
         groupMarkingPiece = new GroupMarkingGeometry.KeptPiece(row.Handle as GameObject, () => ReadGroupPiece(row));
@@ -4093,18 +3989,6 @@ internal sealed class PatcherBehaviour : MonoBehaviour, IDisposable
             wreck = null;
         }
         return wreck;
-    }
-
-    bool CurrentWreck()
-    {
-        const string unread = "The patcher couldn't read the wreck setting.";
-        var starter = Selected ?? throw new InvalidOperationException(unread);
-        var effective = attachment?.Session.StarterWreck(starter.Identity);
-        if (effective == null)
-            throw new InvalidOperationException(
-                StarterPlacements.WreckReason(NativeSceneObjects.Starters, starter.SetupReaders.ToArray()) ?? unread
-            );
-        return effective.Value;
     }
 
     double[]? InspectedTrackPoint()

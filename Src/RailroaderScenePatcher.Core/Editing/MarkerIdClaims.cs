@@ -105,8 +105,7 @@ internal static class ReplacementMarkerIdState
         ClearMarkerId = "Clear replacement ID",
         RepairDuplicateId = "Repair duplicate marker ID";
     internal const string GenerateId = "Generate";
-    internal const string SetIdOnConnections = "Set replacement ID on the Connections tab";
-    internal const string SetIdOnConnectionsTip =
+    internal const string RepairDuplicateIdTip =
         "Open the Connections tab. In its Replacement ID section, enter a replacement ID and click Set replacement ID.";
     internal const string ReplacementIdInstruction =
         "Click Generate or enter an unused ID. Enter at least one character, with no spaces at either end. "
@@ -151,7 +150,7 @@ internal static class ReplacementMarkerIdState
                         + ReferenceReadout.Id(ReferenceKind.Segment, segment, ReferenceStatus.Missing)
                         + "."
             )
-            + " Click Repair with guided task, or set the track binding on the Connections tab.";
+            + " Click Repair track binding to open the Connections tab, and then set a track location.";
     }
 
     internal static Refusal? MarkerIdUnavailableRefusal(bool generic, string? underlying, int sharers, bool hasValue) =>

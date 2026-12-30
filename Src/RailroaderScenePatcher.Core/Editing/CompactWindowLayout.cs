@@ -119,12 +119,12 @@ internal static class CompactWindowLayout
         };
     }
 
-    internal static string LocationText(string[] fields, ReferenceStatus status, string empty = "None")
+    internal static string LocationText(string[] fields, ReferenceStatus status)
     {
         if (fields == null || fields.Length < 3 || fields.All(String.IsNullOrWhiteSpace))
-            return empty;
+            return "None";
         if (String.IsNullOrWhiteSpace(fields[0]) && String.IsNullOrWhiteSpace(fields[2]))
-            return empty;
+            return "None";
         var parsed = EnteredEditValues.TryParseNumber(fields[2], out var distance);
         return ReferenceReadout.Location(
             fields[0],

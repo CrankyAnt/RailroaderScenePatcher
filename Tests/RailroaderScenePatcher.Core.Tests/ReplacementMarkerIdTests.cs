@@ -60,7 +60,6 @@ static class ReplacementMarkerIdTests
         OwnDependenciesStayWhenTheReplacementEntriesLeave();
         AHolderThatTakesItsOwnIdDropsTheDependency();
         AMapLabelCacheMakesAPlacementDependOnTheReplacementId();
-        ReviewChecksTheIdAgainstTheWorld();
         GeneratedIdsTakeTheSpPrefixAndTheBaseGameMarkerCode();
         GenerateDrawsLettersAndDigitsFromTheInjectedSource();
         GenerateSkipsEveryIdTheWorldAndTheFileUse();
@@ -156,7 +155,6 @@ static class ReplacementMarkerIdTests
             );
             Assert(
                 ReplacementMarkerIds.Problem(NotNull(id)) == null
-                    && w.Session.MarkerIdRefusal(yard, id) == null
                     && w.Session.GenerateMarkerId(yard, new Random(seed).Next, out _) == id,
                 "Generated ID valid and deterministic: " + id
             );
@@ -891,25 +889,6 @@ static class ReplacementMarkerIdTests
             "Reload releases blocked retry"
         );
         Assert(new FakeMarkerIdWorld().Engine.Apply(json, "pack").Outcomes["yard"].Applied, "New session applies");
-    }
-
-    static void ReviewChecksTheIdAgainstTheWorld()
-    {
-        var w = new FakeMarkerIdWorld();
-        var yard = Marker(YardPath);
-        var before = w.Registrations();
-        Assert(
-            w.Session.MarkerIdRefusal(yard, "Mown") != null
-                && w.Session.MarkerIdRefusal(yard, "water-tower-1") != null
-                && w.Session.MarkerIdRefusal(yard, "flare:1") != null
-                && w.Session.MarkerIdRefusal(yard, "Mg6m-yard") == null
-                && w.Session.MarkerIdRefusal(yard, "Mg6m") == null,
-            "MarkerIdRefusal checks world and prefixes"
-        );
-        Assert(
-            w.Registrations() == before && w.Markers.Mutations == 0 && w.Yard.Id == "Mg6m",
-            "Review mutates nothing"
-        );
     }
 
     static void ReplacementIdAppliesBeforeFollowingPlacement()

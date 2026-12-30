@@ -23,7 +23,6 @@ internal sealed class CompactWindowView(
     ScenePatcherUi ui,
     InspectorLayout inspector,
     OutlinerPanel outliner,
-    GuidedTaskPanel guided,
     CrossingConnectionsPanel crossing,
     Func<string?> crossingNodeLabel,
     Func<SceneObservation?> selected,
@@ -37,7 +36,6 @@ internal sealed class CompactWindowView(
         Func<bool> GroupCenter,
         Func<double[]?> TrackPoint,
         Func<string?> FocusUnavailable,
-        Func<bool> Pending,
         Func<string?> EditBlock
     ) reads
 )
@@ -64,13 +62,6 @@ internal sealed class CompactWindowView(
 
     CompactView CurrentView()
     {
-        if (guided.Enabled)
-            return new CompactView
-            {
-                Title = "Guided",
-                Context = GuidedContext,
-                Acts = GuidedActs,
-            };
         var tab = inspector.ActiveTab;
         var view = new CompactView { Title = TitleOf(tab) };
         if (selected() is not { } current)
@@ -117,7 +108,7 @@ internal sealed class CompactWindowView(
     {
         inspector.ObjectHeading(builder).Height(ScenePatcherUi.RowHeight);
         if (inspector.StateOf() is { } state)
-            InspectorLayout.StateRow(builder, state, kind: true, ScenePatcherUi.RowHeight);
+            InspectorLayout.StateRow(builder, state, ScenePatcherUi.RowHeight);
         inspector.DrawManaged(builder, managed, CompactWindowLayout.MessageHeight);
     }
 
@@ -139,7 +130,7 @@ internal sealed class CompactWindowView(
             row =>
             {
                 inspector.ObjectHeading(row).EqualFlexibleWidth(0);
-                DrawModeLabel(row, view);
+                DrawTabLabel(row, view);
             },
             spacing: 0f
         );
@@ -150,23 +141,17 @@ internal sealed class CompactWindowView(
                 ScenePatcherUi.WrappedLine(builder, instruction);
         }
         else if (inspector.StateOf() is { } state)
-            InspectorLayout.StateRow(builder, state, kind: true, ScenePatcherUi.RowHeight);
+            InspectorLayout.StateRow(builder, state, ScenePatcherUi.RowHeight);
     }
 
-    void DrawModeLabel(UIPanelBuilder row, CompactView view)
+    static void DrawTabLabel(UIPanelBuilder row, CompactView view)
     {
-        var inGuided = guided.Enabled;
-        var text = inGuided
-            ? "<color=" + ScenePatcherUi.Blue + "><b>Guided</b></color>"
-            : "<alpha=#99>" + ScenePatcherUi.Literal(view.Title) + "<alpha=#FF>";
-        var title = inGuided ? "Guided mode" : "Active tab";
-        var tip = inGuided
-            ? "Switch to the full window to finish or leave the guided task."
-            : "Compact mode follows the " + view.Title + " tab. Switch to the full window to change tabs or modes.";
+        var text = "<alpha=#99>" + ScenePatcherUi.Literal(view.Title) + "<alpha=#FF>";
+        var tip = "Compact mode follows the " + view.Title + " tab. Switch to the full window to change tabs.";
         var rect = row.AddLabel(text, label => label.alignment = TextAlignmentOptions.Right)
             .TextWrap(TextOverflowModes.Overflow, TextWrappingModes.NoWrap)
             .Height(ScenePatcherUi.RowHeight)
-            .Tooltip(title, tip);
+            .Tooltip("Active tab", tip);
         rect.Ensure<LayoutElement>().flexibleWidth = 0;
     }
 
@@ -368,64 +353,6 @@ internal sealed class CompactWindowView(
         return true;
     }
 
-    void GuidedContext(UIPanelBuilder builder)
-    {
-        var summary =
-            guided.Kind == null
-                ? "No guided task selected"
-                : GuidedTaskPanel.Name(guided.Kind.Value) + " (" + GuidedTaskPanel.StepTab(guided.Step) + ")";
-        ScenePatcherUi.Line(
-            builder,
-            "<b>" + ScenePatcherUi.Literal(summary) + "</b>",
-            "Guided task",
-            summary,
-            ScenePatcherUi.LineHeight
-        );
-        if (selected() is { } current)
-            HonestPlacement(builder, current);
-        if (guided.SnapValues)
-        {
-            var snapText = ReferenceReadout.Selection(
-                worldInteraction.PreparedSnap?.Identity,
-                ReferenceStatus.Observed
-            );
-            ScenePatcherUi.Line(
-                builder,
-                "<style=FieldLabel>SNAP TARGET</style> " + ScenePatcherUi.Literal(snapText),
-                "Snap target",
-                snapText,
-                ScenePatcherUi.LineHeight
-            );
-        }
-        else if (guided.TrackValues)
-        {
-            var draft = CompactWindowLayout.LocationText(guided.DraftFields, ReferenceStatus.Stored);
-            ScenePatcherUi.Line(
-                builder,
-                "<style=FieldLabel>DRAFT LOCATION</style> " + ScenePatcherUi.Literal(draft),
-                "Draft track location",
-                draft,
-                ScenePatcherUi.LineHeight
-            );
-        }
-        if (guided.AppliedText is { } applied)
-            ScenePatcherUi.WrappedLine(builder, "<style=Footnote>" + ScenePatcherUi.Literal(applied) + "</style>");
-        else
-            ScenePatcherUi.Line(
-                builder,
-                "<style=Footnote>"
-                    + (
-                        guided.Kind == null
-                            ? "Choose a task in the full window."
-                            : "Switch to the full window to finish this guided task."
-                    )
-                    + "</style>",
-                null,
-                null,
-                ScenePatcherUi.LineHeight
-            );
-    }
-
     void BindingLine(UIPanelBuilder builder)
     {
         var bindingText = ui.StoredBindingReadout();
@@ -567,8 +494,6 @@ internal sealed class CompactWindowView(
         ui.ActionRow(builder, acts, null);
     }
 
-    UiAct[] GuidedActs() => guided.WorldActsInPlace(reads.Pending() ? "Wait for the scene check to finish." : null);
-
     UiAct[] ObjectActs() =>
         inspector
             .TabActs(InspectorTab.Object, withDuplicate: false)
@@ -654,17 +579,11 @@ internal sealed class CompactWindowView(
     {
         var selection = worldInteraction.Selection;
         var view = CurrentView();
-        var contextName = guided.Enabled
-            ? view.Title
-                + " ("
-                + (guided.Kind == null ? "Target" : GuidedTaskPanel.Name(guided.Kind.Value) + "/" + guided.Step)
-                + ")"
-            : view.Title;
         PatcherLog.Debug(
             "Compact window: "
                 + state
                 + "; tab="
-                + contextName
+                + view.Title
                 + "; inspected="
                 + (selected() is not { } current ? "none" : current.DisplayName + " (" + current.Identity.Path + ")")
                 + "; pending world choice="

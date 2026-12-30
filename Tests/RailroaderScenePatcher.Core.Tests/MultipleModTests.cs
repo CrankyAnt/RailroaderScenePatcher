@@ -323,12 +323,10 @@ static class MultipleModTests
         var m1 = new TargetIdentity("s", "first", "Track.TrackMarker", TrackMarkerScene.Structure);
         var m2 = new TargetIdentity("s", "second", "Track.TrackMarker", TrackMarkerScene.Structure);
         var before = session.ScenePatchFileText;
+        var declared = session.SetMarkerId(m1, "SP_Maaaaaa", null);
         Check(
-            session.MarkerIdRefusal(m1, "SP_Maaaaaa")?.Contains("b/other") == true,
-            "Review flags ID declared in another applicable file"
-        );
-        Check(
-            !session.SetMarkerId(m1, "SP_Maaaaaa", null).Applied
+            !declared.Applied
+                && declared.Error?.Contains("b/other") == true
                 && first.Id == "Mfirst"
                 && before == session.ScenePatchFileText
                 && !editor.CanUndo,
@@ -347,9 +345,7 @@ static class MultipleModTests
         world.SetMarkerId(first, "Mfirst");
         world.Load(first);
         Check(
-            session.MarkerIdRefusal(m2, "Melse") != null
-                && !session.SetMarkerId(m2, "Melse", null).Applied
-                && second.Id == "Msecond",
+            !session.SetMarkerId(m2, "Melse", null).Applied && second.Id == "Msecond",
             "Unsaved document blocks same ID on another marker"
         );
         Check(

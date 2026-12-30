@@ -31,7 +31,6 @@ internal sealed class InspectorLayout(
     OutlinerPanel outlinerPanel,
     FilePanel filePanel,
     DuplicatePanel duplicatePanel,
-    GuidedTaskPanel guidedPanel,
     CrossingConnectionsPanel crossingPanel,
     ReplacementMarkerIdPanel markerIdPanel,
     MilestoneLinkPanel milestoneLinkPanel,
@@ -44,6 +43,7 @@ internal sealed class InspectorLayout(
 {
     internal const string ChangesStateTip = "Whether this mod added the object or changed an existing object.";
     internal const string RemoveModification = "Remove modification";
+    const string RepairBinding = "Repair track binding";
     const string ClearActivity = "Clear activity",
         DiscardPrepared = "Discard",
         ClearBinding = "Clear binding",
@@ -181,11 +181,10 @@ internal sealed class InspectorLayout(
         });
     }
 
-    internal InspectorTab ActiveTab
-    {
-        get => ScenePatcherUi.TabOf(inspectorTab.Value);
-        set => inspectorTab.Value = ScenePatcherUi.TabId(value);
-    }
+    internal InspectorTab ActiveTab => ScenePatcherUi.TabOf(inspectorTab.Value);
+
+    internal void ShowTab(InspectorTab tab) => inspectorTab.Value = ScenePatcherUi.TabId(tab);
+
     bool IsStarter => Inspected.Selected?.Identity.Structure == StarterPlacementScene.Structure;
     bool IsPad => Inspected.Selected?.Identity.Structure == CrossingPadScene.Structure;
 
@@ -426,24 +425,17 @@ internal sealed class InspectorLayout(
                             focus
                         )
                     );
-                var keepDraft =
-                    guidedPanel.Enabled
-                    && (guidedPanel.Step == GuidedTaskStep.Values || guidedPanel.Step == GuidedTaskStep.Review);
-                var clear =
-                    keepDraft && !pending
-                        ? "No world choice is pending."
-                        : EditReasons.Clear(
-                            outlinerPanel.ShowsMilestones ? milestonesPanel.HasSelection : selected != null,
-                            pending
-                        );
+                var clear = EditReasons.Clear(
+                    outlinerPanel.ShowsMilestones ? milestonesPanel.HasSelection : selected != null,
+                    pending
+                );
                 ui.Button(row, "Clear", outlinerPanel.ShowsMilestones ? ClearMilestoneSelection : act.ClearInspection)
                     .Inactive(clear != null)
                     .Tooltip(
                         "Clear",
                         EditReasons.Tooltip(
-                            keepDraft ? "Cancel the world choice and keep the object and draft."
-                                : outlinerPanel.ShowsMilestones
-                                    ? "End the selection here and in the Map Editor, and cancel a pending world choice. Applied changes stay."
+                            outlinerPanel.ShowsMilestones
+                                ? "End the selection here and in the Map Editor, and cancel a pending world choice. Applied changes stay."
                                 : "End the inspection and cancel a pending world choice, gizmo, or snap. Applied changes stay.",
                             clear
                         )
@@ -544,8 +536,8 @@ internal sealed class InspectorLayout(
         FilePanel.LockControls(Save.WindowLock, headingRow);
         if (Managed is { } managed && !filePanel.Locked)
         {
-            if (StateOf() is { } state)
-                StateRow(builder, state, kind: true, ScenePatcherUi.RowHeight);
+            if (StateOf() is { } managedState)
+                StateRow(builder, managedState, ScenePatcherUi.RowHeight);
             DrawManaged(builder, managed, ScenePatcherUi.InspectorMessageHeight);
             return;
         }
@@ -559,35 +551,31 @@ internal sealed class InspectorLayout(
                 DuplicateState.EmptyHeading(crossingLabel),
                 subtitle
             );
-            DrawSwitchRow(builder, row => ScenePatcherUi.Line(row, "", null, null, ScenePatcherUi.RowHeight));
-            if (outlinerPanel.CrossingNode?.Identity != null && !filePanel.Locked && !guidedPanel.Enabled)
+            if (outlinerPanel.CrossingNode?.Identity != null && !filePanel.Locked)
                 duplicatePanel.DrawCrossingNode(builder);
         }
-        else
-            DrawStateRows(builder);
+        else if (StateOf() is { } state)
+            StateRow(builder, state, ScenePatcherUi.RowHeight);
 
         if (filePanel.Locked)
             filePanel.Draw(builder);
         else
         {
-            if (guidedPanel.Enabled)
-                guidedPanel.Draw(builder);
-            else
-                builder.AddTabbedPanels(inspectorTab, tabs =>
-                {
-                    tabs.AddTab("Object", ScenePatcherUi.TabId(InspectorTab.Object), body =>
-                        DrawTab(body, InspectorTab.Object, DrawObject)
-                    );
-                    tabs.AddTab("Placement", ScenePatcherUi.TabId(InspectorTab.Placement), body =>
-                        DrawTab(body, InspectorTab.Placement, DrawPlacement)
-                    );
-                    tabs.AddTab("Connections", ScenePatcherUi.TabId(InspectorTab.Connections), body =>
-                        DrawTab(body, InspectorTab.Connections, DrawConnections)
-                    );
-                    tabs.AddTab("Changes", ScenePatcherUi.TabId(InspectorTab.Changes), body =>
-                        DrawTab(body, InspectorTab.Changes, DrawChanges)
-                    );
-                });
+            builder.AddTabbedPanels(inspectorTab, tabs =>
+            {
+                tabs.AddTab("Object", ScenePatcherUi.TabId(InspectorTab.Object), body =>
+                    DrawTab(body, InspectorTab.Object, DrawObject)
+                );
+                tabs.AddTab("Placement", ScenePatcherUi.TabId(InspectorTab.Placement), body =>
+                    DrawTab(body, InspectorTab.Placement, DrawPlacement)
+                );
+                tabs.AddTab("Connections", ScenePatcherUi.TabId(InspectorTab.Connections), body =>
+                    DrawTab(body, InspectorTab.Connections, DrawConnections)
+                );
+                tabs.AddTab("Changes", ScenePatcherUi.TabId(InspectorTab.Changes), body =>
+                    DrawTab(body, InspectorTab.Changes, DrawChanges)
+                );
+            });
             var section = headingRow.parent;
             FitTabStrip(section.GetChild(section.childCount - 1).GetComponent<global::UI.TabView.TabView>());
         }
@@ -655,7 +643,7 @@ internal sealed class InspectorLayout(
             });
         });
 
-    void FitTabStrip(global::UI.TabView.TabView tabView)
+    static void FitTabStrip(global::UI.TabView.TabView tabView)
     {
         var tabsLayout = tabView.Ensure<LayoutElement>();
         tabsLayout.minHeight = tabsLayout.preferredHeight =
@@ -667,8 +655,6 @@ internal sealed class InspectorLayout(
             if (strip == null || strip.parent != tabView.transform)
                 continue;
             strip.Height(ScenePatcherUi.TabStripHeight);
-            if (guidedPanel.Enabled)
-                toggle.enabled = false;
             var title = toggle.GetComponentInChildren<TMP_Text>(true);
             if (title == null)
                 continue;
@@ -677,50 +663,6 @@ internal sealed class InspectorLayout(
             title.margin = new Vector4(8, title.margin.y, 8, title.margin.w);
         }
     }
-
-    void DrawStateRows(UIPanelBuilder builder)
-    {
-        if (StateOf() is not { } state)
-            return;
-        ScenePatcherUi.Line(builder, state.Kind, "State", state.Plain);
-        var full = state.Badges(shortProblems: false);
-        DrawSwitchRow(builder, row =>
-        {
-            var badges = ScenePatcherUi.Line(row, full, "State", state.Plain, ScenePatcherUi.RowHeight);
-            ProblemBadgeFit.Attach(badges, full, state.Badges(shortProblems: true));
-            return badges;
-        });
-    }
-
-    void DrawSwitchRow(UIPanelBuilder builder, Func<UIPanelBuilder, RectTransform> drawLeft)
-    {
-        FilePanel.LockControls(
-            Save.WindowLock,
-            ScenePatcherUi.HRow(
-                builder,
-                row =>
-                {
-                    drawLeft(row).EqualFlexibleWidth(0);
-                    DrawModeSwitch(row);
-                },
-                spacing: 12f
-            )
-        );
-    }
-
-    void DrawModeSwitch(UIPanelBuilder row) =>
-        ui.TwoSegmentSwitch(
-            row,
-            "Inspector",
-            !guidedPanel.Enabled,
-            guidedPanel.Leave,
-            "Show the object's values and edits in tabs. An unfinished guided task ends without writing anything.",
-            "Guided",
-            guidedPanel.Enabled,
-            guidedPanel.Open,
-            "Work through Target, Values, Review, and Apply to complete an edit.",
-            compact: true
-        );
 
     internal RectTransform ObjectHeading(UIPanelBuilder builder) =>
         Inspected.Selected is not { } selected
@@ -734,20 +676,13 @@ internal sealed class InspectorLayout(
                 OutlinerGrouping.InspectorPath(selected, Inspected.Inventory, outlinerPanel.TrackPoint)
             );
 
-    internal sealed class HeadingState(string kind, string fixedParts, string shortFixed, string rest, string plain)
+    internal sealed class HeadingState(string fixedParts, string rest, string plain)
     {
         internal const string Gap = "  ";
 
-        internal readonly string Kind = kind,
-            Fixed = fixedParts,
+        internal readonly string Fixed = fixedParts,
+            Rest = rest,
             Plain = plain;
-
-        internal string RestWith(bool withKind) => Joined(withKind ? Kind : null, rest);
-
-        internal string Badges(bool shortProblems) => Joined(shortProblems ? shortFixed : Fixed, rest);
-
-        static string Joined(params string?[] parts) =>
-            String.Join(Gap, parts.Where(part => !String.IsNullOrEmpty(part)));
     }
 
     internal HeadingState? StateOf()
@@ -758,29 +693,26 @@ internal sealed class InspectorLayout(
         var standsAlone = OutlinerGrouping.StandsAlone(Inspected.Inventory?.Entries, selected);
         var family = InventoryPresentationState.ShownFamily(selected, standsAlone);
         var badges = InventoryPresentationState.Badges(IsChanged(selected), IsAdded(selected), FailureOf(selected));
-        var problemCount = ProblemsOf(selected).Count;
-        var count = ProblemCount(problemCount);
+        var count = ProblemCount(ProblemsOf(selected).Count);
+        var problems = count == null ? null : $"<color={ScenePatcherUi.Red}>{count}</color>";
         var inactive = selected.Active ? null : "Inactive";
         var inspectionOnly = selected.InspectionOnly == null ? null : "Inspection only";
-        var restParts = InventoryPresentationState.StateParts(null, inactive, null, inspectionOnly, null);
-        string FixedWith(string? problems)
-        {
-            var markup = problems == null ? null : $"<color={ScenePatcherUi.Red}>{problems}</color>";
-            return String.Join(
-                HeadingState.Gap,
-                InventoryPresentationState.StateParts(
-                    null,
-                    null,
-                    badges.Select(ScenePatcherUi.BadgeMarkup),
-                    null,
-                    markup
-                )
-            );
-        }
-        return new HeadingState(
+        var restParts = InventoryPresentationState.StateParts(
             $"<style=Footnote>{ScenePatcherUi.Literal(family)}</style>",
-            FixedWith(count),
-            FixedWith(count == null ? null : $"{problemCount}"),
+            inactive,
+            null,
+            inspectionOnly,
+            null
+        );
+        var fixedParts = InventoryPresentationState.StateParts(
+            null,
+            null,
+            badges.Select(ScenePatcherUi.BadgeMarkup),
+            null,
+            problems
+        );
+        return new HeadingState(
+            String.Join(HeadingState.Gap, fixedParts),
             String.Join(HeadingState.Gap, restParts),
             PlainState(selected, family, badges, count)
         );
@@ -816,7 +748,7 @@ internal sealed class InspectorLayout(
         : problems == 1 ? "1 problem"
         : $"{problems} problems";
 
-    internal static RectTransform StateRow(UIPanelBuilder builder, HeadingState state, bool kind, float height)
+    internal static RectTransform StateRow(UIPanelBuilder builder, HeadingState state, float height)
     {
         return ScenePatcherUi.HRow(
             builder,
@@ -824,7 +756,7 @@ internal sealed class InspectorLayout(
             {
                 if (state.Fixed.Length != 0)
                     ScenePatcherUi.FittedLine(row, state.Fixed, "State", state.Plain, height);
-                ScenePatcherUi.Line(row, state.RestWith(kind), "State", state.Plain, height).EqualFlexibleWidth(0);
+                ScenePatcherUi.Line(row, state.Rest, "State", state.Plain, height).EqualFlexibleWidth(0);
             },
             height,
             spacing: 12f
@@ -1021,8 +953,8 @@ internal sealed class InspectorLayout(
                 )
             );
         if (problems.Count != 0)
-            guidedPanel.DrawProblemTasks(builder);
-        markerIdPanel.DrawDuplicateIdTasks(builder);
+            DrawProblemRepairs(builder, selected);
+        markerIdPanel.DrawDuplicateIdRepair(builder);
         if (selected.Information.Count != 0)
         {
             ScenePatcherUi.Section(builder, "Information");
@@ -1210,6 +1142,31 @@ internal sealed class InspectorLayout(
             )
         )
             ScenePatcherUi.PlainLabel(builder, ScenePatcherUi.Breakable(line));
+    }
+
+    void DrawProblemRepairs(UIPanelBuilder builder, SceneObservation selected)
+    {
+        if (ConstructionSegmentEditing.OffersConstructionRepair(selected.ProblemDetails))
+            ui.ProblemButton(builder, ConstructionSegmentEditing.RepairConstructionSegments, () =>
+                    ShowTab(InspectorTab.Connections)
+                )
+                .Tooltip(
+                    ConstructionSegmentEditing.RepairConstructionSegments,
+                    ConstructionSegmentEditing.RepairConstructionSegmentsTip
+                );
+        if (!SupportedEdits.OffersBindingRepair(selected.ProblemDetails))
+            return;
+        var block = Save.EditBlock
+            ?? (IsStarter || SupportedEdits.EditsBinding(selected.Identity.Structure) ? null : NoBinding());
+        ui.ProblemButton(builder, RepairBinding, () => ShowTab(InspectorTab.Connections))
+            .Inactive(block != null)
+            .Tooltip(
+                RepairBinding,
+                EditReasons.Tooltip(
+                    "Open the Connections tab. Enter a track location or click Segment to select a track in the world, and then click Set.",
+                    block
+                )
+            );
     }
 
     static OutlinerGrouping.CrossingHolder? CrossingOf(SceneInventory? inventory, SceneObservation? selected) =>
@@ -1682,12 +1639,6 @@ internal sealed class InspectorLayout(
             : option.Name;
 
     string NoBinding() => Unavailable(EditKind.Binding) ?? ObjectOperations.NoTrackBinding;
-
-    internal string BindingUnavailable()
-    {
-        Fresh();
-        return NoBinding();
-    }
 
     internal bool HoldsBinding => Inspected.Selected is { } selected && SupportedEdits.HoldsBinding(selected.FamilyId);
     internal string? CoveragePickBlock =>
@@ -2211,13 +2162,7 @@ internal sealed class InspectorLayout(
             milestonesPanel.DrawFooter(builder);
             return;
         }
-        ui.ActionRow(
-            builder,
-            choosing ? FooterActs()
-                : guidedPanel.Enabled ? guidedPanel.Acts()
-                : FooterActs(),
-            Save.WindowLock.Reason
-        );
+        ui.ActionRow(builder, FooterActs(), Save.WindowLock.Reason);
     }
 
     internal LayoutElement DrawMessages(UIPanelBuilder builder, float messageHeight)
@@ -2276,12 +2221,7 @@ internal sealed class InspectorLayout(
                     candidate.Choice.Identity
                 );
                 var action =
-                    World.ChoosingSnap
-                        ? (
-                            guidedPanel.Enabled
-                                ? " Click Confirm to choose this target, then click Next to review the snap."
-                                : " Click Confirm to choose this target. Click Apply to move the object."
-                        )
+                    World.ChoosingSnap ? " Click Confirm to choose this target. Click Apply to move the object."
                     : pending.InspectOnly ? " Click Confirm to inspect this object."
                     : " Click Confirm to select this target.";
                 candidateLine =
@@ -2305,11 +2245,6 @@ internal sealed class InspectorLayout(
                     details += "\n" + ScenePatcherUi.Literal(candidate.Details);
             }
             state = intro + paused + problem + blocker + selectionError + candidateLine + details;
-        }
-        else if (guidedPanel.Enabled && !String.IsNullOrEmpty(guidedPanel.Recovery))
-        {
-            source = "Guided task";
-            state = ScenePatcherUi.Literal(guidedPanel.Recovery);
         }
         else if (primary == EditFeedback.PrimaryMessage.BackupDiagnosis)
         {
@@ -2337,7 +2272,7 @@ internal sealed class InspectorLayout(
         {
             state = null;
         }
-        else if (!guidedPanel.Enabled && Inspected.Selected != null && Save.FooterEditBlock is string block)
+        else if (Inspected.Selected != null && Save.FooterEditBlock is string block)
         {
             source = "Editing";
             state = ScenePatcherUi.Tint(ScenePatcherUi.Amber, EditReasons.EditingLine(block));
@@ -2351,7 +2286,7 @@ internal sealed class InspectorLayout(
             source = "Editing";
             state = ScenePatcherUi.Tint(ScenePatcherUi.Amber, cleanup);
         }
-        else if (!guidedPanel.Enabled && HoldWarning is string warning)
+        else if (HoldWarning is string warning)
         {
             source = PatcherBehaviour.ActivityPlace.Name;
             state = ScenePatcherUi.Tint(ScenePatcherUi.Amber, warning);
@@ -2388,13 +2323,6 @@ internal sealed class InspectorLayout(
                     ReportSlot(0);
                     firstReport = 1;
                 }
-                if (World.PreparedSnap != null && guidedPanel.Enabled && guidedPanel.Step == GuidedTaskStep.Values)
-                    ScenePatcherUi.MessageSlot(
-                        lines,
-                        GuidedTaskPanel.GuidedPlace.Name,
-                        "Click Next to review the snap.",
-                        false
-                    );
                 for (var i = firstReport; i < messages.Count; i++)
                     ReportSlot(i);
                 if (

@@ -30,7 +30,6 @@ internal sealed class PadBindingController(
     (
         Func<bool> ConnectionsOpen,
         Func<string?> EditBlock,
-        Func<bool> Guided,
         Func<bool> Busy,
         Func<bool> Refreshing,
         Func<string?> ChangeStamp,
@@ -78,8 +77,7 @@ internal sealed class PadBindingController(
                 IsPad,
                 reads.ConnectionsOpen(),
                 reads.EditBlock() == null,
-                world.Selection?.Pending != null,
-                reads.Guided()
+                world.Selection?.Pending != null
             )
             || attachment() is not { } map
             || world.Poses is not { } poses

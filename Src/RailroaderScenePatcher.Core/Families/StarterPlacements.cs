@@ -485,9 +485,6 @@ public static class StarterPlacements
     public const string NoTrackPoint = "the patcher can't find a track point for the marker's track location";
     internal const string UncheckedCut = "The patcher can't check whether the whole cut fits. ";
     internal const string PositionNote = "Only the track location decides where the cars start.";
-    internal const string WreckValuesHelp =
-        "To remove this mod's value, select the Start derailed setting the cars would have without this mod.";
-    internal const string SameWreck = "The car placement already has the selected Start derailed setting.";
 
     internal static string WreckAction(bool wreck) => wreck ? "Start derailed: Yes" : "Start derailed: No";
 
@@ -500,12 +497,6 @@ public static class StarterPlacements
             : count == 0 ? new Refusal(RefusalCode.NoReader)
             : new Refusal(RefusalCode.SeveralReaders);
     }
-
-    internal static string? WreckReason(StarterSetups? setups, IReadOnlyList<SetupReader>? readers) =>
-        WreckRefusal(setups, readers)?.ShortText;
-
-    internal static string? WreckTaskReason(bool starter, StarterSetups? setups, IReadOnlyList<SetupReader>? readers) =>
-        starter ? WreckReason(setups, readers) : "This object is not a starter placement marker.";
 
     public const string Operations =
         "On the Connections tab, set the marker's track location. The start setup places the front of the cut there if all the cars fit. Use Start derailed to start the cut as a wreck. The object's placement and activity don't change where the cars start.";

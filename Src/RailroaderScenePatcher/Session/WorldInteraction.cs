@@ -25,7 +25,6 @@ internal sealed class WorldInteraction(
     internal SnapRequest? PreparedSnap { get; private set; }
     internal bool ChoosingSnap { get; private set; }
     internal GizmoController? Gizmo { get; private set; }
-    internal TrackLocation? PickedTrackLocation { get; private set; }
     internal ConfirmedSelection? PickedTrackSelection { get; private set; }
 
     internal bool GizmoActive
@@ -107,8 +106,6 @@ internal sealed class WorldInteraction(
             choice
         );
 
-    internal void RestoreSnap(SnapRequest? request) => PreparedSnap = request;
-
     internal bool DiscardSnap()
     {
         var choosing = ChoosingSnap;
@@ -127,13 +124,7 @@ internal sealed class WorldInteraction(
 
     internal void PickTrack(ConfirmedSelection? picked) => PickedTrackSelection = picked;
 
-    internal void PlaceTrack(TrackLocation? at) => PickedTrackLocation = at;
-
-    internal void ClearPickedTrack()
-    {
-        PickedTrackLocation = null;
-        PickedTrackSelection = null;
-    }
+    internal void ClearPickedTrack() => PickedTrackSelection = null;
 
     internal (TrackLocation? At, bool Found) Locate(ConfirmedSelection picked, string segment) =>
         picked.ClickedPoint is { } point && poses() is { } graph

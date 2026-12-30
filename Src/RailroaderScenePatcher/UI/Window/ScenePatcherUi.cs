@@ -174,7 +174,6 @@ internal sealed class ScenePatcherUi
             InspectorLayout.RemoveModification => "Remove",
             FilePanelState.Copy => "Copy",
             ReplacementMarkerIdState.RepairDuplicateId => "Repair ID",
-            ReplacementMarkerIdState.SetIdOnConnections => "Set ID on Connections",
             _ => label,
         };
 
@@ -545,8 +544,7 @@ internal sealed class ScenePatcherUi
         string secondLabel,
         bool secondActive,
         Action secondClick,
-        string? secondTip,
-        bool compact = false
+        string? secondTip
     )
     {
         builder.AddSegmentedControlCompact(
@@ -559,7 +557,7 @@ internal sealed class ScenePatcherUi
                 if (secondTip != null)
                     b.Tooltip(secondLabel, secondTip);
             },
-            compact
+            false
         );
     }
 
@@ -706,7 +704,7 @@ internal sealed class ScenePatcherUi
         return ReferenceReadout.Location(at, ReferenceReadout.Current(selected.MarkerLocationStatus, inventoryStale()));
     }
 
-    internal ReferenceStatus MarkerIdReadoutStatus() =>
+    ReferenceStatus MarkerIdReadoutStatus() =>
         selectedRow() is { } selected
             ? ReferenceReadout.Current(selected.MarkerIdStatus, inventoryStale())
             : ReferenceStatus.Unverified;

@@ -39,8 +39,7 @@ internal sealed class CrossingConnectionsPanel(
         QueueRun Queue,
         Func<string?> ChangeStamp,
         Func<string?> EditBlock,
-        Func<bool> FileLocked,
-        Func<bool> Guided
+        Func<bool> FileLocked
     ) session,
     (
         Func<InspectorTab> ActiveTab,
@@ -177,12 +176,7 @@ internal sealed class CrossingConnectionsPanel(
 
     internal CoverageRoutes? ShownRoutes()
     {
-        if (
-            inspector.ActiveTab() != InspectorTab.Connections
-            || session.FileLocked()
-            || session.Guided()
-            || inventory()?.IsStale == true
-        )
+        if (inspector.ActiveTab() != InspectorTab.Connections || session.FileLocked() || inventory()?.IsStale == true)
             return null;
         var full = !ui.LivePresentation.Compact;
         if (full && preparedCoverage?.Matches(draft.Stamp) == true && preparedCoverage.Routes != null)
@@ -667,7 +661,7 @@ internal sealed class CrossingConnectionsPanel(
             CloseForm();
             return;
         }
-        if (inspector.ActiveTab() == InspectorTab.Connections || session.Guided() || session.FileLocked())
+        if (inspector.ActiveTab() == InspectorTab.Connections || session.FileLocked())
             return;
         var next = inspector.ActiveTab();
         inspector.ShowTab(InspectorTab.Connections);

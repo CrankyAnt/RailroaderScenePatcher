@@ -98,13 +98,6 @@ public sealed class SaveReport
         + "Edits remain in memory.";
 }
 
-public enum HistoryStep
-{
-    Stands,
-    Undone,
-    Discarded,
-}
-
 internal sealed class HistoryIdentity
 {
     sealed class Token
@@ -114,9 +107,7 @@ internal sealed class HistoryIdentity
 
     readonly ConditionalWeakTable<object, Token> tokens = new ConditionalWeakTable<object, Token>();
     readonly INativeHistory history;
-    List<long> last = new List<long>(),
-        lastRedo = new List<long>();
-    readonly HashSet<long> discarded = new HashSet<long>();
+    List<long> last = new List<long>();
     long next,
         floor,
         pendingUndo,
@@ -164,21 +155,6 @@ internal sealed class HistoryIdentity
             }
         }
         last = now;
-        var redo = history.RedoGroups.Select(TokenFor).ToList();
-        foreach (var gone in lastRedo)
-            if (!redo.Contains(gone) && !now.Contains(gone))
-                discarded.Add(gone);
-        lastRedo = redo;
-    }
-
-    internal HistoryStep StepOf(long state)
-    {
-        Observe();
-        if (last.Contains(state))
-            return HistoryStep.Stands;
-        if (lastRedo.Contains(state))
-            return HistoryStep.Undone;
-        return discarded.Contains(state) ? HistoryStep.Discarded : HistoryStep.Stands;
     }
 
     internal void Begin()
@@ -3283,29 +3259,6 @@ public sealed class PatchEditingSession : IPlacementEditor, IModificationReadout
         }
     }
 
-    public string? MarkerIdRefusal(TargetIdentity target, string? id)
-    {
-        if (!scene.SupportsMarkerId)
-            return ReplacementMarkerIds.Problem(id) ?? ReplacementMarkerIds.NotSupported;
-        try
-        {
-            var resolved = engine.ResolveUnique(target);
-            if (id == engine.Underlying(resolved).MarkerId)
-                return null;
-            if (id == null)
-                return ReplacementMarkerIds.Problem(id);
-            var existing = scenePatchFile == null ? null : Own(resolved).FirstOrDefault();
-            return (
-                MarkerIdClaims.Refusal(id, FileMarkerIds(existing), engine.OtherMarkerIdClaims(scenePatchFileKey))
-                ?? ReplacementMarkerIds.CheckUse(scene, resolved, id)
-            )?.Text;
-        }
-        catch (Exception e)
-        {
-            return PatcherLog.Reason(e, useBaseException: true);
-        }
-    }
-
     public string? GenerateMarkerId(TargetIdentity target, Func<int, int> next, out string? reason)
     {
         if (!scene.SupportsMarkerId)
@@ -5386,8 +5339,6 @@ public sealed class PatchEditingSession : IPlacementEditor, IModificationReadout
     static JObject TargetJson(TargetIdentity target) => target.ToJson();
 
     public long HistoryState => identity.Current;
-
-    public HistoryStep StepOf(long state) => identity.StepOf(state);
 
     public string? RefuseHistoryStep(IReadOnlyList<Action> actions)
     {
