@@ -54,12 +54,14 @@ internal sealed class CompactWindowView(
         tab switch
         {
             InspectorTab.Connections => "Connections",
+            InspectorTab.Milestone => "Milestone",
             InspectorTab.Details => "Details",
             _ => "Object",
         };
 
     CompactView CurrentView()
     {
+        inspector.EnsureAvailableTab();
         var tab = inspector.ActiveTab;
         var view = new CompactView { Title = TitleOf(tab) };
         if (selected() is not { } current)
@@ -69,6 +71,11 @@ internal sealed class CompactWindowView(
             case InspectorTab.Connections:
                 view.Context = builder => ConnectionsContext(builder, current);
                 view.Acts = () => ConnectionsActs(current);
+                break;
+            case InspectorTab.Milestone:
+                view.Context = MilestoneContext;
+                view.Acts = MilestoneActs;
+                view.Fills = true;
                 break;
             case InspectorTab.Details:
                 view.Context = builder => DetailsContext(builder, current);
@@ -173,10 +180,13 @@ internal sealed class CompactWindowView(
             builder.Spacer(padding);
     }
 
-    void ObjectContext(UIPanelBuilder builder)
+    void ObjectContext(UIPanelBuilder builder) => TabContext(builder, inspector.ObjectTab());
+
+    void MilestoneContext(UIPanelBuilder builder) => TabContext(builder, inspector.MilestoneTab());
+
+    void TabContext(UIPanelBuilder builder, TabSpec spec)
     {
         var collapsed = !ui.LivePresentation.CompactOutlinerShown;
-        var spec = inspector.ObjectTab();
         var body = ui.ScrollBody(
             builder,
             collapsed ? CompactWindowLayout.ObjectCollapsedBody : CompactWindowLayout.ObjectBody,
@@ -463,14 +473,19 @@ internal sealed class CompactWindowView(
 
     UiAct[] ObjectActs() => inspector.ObjectTab().Actions.ToArray();
 
+    UiAct[] MilestoneActs() => inspector.MilestoneTab().Actions.ToArray();
+
     UiAct[] ConnectionsActs(SceneObservation selected)
     {
         var coverage = ObjectOperations.EditsCoverage(selected.Identity);
         if (coverage && crossing.EditorOpen)
             return crossing.PickActs();
-        if (coverage || !IsStarter && !reads.HoldsConstructionSegments() && !inspector.HoldsBinding)
+        if (
+            coverage
+            || !IsStarter && !reads.HoldsConstructionSegments() && !SupportedEdits.HoldsBinding(selected.FamilyId)
+        )
             return Array.Empty<UiAct>();
-        return inspector.TrackPickActs();
+        return inspector.CompactConnectionsActs();
     }
 
     UiAct[] DetailsActs() => new[] { inspector.CopyIdAct() };

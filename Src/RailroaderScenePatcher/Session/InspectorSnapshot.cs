@@ -197,8 +197,8 @@ internal sealed class InspectorSnapshot(
         readonly Func<SceneObservation?, ObjectMarkingGroupPiece?> groupPiece = reads.GroupPiece;
         Deferred<string?> focus,
             recordedBell,
-            cleanupState,
-            clearBindingRefusal;
+            cleanupState;
+        Deferred<Refusal?> clearBindingRefusal;
         Deferred<double[]?> point;
         Deferred<ObjectMarkingGroupPiece?> piece;
         Deferred<bool?> modObject;
@@ -300,11 +300,11 @@ internal sealed class InspectorSnapshot(
             hasConstructionSegments.Get(this, static s =>
                 s.Has(static (current, id) => current.Session.HasConstructionSegments(id))
             );
-        internal string? ClearBindingRefusal =>
+        internal Refusal? ClearBindingRefusal =>
             clearBindingRefusal.Get(this, static s =>
                 s.Selected == null || s.attachment == null
-                    ? EditReasons.NoBindingToClear
-                    : s.attachment.Session.ClearBindingRefusal(s.Selected.Identity)?.ShortText
+                    ? new Refusal(RefusalCode.NoBindingToClear)
+                    : s.attachment.Session.ClearBindingRefusal(s.Selected.Identity)
             );
         internal bool CleanupNeedsReload =>
             cleanupNeedsReload.Get(this, static s =>

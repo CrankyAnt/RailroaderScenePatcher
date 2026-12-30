@@ -319,7 +319,7 @@ internal sealed class MessageAreaView(
 
     static string? StoppedTerrainMessage(InspectorSnapshot.InspectedState inspected, bool hasTerrain) =>
         PendingTerrain(inspected, hasTerrain) is { Target: not null, Output.Error: { } error }
-            ? "Terrain update stopped: " + error.TrimEnd('.') + ". " + WindowGuidance.RetryOnDetails
+            ? "Terrain update stopped: " + error.TrimEnd('.') + ". " + WindowGuidance.ClickRetry
             : null;
 
     UiAct RetryTerrainAct(InspectorSnapshot.SaveState save, InspectorSnapshot.InspectedState inspected, bool hasTerrain)

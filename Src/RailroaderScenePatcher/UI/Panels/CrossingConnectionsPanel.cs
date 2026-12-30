@@ -40,8 +40,7 @@ internal sealed class CrossingConnectionsPanel(
         Action<InspectorTab> ShowTab,
         Func<string?> ChoiceBlock,
         Func<string?> PickBlock,
-        Action<UIPanelBuilder> DrawBell,
-        Action<UIPanelBuilder, SceneObservation> DrawMilestoneLink
+        Action<UIPanelBuilder> DrawBell
     ) inspector,
     WorldInteraction worldInteraction,
     (Action<TrackPickPurpose, Action<PickedTrack>> BeginPick, Action CancelSelection) world,
@@ -332,7 +331,6 @@ internal sealed class CrossingConnectionsPanel(
         ScenePatcherUi.Section(builder, "Change this crossing");
         DrawLaunchers(builder, crossing, current, reason);
         inspector.DrawBell(builder);
-        inspector.DrawMilestoneLink(builder, crossing);
 
         var bindings = crossing.MarkerBindings.Concat(crossing.OtherBindings);
         var references = crossing.ConnectionReferences.Where(r => r.Circuit == null);

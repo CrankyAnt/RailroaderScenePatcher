@@ -750,9 +750,24 @@ internal static class NamedTargets
             MethodShape.Instance("System.Void", "[Railroader]UI.Builder.UIPanelBuilder")
         ),
         NamedTarget.Mod(
+            "RailroaderScenePatcher.UI.Window.ConnectionsTabView",
+            "Draw",
+            MethodShape.Instance(
+                "System.Void",
+                "[Railroader]UI.Builder.UIPanelBuilder",
+                $"{ModType}Session.InspectorSnapshot",
+                $"System.Collections.Generic.IReadOnlyList`1<{CoreType}Editing.SupportedEdits+Edit>",
+                "System.String"
+            )
+        ),
+        NamedTarget.Mod(
             "RailroaderScenePatcher.UI.Window.InspectorLayout",
-            "DrawConnections",
-            MethodShape.Instance("System.Void", "[Railroader]UI.Builder.UIPanelBuilder")
+            "DrawMilestone",
+            MethodShape.Instance(
+                "System.Void",
+                "[Railroader]UI.Builder.UIPanelBuilder",
+                $"System.Collections.Generic.IReadOnlyList`1<{CoreType}Editing.SupportedEdits+Edit>"
+            )
         ),
         NamedTarget.Mod(
             "RailroaderScenePatcher.UI.Window.InspectorLayout",

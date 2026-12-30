@@ -127,7 +127,72 @@ internal static class SupportedEdits
         CrossingObjectActivity = "Disabling it would take its crossing pads off the track",
         MarkerActivity = "Disabling it would take its track markers off the track",
         CrossingObjectEnable = "Enabling it would put its crossing pads on the track",
-        MarkerEnable = "Enabling it would put its track markers on the track";
+        MarkerEnable = "Enabling it would put its track markers on the track",
+        NoConnections = "This object has no track or crossing settings";
+
+    internal static bool IsConnectionEdit(EditKind kind) =>
+        kind
+            is EditKind.Binding
+                or EditKind.PadLength
+                or EditKind.MarkerId
+                or EditKind.Segments
+                or EditKind.TrackLocation
+                or EditKind.Wreck
+                or EditKind.Coverage
+                or EditKind.BellSound;
+
+    internal static string? ConnectionsUnavailable(SceneObservation? entry, IReadOnlyList<Edit> edits)
+    {
+        if (entry == null)
+            return null;
+        Edit? refusal = null;
+        foreach (var edit in edits)
+        {
+            if (!IsConnectionEdit(edit.Kind))
+                continue;
+            if (!edit.Never)
+                return null;
+            refusal ??= edit;
+        }
+        return EditReasons.Sentence(
+            refusal?.Reason
+                ?? (
+                    entry.FamilyId == FamilyId.TrackSpan
+                        ? entry.LabeledInspectionOnly ?? ObjectOperations.EditReason(entry)
+                        : NoConnections
+                )
+        );
+    }
+
+    internal static string? MilestoneUnavailable(SceneObservation? entry, IReadOnlyList<Edit> edits)
+    {
+        if (entry == null)
+            return null;
+        var link = Find(edits, EditKind.MilestoneLink);
+        if (link is { Never: false })
+            return null;
+        return EditReasons.Sentence(link?.Reason ?? ObjectOperations.EditReason(entry));
+    }
+
+    internal static string? TabUnavailable(InspectorTab tab, SceneObservation? entry, IReadOnlyList<Edit> edits) =>
+        tab switch
+        {
+            InspectorTab.Connections => ConnectionsUnavailable(entry, edits),
+            InspectorTab.Milestone => MilestoneUnavailable(entry, edits),
+            _ => null,
+        };
+
+    internal static InspectorTab AvailableTab(
+        InspectorTab active,
+        SceneObservation? entry,
+        IReadOnlyList<Edit> edits
+    ) => TabUnavailable(active, entry, edits) == null ? active : InspectorTab.Object;
+
+    internal static bool CanEverDetach(string? structure) =>
+        structure is TrackMarkerScene.Structure or MilepostScene.Structure;
+
+    internal static bool CanEverClearBinding(Refusal? clearBindingRefusal) =>
+        clearBindingRefusal?.Code is not (RefusalCode.AddedPadBinding or RefusalCode.AddedMarkerBinding);
 
     internal static bool EditsBinding(string? structure) =>
         FamilyDescriptors.ByStructure(structure)?.HoldsBinding == true;
@@ -164,7 +229,7 @@ internal static class SupportedEdits
             : ObjectRefusal(entry, live);
     }
 
-    static Refusal? ObjectRefusal(SceneObservation entry, Live? live) =>
+    static Refusal? LastingObjectRefusal(SceneObservation entry, Live? live) =>
         !ObjectOperations.EditableStructure(entry.Identity.Structure)
             ? entry.Refusal
                 ?? (
@@ -172,7 +237,10 @@ internal static class SupportedEdits
                         ? new Refusal(RefusalCode.State)
                         : new Refusal(RefusalCode.Structure, entry.Operations)
                 )
-            : live?.SharedTarget ?? (live?.Present == false ? new Refusal(RefusalCode.Scene) : null);
+            : live?.SharedTarget;
+
+    static Refusal? ObjectRefusal(SceneObservation entry, Live? live) =>
+        LastingObjectRefusal(entry, live) ?? (live?.Present == false ? new Refusal(RefusalCode.Scene) : null);
 
     internal static IReadOnlyList<Edit> Of(SceneObservation? entry, Live? live = null)
     {
@@ -184,6 +252,7 @@ internal static class SupportedEdits
         var coverage = ObjectOperations.EditsCoverage(entry.Identity);
         var whole = coverage || structure == CrossingObjectScene.Structure;
         var controller = structure == ConstructionSceneryScene.Structure;
+        var lastingOwn = LastingObjectRefusal(entry, live);
         var own = ObjectRefusal(entry, live);
         var move = PlacementRefusal(entry, live);
         var edits = new List<Edit>
@@ -212,37 +281,42 @@ internal static class SupportedEdits
         );
         if (starter)
         {
-            edits.Add(new Edit(EditKind.TrackLocation, null));
-            edits.Add(new Edit(EditKind.MarkerId, live?.MarkerIdReason));
-            edits.Add(new Edit(EditKind.Wreck, StarterPlacements.WreckRefusal(live?.Starters, entry.SetupReaders)));
+            edits.Add(new Edit(EditKind.TrackLocation, lastingOwn));
+            edits.Add(new Edit(EditKind.MarkerId, lastingOwn ?? live?.MarkerIdReason));
+            edits.Add(
+                new Edit(
+                    EditKind.Wreck,
+                    lastingOwn ?? StarterPlacements.WreckRefusal(live?.Starters, entry.SetupReaders)
+                )
+            );
             return InScene(WithDuplicate(edits, entry, live), live);
         }
         if (HoldsSegments(entry, live))
         {
-            edits.Add(new Edit(EditKind.Segments, null));
+            edits.Add(new Edit(EditKind.Segments, lastingOwn));
             return InScene(WithDuplicate(edits, entry, live), live);
         }
         if (coverage)
         {
-            edits.Add(new Edit(EditKind.Coverage, null));
-            edits.Add(new Edit(EditKind.BellSound, live?.BellSoundReason));
+            edits.Add(new Edit(EditKind.Coverage, lastingOwn));
+            edits.Add(new Edit(EditKind.BellSound, lastingOwn ?? live?.BellSoundReason));
         }
         if (HoldsBinding(entry.FamilyId))
             edits.Add(
                 new Edit(
                     EditKind.Binding,
-                    editable && EditsBinding(structure)
-                        ? null
+                    EditsBinding(structure)
+                        ? lastingOwn
                         : own ?? entry.Refusal ?? new Refusal(RefusalCode.Structure, entry.Operations)
                 )
             );
         if (structure == CrossingPadScene.Structure)
-            edits.Add(new Edit(EditKind.PadLength, own));
+            edits.Add(new Edit(EditKind.PadLength, lastingOwn));
         if (EditsBinding(structure))
             edits.Add(
                 new Edit(
                     EditKind.MarkerId,
-                    own
+                    lastingOwn
                         ?? (
                             ObjectOperations.TakesMarkerId(entry.Identity)
                                 ? live?.MarkerIdReason

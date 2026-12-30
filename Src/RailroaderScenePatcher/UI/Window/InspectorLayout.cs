@@ -43,11 +43,6 @@ internal sealed class InspectorLayout(
 {
     internal const string ChangesStateTip = "Whether this mod added the object or changed an existing object.";
     internal const string RemoveModification = "Remove modification";
-    const string ClearBinding = "Clear binding",
-        ClearLocation = "Clear location";
-    const string BellSound = "Bell sound",
-        BellSoundTip = "Choose the crossing's bell sound. Choose None to silence the bell.";
-    static readonly FeedbackPlace BellSoundPlace = new(BellSound);
     const float RefreshWidth = 75,
         LampSpacing = 4,
         LampGap = 3,
@@ -55,13 +50,17 @@ internal sealed class InspectorLayout(
         SaveWord = 72;
     const float LeftBandWidth =
         RefreshWidth + 2 * (ScenePatcherUi.LampDot + LampGap) + InventoryWord + SaveWord + 3 * LampSpacing;
-    static readonly ValueColumn[] LengthColumn = EnteredEditValues.Columns("Length"),
-        IdsColumn = EnteredEditValues.Columns("IDs");
 
     readonly UIState<string> inspectorTab = new UIState<string>(ScenePatcherUi.TabId(InspectorTab.Object));
     readonly MessageAreaView messageArea = new MessageAreaView(ui, act, feedback, filePanel, padBinding);
-    TMP_Text? segmentLengthText;
-    TMP_Text? padEndNote;
+    readonly ConnectionsTabView connectionsTab = new ConnectionsTabView(
+        ui,
+        act,
+        entered,
+        crossingPanel,
+        markerIdPanel,
+        padBinding
+    );
     ObjectMode objectMode;
     bool dependenciesLong,
         runtimeLong,
@@ -169,7 +168,18 @@ internal sealed class InspectorLayout(
 
     internal InspectorTab ActiveTab => ScenePatcherUi.TabOf(inspectorTab.Value);
 
+    internal ConnectionsTabView Connections => connectionsTab;
+
     internal void ShowTab(InspectorTab tab) => inspectorTab.Value = ScenePatcherUi.TabId(tab);
+
+    internal void EnsureAvailableTab(IReadOnlyList<SupportedEdits.Edit>? edits = null)
+    {
+        if (edits == null)
+            Fresh();
+        var resolved = SupportedEdits.AvailableTab(ActiveTab, Inspected.Selected, edits ?? InspectedEdits());
+        if (resolved != ActiveTab)
+            ShowTab(resolved);
+    }
 
     bool IsStarter => Inspected.Selected?.Identity.Structure == StarterPlacementScene.Structure;
     bool IsPad => Inspected.Selected?.Identity.Structure == CrossingPadScene.Structure;
@@ -178,6 +188,7 @@ internal sealed class InspectorLayout(
         tab switch
         {
             InspectorTab.Connections => crossingPanel.EditorOpen ? HelpRegion.CircuitEditor : HelpRegion.Connections,
+            InspectorTab.Milestone => HelpRegion.Milestone,
             InspectorTab.Details => HelpRegion.Details,
             _ => HelpRegion.Object,
         };
@@ -577,7 +588,9 @@ internal sealed class InspectorLayout(
             filePanel.Draw(builder);
         else
         {
-            var specs = BuildTabs();
+            var edits = InspectedEdits();
+            EnsureAvailableTab(edits);
+            var specs = BuildTabs(edits);
             builder.AddTabbedPanels(inspectorTab, tabs =>
             {
                 foreach (var spec in specs)
@@ -772,36 +785,51 @@ internal sealed class InspectorLayout(
         );
     }
 
-    TabSpec[] BuildTabs() => new[] { ObjectTab(), ConnectionsTab(), DetailsTab() };
+    TabSpec[] BuildTabs(IReadOnlyList<SupportedEdits.Edit> edits) =>
+        new[] { ObjectTab(edits), ConnectionsTab(edits), MilestoneTab(edits), DetailsTab() };
 
-    internal TabSpec ObjectTab() =>
-        new(
-            InspectorTab.Object,
-            "Object",
-            Inspected.Selected == null ? null : DrawObject,
-            TabActs(InspectorTab.Object)
-        );
+    internal TabSpec ObjectTab() => ObjectTab(InspectedEdits());
 
-    TabSpec ConnectionsTab()
+    TabSpec ObjectTab(IReadOnlyList<SupportedEdits.Edit> edits) =>
+        new(InspectorTab.Object, "Object", Inspected.Selected == null ? null : DrawObject, ObjectActs(edits));
+
+    internal TabSpec ConnectionsTab() => ConnectionsTab(InspectedEdits());
+
+    TabSpec ConnectionsTab(IReadOnlyList<SupportedEdits.Edit> edits)
     {
-        var crossing = ObjectOperations.EditsCoverage(Inspected.Selected?.Identity);
+        var unavailable = SupportedEdits.TabUnavailable(InspectorTab.Connections, Inspected.Selected, edits);
+        var crossing = unavailable == null && ObjectOperations.EditsCoverage(Inspected.Selected?.Identity);
         return new TabSpec(
             InspectorTab.Connections,
             "Connections",
-            Inspected.Selected == null ? null : DrawConnections,
-            TabActs(InspectorTab.Connections),
+            Inspected.Selected == null || unavailable != null
+                ? null
+                : builder => connectionsTab.Draw(builder, View, edits, ChoiceBlock),
+            unavailable != null ? Array.Empty<UiAct>() : connectionsTab.Actions(View, edits, ChoiceBlock),
+            unavailable: unavailable,
             fitFullLabels: crossing && crossingPanel.EditorOpen,
             blockBackground: crossing
         );
     }
 
-    TabSpec DetailsTab() =>
-        new(
-            InspectorTab.Details,
-            "Details",
-            Inspected.Selected == null ? null : DrawDetails,
-            TabActs(InspectorTab.Details)
+    internal TabSpec MilestoneTab() => MilestoneTab(InspectedEdits());
+
+    TabSpec MilestoneTab(IReadOnlyList<SupportedEdits.Edit> edits)
+    {
+        var unavailable = SupportedEdits.TabUnavailable(InspectorTab.Milestone, Inspected.Selected, edits);
+        return new TabSpec(
+            InspectorTab.Milestone,
+            "Milestone",
+            Inspected.Selected == null || unavailable != null ? null : builder => DrawMilestone(builder, edits),
+            unavailable != null ? Array.Empty<UiAct>() : MilestoneActs(edits),
+            unavailable: unavailable
         );
+    }
+
+    internal TabSpec DetailsTab() =>
+        new(InspectorTab.Details, "Details", Inspected.Selected == null ? null : DrawDetails, Array.Empty<UiAct>());
+
+    internal UiAct[] CompactConnectionsActs() => connectionsTab.CompactActs(View, InspectedEdits(), ChoiceBlock);
 
     string? HoldWarning => LiveSceneReads.HoldWarning(Inspected.Selected);
 
@@ -1332,7 +1360,7 @@ internal sealed class InspectorLayout(
             );
         }
         if (selected.FamilyId == FamilyId.StarterPlacement)
-            DrawUsedBy(builder, selected);
+            ConnectionsTabView.DrawUsedBy(builder, selected);
         builder.AddHRule();
         ScenePatcherUi.HRow(
             builder,
@@ -1541,297 +1569,27 @@ internal sealed class InspectorLayout(
         return Unavailable(edit);
     }
 
-    internal void DrawCrossingBell(UIPanelBuilder builder)
-    {
-        ScenePatcherUi.Section(builder, BellSound);
-        if (Inspected.Selected?.Identity is not { } identity)
-            return;
-        var block = Save.EditBlock;
-        string? current = null;
-        IReadOnlyList<CrossingBellOption> options = Array.Empty<CrossingBellOption>();
-        if (Save.Attached)
-        {
-            (current, var problem) = Inspected.Bell;
-            block = block ?? EditReasons.Short(problem);
-            if (current != null)
-            {
-                try
-                {
-                    options = Inspected.BellOptions;
-                }
-                catch (Exception e)
-                {
-                    block = block
-                        ?? EditReasons.Message(Refusal.CodeOf(e), PatcherLog.Reason(e, useBaseException: true));
-                }
-            }
-        }
-        if (options.Count == 0)
-            block = block ?? EditReasons.GameBuild;
-        var names = options.ToLookup(option => option.Name, StringComparer.OrdinalIgnoreCase);
-        var labels = options.Select(option => BellOptionLabel(option, names[option.Name].Count() > 1)).ToList();
-        var currentIndex = options.ToList().FindIndex(option => option.Identifier == current);
-        var recorded = current == CrossingBellChoice.Default ? Inspected.RecordedBell : null;
-        if (recorded != null && recorded != current)
-        {
-            currentIndex = labels.Count;
-            labels.Add("Default (saved sound unavailable)");
-        }
-        else if (currentIndex < 0)
-        {
-            currentIndex = labels.Count;
-            labels.Add(
-                current == CrossingBellChoice.None ? "None"
-                : current == CrossingBellChoice.Default ? "Default"
-                : current ?? "Unavailable"
-            );
-        }
-        ui.Dropdown(builder, labels, currentIndex, BellSound, BellSoundTip, block, index =>
-        {
-            if (index < options.Count)
-                act.Edit(
-                    BellSoundPlace,
-                    SupportedEdits.NameOf(EditKind.BellSound),
-                    SessionEdits.SetCrossingBell(identity, options[index].Identifier)
-                );
-        });
-    }
+    internal void DrawCrossingBell(UIPanelBuilder builder) =>
+        connectionsTab.DrawCrossingBell(builder, View, InspectedEdits());
 
-    static string BellOptionLabel(CrossingBellOption option, bool sharedName) =>
-        sharedName && option.Identifier != CrossingBellChoice.None && option.Identifier != CrossingBellChoice.Default
-            ? option.Name + " (" + option.Identifier + ")"
-            : option.Name;
-
-    string NoBinding() => Unavailable(EditKind.Binding) ?? ObjectOperations.NoTrackBinding;
-
-    internal bool HoldsBinding => Inspected.Selected is { } selected && SupportedEdits.HoldsBinding(selected.FamilyId);
     internal string? CoveragePickBlock =>
         ChoiceBlock ?? Save.EditBlock ?? (World.SelectionAvailable ? null : "World selection is unavailable.");
 
-    void DrawConnections(UIPanelBuilder builder)
+    void DrawMilestone(UIPanelBuilder builder, IReadOnlyList<SupportedEdits.Edit> edits)
     {
         if (Inspected.Selected is not { } selected)
             return;
-        if (IsStarter)
-        {
-            DrawStarterLocation(builder, selected);
-            return;
-        }
-        if (Inspected.HoldsConstructionSegments)
-        {
-            DrawConstructionSegments(builder, selected);
-            return;
-        }
-        if (ObjectOperations.EditsCoverage(selected.Identity))
-        {
-            crossingPanel.Draw(builder, selected);
-            return;
-        }
-        var pad = selected.Identity.Structure == CrossingPadScene.Structure;
-        var marker =
-            pad
-            || selected.Identity.Structure == TrackMarkerScene.Structure
-            || selected.Identity.Structure == MilepostScene.Structure;
-        var block = marker ? Save.EditBlock : NoBinding();
-        if (HoldsBinding)
-        {
-            var hasProposal = ui.DrawBindingProposal(
-                builder,
-                location => PlaceOnTrack(selected, location),
-                block,
-                divider: false
-            );
-            ScenePatcherUi.Section(builder, "Pick a track", divider: hasProposal);
-            TrackPickRow(builder);
-            ScenePatcherUi.Section(builder, pad ? "Crossing pad binding" : "Track binding");
-            var locationTip = pad
-                ? "Changing this track location rebuilds the visible pad there. The scene object's position stays the same. Enter a or b in End, and the distance from that end in meters. The patcher saves the distance from End A. You can also drag the gizmo to move the pad along the segment."
-                : "The track location stored on the marker. Enter a or b in End. Changing the binding leaves the object in place.";
-            ui.ValueRow(
-                builder,
-                "Track location",
-                "m",
-                EnteredEditValues.TrackLocationColumns,
-                entered.Binding,
-                0,
-                block,
-                locationTip,
-                column => column == 2,
-                pad ? SegmentLengthLabel : null
-            );
-            if (pad)
-                padEndNote = ScenePatcherUi
-                    .Line(builder, PadEndNoteMarkup(), null, null)
-                    .GetComponentInChildren<TMP_Text>(true);
-            if (pad && padBinding.Shown)
-                ScenePatcherUi.WrappedLine(
-                    builder,
-                    "<style=Footnote>" + ScenePatcherUi.Literal(PadBindingWindow.PadGizmoState(false)) + "</style>"
-                );
-            ui.CurrentMarkerBinding(builder, pad ? "Track binding" : null);
-        }
-        if (pad)
-            DrawPadLength(builder);
-        if (marker)
-            markerIdPanel.Draw(builder, selected);
-        DrawMilestoneLink(builder, selected);
-        ui.ObservedBindings(
-            builder,
-            selected.ConnectionReferences,
-            selected.OtherBindings,
-            showNoneIfEmpty: true,
-            beforeReferences: !HoldsBinding && selected.MarkerId != null
-                ? (Action)(() => ui.CurrentMarkerBinding(builder, "Track binding"))
-                : null,
-            interactive: selected.Interactive
-        );
+        var block = SupportedEdits.Find(edits, EditKind.MilestoneLink)?.Reason ?? ChoiceBlock ?? Save.EditBlock;
+        shownLink = milestoneLinkPanel.Draw(builder, selected, block, CoveragePickBlock);
     }
 
-    internal void DrawMilestoneLink(UIPanelBuilder builder, SceneObservation selected)
-    {
-        if (Unavailable(EditKind.MilestoneLink) == null)
-            shownLink = milestoneLinkPanel.Draw(builder, selected, ChoiceBlock ?? Save.EditBlock, CoveragePickBlock);
-    }
-
-    void DrawPadLength(UIPanelBuilder builder)
-    {
-        if (Inspected.Selected?.Identity is not { } identity)
-            return;
-        var block = Save.EditBlock ?? Unavailable(EditKind.PadLength);
-        var canClear = false;
-        if (block == null)
-            canClear = Inspected.HasPadLength;
-        ui.ValueRow(
-            builder,
-            EnteredEdits.PadLengthPlace.Name,
-            "m",
-            LengthColumn,
-            entered.PadLength,
-            0,
-            block,
-            "The total length of the pad along the track. Changing it rebuilds the pad at its track location.",
-            _ => true,
-            fieldWidth: 88,
-            valueActions: new[]
-            {
-                ScenePatcherUi.Slot(
-                    "Clear length",
-                    "Restore the pad's length without this mod's setting.",
-                    block ?? (canClear ? null : "This mod doesn't set a length for this pad."),
-                    () =>
-                        act.Edit(
-                            EnteredEdits.PadLengthPlace,
-                            "Clear pad length",
-                            SessionEdits.SetPadLength(identity, null),
-                            submitted: entered.PadLength
-                        )
-                ),
-            }
-        );
-    }
-
-    internal UiAct[] TrackPickActs()
+    UiAct[] MilestoneActs(IReadOnlyList<SupportedEdits.Edit> edits)
     {
         if (Inspected.Selected is not { } selected)
             return Array.Empty<UiAct>();
-        var identity = selected.Identity;
-        var starter = IsStarter;
-        var segments = Inspected.HoldsConstructionSegments;
-        if (!starter && !segments && !HoldsBinding)
-            return Array.Empty<UiAct>();
-        var (tip, title) =
-            starter
-                ? (
-                    "Click the track where the front of the car cut starts to set its track location. The patcher checks the whole cut first. The marker object stays in place.",
-                    "Place on a segment"
-                )
-            : segments
-                ? (
-                    "Select a track segment in the world to add it. This removes segments in the list that no longer exist and tries any refused text in the field again with the new segment. The bridge stays in place.",
-                    "Add construction segment"
-                )
-            : (
-                "Click a track in the world to bind the object to that point. A crossing pad moves there. A track marker or milepost stays in place.",
-                "Bind to track"
-            );
-        var reason =
-            !starter && !segments && !SupportedEdits.EditsBinding(identity.Structure) ? NoBinding()
-            : !World.SelectionAvailable ? "World selection is unavailable."
-            : ChoiceBlock ?? Save.EditBlock;
-        return new[]
-        {
-            ScenePatcherUi.Slot(
-                "Track",
-                tip,
-                reason,
-                () =>
-                {
-                    if (segments)
-                        act.BeginPick(SelectionKind.TrackSegment, TrackPickPurpose.ConstructionSegment, picked =>
-                            AddSegment(identity, picked)
-                        );
-                    else
-                        act.BeginPick(SelectionKind.TrackSegment, TrackPickPurpose.TrackLocation, picked =>
-                        {
-                            if (act.LocationOf(picked) is not { } location)
-                                return;
-                            PlaceOnTrack(selected, location);
-                        });
-                },
-                title
-            ),
-        };
+        var block = SupportedEdits.Find(edits, EditKind.MilestoneLink)?.Reason ?? ChoiceBlock ?? Save.EditBlock;
+        return milestoneLinkPanel.TabActions(selected, block);
     }
-
-    void AddSegment(TargetIdentity identity, PickedTrack picked) =>
-        SetSegments(
-            identity,
-            ConstructionSegmentEditing.SegmentIds(
-                ConstructionSegmentEditing.AddSegment(
-                    entered.Segments[0],
-                    picked.Identity.Identifier,
-                    act.Selected()?.MissingConstructionSegments
-                )
-            )
-        );
-
-    void TrackPickRow(UIPanelBuilder builder) => ui.ActionRow(builder, TrackPickActs(), null);
-
-    void DrawConstructionSegments(UIPanelBuilder builder, SceneObservation selected)
-    {
-        var block = Save.EditBlock;
-        ScenePatcherUi.Section(builder, "Pick a track");
-        TrackPickRow(builder);
-        ScenePatcherUi.Section(builder, "Construction segments");
-        ScenePatcherUi.PlainLabel(builder, ConstructionSegmentEditing.ConstructionSegmentsEffect);
-        ui.ValueRow(
-            builder,
-            "Segments",
-            null,
-            IdsColumn,
-            entered.Segments,
-            0,
-            block,
-            "Enter segment IDs separated by commas. An empty field restores the old list; click Clear segments to remove this mod's list. The bridge stays in place.",
-            column => false
-        );
-        DrawMilestoneLink(builder, selected);
-        ui.ObservedBindings(
-            builder,
-            selected.ConnectionReferences,
-            selected.MarkerBindings.Concat(selected.OtherBindings),
-            showNoneIfEmpty: true,
-            interactive: selected.Interactive
-        );
-    }
-
-    void SetSegments(TargetIdentity identity, IReadOnlyList<string> ids) =>
-        act.Edit(
-            PatcherBehaviour.SegmentsPlace,
-            "Construction segments",
-            SessionEdits.SetConstructionSegments(identity, ids),
-            submitted: entered.Segments
-        );
 
     void EditTarget(
         TargetIdentity? identity,
@@ -1845,62 +1603,6 @@ internal sealed class InspectorLayout(
     {
         if (identity != null)
             act.Edit(place, action, change(identity), guarded, submitted, effect: effect);
-    }
-
-    void DrawStarterLocation(UIPanelBuilder builder, SceneObservation selected)
-    {
-        var block = Save.EditBlock;
-        var hasProposal = ui.DrawBindingProposal(
-            builder,
-            location => PlaceOnTrack(selected, location),
-            block,
-            divider: false
-        );
-        ScenePatcherUi.Section(builder, "Place on the track", divider: hasProposal);
-        TrackPickRow(builder);
-        ScenePatcherUi.Section(builder, "Track location");
-        ui.ValueRow(
-            builder,
-            "Track location",
-            "m",
-            EnteredEditValues.TrackLocationColumns,
-            entered.Binding,
-            0,
-            block,
-            "The front of the car cut starts at this location and extends toward the end you enter (a or b). When it applies, the patcher checks the setup's cuts with the game's placement rule and refuses a cut that doesn't fit.",
-            column => column == 2
-        );
-        ui.CurrentMarkerBinding(builder, "Current track location");
-        foreach (var reference in selected.ConnectionReferences)
-            ui.ReferenceField(builder, reference);
-        markerIdPanel.Draw(builder, selected);
-        ScenePatcherUi.Section(builder, "Starting cars");
-        var wreckBlock = Unavailable(EditKind.Wreck) ?? block;
-        var identity = selected.Identity;
-        ScenePatcherUi.Toggle(
-            builder,
-            "Start derailed",
-            "Start this car cut derailed. To remove the mod's value, choose the setting the car cut has without this mod.",
-            wreckBlock,
-            () => act.Wreck() == true,
-            value =>
-                act.Edit(
-                    PatcherBehaviour.WreckPlace,
-                    StarterPlacements.WreckAction(value),
-                    SessionEdits.SetStarterWreck(identity, value)
-                )
-        );
-        DrawMilestoneLink(builder, selected);
-        DrawUsedBy(builder, selected);
-    }
-
-    static void DrawUsedBy(UIPanelBuilder builder, SceneObservation selected)
-    {
-        ScenePatcherUi.Section(builder, "Used by");
-        if (selected.SetupReaders.Count == 0)
-            ScenePatcherUi.Line(builder, "No active setup", null, null);
-        foreach (var reader in selected.SetupReaders)
-            ScenePatcherUi.PlainLabel(builder, reader.Description);
     }
 
     internal IReadOnlyList<string> ChangeLines(SceneObservation? selected) => Inspected.ChangeLines(selected);
@@ -1977,36 +1679,6 @@ internal sealed class InspectorLayout(
         if (values == null)
             return;
         values.CopyTo(entered.Placement, 0);
-    }
-
-    void SegmentLengthLabel(UIPanelBuilder row)
-    {
-        var label = row.AddLabel(SegmentLengthMarkup(), text =>
-            text.verticalAlignment = VerticalAlignmentOptions.Bottom
-        );
-        label.Tooltip("Segment length", PadBindingWindow.SegmentLengthTip);
-        segmentLengthText = label.GetComponentInChildren<TMP_Text>(true);
-        ui.AddTyped(ShowSegmentLength);
-    }
-
-    string SegmentLengthMarkup() =>
-        "<style=FieldLabel>" + ScenePatcherUi.Literal(padBinding.SegmentLengthNow() ?? "") + "</style>";
-
-    string PadEndNoteMarkup() => "<style=Footnote>" + ScenePatcherUi.Literal(padBinding.PadEndNoteNow()) + "</style>";
-
-    internal void ShowSegmentLength()
-    {
-        if (padEndNote != null)
-        {
-            var note = PadEndNoteMarkup();
-            if (padEndNote.text != note)
-                padEndNote.text = note;
-        }
-        if (segmentLengthText == null)
-            return;
-        var text = SegmentLengthMarkup();
-        if (segmentLengthText.text != text)
-            segmentLengthText.text = text;
     }
 
     void DrawFooter(UIPanelBuilder builder)
@@ -2132,154 +1804,31 @@ internal sealed class InspectorLayout(
             )
         );
 
-    internal UiAct[] TabActs(InspectorTab id)
+    UiAct[] ObjectActs(IReadOnlyList<SupportedEdits.Edit> edits)
     {
         var selected = Inspected.Selected;
-        var block = selected == null ? "Inspect an object first." : Save.EditBlock;
-        var identity = selected?.Identity;
-        switch (id)
+        if (selected == null || SupportedEdits.Find(edits, EditKind.Activity) is not { Never: false } activity)
+            return Array.Empty<UiAct>();
+        var identity = selected.Identity;
+        var enabled = LiveSceneReads.OwnActivity(selected);
+        return new[]
         {
-            case InspectorTab.Connections:
-            {
-                if (selected is { } crossing && ObjectOperations.EditsCoverage(crossing.Identity))
-                    return crossingPanel.EditorActs(ChoiceBlock ?? block, crossing);
-                if (!IsStarter && !Inspected.HoldsConstructionSegments && !HoldsBinding)
-                    return Array.Empty<UiAct>();
-                var row = TrackLocationActs(block);
-                return new[] { row.Detach, row.Clear };
-            }
-            case InspectorTab.Details:
-                return Array.Empty<UiAct>();
-            default:
-            {
-                if (SupportedEdits.Find(InspectedEdits(), EditKind.Activity) is not { Never: false } activity)
-                    return Array.Empty<UiAct>();
-                var enabled = LiveSceneReads.OwnActivity(selected);
-                return new[]
+            ScenePatcherUi.Slot(
+                enabled ? "Disable" : "Enable",
+                enabled
+                    ? "Disable this object."
+                    : "Enable this object, or remove this mod's disable setting so the map and game decide again. The game can still keep it switched off.",
+                activity.Reason ?? Save.EditBlock,
+                () =>
                 {
-                    ScenePatcherUi.Slot(
-                        enabled ? "Disable" : "Enable",
-                        enabled
-                            ? "Disable this object."
-                            : "Enable this object, or remove this mod's disable setting so the map and game decide again. The game can still keep it switched off.",
-                        activity.Reason ?? Save.EditBlock,
-                        () =>
-                        {
-                            var enable = !enabled;
-                            EditTarget(
-                                identity,
-                                PatcherBehaviour.ActivityPlace,
-                                enable ? "Enable" : "Disable",
-                                target => SessionEdits.Edit(target, null, enable)
-                            );
-                        },
-                        other: enabled ? "Enable" : "Disable"
-                    ),
-                };
-            }
-        }
-    }
-
-    internal TrackLocationRow TrackLocationActs(string? block)
-    {
-        var identity = Inspected.Selected?.Identity;
-        var structure = identity?.Structure;
-        if (structure == StarterPlacementScene.Structure)
-        {
-            return new TrackLocationRow(
-                ScenePatcherUi.Slot(
-                    "Detach",
-                    "Detach the marker from its track.",
-                    block ?? StarterPlacements.NoDetach,
-                    () => { },
-                    "Detach track location"
-                ),
-                ScenePatcherUi.Slot(
-                    ClearLocation,
-                    "Clear this mod's track location and restore the one the marker would use without this setting.",
-                    block ?? EditReasons.ClearLocationReason(Inspected.HasStarterTrack),
-                    () =>
-                        EditTarget(
-                            identity,
-                            PatcherBehaviour.BindingPlace,
-                            "Clearing the track location's mod value",
-                            SessionEdits.ClearStarterTrack,
-                            submitted: entered.Binding
-                        )
-                )
-            );
-        }
-        if (Inspected.HoldsConstructionSegments)
-        {
-            return new TrackLocationRow(
-                ScenePatcherUi.Slot(
-                    "Detach",
-                    "Detach the construction from its segments.",
-                    block ?? ConstructionSegmentEditing.SegmentDetachReason,
-                    () => { },
-                    "Detach construction segments"
-                ),
-                ScenePatcherUi.Slot(
-                    ConstructionSegmentEditing.ClearSegments,
-                    "Clear this mod's construction segments and restore the ones the bridge would use without this setting.",
-                    block ?? ConstructionSegmentEditing.ClearSegmentsReason(Inspected.HasConstructionSegments),
-                    () =>
-                        EditTarget(
-                            identity,
-                            PatcherBehaviour.SegmentsPlace,
-                            "Clearing the construction segments value",
-                            target => SessionEdits.SetConstructionSegments(target, null),
-                            submitted: entered.Segments
-                        )
-                )
-            );
-        }
-        var pad = structure == CrossingPadScene.Structure;
-        var unavailable =
-            pad || structure == TrackMarkerScene.Structure || structure == MilepostScene.Structure ? block
-            : Inspected.Selected == null ? block
-            : NoBinding();
-        return new TrackLocationRow(
-            ScenePatcherUi.Slot(
-                "Detach",
-                "Detach the marker from its track.",
-                unavailable
-                    ?? (
-                        pad ? "A crossing pad can't be detached. To hide it, disable it on the Object tab."
-                        : EnteredEdits.CurrentBinding(Inspected.Selected)[0].Length == 0
-                            ? EnteredEditValues.AlreadyDetached
-                        : null
-                    ),
-                () =>
-                    EditTarget(
-                        identity,
-                        PatcherBehaviour.BindingPlace,
-                        "Track detachment",
-                        target => SessionEdits.Bind(target, MarkerBinding.Detached),
-                        submitted: entered.Binding
-                    ),
-                "Detach binding"
+                    var enable = !enabled;
+                    EditTarget(identity, PatcherBehaviour.ActivityPlace, enable ? "Enable" : "Disable", target =>
+                        SessionEdits.Edit(target, null, enable)
+                    );
+                },
+                other: enabled ? "Enable" : "Disable"
             ),
-            ScenePatcherUi.Slot(
-                ClearBinding,
-                "Clear this mod's binding and restore the one the marker would use without this setting.",
-                unavailable ?? Inspected.ClearBindingRefusal,
-                () =>
-                    EditTarget(
-                        identity,
-                        PatcherBehaviour.BindingPlace,
-                        "Clearing the binding's mod value",
-                        target => SessionEdits.Bind(target, null),
-                        submitted: entered.Binding
-                    )
-            )
-        );
-    }
-
-    void PlaceOnTrack(SceneObservation target, TrackLocation location)
-    {
-        var (action, change) = entered.AtTrackLocation(target, location);
-        act.Edit(PatcherBehaviour.BindingPlace, action, change, submitted: entered.Binding);
+        };
     }
 
     void DrawChoice(UIPanelBuilder builder)

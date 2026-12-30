@@ -54,6 +54,7 @@ internal enum InspectorTab
 {
     Object,
     Connections,
+    Milestone,
     Details,
 }
 

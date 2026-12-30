@@ -174,47 +174,37 @@ internal sealed class ReplacementMarkerIdPanel(
         DrawRow(builder, block, identity);
         if (block == null)
             ScenePatcherUi.PlainLabel(builder, ReplacementMarkerIdState.ReplacementIdInstruction);
-        var clear = ReplacementMarkerIdState.ClearMarkerIdReason(
-            IsStarter
-                ? blocks.Starter()
-                : blocks.Edit()
-                    ?? (attachment()?.Session.IsModObject(identity) == true ? ModObjects.KeepsMarkerId : null),
-            HasMarkerIdValue(identity)
-        );
-        ui.ActionRow(
-            builder,
-            new[]
-            {
-                ScenePatcherUi.Typed(
-                    ScenePatcherUi.Slot(
-                        ReplacementMarkerIdState.SetMarkerId,
-                        "Register this marker with the ID in the field. Other markers or objects keep the old ID.",
-                        null,
-                        () => Apply(identity)
-                    ),
-                    () => ReplacementMarkerIdState.MarkerIdSetReason(block, markerIdFields[0], current)
+        var modObject = !IsStarter && attachment()?.Session.IsModObject(identity) == true;
+        var acts = new List<UiAct>(2)
+        {
+            ScenePatcherUi.Typed(
+                ScenePatcherUi.Slot(
+                    ReplacementMarkerIdState.SetMarkerId,
+                    "Register this marker with the ID in the field. Other markers or objects keep the old ID.",
+                    null,
+                    () => Apply(identity)
                 ),
-            },
-            null
-        );
-        ui.ActionRow(
-            builder,
-            new[]
-            {
+                () => ReplacementMarkerIdState.MarkerIdSetReason(block, markerIdFields[0], current)
+            ),
+        };
+        if (!modObject)
+            acts.Add(
                 ScenePatcherUi.Slot(
                     ReplacementMarkerIdState.ClearMarkerId,
                     "Clear this mod's replacement ID to restore the marker's previous ID.",
-                    clear,
+                    ReplacementMarkerIdState.ClearMarkerIdReason(
+                        IsStarter ? blocks.Starter() : blocks.Edit(),
+                        HasMarkerIdValue(identity)
+                    ),
                     () =>
                         edit(
                             MarkerIdPlace,
                             ReplacementMarkerIdState.ClearMarkerId,
                             SessionEdits.SetMarkerId(identity, null)
                         )
-                ),
-            },
-            null
-        );
+                )
+            );
+        ui.ActionRow(builder, acts.ToArray(), null);
         if (reading.Underlying != null && reading.Sharers.Count != 0)
         {
             ScenePatcherUi.Field(

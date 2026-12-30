@@ -60,18 +60,6 @@ internal struct UiAct
     internal Func<string?>? Live;
 }
 
-internal struct TrackLocationRow
-{
-    internal UiAct Detach,
-        Clear;
-
-    internal TrackLocationRow(UiAct detach, UiAct clear)
-    {
-        Detach = detach;
-        Clear = clear;
-    }
-}
-
 internal sealed class ScenePatcherUi
 {
     internal static string TabId(InspectorTab tab) =>
@@ -79,6 +67,7 @@ internal sealed class ScenePatcherUi
         {
             InspectorTab.Object => "object",
             InspectorTab.Connections => "connections",
+            InspectorTab.Milestone => "milestone",
             InspectorTab.Details => "details",
             _ => throw new ArgumentOutOfRangeException(nameof(tab)),
         };
@@ -87,6 +76,7 @@ internal sealed class ScenePatcherUi
         id switch
         {
             "connections" => InspectorTab.Connections,
+            "milestone" => InspectorTab.Milestone,
             "details" => InspectorTab.Details,
             _ => InspectorTab.Object,
         };

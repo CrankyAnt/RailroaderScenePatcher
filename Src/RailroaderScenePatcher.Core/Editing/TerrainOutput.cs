@@ -70,7 +70,7 @@ public sealed class TerrainOutput : IDisposable
         + groupResult
         + (
             !retry ? ""
-            : retryHere ? " " + WindowGuidance.RetryOnDetails
+            : retryHere ? " " + WindowGuidance.ClickRetry
             : " Select the group and click Retry on its terrain message."
         );
 

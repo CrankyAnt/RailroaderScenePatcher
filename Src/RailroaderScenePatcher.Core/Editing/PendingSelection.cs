@@ -213,9 +213,7 @@ public sealed class PendingSelection
     const string NoOfferStart = "Nothing to select where you clicked. ";
 
     public static string CurrentBindingOffer(SelectionIdentity current) =>
-        NoOfferStart
-        + current
-        + " is already one of this bridge's construction segments, so nothing changed. Select another segment.";
+        current + " is already one of this bridge's construction segments, so nothing changed. Select another segment.";
 
     public int Number(SelectionCandidate candidate)
     {

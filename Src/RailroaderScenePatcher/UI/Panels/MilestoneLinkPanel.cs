@@ -159,9 +159,46 @@ internal sealed class MilestoneLinkPanel(
             : Array.Empty<string>();
     }
 
+    void Submit(TargetIdentity identity, MilestoneLink? chosen) =>
+        edit(
+            LinkPlace,
+            chosen == null ? ClearLink : SupportedEdits.NameOf(EditKind.MilestoneLink),
+            SessionEdits.SetMilestoneLink(identity, chosen),
+            completed: applied =>
+            {
+                if (applied && chosen != null)
+                    RememberMilestone(chosen);
+            }
+        );
+
+    internal UiAct[] TabActions(SceneObservation inspected, string? block)
+    {
+        if (attachment()?.Session is not { } session)
+            return Array.Empty<UiAct>();
+        var identity = inspected.Identity;
+        try
+        {
+            var link = session.MilestoneLinkOf(identity);
+            var present =
+                link == null
+                    ? (PresentLink?)null
+                    : new PresentLink(link, session.Milestones.LinkProblem(link), session.HasMilestoneLink(identity));
+            Start(
+                session.Milestones,
+                new LinkSubject(inspected.Handle, identity),
+                present?.Link,
+                FollowedSegments(identity)
+            );
+            return EditorActions(session.Milestones, present, (block, null, null), chosen => Submit(identity, chosen));
+        }
+        catch
+        {
+            return Array.Empty<UiAct>();
+        }
+    }
+
     internal ShownLink Draw(UIPanelBuilder builder, SceneObservation inspected, string? block, string? pickBlock)
     {
-        ScenePatcherUi.Section(builder, LinkPlace.Name);
         if (attachment()?.Session is not { } session)
         {
             ScenePatcherUi.PlainLabel(builder, EditReasons.EditingLine(block));
@@ -180,17 +217,8 @@ internal sealed class MilestoneLinkPanel(
                     ? null
                     : new PresentLink(link, session.Milestones.LinkProblem(link), session.HasMilestoneLink(identity)),
                 (block, null, pickBlock),
-                chosen =>
-                    edit(
-                        LinkPlace,
-                        chosen == null ? ClearLink : SupportedEdits.NameOf(EditKind.MilestoneLink),
-                        SessionEdits.SetMilestoneLink(identity, chosen),
-                        completed: applied =>
-                        {
-                            if (applied && chosen != null)
-                                RememberMilestone(chosen);
-                        }
-                    )
+                chosen => Submit(identity, chosen),
+                inlineActions: false
             );
             if (shown.Milestone is { } drawn)
                 steps.Draw(builder, drawn, shown.NamesTwo ? session.Milestones.NameOf(drawn) : null);
@@ -222,11 +250,19 @@ internal sealed class MilestoneLinkPanel(
         LinkSubject subject,
         PresentLink? present,
         (string? Edit, string? Set, string? Pick) blocks,
-        Action<MilestoneLink?> submit
+        Action<MilestoneLink?> submit,
+        bool inlineActions = true
     )
     {
         var followed = FollowedSegments(subject.Target);
         Start(milestones, subject, present?.Link, followed);
+        var from = OfferOf(milestones, appears.Milestone);
+        var until = disappears.Milestone == appears.Milestone ? from : OfferOf(milestones, disappears.Milestone);
+        var pickBlock = blocks.Edit ?? blocks.Set ?? blocks.Pick;
+        DrawSection("Appears", "appears", appears, from, lastMilestone);
+        DrawSection("Disappears", "disappears", disappears, until, appears.Milestone ?? lastMilestone);
+        if (inlineActions)
+            ui.ActionRow(builder, EditorActions(milestones, present, blocks, submit), null);
         ScenePatcherUi.PlainLabel(
             builder,
             ScenePatcherUi.Breakable(
@@ -254,53 +290,6 @@ internal sealed class MilestoneLinkPanel(
                         )
                 )
             );
-        var from = OfferOf(milestones, appears.Milestone);
-        var until = disappears.Milestone == appears.Milestone ? from : OfferOf(milestones, disappears.Milestone);
-        var pickBlock = blocks.Edit ?? blocks.Set ?? blocks.Pick;
-        DrawSection("Appears", "appears", appears, from, lastMilestone);
-        DrawSection("Disappears", "disappears", disappears, until, appears.Milestone ?? lastMilestone);
-        var (start, end) = (MomentOf(appears, from), MomentOf(disappears, until));
-        var unfinished = Unfinished(appears, from, start)
-            ?? Unfinished(disappears, until, end)
-            ?? (start == null && end == null ? "Select a milestone." : null);
-        var chosen =
-            unfinished != null
-                ? null
-                : new MilestoneLink(
-                    start,
-                    end,
-                    present?.Link is { } before && MilestoneMoment.Same(start, before.Appears)
-                        ? milestones.ReplacedBy(before)
-                        : null
-                );
-        ui.ActionRow(
-            builder,
-            new[]
-            {
-                ScenePatcherUi.Slot(
-                    SetLink,
-                    "Set when the object appears or disappears. The object stays in place.",
-                    blocks.Edit
-                        ?? blocks.Set
-                        ?? (
-                            chosen == null ? unfinished
-                            : MilestoneLink.Same(chosen, present?.Link) ? "The object already has this milestone link."
-                            : milestones.RefusalOf(chosen)
-                        ),
-                    () => submit(chosen),
-                    SupportedEdits.NameOf(EditKind.MilestoneLink)
-                ),
-                ScenePatcherUi.Slot(
-                    "Clear link",
-                    "Clear this mod's milestone link and restore the link the object would have without it.",
-                    blocks.Edit
-                        ?? EditReasons.NothingToClear(present is { Own: true }, "milestone link for this object"),
-                    () => submit(null),
-                    ClearLink
-                ),
-            },
-            null
-        );
         var (shown, offer) =
             disappears.Milestone != null && (appears.Milestone == null || disappears.Milestone == subject.ListedUnder)
                 ? (disappears, until)
@@ -327,6 +316,54 @@ internal sealed class MilestoneLinkPanel(
             if (choice.Kind == MomentKind.BuildPhase)
                 DrawConstruction(builder, milestones, moves, choice, offer.Segments, blocks.Edit, pickBlock);
         }
+    }
+
+    UiAct[] EditorActions(
+        MilestoneEditing milestones,
+        PresentLink? present,
+        (string? Edit, string? Set, string? Pick) blocks,
+        Action<MilestoneLink?> submit
+    )
+    {
+        var from = OfferOf(milestones, appears.Milestone);
+        var until = disappears.Milestone == appears.Milestone ? from : OfferOf(milestones, disappears.Milestone);
+        var (start, end) = (MomentOf(appears, from), MomentOf(disappears, until));
+        var unfinished = Unfinished(appears, from, start)
+            ?? Unfinished(disappears, until, end)
+            ?? (start == null && end == null ? "Select a milestone." : null);
+        var chosen =
+            unfinished != null
+                ? null
+                : new MilestoneLink(
+                    start,
+                    end,
+                    present?.Link is { } before && MilestoneMoment.Same(start, before.Appears)
+                        ? milestones.ReplacedBy(before)
+                        : null
+                );
+        return new[]
+        {
+            ScenePatcherUi.Slot(
+                SetLink,
+                "Set when the object appears or disappears. The object stays in place.",
+                blocks.Edit
+                    ?? blocks.Set
+                    ?? (
+                        chosen == null ? unfinished
+                        : MilestoneLink.Same(chosen, present?.Link) ? "The object already has this milestone link."
+                        : milestones.RefusalOf(chosen)
+                    ),
+                () => submit(chosen),
+                SupportedEdits.NameOf(EditKind.MilestoneLink)
+            ),
+            ScenePatcherUi.Slot(
+                "Clear link",
+                "Clear this mod's milestone link and restore the link the object would have without it.",
+                blocks.Edit ?? EditReasons.NothingToClear(present is { Own: true }, "milestone link for this object"),
+                () => submit(null),
+                ClearLink
+            ),
+        };
     }
 
     static string? Unfinished(MomentChoice choice, Offer offer, MilestoneMoment? moment) =>

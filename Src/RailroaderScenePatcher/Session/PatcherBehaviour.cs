@@ -306,7 +306,7 @@ internal sealed class PatcherBehaviour : MonoBehaviour, IDisposable
             },
             () =>
             {
-                Inspector.ShowSegmentLength();
+                Inspector.Connections.ShowSegmentLength();
                 Inspector.ShowMessages();
                 presentation?.RequestRefresh();
             }
@@ -365,7 +365,7 @@ internal sealed class PatcherBehaviour : MonoBehaviour, IDisposable
                 {
                     Outliner.RevealNextSelection();
                     SelectEntry(entry);
-                    Inspector.ShowTab(InspectorTab.Connections);
+                    Inspector.ShowTab(InspectorTab.Milestone);
                 },
                 RevealRow: () => Outliner.RevealMilestoneRow(),
                 RevealFilteredRow: () => Outliner.RevealFilteredMilestoneRow(),
@@ -477,8 +477,7 @@ internal sealed class PatcherBehaviour : MonoBehaviour, IDisposable
                 ShowTab: tab => Inspector.ShowTab(tab),
                 ChoiceBlock: () => Inspector.ChoiceBlock,
                 PickBlock: () => Inspector.CoveragePickBlock,
-                DrawBell: builder => Inspector.DrawCrossingBell(builder),
-                DrawMilestoneLink: (builder, crossing) => Inspector.DrawMilestoneLink(builder, crossing)
+                DrawBell: builder => Inspector.DrawCrossingBell(builder)
             ),
             interaction,
             (
@@ -569,7 +568,7 @@ internal sealed class PatcherBehaviour : MonoBehaviour, IDisposable
                 FieldsShown: () =>
                 {
                     EnteredFields.Show();
-                    Inspector.ShowSegmentLength();
+                    Inspector.Connections.ShowSegmentLength();
                 },
                 RequestRefresh: () => presentation?.RequestRefresh(),
                 GizmoUnavailable: problem => GizmoUnavailable(problem, WindowGuidance.SetBindingByHand)
@@ -1484,10 +1483,11 @@ internal sealed class PatcherBehaviour : MonoBehaviour, IDisposable
         inputRouter.GizmoShown = open && gizmoShown;
         var onObject = Inspector.ActiveTab == InspectorTab.Object;
         var connections = Inspector.ActiveTab == InspectorTab.Connections;
+        var milestone = Inspector.ActiveTab == InspectorTab.Milestone;
         var recheckingStandingGizmo = Interaction.GizmoHolding && Requests.Kind == RequestKind.Gizmo;
         WorldInputHooks.GizmoEditOpen =
             open
-            && (onObject || connections)
+            && (onObject || connections || milestone)
             && (
                 pendingEdit
                 || worldEditActionOpen
@@ -2522,7 +2522,7 @@ internal sealed class PatcherBehaviour : MonoBehaviour, IDisposable
                         "Terrain update stopped: "
                             + (output.Error ?? "").TrimEnd('.')
                             + ". "
-                            + WindowGuidance.RetryOnDetails,
+                            + WindowGuidance.ClickRetry,
                         StatusTone.Bad,
                         MessageAction.Retry
                     );
@@ -2547,7 +2547,7 @@ internal sealed class PatcherBehaviour : MonoBehaviour, IDisposable
                 "The terrain update is taking longer than "
                     + TerrainOverdueSeconds
                     + " seconds. "
-                    + WindowGuidance.RetryOnDetails,
+                    + WindowGuidance.ClickRetry,
                 StatusTone.Warning,
                 MessageAction.Retry
             );
@@ -3027,7 +3027,10 @@ internal sealed class PatcherBehaviour : MonoBehaviour, IDisposable
             Inspector.ObjectMode = SupportedEdits.InitialObjectMode(following != null);
         }
         if (Selected != null)
+        {
             Inspector.ObjectMode = SupportedEdits.ShownObjectMode(Placement(Selected), Inspector.ObjectMode);
+            Inspector.EnsureAvailableTab();
+        }
         else
             modeOf = null;
         Interaction.Selection?.Follows(Selected?.Handle, managed ? null : FollowingPlacement.Followed(following));

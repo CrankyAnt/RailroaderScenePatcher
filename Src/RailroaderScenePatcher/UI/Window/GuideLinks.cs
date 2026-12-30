@@ -14,6 +14,7 @@ internal static class GuideLinks
     internal const string Outliner = "outliner";
     internal const string Object = "object";
     internal const string Connections = "connections";
+    internal const string Milestone = "milestone";
     internal const string CircuitEditor = "circuit-editor";
     internal const string Details = "details";
     internal const string EquipmentRefusal = "equipment-refusal";
@@ -27,6 +28,7 @@ internal static class GuideLinks
         [Outliner] = WikiRoot + "Use-the-window#use-the-outliner",
         [Object] = WikiRoot + "Use-the-window#inspect-an-object",
         [Connections] = WikiRoot + "Connections#choose-what-to-edit",
+        [Milestone] = WikiRoot + "Connections#milestone-link",
         [CircuitEditor] = WikiRoot + "Connections#detection",
         [Details] = WikiRoot + "Save-and-test-a-map-mod#review-changes",
         [EquipmentRefusal] = WikiRoot + "Connections#parts-of-a-crossing-you-cant-edit",
