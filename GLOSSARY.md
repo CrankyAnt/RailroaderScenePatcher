@@ -568,13 +568,6 @@ _Avoid_: Toolbar
 **Status lamp**:
 An indicator that shows session status as information, not as a command.
 
-**Guided mode**:
-An **inspector** mode that completes one **supported operation** for a pinned target step by step.
-_Avoid_: Wizard
-
-**Guided task**:
-One **supported operation** carried out in **Guided mode**, with its own pinned target and draft.
-
 **Helper marker**:
 The patcher's own icon that shows where an invisible **scene object** is, so that the modder can find and place it.
 
@@ -582,17 +575,21 @@ The patcher's own icon that shows where an invisible **scene object** is, so tha
 An invisible **scene object** whose only output in the world is a light.
 
 **Square marker**:
-A selectable world marker for a **scene object** or a distant **complex**.
+A selectable world marker for a **scene object**, or for a **complex** as a whole. A **child object** that belongs to a **complex** has one of its own only while that is an **unfolded complex**.
+
+**Unfolded complex**:
+A **complex** whose **child objects** show their own **square markers** beside the marker of the whole, so that the modder can select one of them.
+_Avoid_: Expanded group, open group
 
 **Object frame**:
-The outline around a **scene object**, or around a **complex** seen from far away, which shows within the **frame distance**.
+The outline around a **scene object** or a **complex**, which shows within the **frame distance**.
 
 **Frame distance**:
 The camera distance beyond which a **scene object** or a **complex** shows only its **square marker**.
 
 **Candidate**:
-The **scene object** that a click or a **choice-list** row proposes before Confirm makes it the inspected object. No operation uses a candidate.
+A **scene object**, **complex** or piece of track that the **choice list** offers for selection. No operation uses a candidate.
 
 **Choice list**:
-A list of possible **candidates** for overlapping **square markers** or a selected **complex**.
+A list of the **candidates** that overlap where the modder clicks in the world, from which the modder selects one.
 _Avoid_: Picker, popup
