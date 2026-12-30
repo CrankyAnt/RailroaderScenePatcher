@@ -249,15 +249,14 @@ internal sealed class CompactWindowView(
                 "Crossing coverage",
                 "Editing "
                     + label
-                    + ". Pick the start and the end of the circuit route in the world. In the full window, check the island span and "
-                    + "click Preview before you click Apply.",
+                    + ". Pick the start and end of the circuit route or place the island span to update the map preview. "
+                    + "Switch to the full window to edit the fields, view Details, and click Apply.",
                 ScenePatcherUi.LineHeight
             );
-            var step = crossing.NextStep().Text;
-            ScenePatcherUi.WrappedLine(builder, ScenePatcherUi.Literal(step)).Tooltip("Circuit route", step);
+            ui.LiveLabel(builder, () => ScenePatcherUi.Literal(crossing.NextStep().Text));
             ScenePatcherUi.WrappedLine(
                 builder,
-                "<style=Footnote>Switch to the full window for Preview, Apply, and Detection spans.</style>"
+                "<style=Footnote>Switch to the full window for the fields, Apply, and Details.</style>"
             );
         }
         else

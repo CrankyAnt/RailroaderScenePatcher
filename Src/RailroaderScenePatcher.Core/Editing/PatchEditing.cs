@@ -3590,6 +3590,65 @@ public sealed class PatchEditingSession : IPlacementEditor, IModificationReadout
         );
     }
 
+    public CircuitPreview PreviewCircuit(
+        TargetIdentity target,
+        CircuitForm form,
+        Func<ICircuitRoutes> routes,
+        string? surroundings
+    )
+    {
+        var circuit = form.Circuit is { IsAddition: false } native
+            ? native
+            : CircuitKey.Addition(scenePatchFileKey, form.Circuit?.Id ?? form.AdditionId.Trim());
+        CircuitCoverage? value = form.Intent == CircuitIntent.Detach ? CircuitCoverage.Detached : null;
+        CoveragePreview? coverage = null;
+        CircuitFault? fault = null;
+        try
+        {
+            if (form.Intent == CircuitIntent.Cover)
+                form.Draft.TryValue(circuit.IsAddition, routes(), out value, out fault);
+            if (fault == null && form.Circuit == null)
+                fault =
+                    circuit.Id.Length == 0 ? CircuitDraft.MissingAdditionId
+                    : Coverage(target).Circuits.Any(c => OwnsAddition(c.Key) && c.Key.Id == circuit.Id)
+                        ? CircuitDraft.AdditionExists
+                    : null;
+            if (fault == null)
+            {
+                coverage = circuit.IsAddition
+                    ? PreviewAddition(target, circuit.Id, value)
+                    : PreviewCoverage(target, circuit.Id, value);
+                if (coverage.Error is { } error)
+                    fault = CircuitDraft.PreviewFailed(error);
+            }
+        }
+        catch (Exception e)
+        {
+            fault = CircuitDraft.PreviewFailed(PatcherLog.Reason(e, useBaseException: true));
+        }
+        return new CircuitPreview(target, circuit, value, fault, coverage, form.Stamp(surroundings));
+    }
+
+    public Outcome ApplyCircuit(
+        CircuitPreview preview,
+        CircuitForm form,
+        string? surroundings,
+        InspectedTarget? inspected = null
+    )
+    {
+        if (!preview.Applies || !preview.Shows(form, surroundings))
+            throw new EditRefusalException(
+                "The preview is out of date, so the patcher didn't apply the change. The track, circuit route, or island span may have changed, or another edit ran. Check the preview once it updates automatically, then click Apply again."
+            );
+        var (target, id, value) = (preview.Crossing, preview.Circuit.Id, preview.Value);
+        return !preview.Circuit.IsAddition ? Cover(target, id, value, inspected)
+            : value == null ? DeleteDetection(target, id, inspected)
+            : AddDetection(target, id, value, inspected);
+    }
+
+    internal bool OwnsAddition(CircuitKey circuit) =>
+        circuit.Owner is { } owner && (owner.Length == 0 || owner == scenePatchFileKey);
+
     public CoveragePreview PreviewCoverage(
         TargetIdentity target,
         string circuit,

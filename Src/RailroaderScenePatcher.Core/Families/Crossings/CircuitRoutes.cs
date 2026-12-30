@@ -722,9 +722,7 @@ public sealed class CircuitDraft
         + DisplayText.Number(IslandProposal.ShortestRoute)
         + " m in total. Click Pick start or Pick end, then click the track farther from the crossing.";
     static string IslandNotNumbers =>
-        "Enter numbers such as 45 or "
-        + DisplayText.Number(45.5)
-        + " in Center and Length before you click Preview. Both values are in meters.";
+        "Enter numbers such as 45 or " + DisplayText.Number(45.5) + " in Center and Length. Both values are in meters.";
     internal const string OffRoute = "Select a track segment on the circuit route.";
     static readonly CircuitFault StartMissing = new(CircuitFaultKind.PickStart, PickStart),
         EndMissing = new(CircuitFaultKind.PickEnd, PickEnd),
@@ -733,7 +731,7 @@ public sealed class CircuitDraft
     static CircuitFault NoRoomForIsland => new(CircuitFaultKind.RouteTooShort, RouteTooShort);
     static CircuitFault IslandNotEntered => new(CircuitFaultKind.IslandNotNumbers, IslandNotNumbers);
     internal static readonly CircuitFault MissingAdditionId =
-            new(CircuitFaultKind.MissingAdditionId, "Enter a detection addition ID before you click Preview."),
+            new(CircuitFaultKind.MissingAdditionId, "Enter a detection addition ID."),
         AdditionExists =
             new(
                 CircuitFaultKind.AdditionExists,
@@ -929,11 +927,6 @@ public sealed class CircuitDraft
         return null;
     }
 
-    internal static string? ApplyBlock(bool previewed, bool unchanged) =>
-        !previewed ? "Click Preview first."
-        : unchanged ? EditFeedback.UnchangedResult
-        : null;
-
     internal static (string Text, StatusTone Tone) PreviewMessage(
         string name,
         bool unchanged,
@@ -946,37 +939,32 @@ public sealed class CircuitDraft
     )
     {
         if (unchanged)
-            return addition == null && kind == null ? ("Nothing to clear for " + name + ".", StatusTone.Plain)
-                : warnings > 0
-                    ? (
-                        "No coverage change. Read the "
-                            + (warnings == 1 ? "warning" : warnings + " warnings")
-                            + " under Detection spans.",
-                        StatusTone.Warning
-                    )
-                : ("No coverage change.", StatusTone.Plain);
+            return (
+                addition == null && kind == null ? "Nothing to clear for " + name + "." : "No coverage change.",
+                StatusTone.Plain
+            );
         var (message, tone) =
             kind == null
                 ? (
                     addition == null
-                        ? "Preview ready. Click Apply to clear this mod's circuit setting."
-                        : "Preview ready. Click Apply to delete the detection addition.",
+                        ? "Click Apply to clear this mod's circuit setting."
+                        : "Click Apply to delete the detection addition.",
                     StatusTone.Good
                 )
-            : kind == CircuitKind.Detached ? ("Preview ready. Click Apply to detach " + name + ".", StatusTone.Plain)
+            : kind == CircuitKind.Detached ? ("Click Apply to detach " + name + ".", StatusTone.Plain)
             : warnings > 0
                 ? (
-                    "Preview ready with "
+                    "The preview has "
                         + (warnings == 1 ? "1 warning" : warnings + " warnings")
                         + ". Read "
                         + (warnings == 1 ? "it" : "them")
-                        + " under Detection spans. You can still click Apply.",
+                        + " below. You can still click Apply.",
                     StatusTone.Warning
                 )
             : (
                 hasRoutes
-                    ? "Preview ready. Check the blue approach spans and the gold island span, then click Apply."
-                    : "Preview ready. Click Apply.",
+                    ? "Check the blue approach spans and the gold island span, then click Apply."
+                    : "Click Apply to use this coverage.",
                 StatusTone.Good
             );
         if (retainsOtherCircuits)

@@ -436,8 +436,13 @@ internal sealed class PatcherBehaviour : MonoBehaviour, IDisposable
             () => attachment,
             () => crossingCoverageScene,
             feedback,
-            (Edit: SubmitEdit, Queue: QueueRun, ChangeStamp: ChangeStamp, EditBlock: EditBlock, FileLocked: () =>
-                FilePanel.Locked
+            (
+                Edit: SubmitEdit,
+                ChangeStamp: ChangeStamp,
+                EditBlock: EditBlock,
+                FileLocked: () => FilePanel.Locked,
+                Busy: () =>
+                    Requests.Busy || refreshFrame != 0 || replayFrame != 0 || inventory?.RefreshInProgress == true
             ),
             (
                 ActiveTab: () => Inspector.ActiveTab,
@@ -454,8 +459,7 @@ internal sealed class PatcherBehaviour : MonoBehaviour, IDisposable
             ),
             (
                 EndMark: at => CoverageRoutes.EndMark(trackPoses, at),
-                Propose: (route, owner) => CircuitRouteWorld.Propose(route, owner, trackPoses),
-                Warnings: (route, ranges, owner) => CircuitRouteWorld.Warnings(route, ranges, owner, trackPoses),
+                Surfaces: (route, owner) => new CircuitSurfaces(route, owner, trackPoses),
                 Routes: CrossingDetectionTrack.Routes
             )
         );
@@ -477,7 +481,7 @@ internal sealed class PatcherBehaviour : MonoBehaviour, IDisposable
                 {
                     CancelGizmo();
                     ResetEditPreview();
-                    CrossingConnections.ClearCircuitSelection();
+                    CrossingConnections.CloseForm();
                     Selected = InventoryPresentationState.CurrentSelection(inventory, entry);
                     ReadPlacement();
                 },
@@ -2114,6 +2118,7 @@ internal sealed class PatcherBehaviour : MonoBehaviour, IDisposable
             if (open)
             {
                 CrossingConnections.CheckEditorContext();
+                CrossingConnections.FollowForm();
                 Recovery.Track();
                 Outliner.WithdrawStaleFit();
                 if (Outliner.ShowsMilestones)
@@ -2295,8 +2300,7 @@ internal sealed class PatcherBehaviour : MonoBehaviour, IDisposable
             reloadRequirement,
             MapEditorReload.UnavailableReason,
             TerrainSnapshot(),
-            CrossingConnections.EditorOpen,
-            CrossingConnections.PreviewSnapshot,
+            CrossingConnections.EditorSnapshot,
             Recovery.Snapshot(),
             attachment?.Session.VersionState,
             attachment?.Session.VersionMessage,

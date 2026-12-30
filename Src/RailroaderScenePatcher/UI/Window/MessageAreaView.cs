@@ -21,7 +21,6 @@ internal sealed class MessageAreaView(
     ScenePatcherUi ui,
     InspectorActions act,
     EditFeedback feedback,
-    CrossingConnectionsPanel crossingPanel,
     FilePanel filePanel,
     PadBindingController padBinding
 )
@@ -68,7 +67,6 @@ internal sealed class MessageAreaView(
         var inspected = view.Inspected;
         var world = view.World;
         builder.AddHRule();
-        crossingPanel.WithdrawStalePreview();
         var pending = world.ReportedChoice;
         string? source = null,
             state = "";
@@ -205,7 +203,6 @@ internal sealed class MessageAreaView(
                     var actionRow = DrawActions(lines, message.Actions, Recheck, Retry);
                     ui.AddTyped(() =>
                     {
-                        crossingPanel.WithdrawStalePreview();
                         if (slot != null && !feedback.Messages.Contains(message))
                         {
                             slot.text = "";

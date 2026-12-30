@@ -190,7 +190,7 @@ internal static class HelpCatalog
                 new[]
                 {
                     "Crossing coverage",
-                    "Pick the start and the end of a circuit route. Click Preview to check it, then click Apply.",
+                    "Click a circuit to open its editor. The preview updates as you pick the circuit route or change values. Click Apply to update the coverage.",
                 },
                 new[]
                 {
@@ -235,7 +235,7 @@ internal static class HelpCatalog
                 new[]
                 {
                     "Preview & Apply",
-                    "Click Preview to check the route and see the approach spans and the island span. Preview changes nothing. Click Apply to use the previewed coverage.",
+                    "The preview updates after every pick and entered value and changes nothing in your mod. Errors and warnings appear below the fields. Click Apply to update the crossing coverage as one Undo step. Apply is unavailable while there's an error or nothing would change. Detach, Clear circuit, and Delete show their result first, and Apply makes the change. Expand Details to see the circuit route and detection spans.",
                 },
                 new[]
                 {

@@ -142,16 +142,16 @@ public static class CircuitSpanProblems
     internal static string Recovery(CircuitKey? circuit, string title, bool lastDetecting) =>
         circuit is { IsAddition: true } addition
             ? RecoveryStart
-                + "detection addition "
+                + "Detection addition "
                 + addition.Id
-                + ", then click Edit detection addition. Select other tracks for this addition"
+                + " to open its editor. Select other tracks for this addition"
                 + (lastDetecting ? "." : " or delete it.")
             : RecoveryStart
                 + title
-                + ", then click Edit circuit. Select tracks for this circuit"
+                + " to open its editor. Select tracks for this circuit"
                 + (lastDetecting ? "." : " or detach it.");
 
-    const string RecoveryStart = "On the controller's Connections tab, select ";
+    const string RecoveryStart = "On the controller's Connections tab, click ";
     public const string NoDetection =
         "Trains can't trigger this crossing until you add detection. On the controller's Connections tab, click Add detection.";
 

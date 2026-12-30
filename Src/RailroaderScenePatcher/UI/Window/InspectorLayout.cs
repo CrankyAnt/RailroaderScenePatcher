@@ -62,7 +62,7 @@ internal sealed class InspectorLayout(
         IdsColumn = EnteredEditValues.Columns("IDs");
 
     readonly UIState<string> inspectorTab = new UIState<string>(ScenePatcherUi.TabId(InspectorTab.Object));
-    readonly MessageAreaView messageArea = new MessageAreaView(ui, act, feedback, crossingPanel, filePanel, padBinding);
+    readonly MessageAreaView messageArea = new MessageAreaView(ui, act, feedback, filePanel, padBinding);
     readonly TMP_InputField?[] placementInputs = new TMP_InputField?[6];
     readonly TMP_InputField?[] bindingInputs = new TMP_InputField?[3];
     TMP_Text? segmentLengthText;

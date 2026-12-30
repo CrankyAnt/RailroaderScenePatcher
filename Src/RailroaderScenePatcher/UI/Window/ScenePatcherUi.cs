@@ -1007,18 +1007,13 @@ internal sealed class ScenePatcherUi
     internal static void ToneLabel(UIPanelBuilder builder, string text, StatusTone tone) =>
         builder.AddLabel(ToneMarkup(text, tone));
 
-    internal void LiveToneLabel(UIPanelBuilder builder, Func<(string Text, StatusTone Tone)> read)
+    internal void LiveLabel(UIPanelBuilder builder, Func<string> markup)
     {
-        string Markup()
-        {
-            var (text, tone) = read();
-            return ToneMarkup(text, tone);
-        }
-        var label = builder.AddLabel(Markup()).GetComponentInChildren<TMP_Text>(true);
+        var label = builder.AddLabel(markup()).GetComponentInChildren<TMP_Text>(true);
         AddTyped(() =>
         {
             if (label != null)
-                label.text = Markup();
+                label.text = markup();
         });
     }
 

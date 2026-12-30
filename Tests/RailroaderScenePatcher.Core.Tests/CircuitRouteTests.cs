@@ -145,6 +145,7 @@ static class CircuitRouteTests
         ShortApproachSpanWarnsWithItsShortfallAtLineSpeed();
         ANewEndKeepsWhatWasTypedForTheIslandSpan();
         ChecksThatCouldNotBeMadeAreNamed();
+        ApplySavesOnlyTheCircuitThatIsPreviewed();
         Console.WriteLine("PASS: a circuit is built from the circuit route between two picked ends");
     }
 
@@ -831,6 +832,141 @@ static class CircuitRouteTests
                 && none?.Kind == CircuitFaultKind.PickStart,
             "A detach without the map's spans starts empty"
         );
+    }
+
+    static void ApplySavesOnlyTheCircuitThatIsPreviewed()
+    {
+        const string history = "7";
+        var routes = new LooseSegments(new Dictionary<string, double> { ["Sother"] = 400, ["Snew"] = 600 });
+        var retained = CircuitKey.Native("P6id");
+        void Open(CircuitForm form, PatchEditingSession session, CircuitKey circuit) =>
+            form.Open(circuit, session.Coverage(Crossing)[circuit], routes);
+        void Resize(CircuitForm form, PatchEditingSession session)
+        {
+            Open(form, session, retained);
+            form.Draft.IslandFields[1] = "20";
+        }
+        void Add(CircuitForm form, string id)
+        {
+            form.Open(null, null, routes);
+            form.AdditionId = id;
+            form.Draft.Pick(true, At("Snew", 100), routes, null);
+            form.Draft.Pick(false, At("Snew", 500), routes, null);
+            form.Draft.Place(At("Snew", 300));
+        }
+
+        var applied = new (string Name, Action<CircuitForm, PatchEditingSession> Fill, string Detected)[]
+        {
+            ("a circuit with a new island span", Resize, "Sother b 195 / Sother a 185"),
+            ("a new detection addition", (form, _) => Add(form, " siding "), "Snew a 294.5 / Snew b 294.5"),
+            (
+                "a detached circuit",
+                (form, session) =>
+                {
+                    Open(form, session, retained);
+                    form.Choose(CircuitIntent.Detach);
+                },
+                "Detached"
+            ),
+        };
+        foreach (var c in applied)
+        {
+            var (f, session, mapEditor, _) = Session();
+            var form = new CircuitForm();
+            c.Fill(form, session);
+            var preview = session.PreviewCircuit(Crossing, form, () => routes, history);
+            var outcome = preview.Applies ? session.ApplyCircuit(preview, form, history) : null;
+            var saved = session.Coverage(Crossing)[preview.Circuit];
+            Assert(
+                outcome?.Applied == true
+                    && mapEditor.UndoGroups.Count == 1
+                    && (saved?.Ranges is { } ranges ? Text(ranges[1]) : saved?.Kind.ToString()) == c.Detected,
+                c.Name
+                    + " is saved as previewed, as one Undo step: "
+                    + preview.Fault?.Kind
+                    + " "
+                    + (saved?.Ranges is { } found ? Text(found[1]) : saved?.Kind.ToString())
+            );
+            mapEditor.Undo();
+            Assert(f.Native, "Undo takes back " + c.Name);
+        }
+
+        var changes = new (string Name, Action<CircuitForm, PatchEditingSession> Change, string History)[]
+        {
+            ("an entered length", (form, _) => form.Draft.IslandFields[1] = "30", history),
+            ("a picked end", (form, _) => form.Draft.Pick(false, At("Sother", 20), routes, null), history),
+            ("a click for the island span", (form, _) => form.Draft.Place(At("Sother", 250)), history),
+            ("Detach", (form, _) => form.Choose(CircuitIntent.Detach), history),
+            ("Clear", (form, _) => form.Choose(CircuitIntent.Clear), history),
+            ("another circuit", (form, session) => Open(form, session, CircuitKey.Native("Pipr")), history),
+            ("the same circuit, opened again", Resize, history),
+            ("an edit elsewhere", (_, _) => { }, "8"),
+        };
+        foreach (var c in changes)
+        {
+            var (f, session, mapEditor, _) = Session();
+            var form = new CircuitForm();
+            Resize(form, session);
+            var preview = session.PreviewCircuit(Crossing, form, () => routes, history);
+            c.Change(form, session);
+            var refused = false;
+            try
+            {
+                session.ApplyCircuit(preview, form, c.History);
+            }
+            catch (EditRefusalException)
+            {
+                refused = true;
+            }
+            Assert(
+                preview.Applies && refused && f.Native && mapEditor.UndoGroups.Count == 0,
+                "After " + c.Name + " the earlier preview isn't saved"
+            );
+        }
+
+        var faults = new (string Name, Action<CircuitForm, PatchEditingSession> Fill, CircuitFaultKind Fault)[]
+        {
+            ("no ID", (form, _) => Add(form, " "), CircuitFaultKind.MissingAdditionId),
+            (
+                "the ID of an existing addition",
+                (form, session) =>
+                {
+                    Assert(session.AddDetection(Crossing, "siding", Extra()).Applied, "The addition exists");
+                    Add(form, "siding");
+                },
+                CircuitFaultKind.AdditionExists
+            ),
+            (
+                "a length that is no number",
+                (form, session) =>
+                {
+                    Resize(form, session);
+                    form.Draft.IslandFields[1] = "wide";
+                },
+                CircuitFaultKind.IslandNotNumbers
+            ),
+            (
+                "the detach of the last circuit",
+                (form, session) =>
+                {
+                    Assert(session.Cover(Crossing, "Pipr", CircuitCoverage.Detached).Applied, "Pipr detached");
+                    Open(form, session, retained);
+                    form.Choose(CircuitIntent.Detach);
+                },
+                CircuitFaultKind.PreviewFailed
+            ),
+        };
+        foreach (var c in faults)
+        {
+            var (_, session, _, _) = Session();
+            var form = new CircuitForm();
+            c.Fill(form, session);
+            var preview = session.PreviewCircuit(Crossing, form, () => routes, history);
+            Assert(
+                !preview.Applies && preview.Fault?.Kind == c.Fault,
+                c.Name + " can't be applied: " + preview.Fault?.Kind
+            );
+        }
     }
 
     static void AddDetectionStartsEmptyAndBuildsFromTwoPickedEnds()
