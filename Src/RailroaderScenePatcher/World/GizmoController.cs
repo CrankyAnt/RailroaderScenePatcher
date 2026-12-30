@@ -73,14 +73,6 @@ public sealed class GizmoController : SceneGizmoBase
     }
 
     internal override bool Active => !stopping && gesture?.Active == true;
-    internal static bool IsDragging
-    {
-        get
-        {
-            var gizmo = current;
-            return gizmo != null && gizmo.Active;
-        }
-    }
     internal static bool IsShown
     {
         get
@@ -101,16 +93,10 @@ public sealed class GizmoController : SceneGizmoBase
     {
         get
         {
-            var gizmo = current;
             var visual = Visual;
-            return new PlacementGizmos(
-                visual != null ? visual : PadDistanceGizmo.Visual,
-                gizmo != null && gizmo.Shown ? gizmo.controller : null,
-                IsShown,
-                IsDragging,
-                PadDistanceGizmo.IsDragging,
-                PadDistanceGizmo.Blocking
-            );
+            return visual != null
+                ? new PlacementGizmos(visual, PatcherGizmo.Placement)
+                : new PlacementGizmos(PadDistanceGizmo.Visual, PatcherGizmo.Pad);
         }
     }
 

@@ -150,6 +150,7 @@ internal sealed class NativePresentation : IDisposable
         restoreDetailsFrame,
         pointerFrame = -10,
         fieldFocusFrame = -1,
+        fieldEditFrame = -1,
         scrollStepFrame = -1,
         boundsFrame = -1;
     readonly Action<UIPanelBuilder> content;
@@ -204,6 +205,8 @@ internal sealed class NativePresentation : IDisposable
     SessionDetailsWindow? ShownDetails => !disposed && details != null && details.NativeWindow.IsShown ? details : null;
     internal Rect PanelBounds => IsOpen ? WindowGeometry.Bounds((RectTransform)window.transform) : Rect.zero;
     internal bool FieldFocused => IsOpen && WindowInput.FieldHasFocus(Time.frameCount, fieldFocusFrame);
+
+    internal bool FieldEdited => IsOpen && WindowInput.FieldHasFocus(Time.frameCount, fieldEditFrame);
 
     internal ScenePatchWindow MainWindow => window;
     internal float Scale => scale;
@@ -1414,12 +1417,12 @@ internal sealed class NativePresentation : IDisposable
             }
         }
         catch { }
-        if (
-            focused != null
-            && focused != enteredField
-            && focused.GetComponentInParent<global::UI.Builder.FilterField>() == null
-        )
-            FieldEntered?.Invoke();
+        if (focused != null && focused.GetComponentInParent<global::UI.Builder.FilterField>() == null)
+        {
+            fieldEditFrame = Time.frameCount;
+            if (focused != enteredField)
+                FieldEntered?.Invoke();
+        }
         enteredField = focused;
     }
 

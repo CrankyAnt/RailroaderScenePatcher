@@ -440,6 +440,8 @@ internal sealed class SpatialSelection
             unfolded.Fold();
     }
 
+    internal float MarkerDistance(Vector2 pointer) => overlay.MarkerDistance(pointer);
+
     internal bool TakesComplexMarkerClick(Vector2 pointer) => Selecting != null && overlay.OnComplexMarker(pointer);
 
     internal void Begin(

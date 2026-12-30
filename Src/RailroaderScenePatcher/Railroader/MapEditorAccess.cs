@@ -13,6 +13,7 @@ using Game;
 using Game.MapEditor;
 using Game.State;
 using HarmonyLib;
+using RailroaderScenePatcher.Core.Editing;
 using Track.Data;
 using UI.Common;
 using UI.Gizmos;
@@ -201,14 +202,13 @@ internal static class MapEditorAccess
     static TransformGizmoController? ReadGizmoController(TransformGizmo visual) => visual._controller;
 
     [MethodImpl(MethodImplOptions.NoInlining)]
-    internal static bool PicksNodeOnly(MapEditorController controller, Vector2 screenPosition)
+    internal static ClickTarget TargetAt(MapEditorController controller, Vector2 screenPosition)
     {
-        var picker = controller._picker;
-        return picker != null
-            && controller.PickHandle(screenPosition) == null
-            && controller.PickSegment(screenPosition) == null
-            && picker.PickBest(screenPosition) is GizmoTarget target
-            && target.Selectable?.AsNode != null;
+        if (controller.PickHandle(screenPosition) != null || controller.PickSegment(screenPosition) != null)
+            return ClickTarget.Other;
+        return controller._picker?.PickBest(screenPosition) is not GizmoTarget target ? ClickTarget.Nothing
+            : target.Selectable?.AsNode != null ? ClickTarget.TrackNode
+            : ClickTarget.Other;
     }
 
     internal static bool BoxOwnsPointer(MapEditorController controller)

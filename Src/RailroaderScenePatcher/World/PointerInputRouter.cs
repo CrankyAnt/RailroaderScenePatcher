@@ -45,14 +45,12 @@ public sealed class PointerInputRouter : MonoBehaviour
     WorldPickShield? inspectShield;
     internal bool WorldEditing
     {
-        get => WorldInputHooks.EditOpen;
         set
         {
             if (worldHooks)
-                WorldInputHooks.EditOpen = value;
+                WorldInputHooks.Editing = value;
         }
     }
-    internal bool GizmoShown { get; set; }
     internal Action? RefreshRegions { get; set; }
     internal Func<Vector2, (bool Hit, Action? Apply)>? ResolveInspectionClick { get; set; }
     internal Func<Vector2, bool>? TakesComplexMarkerClick { get; set; }
@@ -297,6 +295,7 @@ public sealed class PointerInputRouter : MonoBehaviour
             held |= Input.GetMouseButton(button);
             released |= Input.GetMouseButtonUp(button);
         }
+        WorldInputHooks.Buttons(pressed, pressed || held || released);
         if (!held && !released)
             captured = false;
         var overPanel = panelOpen && panel.Contains(point);
@@ -319,7 +318,7 @@ public sealed class PointerInputRouter : MonoBehaviour
         {
             try
             {
-                var needsWorldShield = !navigating && (WorldPicking || (WorldEditing && !GizmoShown));
+                var needsWorldShield = !navigating && WorldPicking;
                 var inspectClick =
                     WorldInspecting
                     && !navigating
@@ -346,7 +345,7 @@ public sealed class PointerInputRouter : MonoBehaviour
                             shield.Press(() => ResolveInspectionClick?.Invoke(point) ?? default);
                             claimProblem = null;
                         }
-                        else if (WorldPicking && needsWorldShield && primaryPressed)
+                        else if (needsWorldShield && primaryPressed)
                         {
                             worldCaptured = true;
                             candidate = point;
@@ -376,6 +375,12 @@ public sealed class PointerInputRouter : MonoBehaviour
         );
     }
 
+    void FixedUpdate()
+    {
+        if (worldHooks)
+            WorldInputHooks.PhysicsStep();
+    }
+
     void LateUpdate()
     {
         if (candidate == null)
@@ -397,14 +402,7 @@ public sealed class PointerInputRouter : MonoBehaviour
 
     void OnDisable()
     {
-        captured =
-            worldCaptured =
-            worldHoverShield =
-            WorldPicking =
-            WorldInspecting =
-            WorldEditing =
-            GizmoShown =
-                false;
+        captured = worldCaptured = worldHoverShield = WorldPicking = WorldInspecting = WorldEditing = false;
         if (worldHooks)
         {
             WorldInputHooks.OverlayShielded = false;
@@ -431,14 +429,7 @@ public sealed class PointerInputRouter : MonoBehaviour
         ResolveInspectionClick = null;
         TakesComplexMarkerClick = null;
         ScrollChoiceList = null;
-        captured =
-            worldCaptured =
-            worldHoverShield =
-            WorldPicking =
-            WorldInspecting =
-            WorldEditing =
-            GizmoShown =
-                false;
+        captured = worldCaptured = worldHoverShield = WorldPicking = WorldInspecting = WorldEditing = false;
         if (inspectShield != null)
             inspectShield.ChoiceEnded -= EndInspectionChoice;
         if (worldHooks)

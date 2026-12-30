@@ -75,24 +75,6 @@ internal static class WindowInput
     internal static float WheelOffset(float offset, float notches, float step, float contentHeight, float viewHeight) =>
         Math.Min(Math.Max(0, offset - notches * step), Math.Max(0, contentHeight - viewHeight));
 
-    internal static bool GizmoBlocksWorld(bool gizmoShown, bool padBlocks, bool nativeToolOwnsPointer) =>
-        padBlocks || gizmoShown && !nativeToolOwnsPointer;
-
-    internal static bool BlocksPickable(bool gizmoBlocks, bool activation, bool editOpen, bool overlayShielded) =>
-        gizmoBlocks || activation && (editOpen || overlayShielded);
-
-    internal static bool BlocksBoxSelect(bool editOpen, bool gizmoDragging, bool padBlocks) =>
-        editOpen || gizmoDragging || padBlocks;
-
-    internal static void SetBoxEditLock(ref bool editOpen, bool open, Action cancelDrag)
-    {
-        if (editOpen == open)
-            return;
-        editOpen = open;
-        if (open)
-            cancelDrag();
-    }
-
     internal static bool ClearsInspection(object? inspected, object? clicked) =>
         inspected != null && ReferenceEquals(inspected, clicked);
 }

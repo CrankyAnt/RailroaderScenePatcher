@@ -63,6 +63,8 @@ Applies to Railroader 0.6.3.
 ## Input, UI, and logging
 
 - `ObjectPicker` claims the primary press during gizmo hover or drag; `MapEditorController` claims only presses it handles.
+- `MapEditorController` acts on the press. `ObjectPicker` acts on the release, in the next physics step, so a click can reach it after the state that the press saw has ended.
+- `ObjectPicker` opens the track menu and activates station click spots. The terrain tools read the mouse outside `MapEditorController.HandleMouseInput`.
 - Wheel zoom checks screen bounds, then `WindowManager.HitTest` outside photo mode.
 - A Map Editor relaunch destroys windows under the old `WindowManager`.
 - A `UIPanel` rebuild keeps old children, before the new ones, until the frame ends.

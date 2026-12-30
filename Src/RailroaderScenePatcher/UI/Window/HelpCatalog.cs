@@ -70,6 +70,11 @@ internal static class HelpCatalog
                 },
                 new[]
                 {
+                    "Using the Map Editor",
+                    "You can still use the Map Editor while an object is selected. Clicks near Scene Patcher's gizmo or a marker don't reach the Map Editor, though track nodes, the Box tool, the terrain tools, the placement and anchor tools, and track span endpoints still work there. While you're in a field, picking a track or node, or dragging a handle, clicks don't work in the Map Editor and its gizmo is hidden. When both gizmos are close together, only the one you used last appears; click Clear in the Map Editor to bring back Scene Patcher's gizmo.",
+                },
+                new[]
+                {
                     "Failed edits",
                     "When a message reports a failed edit, incomplete cleanup, or pending or stopped terrain output, its Recheck, Guide, or Retry buttons appear directly with that message in the message area, and only while that message is shown. Reloading the Map Editor still clears incomplete cleanup.",
                 },

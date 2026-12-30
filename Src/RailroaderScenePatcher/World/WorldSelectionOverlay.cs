@@ -775,6 +775,24 @@ internal sealed class WorldSelectionOverlay(
 
     readonly List<Rect> complexMarkers = new List<Rect>();
 
+    IReadOnlyList<Mark> drawnMarks = Array.Empty<Mark>();
+
+    internal float MarkerDistance(Vector2 pointer)
+    {
+        var nearest = Single.PositiveInfinity;
+        if (Time.frameCount - drawnFrame <= 1)
+            foreach (var mark in drawnMarks)
+            {
+                var marker = mark.Shape.Marker;
+                var beside = new Vector2(
+                    Mathf.Max(marker.xMin - pointer.x, pointer.x - marker.xMax, 0),
+                    Mathf.Max(marker.yMin - pointer.y, pointer.y - marker.yMax, 0)
+                );
+                nearest = Mathf.Min(nearest, beside.magnitude);
+            }
+        return nearest;
+    }
+
     internal bool OnComplexMarker(Vector2 pointer) =>
         Time.frameCount - drawnFrame <= 1 && complexMarkers.Any(marker => marker.Contains(pointer));
 
@@ -2089,6 +2107,7 @@ internal sealed class WorldSelectionOverlay(
                     ? Array.Empty<ChoiceRow>()
                     : marks.Rows.OrderBy(row => listOpen.Number(row.Candidate.Choice)).ToArray();
             var drawn = marks.Drawn;
+            drawnMarks = drawn;
             foreach (var mark in drawn)
             {
                 if (mark.Label is not { Text: var text })

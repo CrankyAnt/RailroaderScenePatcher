@@ -223,19 +223,6 @@ internal sealed class PadBindingController(
         acts.RequestRefresh();
     }
 
-    internal bool EditBlocks() =>
-        PadBindingWindow.PadGizmoBlocks(
-            HandleUnderPointer(),
-            Dragging,
-            IsPad && reads.ConnectionsOpen() && reads.FieldEdited()
-        );
-
-    bool HandleUnderPointer()
-    {
-        var gizmo = padGizmo;
-        return gizmo != null && gizmo.HandleUnderPointer;
-    }
-
     void Cancelled(Exception? problem)
     {
         if (padDragFields != null)

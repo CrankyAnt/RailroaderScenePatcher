@@ -101,9 +101,6 @@ internal static class PadBindingWindow
     internal static bool ShowsPadGizmo(bool pad, bool connections, bool editable, bool choicePending) =>
         pad && connections && editable && !choicePending;
 
-    internal static bool PadGizmoBlocks(bool handleUnderPointer, bool dragging, bool fieldEdited) =>
-        handleUnderPointer || dragging || fieldEdited;
-
     internal static bool ReleasePad(
         string[] fields,
         string[]? before,

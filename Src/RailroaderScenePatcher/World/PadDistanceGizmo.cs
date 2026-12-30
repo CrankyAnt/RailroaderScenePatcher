@@ -54,42 +54,12 @@ public sealed class PadDistanceGizmo : SceneGizmoBase
     Binding Bound => binding ?? throw new InvalidOperationException("The pad distance gizmo has not been initialized");
     TrackLocation Start => start ?? throw new InvalidOperationException("The pad distance gizmo has no track location");
 
-    internal static bool IsShown
-    {
-        get
-        {
-            var gizmo = current;
-            return gizmo != null && gizmo.Shown;
-        }
-    }
     internal static TransformGizmo? Visual
     {
         get
         {
             var gizmo = current;
             return gizmo != null && gizmo.Shown ? gizmo.visual : null;
-        }
-    }
-    internal static bool IsDragging
-    {
-        get
-        {
-            var gizmo = current;
-            return gizmo != null && gizmo.Active;
-        }
-    }
-    internal static bool Blocking { get; set; }
-    internal bool HandleUnderPointer
-    {
-        get
-        {
-            var shown = visual;
-            var editor = controller;
-            return !stopping
-                && shown != null
-                && shown.IsInteracting
-                && WorldInputHooks.PlacementVisible
-                && (editor == null || !NativeGizmoInput.BoxOwnsPointer(editor));
         }
     }
     internal override bool Active => Shown && dragging;
@@ -140,10 +110,7 @@ public sealed class PadDistanceGizmo : SceneGizmoBase
     protected override void UnregisterCurrent()
     {
         if (ReferenceEquals(current, this))
-        {
             current = null;
-            Blocking = false;
-        }
     }
 
     internal void Retarget(TrackLocation location)
