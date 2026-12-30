@@ -9,7 +9,7 @@ using RailroaderScenePatcher.Core.Scene;
 
 namespace RailroaderScenePatcher.Core.Editing;
 
-public enum ProblemRepair
+internal enum ProblemRepair
 {
     None,
     DuplicateMarkerId,
@@ -20,59 +20,40 @@ public enum ProblemRepair
     FollowAnchor,
 }
 
-public sealed class ObjectProblem
+internal sealed class ObjectProblem(
+    string shortLine,
+    string fullText,
+    ProblemRepair repair,
+    string? repairTip,
+    string? prerequisiteReason
+)
 {
-    public ObjectProblem(
-        InspectionProblemKind kind,
-        string shortLine,
-        string fullText,
-        ProblemRepair repair,
-        ProblemRepair requiresFirst,
-        string? repairTip,
-        string? prerequisiteReason
-    )
-    {
-        Kind = kind;
-        ShortLine = shortLine;
-        FullText = fullText;
-        Repair = repair;
-        RequiresFirst = requiresFirst;
-        RepairTip = repairTip;
-        PrerequisiteReason = prerequisiteReason;
-    }
-
-    public InspectionProblemKind Kind { get; }
-    public string ShortLine { get; }
-    public string FullText { get; }
-    public ProblemRepair Repair { get; }
-    public ProblemRepair RequiresFirst { get; }
-    public string? RepairTip { get; }
-    public string? PrerequisiteReason { get; }
-    public bool CanRepair => Repair != ProblemRepair.None;
+    internal string ShortLine => shortLine;
+    internal string FullText => fullText;
+    internal ProblemRepair Repair => repair;
+    internal string? RepairTip => repairTip;
+    internal string? PrerequisiteReason => prerequisiteReason;
+    internal bool CanRepair => repair != ProblemRepair.None;
 }
 
-public static class ObjectProblems
+internal static class ObjectProblems
 {
-    public const string RepairLabel = "Repair";
-    public const string CloseLabel = "Close";
-    public const string CloseTip = "Close the duplicate marker ID repair view and return to the tabs.";
+    internal const string RepairLabel = "Repair";
+    internal const string CloseLabel = "Close";
+    internal const string CloseTip = "Close the duplicate marker ID repair view and return to the tabs.";
 
-    public static IReadOnlyList<ObjectProblem> List(
+    internal static IReadOnlyList<ObjectProblem> List(
         SceneObservation entry,
         IReadOnlyList<InspectionProblem> problems,
-        string? repairedMarkerId = null,
-        bool? holdsConstructionSegments = null
+        string? repairedMarkerId,
+        bool holdsConstructionSegments
     )
     {
-        if (entry == null)
-            throw new ArgumentNullException(nameof(entry));
-        var source = problems ?? Array.Empty<InspectionProblem>();
         var structure = entry.Identity.Structure;
         var supportsMarkerId = ObjectOperations.SupportsMarkerId(structure);
-        var hasDuplicateInList = source.Any(problem => problem.Kind == InspectionProblemKind.DuplicateMarkerId);
+        var hasDuplicateInList = problems.Any(problem => problem.Kind == InspectionProblemKind.DuplicateMarkerId);
         var hasDuplicate = supportsMarkerId && (entry.DuplicateMarkerId || hasDuplicateInList);
-        var holdsSegments = holdsConstructionSegments ?? SupportedEdits.HoldsSegments(entry);
-        var items = new List<ObjectProblem>(source.Count + 1);
+        var items = new List<ObjectProblem>(problems.Count + 1);
         if (hasDuplicate && !hasDuplicateInList)
         {
             items.Add(
@@ -80,17 +61,17 @@ public static class ObjectProblems
                     InspectionProblemKind.DuplicateMarkerId,
                     entry.MarkerIdNote ?? ReplacementMarkerIdState.NoDetectedProblems(true),
                     ProblemRepair.DuplicateMarkerId,
-                    ProblemRepair.None
+                    null
                 )
             );
         }
         var segment = entry.MarkerLocation?.Segment;
-        foreach (var problem in source)
+        foreach (var problem in problems)
         {
-            var repair = RepairFor(structure, problem.Kind, holdsSegments);
-            var requiresFirst = RequiresFirstFor(repair, hasDuplicate);
+            var repair = RepairFor(structure, problem.Kind, holdsConstructionSegments);
+            var prerequisiteReason = PrerequisiteReasonFor(repair, hasDuplicate);
             var fullText = ReplacementMarkerIdState.ProblemText(problem, repairedMarkerId, segment);
-            var item = Build(problem.Kind, fullText, repair, requiresFirst);
+            var item = Build(problem.Kind, fullText, repair, prerequisiteReason);
             if (problem.Kind == InspectionProblemKind.DuplicateMarkerId)
                 items.Insert(0, item);
             else
@@ -103,17 +84,8 @@ public static class ObjectProblems
         InspectionProblemKind kind,
         string fullText,
         ProblemRepair repair,
-        ProblemRepair requiresFirst
-    ) =>
-        new ObjectProblem(
-            kind,
-            ShortLineOf(kind),
-            fullText,
-            repair,
-            requiresFirst,
-            RepairTipOf(repair),
-            PrerequisiteReasonOf(requiresFirst)
-        );
+        string? prerequisiteReason
+    ) => new ObjectProblem(ShortLineOf(kind), fullText, repair, RepairTipOf(repair), prerequisiteReason);
 
     static ProblemRepair RepairFor(string? structure, InspectionProblemKind kind, bool holdsSegments) =>
         kind switch
@@ -145,12 +117,6 @@ public static class ObjectProblems
                 : ProblemRepair.None,
             _ => ProblemRepair.None,
         };
-
-    static ProblemRepair RequiresFirstFor(ProblemRepair repair, bool hasDuplicate) =>
-        hasDuplicate
-        && repair is ProblemRepair.TrackBinding or ProblemRepair.StarterLocation or ProblemRepair.FollowAnchor
-            ? ProblemRepair.DuplicateMarkerId
-            : ProblemRepair.None;
 
     static string ShortLineOf(InspectionProblemKind kind) =>
         kind switch
@@ -186,10 +152,9 @@ public static class ObjectProblems
             _ => null,
         };
 
-    static string? PrerequisiteReasonOf(ProblemRepair requiresFirst) =>
-        requiresFirst switch
-        {
-            ProblemRepair.DuplicateMarkerId => "Repair the duplicate marker ID before using this repair.",
-            _ => null,
-        };
+    static string? PrerequisiteReasonFor(ProblemRepair repair, bool hasDuplicate) =>
+        hasDuplicate
+        && repair is ProblemRepair.TrackBinding or ProblemRepair.StarterLocation or ProblemRepair.FollowAnchor
+            ? "Repair the duplicate marker ID before using this repair."
+            : null;
 }
