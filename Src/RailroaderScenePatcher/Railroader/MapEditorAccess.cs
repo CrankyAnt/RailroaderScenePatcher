@@ -378,6 +378,7 @@ internal static class MapEditorAccess
         MethodInfo IsDirty,
         MethodInfo Undo,
         MethodInfo Redo,
+        MethodInfo Chrome,
         MethodInfo ConfirmExit
     ) EditingHookTargets()
     {
@@ -389,7 +390,7 @@ internal static class MapEditorAccess
         var chrome = HarmonyHost.FindMethod(typeof(MapEditorWindow), nameof(MapEditorWindow.RefreshChrome));
         if (save == null || dirty == null || undo == null || redo == null || exit == null || chrome == null)
             throw new MissingMethodException("Native map editor Save, history or exit functions unavailable");
-        return (save, dirty, undo, redo, exit);
+        return (save, dirty, undo, redo, chrome, exit);
     }
 
     internal static (

@@ -50,7 +50,7 @@ internal static class HelpCatalog
                 new[]
                 {
                     "Save & Undo",
-                    "Save writes the scene patch file and Info.json without reloading. Undo reverses one edit at a time.",
+                    "Save writes the scene patch file and Info.json without reloading. Undo reverses one edit at a time. If you're still in a field, both apply its value first, so Save includes it and Undo reverses it.",
                 },
                 new[]
                 {
@@ -145,7 +145,7 @@ internal static class HelpCatalog
                 new[]
                 {
                     "Placement",
-                    "One row holds Move, Rotate, Snap, and Follow. Selecting an object activates Move and shows the gizmo. If the object already follows a track or endpoint, Follow is active instead, and clicking Move or Rotate shows the gizmo. Under Move and Rotate, you can type in the position and rotation fields, and they follow the gizmo during a drag. Pressing a gizmo handle without dragging changes nothing and adds no Undo step.",
+                    "One row holds Move, Rotate, Snap, and Follow. Selecting an object activates Move and shows the gizmo. If the object already follows a track or endpoint, Follow is active instead, and clicking Move or Rotate shows the gizmo. Under Move and Rotate, you can type in the position and rotation fields, and they follow the gizmo during a drag. Pressing a gizmo handle without dragging changes nothing and adds no Undo step. A value you type in a field applies as one Undo step when you press Enter or leave the field. Pressing Escape or entering invalid text restores the previous value. If Scene Patcher refuses a value, it changes nothing; the text stays in the field and the message area gives the reason.",
                 },
                 new[]
                 {
@@ -160,7 +160,7 @@ internal static class HelpCatalog
                 new[]
                 {
                     "Spawn points & crossing pads",
-                    "A spawn point's teleport name appears on this tab. For a crossing pad, one line points you to the Connections tab to move it along the track.",
+                    "A spawn point's teleport name appears on this tab and applies when you press Enter or leave the field. For a crossing pad, one line points you to the Connections tab to move it along the track.",
                 },
                 new[]
                 {
@@ -185,7 +185,7 @@ internal static class HelpCatalog
                 new[]
                 {
                     "Track bindings",
-                    "Click Track, then select a track in the world to set the binding at once. You can also click Set, Detach, or Clear binding. Only crossing pads move when you change their binding.",
+                    "Click Track, then select a track in the world to set the binding at once, or enter a segment, end, and distance. Those three fields apply together when you press Enter or leave one of them. You can also click Detach or Clear binding. Only crossing pads move when you change their binding.",
                 },
                 new[]
                 {
@@ -200,7 +200,7 @@ internal static class HelpCatalog
                 new[]
                 {
                     "Marker IDs & segments",
-                    "Set a replacement ID to fix a duplicate. Update construction segments after rebuilding track.",
+                    "Enter a replacement ID and click Set replacement ID to fix a duplicate. Update construction segments after rebuilding track. Changes in the Segments field apply when you press Enter or leave the field.",
                 },
                 new[]
                 {

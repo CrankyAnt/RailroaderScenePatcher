@@ -9,9 +9,7 @@ internal static class TeleportNameField
 {
     internal const string Label = "Teleport name";
     internal const string Tip =
-        "To teleport here, type /tp followed by this name in the console. Put names with spaces in quotation marks.";
-    internal const string SetLabel = "Set";
-    internal const string SetTip = "To remove the teleport name, clear the field and click Set.";
+        "To teleport here, type /tp followed by this name in the console. Put names with spaces in quotation marks. Clear the field to remove the teleport name.";
     internal const string OtherMod = "Only the mod that placed this spawn point can name it.";
     internal const string EmptyNote = "Without a teleport name, players must use the full object name with /tp.";
 

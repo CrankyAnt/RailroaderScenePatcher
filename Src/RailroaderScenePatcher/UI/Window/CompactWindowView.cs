@@ -470,7 +470,7 @@ internal sealed class CompactWindowView(
             return crossing.PickActs();
         if (coverage || !IsStarter && !reads.HoldsConstructionSegments() && !inspector.HoldsBinding)
             return Array.Empty<UiAct>();
-        return inspector.TrackPickActs().Append(inspector.TrackLocationActs(reads.EditBlock()).Set).ToArray();
+        return inspector.TrackPickActs();
     }
 
     UiAct[] DetailsActs() => new[] { inspector.CopyIdAct() };

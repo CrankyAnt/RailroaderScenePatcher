@@ -82,8 +82,25 @@ internal static class MapEditorEditingHooks
     static IMapEditorEvents? attached;
     static object? attachedMapEditor,
         attachedManager;
-    static bool leaving;
+    static bool leaving,
+        holdChrome;
+    static MapEditorWindow? heldChrome;
     internal static HookInstall Installation { get; private set; } = HookInstall.NotInstalled;
+
+    internal static bool HoldChrome
+    {
+        set
+        {
+            holdChrome = value;
+            var held = heldChrome;
+            if (value)
+                return;
+            heldChrome = null;
+            if (held != null)
+                held.RefreshChrome();
+        }
+    }
+
     internal static IMapEditorEvents? Attached => attached;
 
     internal static void Install()
@@ -112,6 +129,7 @@ internal static class MapEditorEditingHooks
                     prefix: Method(nameof(BeforeRedo)),
                     finalizer: Method(nameof(HistoryFinalizer))
                 );
+                patcher.Patch(targets.Chrome, prefix: Method(nameof(BeforeRefreshChrome)));
                 patcher.Patch(targets.ConfirmExit, prefix: Method(nameof(BeforeExitEditor)));
                 var leave = MapEditorAccess.LeaveHookTargets();
                 patcher.Patch(leave.PauseQuit, prefix: Method(nameof(BeforeDeliberateLeave)));
@@ -136,6 +154,8 @@ internal static class MapEditorEditingHooks
         attachedMapEditor = null;
         attachedManager = null;
         leaving = false;
+        holdChrome = false;
+        heldChrome = null;
         harmony?.Dispose();
         harmony = null;
         Installation = Installation.Removed();
@@ -205,6 +225,14 @@ internal static class MapEditorEditingHooks
         if (__state)
             ForManager(__instance)?.AfterHistory(__exception);
         return __exception;
+    }
+
+    static bool BeforeRefreshChrome(MapEditorWindow __instance)
+    {
+        if (!holdChrome)
+            return true;
+        heldChrome = __instance;
+        return false;
     }
 
     static bool BeforeExitEditor() => AllowLeave(MapEditorAccess.ExitEditor);

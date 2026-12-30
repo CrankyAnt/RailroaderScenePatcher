@@ -185,6 +185,7 @@ internal sealed class EditFeedback
 
     readonly List<Message> messages = new List<Message>();
     Message? interrupted;
+    (Message Message, string Object)? keptRefusal;
     internal IReadOnlyList<Message> Messages => messages;
     internal FeedbackPlace? Place => messages.Count == 0 ? null : messages[0].Source;
     internal string Result => messages.Count == 0 ? "" : messages[0].Text;
@@ -222,14 +223,40 @@ internal sealed class EditFeedback
         if (handle == null || ReferenceEquals(handle, inspected))
             return;
         if (!preserve)
-            messages.Clear();
+            LeaveObject();
         inspected = handle;
     }
 
     internal void Released()
     {
-        messages.Clear();
+        LeaveObject();
         inspected = null;
+    }
+
+    internal void KeepRefusal(string objectName)
+    {
+        if (messages.Count == 0)
+            return;
+        interrupted = messages[0];
+        keptRefusal = (messages[0], objectName);
+    }
+
+    void LeaveObject()
+    {
+        var kept = keptRefusal is { } refusal && messages.Contains(refusal.Message) ? keptRefusal : null;
+        keptRefusal = null;
+        messages.Clear();
+        if (kept is not var (message, objectName))
+            return;
+        interrupted = New(
+            message.Source,
+            "Previous object " + objectName + ": " + message.Text,
+            message.Tone,
+            false,
+            message.Kind,
+            message.RefusalCode
+        );
+        messages.Add(interrupted);
     }
 
     internal void Refreshed()

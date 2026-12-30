@@ -108,6 +108,8 @@ internal sealed class PatcherBehaviour : MonoBehaviour, IDisposable
         running,
         applicationFocused,
         fileCheckAfterFocus,
+        landing,
+        landingPress,
         released;
     Action? afterSteppedRefresh;
     (string Text, StatusTone Tone, bool FromMarkings)? selectionProblem;
@@ -131,8 +133,8 @@ internal sealed class PatcherBehaviour : MonoBehaviour, IDisposable
         loggedChoiceProblem,
         queuedKey,
         loggedVerdicts;
-    int numericEditFocusFrame,
-        refreshFrame,
+    int refreshFrame,
+        lookAgainFrame,
         replayFrame,
         milestoneRereadFrame,
         queuedPasses,
@@ -161,9 +163,9 @@ internal sealed class PatcherBehaviour : MonoBehaviour, IDisposable
     double[]? trackPoint;
     string? trackPointMissing;
     IReadOnlyList<double[]>? cut;
-    TMP_InputField? numericEditField;
     SceneObservation? inspected,
         refreshTarget,
+        lookAgainAt,
         groupMarkingRead;
     GroupMarkingGeometry.KeptPiece? groupMarkingPiece;
     NativePresentation? presentation;
@@ -184,10 +186,6 @@ internal sealed class PatcherBehaviour : MonoBehaviour, IDisposable
     readonly InventoryPresentationState inventoryPresentation = new InventoryPresentationState();
     readonly EditFeedback feedback = new EditFeedback();
     readonly MilestoneSteps steps = new MilestoneSteps();
-    readonly string[] placementFields = { "", "", "", "", "", "" };
-    readonly string[] binding = { "", "a", "" };
-    readonly string[] segmentFields = { "" };
-    readonly string[] padLengthFields = { "" };
     readonly List<TargetIdentity> replayed = new List<TargetIdentity>();
     readonly List<object> moved = new List<object>();
     readonly HashSet<GameObject> placedByEditorTools = new HashSet<GameObject>();
@@ -209,7 +207,8 @@ internal sealed class PatcherBehaviour : MonoBehaviour, IDisposable
         MilestonesPanel milestones,
         MilestoneViewer viewer,
         MilestoneStepRow stepRow,
-        PadBindingController padBinding
+        PadBindingController padBinding,
+        (EnteredEdits Edits, EnteredValues Values, EnteredFields Fields) entered
     )
     {
         internal WorldInteraction Interaction { get; } = interaction;
@@ -228,6 +227,9 @@ internal sealed class PatcherBehaviour : MonoBehaviour, IDisposable
         internal MilestoneViewer Viewer { get; } = viewer;
         internal MilestoneStepRow StepRow { get; } = stepRow;
         internal PadBindingController PadBinding { get; } = padBinding;
+        internal EnteredEdits EnteredEdits { get; } = entered.Edits;
+        internal EnteredValues EnteredValues { get; } = entered.Values;
+        internal EnteredFields EnteredFields { get; } = entered.Fields;
     }
 
     Collaborators? collaborators;
@@ -249,6 +251,9 @@ internal sealed class PatcherBehaviour : MonoBehaviour, IDisposable
     MilestoneViewer Viewer => Parts.Viewer;
     MilestoneStepRow StepRow => Parts.StepRow;
     PadBindingController PadBinding => Parts.PadBinding;
+    EnteredEdits EnteredEdits => Parts.EnteredEdits;
+    EnteredValues EnteredValues => Parts.EnteredValues;
+    EnteredFields EnteredFields => Parts.EnteredFields;
 
     void Awake() => EnsureCollaborators();
 
@@ -273,22 +278,45 @@ internal sealed class PatcherBehaviour : MonoBehaviour, IDisposable
                     + (inventory?.IsStale),
                 Pending: () => Requests.Pending,
                 Busy: () =>
-                    Requests.Busy || refreshFrame != 0 || replayFrame != 0 || inventory?.RefreshInProgress == true
+                    Requests.Busy
+                    || refreshFrame != 0
+                    || replayFrame != 0
+                    || landingPress
+                    || EnteredValues.Typing
+                    || inventory?.RefreshInProgress == true
             )
+        );
+        var enteredEdits = new EnteredEdits(
+            feedback,
+            row => InspectedGroupPiece(row)?.Center,
+            row => ReferenceEquals(row?.Handle, Selected?.Handle) ? CurrentSegments() : Array.Empty<string>(),
+            location => PadBinding.StoredBinding(location),
+            LandEntered
+        );
+        var enteredValues = new EnteredValues(enteredEdits.Groups, row =>
+            feedback.KeepRefusal(ListedName(row.Identity) ?? row.Identity.Name)
+        );
+        var enteredFields = new EnteredFields(
+            enteredValues,
+            () => Selected,
+            kind =>
+            {
+                if (kind == EnteredKind.TrackLocation)
+                    PadBinding.UseFields();
+            },
+            () =>
+            {
+                Inspector.ShowSegmentLength();
+                Inspector.ShowMessages();
+                presentation?.RequestRefresh();
+            }
         );
         var ui = new ScenePatcherUi(
             () => presentation,
             () => Selected,
             () => inventory?.IsStale == true,
             new NativeTrackBindings(),
-            (
-                Placement: placementFields,
-                Binding: binding,
-                BindingChanged: () => PadBinding.UseFields(),
-                BindPlacementInput: (index, field) => Inspector.BindPlacementInput(index, field),
-                BindInput: (index, field) => Inspector.BindInput(index, field),
-                BeginNumericEdit: BeginNumericWorldEdit
-            )
+            () => enteredFields
         );
         var viewer = new MilestoneViewer(steps, () => Milestones.ReadOrder(), MilestoneStepped);
         var stepRow = new MilestoneStepRow(ui, feedback, viewer, () => Inspector.ChoiceBlock);
@@ -525,7 +553,7 @@ internal sealed class PatcherBehaviour : MonoBehaviour, IDisposable
             () => attachment,
             () => prepared?.Capabilities,
             () => Selected,
-            binding,
+            enteredEdits.Binding,
             feedback,
             transform,
             (
@@ -534,11 +562,15 @@ internal sealed class PatcherBehaviour : MonoBehaviour, IDisposable
                 Busy: () => Requests.Busy,
                 Refreshing: () => refreshFrame != 0 || replayFrame != 0,
                 ChangeStamp: ChangeStamp,
-                FieldEdited: () => Inspector.FieldEdited
+                FieldEdited: () => EnteredValues.TypingIn(EnteredKind.TrackLocation)
             ),
             (
-                ApplyBinding: () => Inspector.ApplyBinding(),
-                FieldsShown: () => Inspector.ShowBindingFields(),
+                ApplyBinding: ApplyPadBinding,
+                FieldsShown: () =>
+                {
+                    EnteredFields.Show();
+                    Inspector.ShowSegmentLength();
+                },
                 RequestRefresh: () => presentation?.RequestRefresh(),
                 GizmoUnavailable: problem => GizmoUnavailable(problem, WindowGuidance.SetBindingByHand)
             )
@@ -548,7 +580,7 @@ internal sealed class PatcherBehaviour : MonoBehaviour, IDisposable
             Snapshot,
             Actions(interaction),
             feedback,
-            (placementFields, binding, segmentFields, padLengthFields),
+            enteredEdits,
             outliner,
             filePanel,
             duplicate,
@@ -572,7 +604,7 @@ internal sealed class PatcherBehaviour : MonoBehaviour, IDisposable
             () => attachment,
             interaction,
             (
-                CurrentPlacement: CurrentPlacement,
+                CurrentPlacement: () => EnteredEdits.CurrentPlacement(Selected),
                 HoldsConstructionSegments: () => HoldsConstructionSegments,
                 GroupCenter: () => InspectedGroupPiece(Selected) != null,
                 TrackPoint: InspectedTrackPoint,
@@ -596,7 +628,8 @@ internal sealed class PatcherBehaviour : MonoBehaviour, IDisposable
             milestones,
             viewer,
             stepRow,
-            padBinding
+            padBinding,
+            (enteredEdits, enteredValues, enteredFields)
         );
     }
 
@@ -629,7 +662,6 @@ internal sealed class PatcherBehaviour : MonoBehaviour, IDisposable
                 (
                     FocusUnavailable: FocusUnavailable,
                     TrackPoint: InspectedTrackPoint,
-                    Segments: CurrentSegments,
                     GroupPiece: InspectedGroupPiece,
                     EditFacts: PlacementFacts
                 )
@@ -654,11 +686,7 @@ internal sealed class PatcherBehaviour : MonoBehaviour, IDisposable
             trackTerrain: TrackEditTerrain,
             selected: () => Selected,
             inventory: () => inventory,
-            currentPlacement: CurrentPlacement,
-            currentBinding: CurrentBinding,
-            placementValues: PlacementValues,
             wreck: InspectedWreck,
-            groupPiece: InspectedGroupPiece,
             edit: SubmitEdit,
             beginPick: (kind, purpose, use) => BeginPick(kind, purpose, use),
             locationOf: LocationOf,
@@ -676,8 +704,7 @@ internal sealed class PatcherBehaviour : MonoBehaviour, IDisposable
                 Inspect: () => Inspect(),
                 CancelSelection: CancelSelection,
                 ToggleSelecting: ToggleSelecting,
-                ClearInspection: () => ClearInspection(),
-                ReadNumericPlacement: () => ReadNumericPlacement()
+                ClearInspection: () => ClearInspection()
             ),
             focus: (Focus, FocusPoint),
             select: SelectEntry,
@@ -726,7 +753,11 @@ internal sealed class PatcherBehaviour : MonoBehaviour, IDisposable
                     DropSelectionProblem();
                 Milestones.Close();
             }
-            inspected = value;
+            var typing = EnteredValues.Typing;
+            EnteredValues.Select(inspected, value, () =>
+                inspected = typing ? InventoryPresentationState.CurrentSelection(inventory, value) ?? value : value
+            );
+            EnteredFields.Show();
             if (Interaction.Selection?.Inspect(value) == true)
                 EndWorldEditAction();
         }
@@ -1219,8 +1250,7 @@ internal sealed class PatcherBehaviour : MonoBehaviour, IDisposable
                 Present();
             return;
         }
-        presentation?.Dispose();
-        presentation = null;
+        DisposePresentation();
         Interaction.Selection?.Cancel();
         selectionProblem = null;
         ResetEditPreview();
@@ -1240,6 +1270,7 @@ internal sealed class PatcherBehaviour : MonoBehaviour, IDisposable
         {
             attachment = new MapEditorAttachment(parts.Engine, found);
             MapEditorEditingHooks.Attach(found, attachment.Manager, attachment);
+            attachment.LandEntered = EnteredFields.Land;
             attachment.VersionChanged = VersionChanged;
             attachment.SaveRefused = check =>
             {
@@ -1358,8 +1389,16 @@ internal sealed class PatcherBehaviour : MonoBehaviour, IDisposable
         }
     }
 
+    void DisposePresentation()
+    {
+        collaborators?.EnteredValues.Drop();
+        presentation?.Dispose();
+        presentation = null;
+    }
+
     void WindowClosed()
     {
+        EnteredFields.Land();
         CancelSteppedRefresh();
         CancelGizmo();
         EndWorldChoice();
@@ -1436,11 +1475,12 @@ internal sealed class PatcherBehaviour : MonoBehaviour, IDisposable
             )
         )
             EndWorldEditAction();
-        ReleaseUnchangedNumericEdit();
+        var typingPlacement = EnteredValues.TypingIn(EnteredKind.Placement);
         var placing = Duplicate.Placing;
         inputRouter.WorldPicking = open && (pendingEdit || placing);
         inputRouter.WorldInspecting = open && Interaction.Selection?.Selecting != null;
-        inputRouter.WorldEditing = open && (Requests.Busy || pendingEdit || worldEditActionOpen || placing);
+        inputRouter.WorldEditing =
+            open && (Requests.Busy || pendingEdit || worldEditActionOpen || typingPlacement || placing);
         inputRouter.GizmoShown = open && gizmoShown;
         var onObject = Inspector.ActiveTab == InspectorTab.Object;
         var connections = Inspector.ActiveTab == InspectorTab.Connections;
@@ -1451,9 +1491,10 @@ internal sealed class PatcherBehaviour : MonoBehaviour, IDisposable
             && (
                 pendingEdit
                 || worldEditActionOpen
+                || typingPlacement
                 || placing
                 || Requests.Busy && !recheckingStandingGizmo
-                || connections && Inspector.FieldEdited
+                || connections && EnteredValues.TypingIn(EnteredKind.TrackLocation)
             );
         WorldInputHooks.PlacementContext(open && (CanShowGizmo() || connections && IsPad) ? Selected.Handle : null);
     }
@@ -1477,26 +1518,6 @@ internal sealed class PatcherBehaviour : MonoBehaviour, IDisposable
         worldEditActionOpen = false;
         worldEditActionTab = null;
         worldEditActionTarget = null;
-        numericEditField = null;
-    }
-
-    internal void BeginNumericWorldEdit(TMP_InputField field)
-    {
-        BeginWorldEditAction();
-        numericEditField = field;
-        numericEditFocusFrame = Time.frameCount;
-    }
-
-    void ReleaseUnchangedNumericEdit()
-    {
-        if (ReferenceEquals(numericEditField, null))
-            return;
-        var focused =
-            numericEditField != null && (numericEditField.isFocused || numericEditFocusFrame == Time.frameCount);
-        if (!WindowInput.NumericEditBlocksWorld(focused, placementFields, focused ? null : CurrentPlacement()))
-            EndWorldEditAction();
-        if (!focused)
-            numericEditField = null;
     }
 
     void ModObjectsChanged()
@@ -1667,6 +1688,164 @@ internal sealed class PatcherBehaviour : MonoBehaviour, IDisposable
             fileCheckAfterFocus = true;
     }
 
+    bool RequestReady(double budget)
+    {
+        if (
+            queuedKey != ChangeStamp()
+            || inventory is not { IsStale: false } checking
+            || queuedCompared
+            || checking.CompletedPasses > queuedPasses
+        )
+            return true;
+        Step(checking, budget);
+        return checking.IsStale || checking.CompletedPasses > queuedPasses;
+    }
+
+    void RunRequest()
+    {
+        running = true;
+        try
+        {
+            TrackEditTerrain(Requests.Run);
+        }
+        finally
+        {
+            running = false;
+        }
+        presentation?.RequestRefresh();
+    }
+
+    void RefreshEdited()
+    {
+        refreshFrame = 0;
+        var edited = refreshTarget;
+        refreshTarget = null;
+        var drafts = pendingEditDrafts;
+        pendingEditDrafts = null;
+        var place = placementFeedbackPlace;
+        placementFeedbackPlace = null;
+        try
+        {
+            SceneObservation? updated = null;
+            if (!fullRefresh && inventory is { } current && edited != null)
+            {
+                updated = current.ReobserveRelated(edited);
+                if (updated != null)
+                {
+                    KeepSelection(current, edited, updated);
+                    ReobserveMarkerIdHolders(edited, updated);
+                }
+            }
+            fullRefresh = false;
+            if (updated == null)
+                Inspect(preserveFeedback: true);
+            ReportPartMembership(place, edited, updated ?? Selected);
+            Duplicate.InspectPlaced();
+            ReadPlacement();
+            RestoreEditDrafts(drafts);
+        }
+        finally
+        {
+            Requests.Refreshed();
+            presentation?.RequestRefresh();
+        }
+    }
+
+    bool LandEntered(
+        SceneObservation target,
+        FeedbackPlace place,
+        string action,
+        SessionEdit change,
+        string[] submitted,
+        PlacementEffect effect
+    )
+    {
+        if (Requests.Busy)
+        {
+            feedback.Refuse(place, action, "Another edit is still running.");
+            return false;
+        }
+        var applied = false;
+        landing = true;
+        HoldPress();
+        try
+        {
+            Edit(
+                place,
+                action,
+                change,
+                completed: done => applied = done,
+                submitted: submitted,
+                effect: effect,
+                entry: target
+            );
+            if (Requests.Pending)
+            {
+                while (!RequestReady(Double.PositiveInfinity)) { }
+                RunRequest();
+            }
+            if (applied)
+            {
+                Interaction.HoldGizmo();
+                PadBinding.Cancel();
+                RefreshEdited();
+                lookAgainAt = Selected;
+                lookAgainFrame = Time.frameCount + 2;
+            }
+        }
+        finally
+        {
+            landing = false;
+        }
+        return applied;
+    }
+
+    void HoldPress()
+    {
+        if (!Input.GetMouseButton(0))
+            return;
+        landingPress = true;
+        MapEditorEditingHooks.HoldChrome = true;
+    }
+
+    void ReleaseLandingPress()
+    {
+        if (!landingPress || Input.GetMouseButton(0))
+            return;
+        landingPress = false;
+        MapEditorEditingHooks.HoldChrome = false;
+    }
+
+    void LookAgainAtEdited()
+    {
+        if (
+            lookAgainAt == null
+            || Time.frameCount < lookAgainFrame
+            || landingPress
+            || Requests.Busy
+            || inventory is not { RefreshInProgress: false } current
+        )
+            return;
+        var edited = InventoryPresentationState.CurrentSelection(current, lookAgainAt);
+        lookAgainAt = null;
+        if (edited == null || current.ReobserveRelated(edited) is not { } updated)
+            return;
+        var drafts = ReadEditDrafts();
+        KeepSelection(current, edited, updated);
+        ReobserveMarkerIdHolders(edited, updated);
+        ReadPlacement();
+        RestoreEditDrafts(drafts);
+        presentation?.RequestRefresh();
+    }
+
+    void ApplyPadBinding()
+    {
+        if (Selected is not { } pad || EnteredEditValues.TrackLocation(EnteredEdits.Binding) is not { } location)
+            return;
+        var (action, change) = EnteredEdits.AtTrackLocation(pad, location);
+        Edit(BindingPlace, action, change, submitted: EnteredEdits.Binding);
+    }
+
     void CheckFileVersion()
     {
         if (attachment == null)
@@ -1742,70 +1921,13 @@ internal sealed class PatcherBehaviour : MonoBehaviour, IDisposable
         if (Requests.Pending && !(presentation != null && presentation.IsOpen))
             InterruptRequest(WindowClosedReason);
         RemoveResultsBeforeRequestReports();
-        if (Requests.Pending)
-        {
-            bool ready;
-            if (
-                queuedKey != ChangeStamp()
-                || inventory is not { IsStale: false } checking
-                || queuedCompared
-                || checking.CompletedPasses > queuedPasses
-            )
-                ready = true;
-            else
-            {
-                Step(checking, EditCheckBudgetMs);
-                ready = checking.IsStale || checking.CompletedPasses > queuedPasses;
-            }
-            if (ready)
-            {
-                running = true;
-                try
-                {
-                    TrackEditTerrain(Requests.Run);
-                }
-                finally
-                {
-                    running = false;
-                }
-                presentation?.RequestRefresh();
-            }
-        }
+        ReleaseLandingPress();
+        EnteredFields.ReleaseKeyboard();
+        if (Requests.Pending && RequestReady(EditCheckBudgetMs))
+            RunRequest();
         if (refreshFrame != 0 && Time.frameCount >= refreshFrame && !Input.GetMouseButton(0))
-        {
-            refreshFrame = 0;
-            var edited = refreshTarget;
-            refreshTarget = null;
-            var drafts = pendingEditDrafts;
-            pendingEditDrafts = null;
-            var place = placementFeedbackPlace;
-            placementFeedbackPlace = null;
-            try
-            {
-                SceneObservation? updated = null;
-                if (!fullRefresh && inventory is { } current && edited != null)
-                {
-                    updated = current.ReobserveRelated(edited);
-                    if (updated != null)
-                    {
-                        KeepSelection(current, edited, updated);
-                        ReobserveMarkerIdHolders(edited, updated);
-                    }
-                }
-                fullRefresh = false;
-                if (updated == null)
-                    Inspect(preserveFeedback: true);
-                ReportPartMembership(place, edited, updated ?? Selected);
-                Duplicate.InspectPlaced();
-                ReadPlacement();
-                RestoreEditDrafts(drafts);
-            }
-            finally
-            {
-                Requests.Refreshed();
-                presentation?.RequestRefresh();
-            }
-        }
+            RefreshEdited();
+        LookAgainAtEdited();
         FollowGroupModels();
         if ((replayed.Count != 0 || moved.Count != 0 || placedByEditorTools.Count != 0) && replayFrame == 0)
         {
@@ -2496,8 +2618,7 @@ internal sealed class PatcherBehaviour : MonoBehaviour, IDisposable
             prepared.Runtime.SuspendMilestoneEffects();
             prepared.Engine.EditorTools = null;
         }
-        presentation?.Dispose();
-        presentation = null;
+        DisposePresentation();
         attachedMapEditor = null;
         presentationSnapshot = null;
         Detach();
@@ -2591,8 +2712,7 @@ internal sealed class PatcherBehaviour : MonoBehaviour, IDisposable
         if (overlay != null)
             overlay.Release();
         worldOverlay = null;
-        presentation?.Dispose();
-        presentation = null;
+        DisposePresentation();
         attachedMapEditor = null;
         Detach();
         var router = inputRouter;
@@ -3148,30 +3268,18 @@ internal sealed class PatcherBehaviour : MonoBehaviour, IDisposable
 
     void ReadPlacement()
     {
-        var current = CurrentPlacement();
-        if (current == null)
-            return;
-        for (var i = 0; i < 6; i++)
-            placementFields[i] = current[i];
-        ReadBinding();
+        EnteredValues.Fill(Selected);
+        MarkerIds.Fields[0] = MarkerIds.CurrentMarkerId();
+        EnteredFields.Show();
     }
 
     EditDrafts? ReadEditDrafts(string[]? submitted = null)
     {
         if (Selected == null)
             return null;
-        var groups = new[]
-        {
-            (Label: "Placement", Fields: placementFields, Observed: CurrentPlacement()),
-            (Label: "Track location", Fields: binding, Observed: CurrentBinding()),
-            (
-                Label: "Segments",
-                Fields: segmentFields,
-                Observed: new[] { ConstructionSegmentEditing.SegmentText(CurrentSegments()) }
-            ),
-            (Label: "Replacement ID", Fields: MarkerIds.Fields, Observed: new[] { MarkerIds.CurrentMarkerId() }),
-            (Label: "Pad length", Fields: padLengthFields, Observed: new[] { PadLengthText() }),
-        }
+        var groups = EnteredValues
+            .Groups.Select(group => (group.Label, Fields: group.Texts, Observed: group.Own(Selected)))
+            .Append((Label: "Replacement ID", MarkerIds.Fields, Observed: new[] { MarkerIds.CurrentMarkerId() }))
             .Where(group => EnteredEditValues.IsDraft(group.Fields, group.Observed, submitted))
             .Select(group => (group.Label, group.Fields, (string[])group.Fields.Clone()))
             .ToArray();
@@ -3198,40 +3306,8 @@ internal sealed class PatcherBehaviour : MonoBehaviour, IDisposable
                     StatusTone.Plain
                 );
         }
+        EnteredFields.Show();
     }
-
-    void ReadNumericPlacement()
-    {
-        EndWorldEditAction();
-        presentation?.ClearFocus();
-        ReadPlacement();
-        Inspector.ShowPlacementFields();
-    }
-
-    string[]? CurrentPlacement()
-    {
-        var values = PlacementValues();
-        return values == null ? null : values.Select(DisplayText.Number).ToArray();
-    }
-
-    double[]? PlacementValues()
-    {
-        if (Selected == null || Selected.Position.Count != 3 || Selected.Rotation.Count != 4)
-            return null;
-        var angles = new Quaternion(
-            (float)Selected.Rotation[0],
-            (float)Selected.Rotation[1],
-            (float)Selected.Rotation[2],
-            (float)Selected.Rotation[3]
-        ).eulerAngles;
-        var position = ShownPosition(new Placement(Selected.Position.ToArray(), Selected.Rotation.ToArray()));
-        return new[] { position[0], position[1], position[2], angles.x, angles.y, angles.z };
-    }
-
-    double[] ShownPosition(Placement placement) =>
-        InspectedGroupPiece(Selected)?.Center is { } middle
-            ? GizmoDrag.AtMiddle(placement, middle).Position
-            : placement.Position;
 
     ObjectMarkingGroupPiece? ReadGroupPiece(SceneObservation? row) =>
         row == null ? null : GroupMarkingGeometry.Read(row.Handle as GameObject, row.Identity, trackPlaced);
@@ -3263,34 +3339,20 @@ internal sealed class PatcherBehaviour : MonoBehaviour, IDisposable
             || groupMarkingPiece.Current
         )
             return;
-        bool editing = !ReferenceEquals(numericEditField, null),
+        bool editing = EnteredValues.TypingIn(EnteredKind.Placement),
             shown = Interaction.Gizmo != null,
             pending = Requests.Pending || refreshFrame != 0;
         if (editing || shown || pending)
             return;
-        if (!EnteredEditValues.MayFollowGroupMiddle(placementFields, CurrentPlacement(), editing, shown, pending))
+        var shownPlacement = EnteredEdits.CurrentPlacement(Selected);
+        if (!EnteredEditValues.MayFollowGroupMiddle(EnteredEdits.Placement, shownPlacement, editing, shown, pending))
             return;
         var row = Selected;
         groupMarkingPiece = new GroupMarkingGeometry.KeptPiece(row.Handle as GameObject, () => ReadGroupPiece(row));
         Interaction.Selection?.ForgetGroupPiece(row.Handle);
-        var current = CurrentPlacement();
-        if (current != null)
-            for (var i = 0; i < 6; i++)
-                placementFields[i] = current[i];
+        EnteredEdits.CurrentPlacement(row)?.CopyTo(EnteredEdits.Placement, 0);
         presentation?.RequestRefresh();
     }
-
-    void ReadBinding()
-    {
-        var current = CurrentBinding();
-        for (var i = 0; i < 3; i++)
-            binding[i] = current[i];
-        segmentFields[0] = ConstructionSegmentEditing.SegmentText(CurrentSegments());
-        MarkerIds.Fields[0] = MarkerIds.CurrentMarkerId();
-        padLengthFields[0] = PadLengthText();
-    }
-
-    string PadLengthText() => Selected?.PadLength is double length ? CrossingPadScene.DisplayLength(length) : "";
 
     IReadOnlyList<string> CurrentSegments()
     {
@@ -3305,12 +3367,6 @@ internal sealed class PatcherBehaviour : MonoBehaviour, IDisposable
         {
             return Array.Empty<string>();
         }
-    }
-
-    string[] CurrentBinding()
-    {
-        var at = Selected?.MarkerLocation;
-        return at == null ? new[] { "", "a", "" } : new[] { at.Segment ?? "", at.End, DisplayText.Number(at.Distance) };
     }
 
     void BeginEdit()
@@ -3351,7 +3407,12 @@ internal sealed class PatcherBehaviour : MonoBehaviour, IDisposable
         SceneObservation? entry = null
     )
     {
-        BeginEdit();
+        if (landing)
+            Interaction.StopSelecting();
+        else
+            BeginEdit();
+        if (submitted == null && effect == PlacementEffect.Fixes)
+            submitted = EnteredEdits.Placement;
         Queue(
             place,
             action,
@@ -3514,6 +3575,8 @@ internal sealed class PatcherBehaviour : MonoBehaviour, IDisposable
 
     void ShowEditBusy()
     {
+        if (landing || landingPress)
+            return;
         Requests.ShowBusyRefusals();
         presentation?.SetEditBusy(Requests.Busy, Requests.WaitingForTerrain, Requests.Pending);
     }
@@ -3604,7 +3667,7 @@ internal sealed class PatcherBehaviour : MonoBehaviour, IDisposable
                     Begin: () =>
                     {
                         terrainBeforeGizmo = TerrainRevision();
-                        drafts = ReadEditDrafts();
+                        drafts = ReadEditDrafts(EnteredEdits.Placement);
                     },
                     Moved: Interaction.StopSelecting
                 ),
@@ -3615,7 +3678,6 @@ internal sealed class PatcherBehaviour : MonoBehaviour, IDisposable
                         Interaction.MarkGizmoEnded();
                         ReadPlacement();
                         RestoreEditDrafts(drafts);
-                        Inspector.ShowPlacementFields();
                         return;
                     }
                     Interaction.EndGizmo();

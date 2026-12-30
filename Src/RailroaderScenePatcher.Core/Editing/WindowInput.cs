@@ -1,7 +1,6 @@
 // SPDX-FileCopyrightText: 2026 CrankyAnt
 // SPDX-License-Identifier: MIT
 using System;
-using System.Collections.Generic;
 
 namespace RailroaderScenePatcher.Core.Editing;
 
@@ -93,12 +92,6 @@ internal static class WindowInput
         if (open)
             cancelDrag();
     }
-
-    internal static bool NumericEditBlocksWorld(
-        bool focused,
-        IReadOnlyList<string> entered,
-        IReadOnlyList<string>? current
-    ) => focused || !EnteredEditValues.SameFields(entered, current);
 
     internal static bool ClearsInspection(object? inspected, object? clicked) =>
         inspected != null && ReferenceEquals(inspected, clicked);

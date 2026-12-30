@@ -174,11 +174,11 @@ public static class ObjectProblems
             ProblemRepair.DuplicateMarkerId =>
                 "Open a view with only the duplicate marker ID repair. Set a replacement ID on this marker or select another marker that shares the ID. Click Close to return to the tabs.",
             ProblemRepair.TrackBinding =>
-                "Open the Connections tab, with any track location proposal at the top. Click Track to select a track in the world and set the binding at once, or enter a track location and click Set.",
+                "Open the Connections tab, with any track location proposal at the top. Click Track to select a track in the world and set the binding at once, or enter a track location.",
             ProblemRepair.StarterLocation =>
-                "Open the Connections tab, with any track location proposal at the top. Click Track to select a track in the world and set the location at once, or enter a track location and click Set for the starting car cut.",
+                "Open the Connections tab, with any track location proposal at the top. Click Track to select a track in the world and set the location at once, or enter a track location for the starting car cut.",
             ProblemRepair.ConstructionSegments =>
-                "Open the Connections tab. Click Track to select a segment in the world and add it, or enter construction segment IDs and click Set.",
+                "Open the Connections tab. Click Track to select a segment in the world and add it, or enter construction segment IDs.",
             ProblemRepair.CrossingCoverage =>
                 "Open the Connections tab to repair crossing detection and circuit coverage.",
             ProblemRepair.FollowAnchor =>

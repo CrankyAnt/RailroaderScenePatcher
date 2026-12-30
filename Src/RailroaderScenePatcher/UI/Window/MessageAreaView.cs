@@ -27,6 +27,7 @@ internal sealed class MessageAreaView(
 {
     GameObject? gizmoDragMessage,
         padDragMessage;
+    UIPanel? section;
 
     internal static string PickPrompt(PendingSelection pending) =>
         pending.Purpose switch
@@ -43,6 +44,7 @@ internal sealed class MessageAreaView(
     {
         gizmoDragMessage = null;
         padDragMessage = null;
+        section = null;
     }
 
     internal void ShowLiveGizmoDrag(bool dragging)
@@ -57,6 +59,39 @@ internal sealed class MessageAreaView(
     internal LayoutElement Draw(
         UIPanelBuilder builder,
         float messageHeight,
+        Func<(InspectorSnapshot View, bool Stale, bool HasTerrain, string? ModificationBlock)> read
+    )
+    {
+        builder.AddHRule();
+        var messageArea = ui.LivePresentation.Scroll(
+            builder,
+            messageHeight,
+            lines => section = lines.AddRebuildableSection(DrawLines),
+            false
+        );
+        void DrawLines(UIPanelBuilder lines)
+        {
+            var (view, stale, hasTerrain, modificationBlock) = read();
+            DrawMessages(lines, view, stale, hasTerrain, modificationBlock);
+        }
+        var messageScroll = messageArea.GetComponent<ScrollRect>();
+        var content = messageScroll.content;
+        content.GetChild(content.childCount - 1).GetComponent<VerticalLayoutGroup>().spacing = content
+            .GetComponent<VerticalLayoutGroup>()
+            .spacing;
+        ScenePatcherUi.EnsureViewportMask(messageScroll.viewport);
+        var area = messageArea.GetComponent<LayoutElement>();
+        area.preferredHeight = messageHeight;
+        area.flexibleHeight = 0;
+        var fit = messageArea.gameObject.AddComponent<MessageAreaFit>();
+        fit.Set(messageScroll, area, messageHeight, messageHeight * ScenePatcherUi.MessageAreaMaximumScale);
+        return area;
+    }
+
+    internal void Refresh() => section?.SetNeedsRebuild();
+
+    void DrawMessages(
+        UIPanelBuilder lines,
         InspectorSnapshot view,
         bool stale,
         bool hasTerrain,
@@ -66,7 +101,6 @@ internal sealed class MessageAreaView(
         var save = view.Save;
         var inspected = view.Inspected;
         var world = view.World;
-        builder.AddHRule();
         var pending = world.ReportedChoice;
         string? source = null,
             state = "";
@@ -135,93 +169,73 @@ internal sealed class MessageAreaView(
         UiAct Recheck() => RecheckAct(inspected, modificationBlock);
         UiAct Retry() => RetryTerrainAct(save, inspected, hasTerrain);
 
-        var messageArea = ui.LivePresentation.Scroll(
-            builder,
-            messageHeight,
-            lines =>
-            {
-                gizmoDragMessage = ScenePatcherUi
-                    .MessageSlot(
-                        lines,
-                        PatcherBehaviour.GizmoPlace.Name,
-                        ScenePatcherUi.Literal(WorldState.GizmoDragging),
-                        false
-                    )
-                    .gameObject;
-                padDragMessage = ScenePatcherUi
-                    .MessageSlot(
-                        lines,
-                        PatcherBehaviour.BindingPlace.Name,
-                        ScenePatcherUi.Literal(PadBindingWindow.PadGizmoDragging),
-                        false
-                    )
-                    .gameObject;
-                ShowLiveGizmoDrag(world.GizmoActive);
-                var firstReport = 0;
-                if (state is { Length: > 0 })
-                {
-                    ScenePatcherUi.MessageSlot(lines, source, state, false);
-                    DrawActions(lines, stateActions, Recheck, Retry);
-                }
-                else if (messages.Count != 0)
-                {
-                    ReportSlot(0);
-                    firstReport = 1;
-                }
-                for (var i = firstReport; i < messages.Count; i++)
-                    ReportSlot(i);
-                if (
-                    stale
-                    && !filePanel.Locked
-                    && messages.All(message => message.RefusalCode != RefusalCode.StaleInventory)
-                )
-                    ScenePatcherUi.MessageSlot(
-                        lines,
-                        InventoryPresentationState.StaleWord,
-                        ScenePatcherUi.Tint(ScenePatcherUi.Amber, InventoryPresentationState.StaleNotice),
-                        false
-                    );
+        gizmoDragMessage = ScenePatcherUi
+            .MessageSlot(
+                lines,
+                PatcherBehaviour.GizmoPlace.Name,
+                ScenePatcherUi.Literal(WorldState.GizmoDragging),
+                false
+            )
+            .gameObject;
+        padDragMessage = ScenePatcherUi
+            .MessageSlot(
+                lines,
+                PatcherBehaviour.BindingPlace.Name,
+                ScenePatcherUi.Literal(PadBindingWindow.PadGizmoDragging),
+                false
+            )
+            .gameObject;
+        ShowLiveGizmoDrag(world.GizmoActive);
+        var firstReport = 0;
+        if (state is { Length: > 0 })
+        {
+            ScenePatcherUi.MessageSlot(lines, source, state, false);
+            DrawActions(lines, stateActions, Recheck, Retry);
+        }
+        else if (messages.Count != 0)
+        {
+            ReportSlot(0);
+            firstReport = 1;
+        }
+        for (var i = firstReport; i < messages.Count; i++)
+            ReportSlot(i);
+        if (stale && !filePanel.Locked && messages.All(message => message.RefusalCode != RefusalCode.StaleInventory))
+            ScenePatcherUi.MessageSlot(
+                lines,
+                InventoryPresentationState.StaleWord,
+                ScenePatcherUi.Tint(ScenePatcherUi.Amber, InventoryPresentationState.StaleNotice),
+                false
+            );
 
-                void ReportSlot(int i)
+        void ReportSlot(int i)
+        {
+            var message = messages[i];
+            var older = i > 0;
+            var tone = ScenePatcherUi.ToneColor(message.Tone);
+            var text = EditFeedback.WithoutSource(message.Source.Name, message.Text);
+            var slot = ScenePatcherUi
+                .MessageSlot(
+                    lines,
+                    message.Source.Name,
+                    ScenePatcherUi.PathBreaks(
+                        tone == null
+                            ? ScenePatcherUi.Literal(text)
+                            : ScenePatcherUi.Tint(tone + (older ? "80" : ""), text)
+                    ),
+                    older
+                )
+                .GetComponentInChildren<TMP_Text>(true);
+            var actionRow = DrawActions(lines, message.Actions, Recheck, Retry);
+            ui.AddTyped(() =>
+            {
+                if (slot != null && !feedback.Messages.Contains(message))
                 {
-                    var message = messages[i];
-                    var older = i > 0;
-                    var tone = ScenePatcherUi.ToneColor(message.Tone);
-                    var text = EditFeedback.WithoutSource(message.Source.Name, message.Text);
-                    var slot = ScenePatcherUi
-                        .MessageSlot(
-                            lines,
-                            message.Source.Name,
-                            ScenePatcherUi.PathBreaks(
-                                tone == null
-                                    ? ScenePatcherUi.Literal(text)
-                                    : ScenePatcherUi.Tint(tone + (older ? "80" : ""), text)
-                            ),
-                            older
-                        )
-                        .GetComponentInChildren<TMP_Text>(true);
-                    var actionRow = DrawActions(lines, message.Actions, Recheck, Retry);
-                    ui.AddTyped(() =>
-                    {
-                        if (slot != null && !feedback.Messages.Contains(message))
-                        {
-                            slot.text = "";
-                            if (actionRow != null)
-                                actionRow.gameObject.SetActive(false);
-                        }
-                    });
+                    slot.text = "";
+                    if (actionRow != null)
+                        actionRow.gameObject.SetActive(false);
                 }
-            },
-            false
-        );
-        var messageScroll = messageArea.GetComponent<ScrollRect>();
-        ScenePatcherUi.EnsureViewportMask(messageScroll.viewport);
-        var area = messageArea.GetComponent<LayoutElement>();
-        area.preferredHeight = messageHeight;
-        area.flexibleHeight = 0;
-        var fit = messageArea.gameObject.AddComponent<MessageAreaFit>();
-        fit.Set(messageScroll, area, messageHeight, messageHeight * ScenePatcherUi.MessageAreaMaximumScale);
-        return area;
+            });
+        }
     }
 
     static string WorldChoiceMarkup(PendingSelection pending, WorldState world, string selectionProblemMarkup)

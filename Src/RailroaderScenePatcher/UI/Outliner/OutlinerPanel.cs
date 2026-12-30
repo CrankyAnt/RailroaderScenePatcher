@@ -668,7 +668,7 @@ internal sealed class OutlinerPanel(
         }
         listing.Click = key =>
         {
-            if (!byKey.TryGetValue(key, out var observation))
+            if (!byKey.TryGetValue(key, out var row))
             {
                 if (
                     tree != null
@@ -687,6 +687,7 @@ internal sealed class OutlinerPanel(
                 }
                 return true;
             }
+            var observation = InventoryPresentationState.CurrentSelection(inventory(), row) ?? row;
             ui.LivePresentation.Action(() =>
             {
                 if (

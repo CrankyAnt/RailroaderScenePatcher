@@ -16,7 +16,8 @@ internal sealed class WorldInteraction(
 )
 {
     int gizmoEnded = -10;
-    string? gizmoArmKey;
+    string? gizmoArmKey,
+        gizmoHeldKey;
     object? gizmoHandle;
 
     internal SpatialSelection? Selection { get; private set; }
@@ -115,6 +116,14 @@ internal sealed class WorldInteraction(
             gizmo.Cancel();
     }
 
+    internal void HoldGizmo()
+    {
+        var gizmo = Gizmo;
+        if (gizmo != null)
+            gizmo.Hold();
+        gizmoHeldKey = null;
+    }
+
     internal void SetGizmoMode(global::UI.Gizmos.TransformGizmoMode mode)
     {
         var gizmo = Gizmo;
@@ -165,7 +174,11 @@ internal sealed class WorldInteraction(
                 return false;
             }
             if (ReferenceEquals(gizmoHandle, target))
-                Gizmo.Hold();
+            {
+                if (!Gizmo.Holding || gizmoHeldKey != armKey)
+                    Gizmo.Hold();
+                gizmoHeldKey = armKey;
+            }
             else
                 CloseGizmo();
         }

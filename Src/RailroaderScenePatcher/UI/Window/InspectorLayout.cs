@@ -27,7 +27,7 @@ internal sealed class InspectorLayout(
     Func<InspectorSnapshot> snapshots,
     InspectorActions act,
     EditFeedback feedback,
-    (string[] Placement, string[] Binding, string[] Segments, string[] PadLength) editFields,
+    EnteredEdits entered,
     OutlinerPanel outlinerPanel,
     FilePanel filePanel,
     DuplicatePanel duplicatePanel,
@@ -45,12 +45,9 @@ internal sealed class InspectorLayout(
     internal const string RemoveModification = "Remove modification";
     const string ClearBinding = "Clear binding",
         ClearLocation = "Clear location";
-    static readonly FeedbackPlace TeleportNamePlace = new("Teleport name");
-    const string SetTeleportNameAction = "Set teleport name";
     const string BellSound = "Bell sound",
         BellSoundTip = "Choose the crossing's bell sound. Choose None to silence the bell.";
     static readonly FeedbackPlace BellSoundPlace = new(BellSound);
-    static readonly FeedbackPlace PadLengthPlace = new("Pad length");
     const float RefreshWidth = 75,
         LampSpacing = 4,
         LampGap = 3,
@@ -63,8 +60,6 @@ internal sealed class InspectorLayout(
 
     readonly UIState<string> inspectorTab = new UIState<string>(ScenePatcherUi.TabId(InspectorTab.Object));
     readonly MessageAreaView messageArea = new MessageAreaView(ui, act, feedback, filePanel, padBinding);
-    readonly TMP_InputField?[] placementInputs = new TMP_InputField?[6];
-    readonly TMP_InputField?[] bindingInputs = new TMP_InputField?[3];
     TMP_Text? segmentLengthText;
     TMP_Text? padEndNote;
     ObjectMode objectMode;
@@ -74,9 +69,6 @@ internal sealed class InspectorLayout(
     RectTransform? refreshButton,
         windowHelpButton;
     (Image Background, Sprite Idle)? selectInWorld;
-    string? teleportNameEntry;
-    string teleportNameShown = "";
-    TargetIdentity? teleportNameFor;
     UIPanel? leftBandSection,
         inspectorSection;
     bool builtCompact,
@@ -205,7 +197,6 @@ internal sealed class InspectorLayout(
 
     internal void ResetLiveDragVisuals()
     {
-        Array.Clear(placementInputs, 0, placementInputs.Length);
         messageArea.ResetLiveDragVisuals();
     }
 
@@ -820,47 +811,29 @@ internal sealed class InspectorLayout(
 
     void DrawTeleportName(UIPanelBuilder builder, SceneObservation selected)
     {
-        var identity = selected.Identity;
-        var teleportName = TeleportNameField.Value(selected);
-        if (
-            teleportNameFor == null
-            || !TargetIdentity.SameObject(teleportNameFor, identity)
-            || teleportNameEntry == teleportNameShown
-            || teleportNameEntry?.Trim() == teleportName
-        )
-            teleportNameEntry = teleportName;
-        teleportNameFor = identity;
-        teleportNameShown = teleportName;
         var block = Inspected.ModObject == false ? TeleportNameField.OtherMod : Save.EditBlock;
         ScenePatcherUi.FieldLabel(builder, TeleportNameField.Label);
         builder.HStack(row =>
         {
             if (block != null)
                 ScenePatcherUi
-                    .Line(row, ScenePatcherUi.Literal(teleportName), TeleportNameField.Label, block, 30)
+                    .Line(
+                        row,
+                        ScenePatcherUi.Literal(TeleportNameField.Value(selected)),
+                        TeleportNameField.Label,
+                        block,
+                        30
+                    )
                     .FlexibleWidth();
             else
             {
-                var input = row.AddInputField(teleportNameEntry ?? "", value => teleportNameEntry = value);
+                var input = row.AddInputField(entered.TeleportName[0], _ => { });
                 var field = input.GetComponent<TMP_InputField>();
                 ScenePatcherUi.FreeText(field);
-                field.onValueChanged.AddListener(value => teleportNameEntry = value);
+                ui.BindEntered(entered.TeleportName, 0, field);
                 input.Tooltip(TeleportNameField.Label, TeleportNameField.Tip);
                 input.FlexibleWidth();
             }
-            var set = ui.Button(row, TeleportNameField.SetLabel, () =>
-            {
-                var entered = teleportNameEntry;
-                if (TeleportNameField.Refusal(entered) is { } refusal)
-                {
-                    feedback.Refuse(TeleportNamePlace, SetTeleportNameAction, refusal);
-                    return;
-                }
-                act.Edit(TeleportNamePlace, SetTeleportNameAction, SessionEdits.SetTeleportName(identity, entered));
-            });
-            ScenePatcherUi.FitButton(set, TeleportNameField.SetLabel);
-            set.Inactive(block != null)
-                .Tooltip(TeleportNameField.SetLabel, EditReasons.Tooltip(TeleportNameField.SetTip, block));
         });
         if (TeleportNameField.Note(selected) is string note)
             ScenePatcherUi.PlainLabel(builder, note);
@@ -1059,7 +1032,7 @@ internal sealed class InspectorLayout(
             EnteredEditValues.PositionCaption(groupCenter),
             EnteredEditValues.PlacementUnits[0],
             EnteredEditValues.AxisColumns,
-            editFields.Placement,
+            entered.Placement,
             0,
             block,
             groupCenter ? EnteredEditValues.GroupCenterTip : "Map coordinates",
@@ -1072,46 +1045,11 @@ internal sealed class InspectorLayout(
             EnteredEditValues.PlacementGroups[1],
             EnteredEditValues.PlacementUnits[1],
             EnteredEditValues.AxisColumns,
-            editFields.Placement,
+            entered.Placement,
             3,
             block,
             "Rotation in degrees",
             _ => true
-        );
-        ui.ActionRow(
-            builder,
-            new[]
-            {
-                ScenePatcherUi.Typed(
-                    ScenePatcherUi.Slot(
-                        "Apply",
-                        "Apply the entered position and rotation. Placement does not change a track binding.",
-                        null,
-                        ApplyPlacement
-                    ),
-                    () =>
-                        EnteredEditValues
-                            .NumericActionReasons(
-                                block,
-                                block == null
-                                    ? EnteredEditValues.FieldReason(
-                                        null,
-                                        editFields.Placement,
-                                        act.CurrentPlacement(),
-                                        EnteredEditValues.SamePlacement
-                                    )
-                                    : null
-                            )
-                            .Apply
-                ),
-                ScenePatcherUi.Slot(
-                    "Read",
-                    "Fill the fields with the object's current placement.",
-                    EnteredEditValues.NumericActionReasons(block, null).Read,
-                    act.ReadNumericPlacement
-                ),
-            },
-            ChoiceBlock
         );
     }
 
@@ -1697,19 +1635,24 @@ internal sealed class InspectorLayout(
         var block = marker ? Save.EditBlock : NoBinding();
         if (HoldsBinding)
         {
-            var hasProposal = ui.DrawBindingProposal(builder, editFields.Binding, block, divider: false);
+            var hasProposal = ui.DrawBindingProposal(
+                builder,
+                location => PlaceOnTrack(selected, location),
+                block,
+                divider: false
+            );
             ScenePatcherUi.Section(builder, "Pick a track", divider: hasProposal);
             TrackPickRow(builder);
             ScenePatcherUi.Section(builder, pad ? "Crossing pad binding" : "Track binding");
             var locationTip = pad
-                ? "Click Set to rebuild the visible pad at the entered track location. The scene object's position stays the same. Enter a or b in End. Enter the distance from that end in meters. The patcher saves the distance from End A. You can also drag the gizmo to move the pad along the segment."
+                ? "Changing this track location rebuilds the visible pad there. The scene object's position stays the same. Enter a or b in End, and the distance from that end in meters. The patcher saves the distance from End A. You can also drag the gizmo to move the pad along the segment."
                 : "The track location stored on the marker. Enter a or b in End. Changing the binding leaves the object in place.";
             ui.ValueRow(
                 builder,
                 "Track location",
                 "m",
                 EnteredEditValues.TrackLocationColumns,
-                editFields.Binding,
+                entered.Binding,
                 0,
                 block,
                 locationTip,
@@ -1760,10 +1703,10 @@ internal sealed class InspectorLayout(
             canClear = Inspected.HasPadLength;
         ui.ValueRow(
             builder,
-            PadLengthPlace.Name,
+            EnteredEdits.PadLengthPlace.Name,
             "m",
             LengthColumn,
-            editFields.PadLength,
+            entered.PadLength,
             0,
             block,
             "The total length of the pad along the track. Changing it rebuilds the pad at its track location.",
@@ -1771,39 +1714,19 @@ internal sealed class InspectorLayout(
             fieldWidth: 88,
             valueActions: new[]
             {
-                ScenePatcherUi.Slot("Set length", "Rebuild the pad with this length.", block, () =>
-                    SetPadLength(identity)
-                ),
                 ScenePatcherUi.Slot(
                     "Clear length",
                     "Restore the pad's length without this mod's setting.",
                     block ?? (canClear ? null : "This mod doesn't set a length for this pad."),
                     () =>
                         act.Edit(
-                            PadLengthPlace,
+                            EnteredEdits.PadLengthPlace,
                             "Clear pad length",
                             SessionEdits.SetPadLength(identity, null),
-                            submitted: editFields.PadLength
+                            submitted: entered.PadLength
                         )
                 ),
             }
-        );
-    }
-
-    void SetPadLength(TargetIdentity identity)
-    {
-        if (
-            !EnteredEditValues.Entered(editFields.PadLength[0], act.Selected()?.PadLength ?? Double.NaN, out var length)
-        )
-        {
-            feedback.Refuse(PadLengthPlace, "Set pad length", WindowGuidance.EnterPadLength);
-            return;
-        }
-        act.Edit(
-            PadLengthPlace,
-            "Set pad length",
-            SessionEdits.SetPadLength(identity, length),
-            submitted: editFields.PadLength
         );
     }
 
@@ -1824,7 +1747,7 @@ internal sealed class InspectorLayout(
                 )
             : segments
                 ? (
-                    "Select a track segment in the world to add it to the construction segments and apply the list. Segments in the list that no longer exist are removed, and anything typed in the field is applied too. The bridge stays in place.",
+                    "Select a track segment in the world to add it. This removes segments in the list that no longer exist and tries any refused text in the field again with the new segment. The bridge stays in place.",
                     "Add construction segment"
                 )
             : (
@@ -1852,10 +1775,7 @@ internal sealed class InspectorLayout(
                         {
                             if (act.LocationOf(picked) is not { } location)
                                 return;
-                            if (starter)
-                                PlaceStarter(identity, location);
-                            else
-                                Bind(identity, location);
+                            PlaceOnTrack(selected, location);
                         });
                 },
                 title
@@ -1868,7 +1788,7 @@ internal sealed class InspectorLayout(
             identity,
             ConstructionSegmentEditing.SegmentIds(
                 ConstructionSegmentEditing.AddSegment(
-                    editFields.Segments[0],
+                    entered.Segments[0],
                     picked.Identity.Identifier,
                     act.Selected()?.MissingConstructionSegments
                 )
@@ -1889,10 +1809,10 @@ internal sealed class InspectorLayout(
             "Segments",
             null,
             IdsColumn,
-            editFields.Segments,
+            entered.Segments,
             0,
             block,
-            "The game uses these segments' construction state to show or hide bridge parts. Enter segment IDs separated by commas and click Set. The bridge stays in place.",
+            "Enter segment IDs separated by commas. An empty field restores the old list; click Clear segments to remove this mod's list. The bridge stays in place.",
             column => false
         );
         DrawMilestoneLink(builder, selected);
@@ -1905,29 +1825,12 @@ internal sealed class InspectorLayout(
         );
     }
 
-    void ApplySegments()
-    {
-        if (act.Selected()?.Identity is not { } identity)
-            return;
-        var ids = ConstructionSegmentEditing.SegmentIds(editFields.Segments[0]);
-        if (ids.Count == 0)
-        {
-            feedback.Refuse(
-                PatcherBehaviour.SegmentsPlace,
-                "Construction segments",
-                "the segment ID list is empty. Enter at least one segment ID."
-            );
-            return;
-        }
-        SetSegments(identity, ids);
-    }
-
     void SetSegments(TargetIdentity identity, IReadOnlyList<string> ids) =>
         act.Edit(
             PatcherBehaviour.SegmentsPlace,
             "Construction segments",
             SessionEdits.SetConstructionSegments(identity, ids),
-            submitted: editFields.Segments
+            submitted: entered.Segments
         );
 
     void EditTarget(
@@ -1936,17 +1839,23 @@ internal sealed class InspectorLayout(
         string action,
         Func<TargetIdentity, SessionEdit> change,
         bool guarded = true,
+        string[]? submitted = null,
         PlacementEffect effect = PlacementEffect.None
     )
     {
         if (identity != null)
-            act.Edit(place, action, change(identity), guarded, effect: effect);
+            act.Edit(place, action, change(identity), guarded, submitted, effect: effect);
     }
 
     void DrawStarterLocation(UIPanelBuilder builder, SceneObservation selected)
     {
         var block = Save.EditBlock;
-        var hasProposal = ui.DrawBindingProposal(builder, editFields.Binding, block, divider: false);
+        var hasProposal = ui.DrawBindingProposal(
+            builder,
+            location => PlaceOnTrack(selected, location),
+            block,
+            divider: false
+        );
         ScenePatcherUi.Section(builder, "Place on the track", divider: hasProposal);
         TrackPickRow(builder);
         ScenePatcherUi.Section(builder, "Track location");
@@ -1955,10 +1864,10 @@ internal sealed class InspectorLayout(
             "Track location",
             "m",
             EnteredEditValues.TrackLocationColumns,
-            editFields.Binding,
+            entered.Binding,
             0,
             block,
-            "The front of the car cut starts at this track location. The cut extends toward the end you enter (a or b). When you click Set, the patcher uses the game's placement rule to check this cut with the setup's other cuts.",
+            "The front of the car cut starts at this location and extends toward the end you enter (a or b). When it applies, the patcher checks the setup's cuts with the game's placement rule and refuses a cut that doesn't fit.",
             column => column == 2
         );
         ui.CurrentMarkerBinding(builder, "Current track location");
@@ -2067,29 +1976,7 @@ internal sealed class InspectorLayout(
         catch { }
         if (values == null)
             return;
-        for (var i = 0; i < placementInputs.Length && i < values.Length; i++)
-        {
-            editFields.Placement[i] = values[i];
-            var input = placementInputs[i];
-            if (input != null && input.text != values[i])
-                input.SetTextWithoutNotify(values[i]);
-        }
-    }
-
-    internal void BindPlacementInput(int index, TMP_InputField field)
-    {
-        if (index >= 0 && index < placementInputs.Length)
-            placementInputs[index] = field;
-    }
-
-    internal void ShowPlacementFields()
-    {
-        for (var i = 0; i < placementInputs.Length; i++)
-        {
-            var input = placementInputs[i];
-            if (input != null && input.text != editFields.Placement[i])
-                input.SetTextWithoutNotify(editFields.Placement[i]);
-        }
+        values.CopyTo(entered.Placement, 0);
     }
 
     void SegmentLengthLabel(UIPanelBuilder row)
@@ -2107,26 +1994,7 @@ internal sealed class InspectorLayout(
 
     string PadEndNoteMarkup() => "<style=Footnote>" + ScenePatcherUi.Literal(padBinding.PadEndNoteNow()) + "</style>";
 
-    internal bool FieldEdited => bindingInputs.Any(input => input != null && input.isFocused);
-
-    internal void BindInput(int index, TMP_InputField field)
-    {
-        if (index >= 0 && index < bindingInputs.Length)
-            bindingInputs[index] = field;
-    }
-
-    internal void ShowBindingFields()
-    {
-        for (var i = 0; i < bindingInputs.Length; i++)
-        {
-            var input = bindingInputs[i];
-            if (input != null && input.text != editFields.Binding[i])
-                input.SetTextWithoutNotify(editFields.Binding[i]);
-        }
-        ShowSegmentLength();
-    }
-
-    void ShowSegmentLength()
+    internal void ShowSegmentLength()
     {
         if (padEndNote != null)
         {
@@ -2157,7 +2025,13 @@ internal sealed class InspectorLayout(
     }
 
     internal LayoutElement DrawMessages(UIPanelBuilder builder, float messageHeight) =>
-        messageArea.Draw(builder, messageHeight, View, Stale, HasTerrain, ModificationBlock());
+        messageArea.Draw(builder, messageHeight, () => (View, Stale, HasTerrain, ModificationBlock()));
+
+    internal void ShowMessages()
+    {
+        Fresh();
+        messageArea.Refresh();
+    }
 
     internal UiAct[] FooterActs()
     {
@@ -2243,7 +2117,7 @@ internal sealed class InspectorLayout(
             cleanupPanel.RemoveWithCleanup(
                 targets,
                 PatcherBehaviour.ModificationPlace,
-                () => ReferenceEquals(inspected, act.Selected()),
+                () => ReferenceEquals(inspected.Handle, act.Selected()?.Handle),
                 (choice, validateReview) =>
                     act.Edit(
                         PatcherBehaviour.ModificationPlace,
@@ -2272,7 +2146,7 @@ internal sealed class InspectorLayout(
                 if (!IsStarter && !Inspected.HoldsConstructionSegments && !HoldsBinding)
                     return Array.Empty<UiAct>();
                 var row = TrackLocationActs(block);
-                return new[] { row.Set, row.Detach, row.Clear };
+                return new[] { row.Detach, row.Clear };
             }
             case InspectorTab.Details:
                 return Array.Empty<UiAct>();
@@ -2313,23 +2187,6 @@ internal sealed class InspectorLayout(
         if (structure == StarterPlacementScene.Structure)
         {
             return new TrackLocationRow(
-                ScenePatcherUi.Typed(
-                    ScenePatcherUi.Slot(
-                        "Set",
-                        "Set where the front of the car cut starts. The patcher checks the whole cut first. The marker object stays in place.",
-                        null,
-                        ApplyStarterLocation,
-                        "Set track location"
-                    ),
-                    () =>
-                        EnteredEditValues.FieldReason(
-                            block,
-                            editFields.Binding,
-                            act.CurrentBinding(),
-                            EnteredEditValues.SameLocation,
-                            EnteredEditValues.BindingIds
-                        )
-                ),
                 ScenePatcherUi.Slot(
                     "Detach",
                     "Detach the marker from its track.",
@@ -2346,25 +2203,15 @@ internal sealed class InspectorLayout(
                             identity,
                             PatcherBehaviour.BindingPlace,
                             "Clearing the track location's mod value",
-                            SessionEdits.ClearStarterTrack
+                            SessionEdits.ClearStarterTrack,
+                            submitted: entered.Binding
                         )
                 )
             );
         }
         if (Inspected.HoldsConstructionSegments)
         {
-            var current = Inspected.CurrentSegments;
             return new TrackLocationRow(
-                ScenePatcherUi.Typed(
-                    ScenePatcherUi.Slot(
-                        "Set",
-                        "Use the entered segments' construction state to show or hide bridge parts. The bridge stays in place.",
-                        null,
-                        ApplySegments,
-                        "Set construction segments"
-                    ),
-                    () => ConstructionSegmentEditing.SegmentsReason(block, editFields.Segments[0], current)
-                ),
                 ScenePatcherUi.Slot(
                     "Detach",
                     "Detach the construction from its segments.",
@@ -2381,7 +2228,8 @@ internal sealed class InspectorLayout(
                             identity,
                             PatcherBehaviour.SegmentsPlace,
                             "Clearing the construction segments value",
-                            target => SessionEdits.SetConstructionSegments(target, null)
+                            target => SessionEdits.SetConstructionSegments(target, null),
+                            submitted: entered.Segments
                         )
                 )
             );
@@ -2392,37 +2240,23 @@ internal sealed class InspectorLayout(
             : Inspected.Selected == null ? block
             : NoBinding();
         return new TrackLocationRow(
-            ScenePatcherUi.Typed(
-                ScenePatcherUi.Slot(
-                    "Set",
-                    pad
-                        ? "Register the pad's marker at the entered track location and regenerate the pad there."
-                        : "Register the marker at the entered track location. The object does not move.",
-                    null,
-                    ApplyBinding,
-                    "Set binding"
-                ),
-                () =>
-                    EnteredEditValues.FieldReason(
-                        unavailable,
-                        editFields.Binding,
-                        act.CurrentBinding(),
-                        EnteredEditValues.SameBinding,
-                        EnteredEditValues.BindingIds
-                    )
-            ),
             ScenePatcherUi.Slot(
                 "Detach",
                 "Detach the marker from its track.",
                 unavailable
                     ?? (
                         pad ? "A crossing pad can't be detached. To hide it, disable it on the Object tab."
-                        : act.CurrentBinding()[0].Length == 0 ? EnteredEditValues.AlreadyDetached
+                        : EnteredEdits.CurrentBinding(Inspected.Selected)[0].Length == 0
+                            ? EnteredEditValues.AlreadyDetached
                         : null
                     ),
                 () =>
-                    EditTarget(identity, PatcherBehaviour.BindingPlace, "Track detachment", target =>
-                        SessionEdits.Bind(target, MarkerBinding.Detached)
+                    EditTarget(
+                        identity,
+                        PatcherBehaviour.BindingPlace,
+                        "Track detachment",
+                        target => SessionEdits.Bind(target, MarkerBinding.Detached),
+                        submitted: entered.Binding
                     ),
                 "Detach binding"
             ),
@@ -2431,100 +2265,21 @@ internal sealed class InspectorLayout(
                 "Clear this mod's binding and restore the one the marker would use without this setting.",
                 unavailable ?? Inspected.ClearBindingRefusal,
                 () =>
-                    EditTarget(identity, PatcherBehaviour.BindingPlace, "Clearing the binding's mod value", target =>
-                        SessionEdits.Bind(target, null)
+                    EditTarget(
+                        identity,
+                        PatcherBehaviour.BindingPlace,
+                        "Clearing the binding's mod value",
+                        target => SessionEdits.Bind(target, null),
+                        submitted: entered.Binding
                     )
             )
         );
     }
 
-    static double[] EnteredRotation(double x, double y, double z)
+    void PlaceOnTrack(SceneObservation target, TrackLocation location)
     {
-        var rotation = Quaternion.Euler((float)x, (float)y, (float)z);
-        return new double[] { rotation.x, rotation.y, rotation.z, rotation.w };
-    }
-
-    internal Placement? EnteredPlacement(string[] fields, double[]? own, SceneObservation? observation)
-    {
-        var entered = EnteredEditValues.Placement(fields, own, observation?.Rotation, EnteredRotation);
-        var middle = act.GroupPiece(observation)?.Center;
-        return entered != null && middle.HasValue ? GizmoDrag.AtRoot(entered, middle.Value) : entered;
-    }
-
-    void ApplyStarterLocation()
-    {
-        if (act.Selected()?.Identity is not { } identity)
-            return;
-        var location = EnteredEditValues.TrackLocation(editFields.Binding);
-        if (location == null)
-        {
-            feedback.Refuse(
-                PatcherBehaviour.BindingPlace,
-                "Track location",
-                "one or more track location values are missing or invalid. " + WindowGuidance.EnterTrackLocation
-            );
-            return;
-        }
-        PlaceStarter(identity, location);
-    }
-
-    void PlaceStarter(TargetIdentity identity, TrackLocation location) =>
-        act.Edit(
-            PatcherBehaviour.BindingPlace,
-            EnteredEditValues.StarterAction(location.Segment, location.End, location.Distance),
-            SessionEdits.PlaceStarter(identity, location),
-            submitted: editFields.Binding
-        );
-
-    void ApplyPlacement()
-    {
-        if (act.Selected() is not { } selected)
-            return;
-        var placement = EnteredPlacement(editFields.Placement, act.PlacementValues(), selected);
-        if (placement == null)
-        {
-            feedback.Refuse(
-                PatcherBehaviour.PlacementPlace,
-                "Placement",
-                "one or more position or rotation values are invalid. " + WindowGuidance.EnterPlacement
-            );
-            return;
-        }
-        act.Edit(
-            PatcherBehaviour.PlacementPlace,
-            "Placement",
-            SessionEdits.Edit(selected.Identity, placement, null),
-            submitted: editFields.Placement,
-            effect: PlacementEffect.Fixes
-        );
-    }
-
-    internal void ApplyBinding()
-    {
-        if (act.Selected()?.Identity is not { } identity)
-            return;
-        var location = EnteredEditValues.TrackLocation(editFields.Binding);
-        if (location == null)
-        {
-            feedback.Refuse(
-                PatcherBehaviour.BindingPlace,
-                "Track binding",
-                "one or more track location values are missing or invalid. " + WindowGuidance.EnterTrackLocation
-            );
-            return;
-        }
-        Bind(identity, location);
-    }
-
-    void Bind(TargetIdentity identity, TrackLocation location)
-    {
-        location = padBinding.StoredBinding(location);
-        act.Edit(
-            PatcherBehaviour.BindingPlace,
-            EnteredEditValues.BindingAction(location.Segment, location.End, location.Distance),
-            SessionEdits.Bind(identity, MarkerBinding.At(location)),
-            submitted: editFields.Binding
-        );
+        var (action, change) = entered.AtTrackLocation(target, location);
+        act.Edit(PatcherBehaviour.BindingPlace, action, change, submitted: entered.Binding);
     }
 
     void DrawChoice(UIPanelBuilder builder)

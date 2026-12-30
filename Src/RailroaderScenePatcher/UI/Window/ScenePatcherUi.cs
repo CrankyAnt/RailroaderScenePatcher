@@ -62,13 +62,11 @@ internal struct UiAct
 
 internal struct TrackLocationRow
 {
-    internal UiAct Set,
-        Detach,
+    internal UiAct Detach,
         Clear;
 
-    internal TrackLocationRow(UiAct set, UiAct detach, UiAct clear)
+    internal TrackLocationRow(UiAct detach, UiAct clear)
     {
-        Set = set;
         Detach = detach;
         Clear = clear;
     }
@@ -142,14 +140,7 @@ internal sealed class ScenePatcherUi
     readonly Func<SceneObservation?> selectedRow;
     readonly Func<bool> inventoryStale;
     readonly ITrackBindingScene trackBindings;
-    readonly (
-        string[] Placement,
-        string[] Binding,
-        Action BindingChanged,
-        Action<int, TMP_InputField> BindPlacementInput,
-        Action<int, TMP_InputField> BindInput,
-        Action<TMP_InputField> BeginNumericEdit
-    ) edits;
+    readonly Func<EnteredFields> entered;
     readonly List<Action> typed = new List<Action>();
 
     internal ScenePatcherUi(
@@ -157,21 +148,14 @@ internal sealed class ScenePatcherUi
         Func<SceneObservation?> selected,
         Func<bool> inventoryStale,
         ITrackBindingScene trackBindings,
-        (
-            string[] Placement,
-            string[] Binding,
-            Action BindingChanged,
-            Action<int, TMP_InputField> BindPlacementInput,
-            Action<int, TMP_InputField> BindInput,
-            Action<TMP_InputField> BeginNumericEdit
-        ) edits
+        Func<EnteredFields> entered
     )
     {
         this.presentation = presentation;
         selectedRow = selected;
         this.inventoryStale = inventoryStale;
         this.trackBindings = trackBindings;
-        this.edits = edits;
+        this.entered = entered;
     }
 
     internal NativePresentation? Presentation => presentation();
@@ -763,20 +747,9 @@ internal sealed class ScenePatcherUi
                         .MinWidth(0f);
                 var input = row.AddInputField(values[index], value => values[index] = value);
                 var field = input.GetComponent<TMP_InputField>();
-                field.onValueChanged.AddListener(value =>
-                {
-                    values[index] = value;
-                    if (ReferenceEquals(values, edits.Binding))
-                        edits.BindingChanged();
-                    FieldsChanged();
-                });
-                if (ReferenceEquals(values, edits.Placement))
-                {
-                    edits.BindPlacementInput(index, field);
-                    field.onSelect.AddListener(_ => edits.BeginNumericEdit(field));
-                }
-                if (ReferenceEquals(values, edits.Binding))
-                    edits.BindInput(index, field);
+                if (!BindEntered(values, index, field))
+                    field.onValueChanged.AddListener(value => values[index] = value);
+                field.onValueChanged.AddListener(_ => FieldsChanged());
                 if (numeric(column))
                     AlignNumeric(input);
                 input.Tooltip(EnteredEditValues.HasBoxLabels(labels) ? caption + " " + label : caption, tip);
@@ -794,6 +767,8 @@ internal sealed class ScenePatcherUi
         });
         return null;
     }
+
+    internal bool BindEntered(string[] values, int index, TMP_InputField field) => entered().Bind(values, index, field);
 
     internal void IdRow(
         UIPanelBuilder builder,
@@ -1073,7 +1048,12 @@ internal sealed class ScenePatcherUi
         return (RectTransform)dot.transform;
     }
 
-    internal bool DrawBindingProposal(UIPanelBuilder builder, string[] fields, string? block, bool divider = true)
+    internal bool DrawBindingProposal(
+        UIPanelBuilder builder,
+        Action<TrackLocation> use,
+        string? block,
+        bool divider = true
+    )
     {
         var selected = selectedRow();
         if (selected?.MarkerLocation is not { } marker || !(selected.Handle is GameObject source) || source == null)
@@ -1136,19 +1116,16 @@ internal sealed class ScenePatcherUi
         PlainLabel(
             builder,
             proposal.Candidates.Count == 1
-                ? "Use this location to fill the fields."
-                : "Select one of the proposed track locations to fill the fields."
+                ? "Click Use location to set this track location at once."
+                : "Click Use location for one of the proposed track locations to set it at once."
         );
         foreach (var at in proposal.Candidates)
         {
             PlainLabel(builder, Breakable(ReferenceReadout.Location(at, ReferenceStatus.Observed)));
-            ActButton(builder, Slot("Use location", "Fill the fields with this track location.", block, () =>
-                {
-                    fields[0] = at.Segment;
-                    fields[1] = at.End;
-                    fields[2] = DisplayText.Number(at.Distance);
-                    Presentation?.RequestRefresh();
-                }));
+            ActButton(
+                builder,
+                Slot("Use location", "Set this track location at once as one Undo step.", block, () => use(at))
+            );
         }
         return true;
     }

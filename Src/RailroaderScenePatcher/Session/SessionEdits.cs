@@ -120,11 +120,7 @@ internal sealed class InspectorActions(
     Func<Func<Outcome>, Outcome> trackTerrain,
     Func<SceneObservation?> selected,
     Func<SceneInventory?> inventory,
-    Func<string[]?> currentPlacement,
-    Func<string[]> currentBinding,
-    Func<double[]?> placementValues,
     Func<bool?> wreck,
-    Func<SceneObservation?, ObjectMarkingGroupPiece?> groupPiece,
     EditSubmit edit,
     PickStart beginPick,
     Func<PickedTrack, TrackLocation?> locationOf,
@@ -134,8 +130,7 @@ internal sealed class InspectorActions(
         Action Inspect,
         Action CancelSelection,
         Action ToggleSelecting,
-        Action ClearInspection,
-        Action ReadNumericPlacement
+        Action ClearInspection
     ) commands,
     (Action<SceneObservation> Entry, Action<double[]> Point) focus,
     Action<SceneObservation?> select,
@@ -145,11 +140,7 @@ internal sealed class InspectorActions(
 {
     internal readonly Func<SceneObservation?> Selected = selected;
     internal readonly Func<SceneInventory?> Inventory = inventory;
-    internal readonly Func<string[]?> CurrentPlacement = currentPlacement;
-    internal readonly Func<string[]> CurrentBinding = currentBinding;
-    internal readonly Func<double[]?> PlacementValues = placementValues;
     internal readonly Func<bool?> Wreck = wreck;
-    internal readonly Func<SceneObservation?, ObjectMarkingGroupPiece?> GroupPiece = groupPiece;
     internal readonly EditSubmit Edit = edit;
     internal readonly PickStart BeginPick = beginPick;
     internal readonly Func<PickedTrack, TrackLocation?> LocationOf = locationOf;
@@ -158,8 +149,7 @@ internal sealed class InspectorActions(
         Inspect = commands.Inspect,
         CancelSelection = commands.CancelSelection,
         ToggleSelecting = commands.ToggleSelecting,
-        ClearInspection = commands.ClearInspection,
-        ReadNumericPlacement = commands.ReadNumericPlacement;
+        ClearInspection = commands.ClearInspection;
     internal readonly Action<SceneObservation> Focus = focus.Entry;
     internal readonly Action<double[]> FocusPoint = focus.Point;
     internal readonly Action<SceneObservation?> Select = select;

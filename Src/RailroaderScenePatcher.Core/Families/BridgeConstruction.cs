@@ -248,7 +248,7 @@ internal static class ConstructionSegmentEditing
     internal const string SegmentDetachReason =
         "A construction controller can't be detached. It needs its construction segments to show or hide parts of the bridge.";
     const string ConstructionRecovery =
-        " On the Connections tab, click Track to add each segment of the bridge's track, or enter segment IDs and click Set.";
+        " On the Connections tab, click Track to add each segment of the bridge's track, or enter segment IDs.";
     static readonly char[] SegmentSeparators = { ',', ' ', '\t' };
 
     internal static (IReadOnlyList<InspectionProblem> Problems, string? Note) ConstructionSegmentFindings(
@@ -312,18 +312,6 @@ internal static class ConstructionSegmentEditing
         if (picked is { Length: > 0 } && !ids.Contains(picked, StringComparer.Ordinal))
             ids.Add(picked);
         return String.Join(", ", ids);
-    }
-
-    internal static string? SegmentsReason(string? block, string? text, IReadOnlyList<string>? current)
-    {
-        if (block != null)
-            return block;
-        var ids = SegmentIds(text);
-        if (ids.Count == 0)
-            return "Enter at least one segment ID.";
-        return current != null && new HashSet<string>(ids, StringComparer.Ordinal).SetEquals(current)
-            ? "The field already lists the current construction segments."
-            : null;
     }
 
     internal static string? ClearSegmentsReason(bool hasValue) =>

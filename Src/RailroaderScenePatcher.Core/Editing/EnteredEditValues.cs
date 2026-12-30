@@ -47,10 +47,7 @@ public static class EnteredEditValues
     internal static readonly int[] BindingIds = { 0 };
     internal const string ListSeparator = ", ";
     static readonly string[] ListSeparators = { ListSeparator };
-    internal const string SamePlacement = "The fields already show the object's current placement.",
-        SameBinding = "The fields already show the marker's current binding.",
-        AlreadyDetached = "The marker is already detached.",
-        SameLocation = "The fields already show the marker's current track location.";
+    internal const string AlreadyDetached = "The marker is already detached.";
 
     internal static bool IsDraft(string[]? fields, string[]? observed, string[]? submitted) =>
         fields != null && observed != null && !ReferenceEquals(fields, submitted) && !fields.SequenceEqual(observed);
@@ -173,17 +170,6 @@ public static class EnteredEditValues
         }
         return true;
     }
-
-    internal static string? FieldReason(
-        string? block,
-        IReadOnlyList<string>? entered,
-        IReadOnlyList<string>? current,
-        string? same,
-        params int[]? exact
-    ) => block ?? (SameFields(entered, current, exact) ? same : null);
-
-    internal static (string? Apply, string? Read) NumericActionReasons(string? block, string? fieldReason) =>
-        (block ?? fieldReason, block);
 
     internal static string StarterAction(string? segment, string? end, double distance) =>
         TrackAction("Track location to ", segment, end, distance);

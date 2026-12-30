@@ -49,6 +49,7 @@ internal sealed class MapEditorAttachment : IDisposable, IMapEditorEvents
     internal readonly EditingFault Fault = new EditingFault();
     readonly PendingExit pendingExit = new PendingExit();
     Action? dismissExit;
+    internal Action LandEntered = () => { };
     internal Action VersionChanged = () => { };
     internal Action<SaveCheck> SaveRefused = _ => { };
     internal Action SaveAllowed = () => { };
@@ -134,6 +135,7 @@ internal sealed class MapEditorAttachment : IDisposable, IMapEditorEvents
 
     bool IMapEditorEvents.AllowSaveClick()
     {
+        LandEntered();
         SaveCheck check;
         var unexpected = false;
         try
@@ -173,6 +175,7 @@ internal sealed class MapEditorAttachment : IDisposable, IMapEditorEvents
 
     void IMapEditorEvents.BeforeSave()
     {
+        LandEntered();
         try
         {
             var ignored = NativeDirty;
@@ -244,6 +247,7 @@ internal sealed class MapEditorAttachment : IDisposable, IMapEditorEvents
 
     bool IMapEditorEvents.BeforeHistory(bool undo)
     {
+        LandEntered();
         if (RefusesHistoryStep(undo))
             return false;
         nativeDirty.BeginHistoryExecution();
@@ -302,6 +306,7 @@ internal sealed class MapEditorAttachment : IDisposable, IMapEditorEvents
     {
         if (pendingExit.Open)
             return false;
+        LandEntered();
         try
         {
             Session.CheckFileVersion();
@@ -343,6 +348,7 @@ internal sealed class MapEditorAttachment : IDisposable, IMapEditorEvents
 
     bool IMapEditorEvents.AllowRelaunch(string mapIdentifier)
     {
+        LandEntered();
         MapEditorReload.Request(this, mapIdentifier);
         return false;
     }

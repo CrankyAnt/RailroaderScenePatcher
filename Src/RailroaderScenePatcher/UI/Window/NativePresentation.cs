@@ -1613,7 +1613,7 @@ internal sealed class NativePresentation : IDisposable
     internal void ClearFocus()
     {
         var events = EventSystem.current;
-        if (events != null && Owns(events.currentSelectedGameObject))
+        if (events != null && !events.alreadySelecting && Owns(events.currentSelectedGameObject))
             events.SetSelectedGameObject(null);
     }
 

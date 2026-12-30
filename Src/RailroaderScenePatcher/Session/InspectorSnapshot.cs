@@ -186,7 +186,6 @@ internal sealed class InspectorSnapshot(
         (
             Func<string?> FocusUnavailable,
             Func<double[]?> TrackPoint,
-            Func<IReadOnlyList<string>> Segments,
             Func<SceneObservation?, ObjectMarkingGroupPiece?> GroupPiece,
             Func<SceneObservation, SupportedEdits.Live> EditFacts
         ) reads
@@ -195,14 +194,12 @@ internal sealed class InspectorSnapshot(
         readonly MapEditorAttachment? attachment = attachment;
         readonly Func<string?> focusUnavailable = reads.FocusUnavailable;
         readonly Func<double[]?> trackPoint = reads.TrackPoint;
-        readonly Func<IReadOnlyList<string>> segments = reads.Segments;
         readonly Func<SceneObservation?, ObjectMarkingGroupPiece?> groupPiece = reads.GroupPiece;
         Deferred<string?> focus,
             recordedBell,
             cleanupState,
             clearBindingRefusal;
         Deferred<double[]?> point;
-        Deferred<IReadOnlyList<string>> currentSegments;
         Deferred<ObjectMarkingGroupPiece?> piece;
         Deferred<bool?> modObject;
         Deferred<ManagedObject?> managed;
@@ -229,7 +226,6 @@ internal sealed class InspectorSnapshot(
             managed.Get(this, static s => s.Selected == null ? null : s.attachment?.Session.Managed(s.Selected));
         internal string? FocusUnavailable => focus.Get(this, static s => s.focusUnavailable());
         internal double[]? TrackPoint => point.Get(this, static s => s.trackPoint());
-        internal IReadOnlyList<string> CurrentSegments => currentSegments.Get(this, static s => s.segments());
         internal ObjectMarkingGroupPiece? GroupPiece => piece.Get(this, static s => s.groupPiece(s.Selected));
         internal bool? ModObject =>
             modObject.Get(this, static s =>
