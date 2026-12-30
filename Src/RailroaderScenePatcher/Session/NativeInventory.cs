@@ -849,7 +849,6 @@ internal sealed class NativeInventory : IInspectionScene
                     Notes = notes,
                     InspectionOnly = edit.InspectionOnly?.Detail,
                     InspectionOnlyLabel = edit.InspectionOnly?.Label ?? ReasonLabel.None,
-                    GroupMoveRefusal = details?.GroupMoveRefusal,
                     DetectionFaults = detectionFaults,
                     Facts = facts,
                     BatchedLake = details?.BatchedLake == true,

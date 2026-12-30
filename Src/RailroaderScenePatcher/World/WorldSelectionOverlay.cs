@@ -1077,7 +1077,8 @@ internal sealed class WorldSelectionOverlay(
                     part.Choice.Handle,
                     part.Choice.Identity,
                     root.name + " (" + InventoryPresentationState.GroupFamily + ")",
-                    part.Choice.Evidence
+                    part.Choice.Evidence,
+                    standsForGroup: true
                 ),
                 part.Points,
                 "",
@@ -2041,7 +2042,7 @@ internal sealed class WorldSelectionOverlay(
                     continue;
                 bool hovered = pointed != null && pointed.Groups.Contains(index);
                 var offer = offers?.FirstOrDefault(choice =>
-                    choice.Label == group.Choice?.Label && choice.Matches(group.Choice)
+                    choice.StandsForGroup == group.Choice?.StandsForGroup && choice.Matches(group.Choice)
                 );
                 bool open = offer != null;
                 if (listOpen != null && offer != null && group.Group.StandIn is { } standIn)

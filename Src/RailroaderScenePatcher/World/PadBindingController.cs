@@ -144,7 +144,7 @@ internal sealed class PadBindingController(
                 Moved,
                 Released,
                 Cancelled,
-                () => world.PointerOnComplexMarker
+                () => world.ComplexMarkerTakesClick
             );
             feedback.ClearPlace(EditFeedback.GizmoStartPlace);
             failureShownFor = null;

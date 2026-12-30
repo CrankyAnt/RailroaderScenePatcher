@@ -84,13 +84,21 @@ public sealed class SelectionCandidate
 
     public string? Family { get; }
     public bool Active { get; } = true;
+    public bool StandsForGroup { get; }
 
-    public SelectionCandidate(object handle, SelectionIdentity identity, string label, string? evidence = null)
+    public SelectionCandidate(
+        object handle,
+        SelectionIdentity identity,
+        string label,
+        string? evidence = null,
+        bool standsForGroup = false
+    )
     {
         Handle = handle ?? throw new ArgumentNullException(nameof(handle));
         Identity = identity ?? throw new ArgumentNullException(nameof(identity));
         Label = label;
         Evidence = evidence;
+        StandsForGroup = standsForGroup;
     }
 
     internal SelectionCandidate(

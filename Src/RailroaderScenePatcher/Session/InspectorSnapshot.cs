@@ -181,25 +181,18 @@ internal sealed class InspectorSnapshot(
         SceneObservation? selected,
         SceneInventory? inventory,
         MapEditorAttachment? attachment,
-        SceneCapabilities? capabilities,
-        (
-            bool ScenePatchFilesStale,
-            bool Editable,
-            bool HoldsSegments,
-            bool MovesCrossingSetup,
-            bool MovesCrossing
-        ) facts,
+        (bool ScenePatchFilesStale, bool Editable, bool HoldsSegments) facts,
         string? severalModifications,
         (
             Func<string?> FocusUnavailable,
             Func<double[]?> TrackPoint,
             Func<IReadOnlyList<string>> Segments,
-            Func<SceneObservation?, ObjectMarkingGroupPiece?> GroupPiece
+            Func<SceneObservation?, ObjectMarkingGroupPiece?> GroupPiece,
+            Func<SceneObservation, SupportedEdits.Live> EditFacts
         ) reads
     )
     {
         readonly MapEditorAttachment? attachment = attachment;
-        readonly SceneCapabilities? capabilities = capabilities;
         readonly Func<string?> focusUnavailable = reads.FocusUnavailable;
         readonly Func<double[]?> trackPoint = reads.TrackPoint;
         readonly Func<IReadOnlyList<string>> segments = reads.Segments;
@@ -211,7 +204,6 @@ internal sealed class InspectorSnapshot(
         Deferred<double[]?> point;
         Deferred<IReadOnlyList<string>> currentSegments;
         Deferred<ObjectMarkingGroupPiece?> piece;
-        Deferred<int> matching;
         Deferred<bool?> modObject;
         Deferred<ManagedObject?> managed;
         Deferred<IReadOnlyList<string>> underlyingMods;
@@ -230,9 +222,8 @@ internal sealed class InspectorSnapshot(
         internal readonly SceneInventory? Inventory = inventory;
         internal readonly bool ScenePatchFilesStale = facts.ScenePatchFilesStale,
             Editable = facts.Editable,
-            HoldsConstructionSegments = facts.HoldsSegments,
-            MovesCrossingSetup = facts.MovesCrossingSetup,
-            MovesCrossing = facts.MovesCrossing;
+            HoldsConstructionSegments = facts.HoldsSegments;
+        internal readonly Func<SceneObservation, SupportedEdits.Live> EditFacts = reads.EditFacts;
         internal readonly string? SeveralModificationsText = severalModifications;
         internal ManagedObject? Managed =>
             managed.Get(this, static s => s.Selected == null ? null : s.attachment?.Session.Managed(s.Selected));
@@ -240,10 +231,6 @@ internal sealed class InspectorSnapshot(
         internal double[]? TrackPoint => point.Get(this, static s => s.trackPoint());
         internal IReadOnlyList<string> CurrentSegments => currentSegments.Get(this, static s => s.segments());
         internal ObjectMarkingGroupPiece? GroupPiece => piece.Get(this, static s => s.groupPiece(s.Selected));
-        internal int Matching =>
-            matching.Get(this, static s =>
-                s.Selected == null ? 1 : s.capabilities?.Matching(s.Selected.Identity).Count ?? 1
-            );
         internal bool? ModObject =>
             modObject.Get(this, static s =>
                 s.attachment == null || s.Selected == null

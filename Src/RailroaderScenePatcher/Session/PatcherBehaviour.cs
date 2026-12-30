@@ -613,20 +613,18 @@ internal sealed class PatcherBehaviour : MonoBehaviour, IDisposable
                 Selected,
                 inventory,
                 attachment,
-                prepared?.Capabilities,
                 (
                     ScenePatchFilesStale: lastReadFiles.Stale,
                     Editable: Editable,
-                    HoldsSegments: HoldsConstructionSegments,
-                    MovesCrossingSetup: crossingCoverageScene?.MovesSetup == true,
-                    MovesCrossing: crossingObjectScene?.MovesCrossing == true
+                    HoldsSegments: HoldsConstructionSegments
                 ),
                 severalModifications,
                 (
                     FocusUnavailable: FocusUnavailable,
                     TrackPoint: InspectedTrackPoint,
                     Segments: CurrentSegments,
-                    GroupPiece: InspectedGroupPiece
+                    GroupPiece: InspectedGroupPiece,
+                    EditFacts: PlacementFacts
                 )
             ),
             new WorldState(
@@ -820,7 +818,7 @@ internal sealed class PatcherBehaviour : MonoBehaviour, IDisposable
                         presentation?.IsOpen == true
                             ? selection.ResolveInspectionClick(point, presentation.WorldUiBounds(), Requests.Busy)
                             : default;
-                    inputRouter.OnComplexMarker = selection.OnComplexMarker;
+                    inputRouter.TakesComplexMarkerClick = selection.TakesComplexMarkerClick;
                     inputRouter.ScrollChoiceList = selection.ScrollChoiceList;
                 }
                 catch (Exception e)
@@ -1445,8 +1443,6 @@ internal sealed class PatcherBehaviour : MonoBehaviour, IDisposable
             EndWorldEditAction();
         ReleaseUnchangedNumericEdit();
         var placing = Duplicate.Placing;
-        if (placing)
-            Interaction.StopSelecting();
         inputRouter.WorldPicking = open && (pendingEdit || placing);
         inputRouter.WorldInspecting = open && Interaction.Selection?.Selecting != null;
         inputRouter.WorldEditing = open && (Requests.Busy || pendingEdit || worldEditActionOpen || placing);
@@ -1464,13 +1460,7 @@ internal sealed class PatcherBehaviour : MonoBehaviour, IDisposable
                 || Requests.Busy && !recheckingStandingGizmo
                 || connections && Inspector.FieldEdited
             );
-        var gizmoTarget =
-            open
-            && Selected != null
-            && (onObject && SupportedEdits.UsesGizmo(Inspector.ObjectMode) && !IsPad || connections && IsPad)
-                ? Selected.Handle
-                : null;
-        WorldInputHooks.PlacementContext(gizmoTarget);
+        WorldInputHooks.PlacementContext(open && (CanShowGizmo() || connections && IsPad) ? Selected.Handle : null);
     }
 
     void BeginWorldEditAction()
@@ -2427,7 +2417,7 @@ internal sealed class PatcherBehaviour : MonoBehaviour, IDisposable
                         "Terrain update stopped: "
                             + (output.Error ?? "").TrimEnd('.')
                             + ". "
-                            + WindowGuidance.RetryOnChanges,
+                            + WindowGuidance.RetryOnDetails,
                         StatusTone.Bad
                     );
                     break;
@@ -2451,7 +2441,7 @@ internal sealed class PatcherBehaviour : MonoBehaviour, IDisposable
                 "The terrain update is taking longer than "
                     + TerrainOverdueSeconds
                     + " seconds. "
-                    + WindowGuidance.RetryOnChanges,
+                    + WindowGuidance.RetryOnDetails,
                 StatusTone.Warning
             );
         }
@@ -2915,11 +2905,11 @@ internal sealed class PatcherBehaviour : MonoBehaviour, IDisposable
         if (Selected != null && !ReferenceEquals(modeOf, Selected.Handle))
         {
             modeOf = Selected.Handle;
-            Inspector.ObjectMode = SupportedEdits.InitialObjectMode(following != null && CanMoveObject(Selected));
+            Inspector.ObjectMode = SupportedEdits.InitialObjectMode(following != null);
         }
-        else if (Selected != null && !CanMoveObject(Selected) && !SupportedEdits.UsesGizmo(Inspector.ObjectMode))
-            Inspector.ObjectMode = ObjectMode.Move;
-        if (Selected == null)
+        if (Selected != null)
+            Inspector.ObjectMode = SupportedEdits.ShownObjectMode(Placement(Selected), Inspector.ObjectMode);
+        else
             modeOf = null;
         Interaction.Selection?.Follows(Selected?.Handle, managed ? null : FollowingPlacement.Followed(following));
     }
@@ -3200,7 +3190,7 @@ internal sealed class PatcherBehaviour : MonoBehaviour, IDisposable
     void ChangeObjectMode(ObjectMode mode)
     {
         Interaction.StopSelecting();
-        if (Selected != null && !CanMoveObject(Selected) && !SupportedEdits.UsesGizmo(mode))
+        if (Selected != null && SupportedEdits.ShownObjectMode(Placement(Selected), mode) != mode)
             return;
         if (Inspector.ObjectMode == mode)
             return;
@@ -3222,15 +3212,50 @@ internal sealed class PatcherBehaviour : MonoBehaviour, IDisposable
             Interaction.CloseGizmo();
     }
 
-    bool CanMoveObject(SceneObservation entry) =>
-        SupportedEdits.CanEverPlace(entry)
-        && (
-            ObjectOperations.EditsCoverage(entry.Identity)
-                ? crossingCoverageScene?.MovesSetup == true
-                : entry.Identity.Structure != CrossingObjectScene.Structure
-                    || crossingObjectScene?.MovesCrossing == true
-        )
-        && !Inspector.HasSharedTarget(entry);
+    SupportedEdits.Edit Placement(SceneObservation entry) => SupportedEdits.Placement(entry, PlacementFacts(entry));
+
+    SupportedEdits.Live PlacementFacts(SceneObservation entry)
+    {
+        var target = entry.Handle as GameObject;
+        return new SupportedEdits.Live
+        {
+            Present = target != null,
+            SharedTarget =
+                target != null && ObjectOperations.EditableStructure(entry.Identity.Structure)
+                    ? SharedTarget(entry)
+                    : null,
+            MovesCrossingSetup = crossingCoverageScene?.MovesSetup == true,
+            MovesCrossing = crossingObjectScene?.MovesCrossing == true,
+        };
+    }
+
+    object? sharedOf;
+    int sharedFrame = -100;
+    Refusal? shared;
+
+    Refusal? SharedTarget(SceneObservation entry)
+    {
+        if (ReferenceEquals(sharedOf, entry) && Time.frameCount < sharedFrame + 30)
+            return shared;
+        sharedOf = entry;
+        sharedFrame = Time.frameCount;
+        try
+        {
+            var count = prepared?.Capabilities.Matching(entry.Identity).Count ?? 1;
+            shared =
+                count > 1
+                    ? new Refusal(
+                        RefusalCode.SharedPath,
+                        PatchEngine.InspectedShared(entry.Identity, count).TrimEnd('.')
+                    )
+                    : null;
+        }
+        catch
+        {
+            shared = null;
+        }
+        return shared;
+    }
 
     [MemberNotNullWhen(true, nameof(Selected))]
     bool CanShowGizmo() =>
@@ -3242,12 +3267,10 @@ internal sealed class PatcherBehaviour : MonoBehaviour, IDisposable
         && !Duplicate.Open
         && !Milestones.Open
         && Interaction.Selection?.Pending == null
-        && Editable
         && attachment != null
         && attachment.Session.Blocked == null
         && severalModifications == null
-        && (GameObject)Selected.Handle != null
-        && CanMoveObject(Selected);
+        && Placement(Selected).Reason == null;
 
     void BeginSnap(SelectionKind kind)
     {
@@ -3727,7 +3750,7 @@ internal sealed class PatcherBehaviour : MonoBehaviour, IDisposable
                 inspection,
                 mode,
                 trackPlaced,
-                () => Requests.Busy || Interaction.PointerOnComplexMarker,
+                () => Requests.Busy || Interaction.ComplexMarkerTakesClick,
                 (
                     Begin: () =>
                     {
@@ -3747,15 +3770,11 @@ internal sealed class PatcherBehaviour : MonoBehaviour, IDisposable
                         return;
                     }
                     Interaction.EndGizmo();
-                    if (outcome?.Applied == true && !outcome.Unchanged)
+                    if (outcome?.Applied == true)
                         CrossingConnections.ResetPreview();
-                    feedback.Report(
-                        GizmoPlace,
-                        message ?? EditFeedback.GizmoResult(outcome, IsPad),
-                        FeedbackKind.Gizmo
-                    );
+                    feedback.Report(GizmoPlace, message ?? EditFeedback.GizmoResult(outcome), FeedbackKind.Gizmo);
                     OwnChange();
-                    RefreshAfterEdit(drafts, outcome?.Applied == true && !outcome.Unchanged ? GizmoPlace : null);
+                    RefreshAfterEdit(drafts, outcome?.Applied == true ? GizmoPlace : null);
                     WaitForEditTerrain(terrainBeforeGizmo);
                     attachment?.RefreshChrome();
                 }

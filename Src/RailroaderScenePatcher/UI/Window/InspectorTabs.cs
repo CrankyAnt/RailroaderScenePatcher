@@ -14,8 +14,6 @@ namespace RailroaderScenePatcher.UI.Window;
 internal sealed class TabSpec(
     InspectorTab tab,
     string title,
-    HelpRegion help,
-    string helpTitle,
     Action<UIPanelBuilder>? drawBody,
     IReadOnlyList<UiAct> actions,
     string? unavailable = null,
@@ -25,8 +23,6 @@ internal sealed class TabSpec(
 {
     internal InspectorTab Tab => tab;
     internal string Title => title;
-    internal HelpRegion Help => help;
-    internal string HelpTitle => helpTitle;
     internal Action<UIPanelBuilder>? DrawBody => drawBody;
     internal IReadOnlyList<UiAct> Actions => actions;
     internal string? Unavailable => unavailable;

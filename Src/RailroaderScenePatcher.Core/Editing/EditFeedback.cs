@@ -99,11 +99,10 @@ internal sealed class EditFeedback
                 + " completed. Scene Patcher cleared the mod value because the new value matches the one the object has without this mod."
         : completed ?? action + " completed.";
 
-    internal static (string Text, StatusTone Tone) GizmoResult(Outcome? outcome, bool pad) =>
-        outcome is not { Applied: true } ? ("Gizmo placement refused: " + outcome?.Error, StatusTone.Bad)
-        : outcome.Unchanged ? ("Placement unchanged.", StatusTone.Plain)
-        : pad ? (PadBindingWindow.PadPlacement("Gizmo placement"), StatusTone.Plain)
-        : ("Placement completed.", StatusTone.Good);
+    internal static (string Text, StatusTone Tone) GizmoResult(Outcome? outcome) =>
+        outcome is not { Applied: true }
+            ? ("Gizmo placement refused: " + outcome?.Error, StatusTone.Bad)
+            : ("Placement completed.", StatusTone.Good);
 
     internal static bool RecoveryWarning(FailureKind kind) => kind == FailureKind.AwaitingOutput;
 

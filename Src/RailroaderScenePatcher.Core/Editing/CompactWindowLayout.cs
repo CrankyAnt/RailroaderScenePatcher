@@ -13,15 +13,15 @@ internal static class CompactWindowLayout
         Spacing = 4,
         Rule = 14;
     internal const float MessageHeight = 112,
-        PlacementBody = 196,
-        PlacementCollapsedBody = 140,
+        ObjectBody = 196,
+        ObjectCollapsedBody = 140,
         GripClearance = 12;
     internal const float CollapsedContent =
-        6 * Row + PlacementCollapsedBody + MessageHeight + 2 * Rule + GripClearance + 10 * Spacing;
+        6 * Row + ObjectCollapsedBody + MessageHeight + 2 * Rule + GripClearance + 10 * Spacing;
     internal const float OutlinerRow = 26;
     internal const int OutlinerRows = 6;
     internal const float ExpandedLeastContent =
-        CollapsedContent + (PlacementBody - PlacementCollapsedBody) + OutlinerRows * OutlinerRow + Spacing;
+        CollapsedContent + (ObjectBody - ObjectCollapsedBody) + OutlinerRows * OutlinerRow + Spacing;
     internal const int ContextLines = 3;
 
     internal static float WholeRows(float available, float row = OutlinerRow) =>

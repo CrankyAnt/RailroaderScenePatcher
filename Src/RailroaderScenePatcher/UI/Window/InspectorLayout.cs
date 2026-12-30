@@ -389,7 +389,7 @@ internal sealed class InspectorLayout(
                 row.ConfigureLayout(4f);
                 var selected = Inspected.Selected;
                 var pending = World.Pending != null;
-                var select = EditReasons.SelectInWorld(World.SelectionAvailable, pending);
+                var select = EditReasons.SelectInWorld(World.SelectionAvailable, pending, duplicatePanel.Placing);
                 var selectButton = ui.Button(row, "Select in world", act.ToggleSelecting);
                 selectButton
                     .Inactive(select != null)
@@ -770,30 +770,20 @@ internal sealed class InspectorLayout(
 
     TabSpec[] BuildTabs() => new[] { ObjectTab(), ConnectionsTab(), DetailsTab() };
 
-    internal TabSpec ObjectTab()
-    {
-        var region = HelpRegionOf(InspectorTab.Object);
-        var help = HelpCatalog.Regions[region];
-        return new TabSpec(
+    internal TabSpec ObjectTab() =>
+        new(
             InspectorTab.Object,
             "Object",
-            region,
-            help.Title,
             Inspected.Selected == null ? null : DrawObject,
             TabActs(InspectorTab.Object)
         );
-    }
 
     TabSpec ConnectionsTab()
     {
-        var region = HelpRegionOf(InspectorTab.Connections);
-        var help = HelpCatalog.Regions[region];
         var crossing = ObjectOperations.EditsCoverage(Inspected.Selected?.Identity);
         return new TabSpec(
             InspectorTab.Connections,
             "Connections",
-            region,
-            help.Title,
             Inspected.Selected == null ? null : DrawConnections,
             TabActs(InspectorTab.Connections),
             fitFullLabels: crossing && crossingPanel.EditorOpen,
@@ -801,24 +791,17 @@ internal sealed class InspectorLayout(
         );
     }
 
-    TabSpec DetailsTab()
-    {
-        var region = HelpRegionOf(InspectorTab.Details);
-        var help = HelpCatalog.Regions[region];
-        return new TabSpec(
+    TabSpec DetailsTab() =>
+        new(
             InspectorTab.Details,
             "Details",
-            region,
-            help.Title,
             Inspected.Selected == null ? null : DrawDetails,
             TabActs(InspectorTab.Details)
         );
-    }
 
     string SelectionProblemMarkup =>
         World.SelectionProblem is { } problem ? ScenePatcherUi.ToneMarkup(problem.Text, problem.Tone) : "";
     string? HoldWarning => LiveSceneReads.HoldWarning(Inspected.Selected);
-    bool FollowsGroup => SupportedEdits.FollowsGroup(Inspected.Selected);
 
     string? ListedCategory() => OutlinerGrouping.ListedLine(Inspected.Inventory?.Entries, Inspected.Selected);
 
@@ -905,9 +888,9 @@ internal sealed class InspectorLayout(
         mode switch
         {
             ObjectMode.Move =>
-                "Activate the native map editor's Move gizmo in the world. This mode also shows the editable position and rotation fields.",
+                "Activate the Map Editor's Move gizmo in the world. This mode also shows the editable position and rotation fields.",
             ObjectMode.Rotate =>
-                "Activate the native map editor's Rotate gizmo in the world. This mode also shows the editable position and rotation fields.",
+                "Activate the Map Editor's Rotate gizmo in the world. This mode also shows the editable position and rotation fields.",
             ObjectMode.Snap =>
                 "Move the object once onto a chosen track or endpoint. This mode also shows what the object follows and the Stop button.",
             ObjectMode.Follow =>
@@ -919,78 +902,46 @@ internal sealed class InspectorLayout(
     {
         if (Inspected.Selected is not { } selected)
             return;
-        var edits = InspectedEdits();
-        var moveBlock = SupportedEdits.Find(edits, EditKind.Move)?.Reason;
-        var block = moveBlock ?? Save.EditBlock;
-        var hasContent = false;
+        var placement = SupportedEdits.Placement(selected, Inspected.EditFacts(selected));
+        var block = placement.Reason ?? Save.EditBlock;
         if (IsPad)
-        {
             ScenePatcherUi.PlainLabel(
                 builder,
                 "The track binding places this pad. Use the Connections tab to move it along the track."
             );
-            hasContent = true;
-        }
-        else if (!ObjectOperations.EditableStructure(selected.Identity.Structure))
-        {
-            if (selected.LabeledInspectionOnly is { } inspectionOnly)
-            {
-                ScenePatcherUi.PlainLabel(builder, inspectionOnly);
-                hasContent = true;
-            }
-            else if (ObjectOperations.EditReason(selected) is { } reason)
-            {
-                ScenePatcherUi.PlainLabel(builder, reason);
-                hasContent = true;
-            }
-            if (ObjectOperations.RefusedEquipment(selected.FamilyId, selected.Refusal))
-            {
-                ui.ActionRow(
-                    builder,
-                    new[]
-                    {
-                        ScenePatcherUi.Slot(
-                            "Why this equipment cannot be edited",
-                            "Open the guide's refusal reasons in your browser.",
-                            null,
-                            () => GuideLinks.Open(GuideLinks.EquipmentRefusal)
-                        ),
-                    },
-                    null
-                );
-                hasContent = true;
-            }
-        }
-        else if (SupportedEdits.WholeMoveRefusal(selected) is { } refusal)
-        {
-            ScenePatcherUi.PlainLabel(builder, refusal);
-            hasContent = true;
-        }
+        else if (placement.Never)
+            ScenePatcherUi.PlainLabel(
+                builder,
+                selected.LabeledInspectionOnly ?? placement.Reason ?? EditReasons.Structure
+            );
         else
         {
-            var shownMode = moveBlock != null && !SupportedEdits.UsesGizmo(objectMode) ? ObjectMode.Move : objectMode;
+            var shownMode = SupportedEdits.ShownObjectMode(placement, objectMode);
             builder.AddSegmentedControlCompact(
                 segments =>
                 {
                     foreach (var mode in SupportedEdits.AllObjectModes)
                     {
                         var chosen = mode;
-                        var modeBlock = SupportedEdits.ObjectModeReason(edits, chosen);
                         segments
                             .AddSegment(
                                 ObjectModeLabel(chosen),
                                 shownMode == chosen,
                                 ui.LivePresentation.Action(() =>
                                 {
-                                    if (modeBlock == null)
+                                    if (placement.Reason == null)
                                         act.ChangeObjectMode(chosen);
                                 })
                             )
-                            .Inactive(modeBlock != null)
+                            .Inactive(placement.Reason != null)
                             .Tooltip(
                                 ObjectModeLabel(chosen),
-                                SupportedEdits.ObjectModeTip(chosen, ObjectModeDescription(chosen), modeBlock, block)
-                                    ?? ""
+                                SupportedEdits.ObjectModeTip(
+                                    chosen,
+                                    ObjectModeDescription(chosen),
+                                    placement.Reason,
+                                    block
+                                ) ?? ""
                             );
                     }
                 },
@@ -1002,33 +953,57 @@ internal sealed class InspectorLayout(
                 DrawSnapSection(builder, selected, block);
             else
                 DrawFollowSection(builder, selected, block);
-            hasContent = true;
         }
+        DrawEquipmentGuide(builder, selected);
         if (TeleportNameField.Shows(selected))
-        {
             DrawTeleportName(builder, selected);
-            hasContent = true;
-        }
         if (HoldWarning is string warning)
-        {
             builder.AddLabel(ScenePatcherUi.Tint(ScenePatcherUi.Amber, warning));
-            hasContent = true;
-        }
-        if (FollowsGroup)
-        {
-            var (enabled, toggleBlock) = ActivityAct(selected);
-            ScenePatcherUi.Field(
+        if (KeptOffByGame(selected))
+            ScenePatcherUi.Line(
                 builder,
-                "Track group",
-                ObjectOperations.TrackGroup(
-                    Inspected.HoldsInactive && !enabled,
-                    toggleBlock == null,
-                    enabled ? null : Inspected.KeptInactiveBy?.DisplayName
-                )
+                "<style=FieldLabel>Enabled</style> " + ScenePatcherUi.Literal(GameSwitchActivity.SwitchedOffByGame),
+                "Enabled",
+                EnabledTip,
+                ScenePatcherUi.RowHeight
             );
-            hasContent = true;
-        }
-        DrawObjectProblems(builder, selected, divider: hasContent);
+        DrawTrackGroup(builder, selected);
+        DrawObjectProblems(builder, selected);
+    }
+
+    void DrawEquipmentGuide(UIPanelBuilder builder, SceneObservation selected)
+    {
+        if (!ObjectOperations.RefusedEquipment(selected.FamilyId, selected.Refusal))
+            return;
+        ui.ActionRow(
+            builder,
+            new[]
+            {
+                ScenePatcherUi.Slot(
+                    "Why this equipment cannot be edited",
+                    "Open the guide's refusal reasons in your browser.",
+                    null,
+                    () => GuideLinks.Open(GuideLinks.EquipmentRefusal)
+                ),
+            },
+            null
+        );
+    }
+
+    void DrawTrackGroup(UIPanelBuilder builder, SceneObservation selected)
+    {
+        if (!SupportedEdits.FollowsGroup(selected))
+            return;
+        var enabled = LiveSceneReads.OwnActivity(selected);
+        ScenePatcherUi.Field(
+            builder,
+            "Track group",
+            ObjectOperations.TrackGroup(
+                Inspected.HoldsInactive && !enabled,
+                (Unavailable(EditKind.Activity) ?? Save.EditBlock) == null,
+                enabled ? null : Inspected.KeptInactiveBy?.DisplayName
+            )
+        );
     }
 
     void DrawGizmoAndFields(UIPanelBuilder builder, SceneObservation selected, string? block)
@@ -1177,9 +1152,12 @@ internal sealed class InspectorLayout(
         );
     }
 
+    string? FollowBlock(string? block) =>
+        block ?? (World.FollowsTracks ? null : "Follow is unavailable in this game build.");
+
     void DrawFollowSection(UIPanelBuilder builder, SceneObservation selected, string? block)
     {
-        var unavailable = block ?? (!World.FollowsTracks ? "Follow is unavailable in this game build." : null);
+        var unavailable = FollowBlock(block);
         var picked = FollowTarget();
         var identity = selected.Identity;
         var row = new List<UiAct>
@@ -1237,7 +1215,7 @@ internal sealed class InspectorLayout(
 
     FollowingPlacement? DrawFollowingSummary(UIPanelBuilder builder, SceneObservation selected, string? block)
     {
-        var unavailable = block ?? (!World.FollowsTracks ? "Follow is unavailable in this game build." : null);
+        var unavailable = FollowBlock(block);
         var following = unavailable == null ? Inspected.Following : null;
         var identity = selected.Identity;
         var stopAct = ScenePatcherUi.Slot(
@@ -1286,7 +1264,7 @@ internal sealed class InspectorLayout(
         return following;
     }
 
-    void DrawObjectProblems(UIPanelBuilder builder, SceneObservation selected, bool divider)
+    void DrawObjectProblems(UIPanelBuilder builder, SceneObservation selected)
     {
         var problems = ProblemsOf(selected);
         var duplicateRepair = ReplacementMarkerIdState.OffersDuplicateRepair(
@@ -1295,7 +1273,7 @@ internal sealed class InspectorLayout(
         );
         if (problems.Count == 0 && !Stale && !duplicateRepair)
             return;
-        ScenePatcherUi.Section(builder, "Detected problems", divider);
+        ScenePatcherUi.Section(builder, "Detected problems");
         if (Stale)
             builder.AddLabel(ScenePatcherUi.Tint(ScenePatcherUi.Amber, InventoryPresentationState.StaleProblems));
         if (problems.Count == 0 && duplicateRepair)
@@ -1476,36 +1454,11 @@ internal sealed class InspectorLayout(
                 .Tooltip(ObjectOperations.KeyPositionField, ObjectOperations.KeyPositionTooltip);
         ScenePatcherUi.Section(builder, "State");
         ScenePatcherUi.Field(builder, "Enabled", EnabledText(selected)).Tooltip("Enabled", EnabledTip);
-        if (FollowsGroup)
-        {
-            var (enabled, toggleBlock) = ActivityAct(selected);
-            ScenePatcherUi.Field(
-                builder,
-                "Track group",
-                ObjectOperations.TrackGroup(
-                    Inspected.HoldsInactive && !enabled,
-                    toggleBlock == null,
-                    enabled ? null : Inspected.KeptInactiveBy?.DisplayName
-                )
-            );
-        }
+        DrawTrackGroup(builder, selected);
         ScenePatcherUi.FieldLabel(builder, "Supported edits");
         foreach (var line in SupportedEdits.Lines(InspectedEdits()))
             ScenePatcherUi.PlainLabel(builder, line);
-        if (ObjectOperations.RefusedEquipment(selected.FamilyId, selected.Refusal))
-            ui.ActionRow(
-                builder,
-                new[]
-                {
-                    ScenePatcherUi.Slot(
-                        "Why this equipment cannot be edited",
-                        "Open the guide's refusal reasons in your browser.",
-                        null,
-                        () => GuideLinks.Open(GuideLinks.EquipmentRefusal)
-                    ),
-                },
-                null
-            );
+        DrawEquipmentGuide(builder, selected);
         ui.DisclosureSection(builder, "Dependencies", dependenciesLong, () => dependenciesLong = !dependenciesLong);
         if (
             selected.Dependencies.Count == 0
@@ -1621,48 +1574,14 @@ internal sealed class InspectorLayout(
     internal const string EnabledTip =
         "Whether this object itself is enabled. An enabled object is still inactive in the scene while a parent is inactive or the game switches it off.";
 
-    internal static string EnabledText(SceneObservation selected)
-    {
-        var own = LiveSceneReads.OwnActivity(selected);
-        var switchedOff = LiveSceneReads.SwitchedOffByGame(selected);
-        return own
-            ? (
-                switchedOff ? GameSwitchActivity.SwitchedOffByGame
-                : selected.Active ? "Yes"
-                : "Yes (a parent is inactive)"
-            )
-            : "No";
-    }
+    static bool KeptOffByGame(SceneObservation selected) =>
+        LiveSceneReads.OwnActivity(selected) && LiveSceneReads.SwitchedOffByGame(selected);
 
-    object? sharedOf;
-    int sharedFrame = -100;
-    Refusal? shared;
-
-    internal bool HasSharedTarget(SceneObservation selected) => SharedTarget(selected) != null;
-
-    Refusal? SharedTarget(SceneObservation selected)
-    {
-        if (ReferenceEquals(sharedOf, selected) && Time.frameCount < sharedFrame + 30)
-            return shared;
-        sharedOf = selected;
-        sharedFrame = Time.frameCount;
-        try
-        {
-            var count = Inspected.Matching;
-            shared =
-                count > 1
-                    ? new Refusal(
-                        RefusalCode.SharedPath,
-                        PatchEngine.InspectedShared(selected.Identity, count).TrimEnd('.')
-                    )
-                    : null;
-        }
-        catch
-        {
-            shared = null;
-        }
-        return shared;
-    }
+    internal static string EnabledText(SceneObservation selected) =>
+        KeptOffByGame(selected) ? GameSwitchActivity.SwitchedOffByGame
+        : !LiveSceneReads.OwnActivity(selected) ? "No"
+        : selected.Active ? "Yes"
+        : "Yes (a parent is inactive)";
 
     internal IReadOnlyList<SupportedEdits.Edit> InspectedEdits()
     {
@@ -1670,17 +1589,13 @@ internal sealed class InspectorLayout(
         if (selected == null)
             return Array.Empty<SupportedEdits.Edit>();
         var target = selected.Handle as GameObject;
-        var live = new SupportedEdits.Live
-        {
-            Present = selected.Handle is GameObject presentTarget && presentTarget != null,
-            Enabled = LiveSceneReads.OwnActivity(selected),
-            HoldsConstructionSegments = Inspected.HoldsConstructionSegments,
-            Starters = LiveSceneReads.Starters,
-            DuplicateReason = DuplicatePanel.RuleRefusal(selected),
-        };
+        var live = Inspected.EditFacts(selected);
+        live.Enabled = LiveSceneReads.OwnActivity(selected);
+        live.HoldsConstructionSegments = Inspected.HoldsConstructionSegments;
+        live.Starters = LiveSceneReads.Starters;
+        live.DuplicateReason = DuplicatePanel.RuleRefusal(selected);
         if (Inspected.Editable && target != null)
         {
-            live.SharedTarget = SharedTarget(selected);
             live.ActivitySwitched =
                 selected.GroupPath != null || selected.FamilyId.IsSceneObjectGroup()
                     ? LiveSceneReads.ActivityProblem(selected)
@@ -1690,15 +1605,6 @@ internal sealed class InspectorLayout(
                 : null;
             live.DisableProblem = LiveSceneReads.DisableProblem(selected);
         }
-        if (
-            target != null
-            && (
-                ObjectOperations.EditsCoverage(selected.Identity)
-                    ? !Inspected.MovesCrossingSetup
-                    : selected.Identity.Structure == CrossingObjectScene.Structure && !Inspected.MovesCrossing
-            )
-        )
-            live.WholeMoveReason = new Refusal(RefusalCode.GameBuild);
         if (ObjectOperations.EditsCoverage(selected.Identity) && Save.Attached)
             live.BellSoundReason = Inspected.Bell.Problem;
         if (markerIdPanel.SupportsReplacementId)
@@ -2764,9 +2670,9 @@ internal sealed class InspectorLayout(
             }
             default:
             {
-                if (!SupportedEdits.CanEverToggleActivity(selected))
+                if (SupportedEdits.Find(InspectedEdits(), EditKind.Activity) is not { Never: false } activity)
                     return Array.Empty<UiAct>();
-                var (enabled, toggleBlock) = ActivityAct(selected);
+                var enabled = LiveSceneReads.OwnActivity(selected);
                 return new[]
                 {
                     ScenePatcherUi.Slot(
@@ -2774,7 +2680,7 @@ internal sealed class InspectorLayout(
                         enabled
                             ? "Disable this object."
                             : "Enable this object, or remove this mod's disable setting so the map and game decide again. The game can still keep it switched off.",
-                        toggleBlock,
+                        activity.Reason ?? Save.EditBlock,
                         () =>
                         {
                             var enable = !enabled;
@@ -2986,12 +2892,6 @@ internal sealed class InspectorLayout(
                 )
         );
     }
-
-    (bool Enabled, string? Block) ActivityAct(SceneObservation? selected) =>
-        (
-            LiveSceneReads.OwnActivity(selected),
-            selected == null ? "Inspect an object first." : Unavailable(EditKind.Activity) ?? Save.EditBlock
-        );
 
     static double[] EnteredRotation(double x, double y, double z)
     {

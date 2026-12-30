@@ -43,7 +43,6 @@ internal sealed class DuplicatePanel(
     ) session
 )
 {
-    const InspectorTab TabWithoutFirstClickEdits = InspectorTab.Object;
     static readonly FeedbackPlace DuplicatePlace = new("Duplicate");
     const string NoEditing = "editing is unavailable";
 
@@ -470,6 +469,7 @@ internal sealed class DuplicatePanel(
                     )
                 : ScenePatcherUi.Slot(DuplicateState.PlaceLabel, DuplicateState.PlaceTip, null, () =>
                 {
+                    session.EndEdits();
                     duplicate.Place();
                     ui.Presentation?.RequestRefresh();
                 }),
@@ -606,7 +606,7 @@ internal sealed class DuplicatePanel(
         if (entry == null && placed.Structure == CrossingObjectScene.Structure)
             outliner.CrossingNodeKey = OutlinerGrouping.CrossingNodeKey(placed.Scene, placed.Path, null);
         if (entry != null)
-            session.InspectOn(entry, TabWithoutFirstClickEdits);
+            session.InspectOn(entry, InspectorTab.Object);
         feedback.Report(DuplicatePlace, DuplicateState.Placed, StatusTone.Plain);
     }
 

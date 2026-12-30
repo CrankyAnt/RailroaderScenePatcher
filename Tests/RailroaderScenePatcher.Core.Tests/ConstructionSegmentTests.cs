@@ -484,7 +484,7 @@ static class ConstructionSegmentTests
             session
                 .Changes(GroupId(Bryson))
                 .Any(c => c.Contains("S-bryson") && c.Contains("S-bryson-a") && c.Contains("S-bryson-b")),
-            "Changes tab names repair"
+            "Details tab names repair"
         );
         Assert(
             session

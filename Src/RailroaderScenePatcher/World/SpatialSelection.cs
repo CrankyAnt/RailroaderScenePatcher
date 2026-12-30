@@ -475,7 +475,7 @@ internal sealed class SpatialSelection
             unfolded.Fold();
     }
 
-    internal bool OnComplexMarker(Vector2 pointer) => overlay.OnComplexMarker(pointer);
+    internal bool TakesComplexMarkerClick(Vector2 pointer) => Selecting != null && overlay.OnComplexMarker(pointer);
 
     internal void Begin(
         SelectionKind kind,

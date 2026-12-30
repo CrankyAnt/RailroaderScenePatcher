@@ -137,6 +137,8 @@ static class EnableTests
                 (Kind.Progression, OffThrough.AnotherMod, false, false, true),
                 (Kind.MapFeature, OffThrough.ThisMod, true, true, null),
                 (Kind.MapFeature, OffThrough.ThisMod, false, false, null),
+                (Kind.MapFeature, OffThrough.AnotherMod, true, true, true),
+                (Kind.MapFeature, OffThrough.AnotherMod, false, false, true),
                 (Kind.TrackGroup, OffThrough.ThisMod, true, true, null),
                 (Kind.TrackGroup, OffThrough.ThisMod, false, false, null),
                 (Kind.TrackGroup, OffThrough.AnotherMod, true, true, true),

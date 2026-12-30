@@ -170,9 +170,9 @@ internal sealed class CompactWindowView(
         var spec = inspector.ObjectTab();
         var body = ui.ScrollBody(
             builder,
-            collapsed ? CompactWindowLayout.PlacementCollapsedBody : CompactWindowLayout.PlacementBody,
+            collapsed ? CompactWindowLayout.ObjectCollapsedBody : CompactWindowLayout.ObjectBody,
             content => spec.DrawBody?.Invoke(content),
-            preferredHeight: CompactWindowLayout.PlacementBody,
+            preferredHeight: CompactWindowLayout.ObjectBody,
             flexibleHeight: collapsed ? 10000 : 0
         );
         CompactWrapLines(body);

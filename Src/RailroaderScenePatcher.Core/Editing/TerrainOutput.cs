@@ -70,7 +70,7 @@ public sealed class TerrainOutput : IDisposable
         + groupResult
         + (
             !retry ? ""
-            : retryHere ? " " + WindowGuidance.RetryOnChanges
+            : retryHere ? " " + WindowGuidance.RetryOnDetails
             : " Retry is on the group's Details tab."
         );
 

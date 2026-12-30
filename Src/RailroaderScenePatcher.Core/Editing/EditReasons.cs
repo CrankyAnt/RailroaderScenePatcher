@@ -184,9 +184,11 @@ internal static class EditReasons
     internal const string NothingToSelect =
         "The loaded map has no objects that the patcher can edit, so there is nothing to select in the world.";
 
-    internal static string? SelectInWorld(bool available, bool pending) =>
+    internal static string? SelectInWorld(bool available, bool pending, bool placing) =>
         !available ? "World selection is unavailable."
         : pending ? "Confirm or cancel the current selection first."
+        : placing
+            ? "Clicking in the world places the mod object, so you can't select anything. Place the object, click Release or press Esc to stop placing, or click Cancel to discard it."
         : null;
 
     internal static string? Focus(bool inspected, string? noTarget = null) =>

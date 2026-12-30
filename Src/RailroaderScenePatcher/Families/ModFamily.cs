@@ -45,8 +45,7 @@ internal sealed class FamilyObservationDetails
 {
     internal string? Structure,
         Operations,
-        StorageName,
-        GroupMoveRefusal;
+        StorageName;
     internal SceneCategory? Category;
     internal SceneKind? Kind;
     internal string? PadMarkerId;

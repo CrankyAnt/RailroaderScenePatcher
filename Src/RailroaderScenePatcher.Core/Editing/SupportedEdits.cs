@@ -51,18 +51,8 @@ internal static class SupportedEdits
 
     internal static bool UsesGizmo(ObjectMode mode) => mode is ObjectMode.Move or ObjectMode.Rotate;
 
-    internal static bool CanEverPlace(SceneObservation? entry) =>
-        entry != null
-        && ObjectOperations.EditableStructure(entry.Identity.Structure)
-        && entry.Identity.Structure != CrossingPadScene.Structure
-        && WholeMoveRefusal(entry) == null;
-
-    internal static bool CanEverToggleActivity(SceneObservation? entry) =>
-        entry != null
-        && ObjectOperations.EditableStructure(entry.Identity.Structure)
-        && entry.Identity.Structure != ConstructionSceneryScene.Structure
-        && !ObjectOperations.EditsCoverage(entry.Identity)
-        && entry.Identity.Structure != CrossingObjectScene.Structure;
+    internal static ObjectMode ShownObjectMode(Edit placement, ObjectMode mode) =>
+        placement.Reason != null && !UsesGizmo(mode) ? ObjectMode.Move : mode;
 
     internal static string? ObjectModeTip(
         ObjectMode mode,
@@ -99,13 +89,23 @@ internal static class SupportedEdits
             Name = name ?? NameOf(kind);
             Code = refusal?.Code ?? RefusalCode.None;
             Reason = EditReasons.Shown(refusal);
+            Never = refusal != null && !PassingRefusals.Contains(refusal.Code);
         }
 
         internal EditKind Kind { get; }
         internal string Name { get; }
         internal RefusalCode Code { get; }
         internal string? Reason { get; }
+        internal bool Never { get; }
     }
+
+    static readonly HashSet<RefusalCode> PassingRefusals = new()
+    {
+        RefusalCode.Scene,
+        RefusalCode.ParentInactive,
+        RefusalCode.AttachedOutOfDate,
+        RefusalCode.ControllerDisabled,
+    };
 
     internal sealed class Live
     {
@@ -115,7 +115,8 @@ internal static class SupportedEdits
         internal Refusal? DisableProblem { get; set; }
         internal Refusal? BellSoundReason { get; set; }
         internal Refusal? DuplicateReason { get; set; }
-        internal Refusal? WholeMoveReason { get; set; }
+        internal bool? MovesCrossingSetup { get; set; }
+        internal bool? MovesCrossing { get; set; }
         internal Refusal? MarkerIdReason { get; set; }
         internal Refusal? SharedTarget { get; set; }
         internal StarterSetups? Starters { get; set; }
@@ -156,6 +157,31 @@ internal static class SupportedEdits
                 )
         );
 
+    internal static Edit Placement(SceneObservation entry, Live? live = null) =>
+        new(EditKind.Move, PlacementRefusal(entry, live));
+
+    static Refusal? PlacementRefusal(SceneObservation entry, Live? live)
+    {
+        var structure = entry.Identity.Structure;
+        var moves =
+            ObjectOperations.EditsCoverage(entry.Identity) ? live?.MovesCrossingSetup
+            : structure == CrossingObjectScene.Structure ? live?.MovesCrossing
+            : null;
+        return structure == CrossingPadScene.Structure ? new Refusal(RefusalCode.PadFollowsTrack)
+            : moves == false ? new Refusal(RefusalCode.GameBuild)
+            : ObjectRefusal(entry, live);
+    }
+
+    static Refusal? ObjectRefusal(SceneObservation entry, Live? live) =>
+        !ObjectOperations.EditableStructure(entry.Identity.Structure)
+            ? entry.Refusal
+                ?? (
+                    String.IsNullOrWhiteSpace(entry.Operations)
+                        ? new Refusal(RefusalCode.State)
+                        : new Refusal(RefusalCode.Structure, entry.Operations)
+                )
+            : live?.SharedTarget ?? (live?.Present == false ? new Refusal(RefusalCode.Scene) : null);
+
     internal static IReadOnlyList<Edit> Of(SceneObservation? entry, Live? live = null)
     {
         if (entry == null)
@@ -166,21 +192,8 @@ internal static class SupportedEdits
         var coverage = ObjectOperations.EditsCoverage(entry.Identity);
         var whole = coverage || structure == CrossingObjectScene.Structure;
         var controller = structure == ConstructionSceneryScene.Structure;
-        var own =
-            live?.Present == false ? new Refusal(RefusalCode.Scene)
-            : !editable
-                ? (
-                    entry.Refusal
-                    ?? (
-                        String.IsNullOrWhiteSpace(entry.Operations)
-                            ? new Refusal(RefusalCode.State)
-                            : new Refusal(RefusalCode.Structure, entry.Operations)
-                    )
-                )
-            : live?.SharedTarget;
-        var move = own
-            ?? live?.WholeMoveReason
-            ?? (structure == CrossingPadScene.Structure ? new Refusal(RefusalCode.PadFollowsTrack) : null);
+        var own = ObjectRefusal(entry, live);
+        var move = PlacementRefusal(entry, live);
         var edits = new List<Edit>
         {
             new Edit(EditKind.Move, move),
@@ -192,16 +205,14 @@ internal static class SupportedEdits
         edits.Add(
             new Edit(
                 EditKind.Activity,
-                own
-                    ?? (
-                        controller ? new Refusal(RefusalCode.ControllerNoActivity)
-                        : coverage ? new Refusal(RefusalCode.CrossingNoActivity)
-                        : whole
-                            ? new Refusal(
-                                enabled ? RefusalCode.CrossingObjectActivity : RefusalCode.CrossingObjectEnable
-                            )
-                        : null
-                    )
+                (
+                    controller ? new Refusal(RefusalCode.ControllerNoActivity)
+                    : coverage ? new Refusal(RefusalCode.CrossingNoActivity)
+                    : whole
+                        ? new Refusal(enabled ? RefusalCode.CrossingObjectActivity : RefusalCode.CrossingObjectEnable)
+                    : null
+                )
+                    ?? own
                     ?? ForEnable(live?.ActivitySwitched, enabled)
                     ?? (enabled ? live?.DisableProblem : null),
                 enabled ? "Disable" : "Enable"
@@ -263,16 +274,13 @@ internal static class SupportedEdits
 
     static IReadOnlyList<Edit> InScene(IReadOnlyList<Edit> edits, Live? live) =>
         live?.Present == false
-            ? edits.Select(edit => new Edit(edit.Kind, new Refusal(RefusalCode.Scene), edit.Name)).ToArray()
+            ? edits
+                .Select(edit => edit.Never ? edit : new Edit(edit.Kind, new Refusal(RefusalCode.Scene), edit.Name))
+                .ToArray()
             : edits;
 
     internal static Edit? Find(IEnumerable<Edit>? edits, EditKind kind) =>
         edits?.FirstOrDefault(edit => edit.Kind == kind);
-
-    internal static string? ObjectModeReason(IEnumerable<Edit>? edits, ObjectMode mode) =>
-        Find(edits, mode == ObjectMode.Follow ? EditKind.Follow : EditKind.Move)?.Reason;
-
-    internal static string? WholeMoveRefusal(SceneObservation? entry) => entry?.GroupMoveRefusal;
 
     internal static IReadOnlyList<string> Lines(IReadOnlyList<Edit> edits)
     {

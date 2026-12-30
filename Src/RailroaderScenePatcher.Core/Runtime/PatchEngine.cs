@@ -640,7 +640,7 @@ public sealed class PatchEngine
         TrackAnchorType = "track";
     public const string TargetMissing = "This target doesn't match any object in the loaded map.";
     public const string TargetMissingAction =
-        "Select the intended object in Scene Patcher. Compare Identity on the Object tab with scene, path, and component in the file. Correct the target or remove the modification.";
+        "Select the intended object in Scene Patcher. Compare Identity on the Details tab with scene, path, and component in the file. Correct the target or remove the modification.";
     public const string TargetAmbiguous = "This target matches more than one object in the loaded map.";
     public const string TargetAmbiguousAction = WindowGuidance.UseSpecificTarget;
     const string Following = "following placement",

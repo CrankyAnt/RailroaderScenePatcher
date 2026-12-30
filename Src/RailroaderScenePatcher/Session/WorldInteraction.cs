@@ -64,12 +64,12 @@ internal sealed class WorldInteraction(
     internal bool GizmoJustEnded => Time.frameCount <= gizmoEnded + 1;
     internal NativeTrackPoses? Poses => poses();
     internal bool TrackGraph => poses() != null;
-    internal bool PointerOnComplexMarker
+    internal bool ComplexMarkerTakesClick
     {
         get
         {
             var pointer = Input.mousePosition;
-            return Selection?.OnComplexMarker(new Vector2(pointer.x, Screen.height - pointer.y)) == true;
+            return Selection?.TakesComplexMarkerClick(new Vector2(pointer.x, Screen.height - pointer.y)) == true;
         }
     }
 
