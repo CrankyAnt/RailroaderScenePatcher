@@ -30,7 +30,7 @@ internal static class HelpCatalog
     }
 
     const string Started =
-            " Started is the moment when the player starts the milestone, before construction or deliveries.",
+            " Use When the milestone starts for the moment the player starts the milestone, before construction or deliveries.",
         LinkedTrack = " The track segment is highlighted in the world. To select a segment in the world, click Track.",
         BackAndNext =
             " Click Back or Next to see the map at each moment of the milestone. This changes nothing in your mod, and the map returns to its previous state afterward.";
@@ -45,18 +45,18 @@ internal static class HelpCatalog
             {
                 new[]
                 {
-                    "Window layout",
-                    "Beside the outliner, the full window has three areas: the heading with its tabs, the active tab's content with its buttons in one row below it, and the message area with Duplicate and Remove modification in one row below it. The four tabs always stay in the same place and order: Object, Connections, Milestone, and Details. A tab that can't apply to the selected object is unavailable, and its tooltip explains why. Select in world, Focus, and Clear are above the heading. Select group appears beside the heading while a part of a group is selected. The tab ? button is at the right of the tab strip.",
+                    "Unavailable tabs & controls",
+                    "A tab or control that can't be used has the reason in its tooltip.",
                 },
                 new[]
                 {
                     "Compact window",
-                    "Click the compact-window button in the title bar to open or close the compact window, or click Compact window at the top of this help window if title-bar icons aren't available. It keeps the same four tabs in the same place and order as the full window: Object, Connections, Milestone, and Details. Each tab has the same controls, tab ? help button, and button row, with the message area and Duplicate and Remove modification below them. Select in world, Focus, and Clear stay above the heading, and Select group appears beside it while a part of a group is selected. Views that replace the tabs in the full window also work here: the duplicate marker ID repair view with its Close button, the managed object view, and the Duplicate placement panel. Tab content scrolls vertically when it doesn't fit the available height. The outliner sits below the tabs and message area. Click Hide outliner to hide it, or Show outliner to show it again. Outliner search, filters, the By category and By place switch, and the Milestones list stay in the full window. Any active search or filter from the full window still applies, and the outliner summary line shows it.",
+                    "The compact window has the same tabs and controls as the full window, and you can hide its outliner. Search, filters, the By category and By place views, and the Milestones list are only in the full window. Any active search or filter from the full window still applies.",
                 },
                 new[]
                 {
                     "Save & Undo",
-                    "Save writes the scene patch file and Info.json without reloading. Undo reverses one edit at a time. If you're still in a field, both apply its value first, so Save includes it and Undo reverses it.",
+                    "Save writes the scene patch file and updates Info.json without reloading. Undo reverses one edit at a time. If you're still in a field, both apply its value first, so Save includes it and Undo reverses it.",
                 },
                 new[]
                 {
@@ -66,22 +66,27 @@ internal static class HelpCatalog
                 new[]
                 {
                     "Select in world",
-                    "Click Select in world, then click an object's marker, frame, or label to select it. Click a group's marker or frame to select the whole group, or double-click the marker to show markers for its parts. When part markers crowd together, only some appear. Zoom in to see the rest. If several objects overlap or parts at the same spot share a marker, select one from the choice list. Select in world stays on after each selection until you click the button again, press Escape, or start an edit.",
+                    "Double-click a group marker to show markers for its parts. Crowded part markers thin out until you zoom in, and parts at the same spot share a marker that opens a choice list. Select in world stays on until you click it again, press Escape, or start an edit.",
                 },
                 new[]
                 {
-                    "Clear & Escape",
-                    "Click Clear to end the selection without turning off Select in world. Press Escape to turn off Select in world or cancel the current tool. If a choice list is open, Escape closes the list first.",
+                    "Escape",
+                    "If a choice list is open, Escape closes the list first. Otherwise it cancels an active drag, pick, or Duplicate placement, or turns off Select in world.",
                 },
                 new[]
                 {
-                    "Using the Map Editor",
-                    "You can still use the Map Editor while an object is selected. Clicks near Scene Patcher's gizmo or a marker don't reach the Map Editor, though track nodes, the Box tool, the terrain tools, the placement and anchor tools, and track span endpoints still work there. While you're in a field, picking a track or node, or dragging a handle, clicks don't work in the Map Editor and its gizmo is hidden. When both gizmos are close together, only the one you used last appears; click Clear in the Map Editor to bring back Scene Patcher's gizmo.",
+                    "Map Editor clicks",
+                    "Clicks on or near Scene Patcher's gizmo or a marker don't reach the Map Editor, so you don't click through them by mistake. Track nodes, the Box tool, terrain tools, placement and anchor tools, and track span endpoints still work near the gizmo. While you're in a field, picking a track or node, placing with Duplicate, or dragging a handle, clicks don't reach the Map Editor and its gizmo is hidden.",
+                },
+                new[]
+                {
+                    "Hidden gizmo",
+                    "When Scene Patcher's gizmo and the Map Editor's gizmo are close together, only the one you used last appears. Click Clear in the Map Editor to bring back Scene Patcher's gizmo, or click Clear here to show the Map Editor's gizmo.",
                 },
                 new[]
                 {
                     "Failed edits",
-                    "When a message reports a failed edit, incomplete cleanup, or pending or stopped terrain output, its Recheck, Guide, or Retry buttons appear directly with that message in the message area, and only while that message is shown. Reloading the Map Editor still clears incomplete cleanup.",
+                    "When a message reports a failed edit, incomplete cleanup, or pending or stopped terrain output, its Recheck, Guide, or Retry buttons appear with that message while it's shown. Reloading the Map Editor also clears incomplete cleanup.",
                 },
             },
             GuideLabel = "Modder manual",
@@ -156,12 +161,7 @@ internal static class HelpCatalog
                 new[]
                 {
                     "Placement modes",
-                    "Move, Rotate, Snap, and Follow switch how you place the object. Selecting an object activates Move, or Follow if it already follows a track or endpoint. Move and Rotate show the gizmo together with the position and rotation fields, which update as you drag.",
-                },
-                new[]
-                {
-                    "Snap & Follow",
-                    "Under Snap or Follow, click Track or Node, then select a track or endpoint in the world to apply the edit at once. Click Stop to keep the current placement without following.",
+                    "Selecting an object activates Move, or Follow if it already follows a track or endpoint. Under Snap or Follow, selecting a track or node in the world applies the edit at once.",
                 },
                 new[]
                 {
@@ -170,23 +170,8 @@ internal static class HelpCatalog
                 },
                 new[]
                 {
-                    "State & availability",
-                    "Disable or Enable appears in the button row below the tab's content. Controls that can never apply to the selected object are omitted. Temporarily unavailable controls stay visible, and their tooltip explains why you can't use them.",
-                },
-                new[]
-                {
-                    "Spawn points & crossing pads",
-                    "A spawn point's teleport name applies on Enter or when you leave the field. To move a crossing pad along its track, use the Connections tab.",
-                },
-                new[]
-                {
                     "Detected problems",
-                    "Hover over a problem line for details, and click Repair to fix it. Repair opens the relevant tab with any proposal at the top, or a dedicated repair view with a Close button for a duplicate marker ID. Repaired problems disappear; other findings stay under Information or Inspection notes on the Details tab.",
-                },
-                new[]
-                {
-                    "More actions & details",
-                    "Duplicate and Remove modification are below the message area; Duplicate adds a mod object like the selected one where you choose. Copy ID, origin, category, supported edits, dependencies, and runtime state are on the Details tab.",
+                    "Hover over a problem line for full details, then click Repair to fix it. Repair opens the relevant tab with any proposal at the top, or a separate repair view for a duplicate marker ID. Repaired problems disappear, while other findings stay under Information or Inspection notes on the Details tab.",
                 },
             },
             GuideLabel = "Object guide",
@@ -195,38 +180,33 @@ internal static class HelpCatalog
         [HelpRegion.Connections] = new HelpText
         {
             Title = "Connections",
-            Intro = "Edit the selected object's track and crossing settings. Milestone links are on the Milestone tab.",
+            Intro = "Edit the selected object's track and crossing settings.",
             Terms = new[]
             {
                 new[]
                 {
-                    "Shown settings",
-                    "Only the settings that apply to the selected object appear here. Controls that can never apply are omitted, and one line explains any omitted group. Temporarily unavailable controls stay visible, and their tooltip explains why.",
-                },
-                new[]
-                {
-                    "Track bindings & pad length",
-                    "Click Track beside the heading, then select a track in the world to apply a binding at once. Or enter a segment, end, and distance; those three fields apply together on Enter or when you leave one. Only crossing pads move when you change their binding, and Pad length applies the same way with Clear length beside it. In the button row below, Detach appears only on track markers and mileposts, and Clear binding appears only on markers and crossing pads this mod didn't add.",
+                    "Track bindings & locations",
+                    "Selecting a track in the world with Track applies the edit at once. Entering a segment, end, and distance applies all three fields together when you press Enter or leave one. Only crossing pads move with their binding, while other markers stay in place.",
                 },
                 new[]
                 {
                     "Replacement IDs",
-                    "When a marker shares its ID with another object or already has a replacement ID, enter a new ID and click Set replacement ID. Markers this mod didn't add also show Clear replacement ID. Otherwise, one line notes that no other object uses its marker ID.",
+                    "Set a replacement ID to fix a duplicate marker ID or to change an existing replacement ID. Enter or generate an unused ID, then click Set replacement ID.",
                 },
                 new[]
                 {
                     "Construction segments",
-                    "For construction controllers and bridges with construction segments, update the list after rebuilding track. Click Track beside the heading, then select a track in the world to add it at once, or edit Segments, which applies on Enter or when you leave the field. Click Clear segments in the button row below to clear this mod's list.",
+                    "Update a construction controller's or rail bridge's segments after you rebuild its track. Selecting a track segment in the world with Track adds it at once, or enter segment IDs in Segments.",
                 },
                 new[]
                 {
                     "Starter placements",
-                    "Click Track beside Track location, then select a track in the world to place the start of the car cut at once, or enter a segment, end, and distance, which apply together on Enter or when you leave one. Clear location appears in the button row below. Start derailed appears when a single new-game car placement uses the marker; otherwise, one line says why.",
+                    "Start derailed is available only when a single new-game car placement uses the marker.",
                 },
                 new[]
                 {
                     "Crossings",
-                    "For a crossing controller, this tab shows crossing coverage, crossing equipment, and bell sound. Click a circuit to open its editor. The preview updates automatically, and Apply saves your changes. Approach spans A and B warn of an approaching train in the same way, and the island span keeps the crossing active while a car is on it.",
+                    "Click a circuit to open its editor. Approach spans A and B warn of an approaching train in the same way, and the island span keeps the crossing active while any car is on it.",
                 },
             },
             GuideLabel = "Connections guide",
@@ -235,21 +215,24 @@ internal static class HelpCatalog
         [HelpRegion.Milestone] = new HelpText
         {
             Title = "Milestone",
-            Intro =
-                "Set when the selected object appears and disappears according to milestones, for objects that support a milestone link.",
+            Intro = "Set when the selected object appears and disappears according to milestones.",
             Terms = new[]
             {
                 new[]
                 {
-                    "Milestone link",
-                    "Appears and Disappears stay at the top of the tab. Under Appears, select the milestone and moment when the object appears; do the same under Disappears to make it disappear. If you select During construction, also select a track segment and a phase."
-                        + LinkedTrack
+                    "Appears & Disappears",
+                    "Select a milestone and moment under Appears, under Disappears, or under both, then click Set link."
                         + Started,
                 },
                 new[]
                 {
-                    "Summary & preview",
-                    "A summary below the fields states when the object shows. Set link and Clear link are in the button row below the tab's content. When you select a milestone, Back, Next, and Reset view appear below the summary so you can view the map at each moment of the milestone. This changes nothing in your mod, and the map returns to its previous state afterward.",
+                    "During construction",
+                    "When you select During construction, also select a track segment and a build phase." + LinkedTrack,
+                },
+                new[]
+                {
+                    "Viewing moments",
+                    "Click Back, Next, or Reset view to see the map at each moment of the selected milestone. Looking at another moment changes nothing in your mod, and the map returns to its previous state afterward.",
                 },
             },
             GuideLabel = "Milestone guide",
@@ -264,24 +247,17 @@ internal static class HelpCatalog
                 new[]
                 {
                     "Circuit route",
-                    "Click Pick start, then click the track where the circuit starts. Click Pick "
-                        + "end and do the same where the circuit ends. Scene Patcher finds the route between the two ends with the "
-                        + "game's route search. To change one end, pick it again.",
+                    "Scene Patcher uses the game's route search to find the circuit route between the start and end points you pick. To move one end, click Pick start or Pick end again.",
                 },
                 new[]
                 {
                     "Island span",
-                    "The island span centers on the crossing pad or the road. If neither is on the route, click Place island, then click where the road crosses the route. Near either end of the route, Scene Patcher may move or shorten the island span to leave room for both approach spans. To adjust the island span, change Center and Length.",
+                    "By default, the island span centers on the crossing pad or road on the route. If neither is on the route, click Place island, or adjust Center and Length directly. Near either end of the route, Scene Patcher may move or shorten the island span to leave room for both approach spans.",
                 },
                 new[]
                 {
                     "Preview & Apply",
-                    "The preview updates after every pick and entered value and changes nothing in your mod. Errors and warnings appear below the fields. Click Apply to update the crossing coverage as one Undo step. Apply is unavailable while there's an error or nothing would change. Detach, Clear circuit, and Delete show their result first, and Apply makes the change. Expand Details to see the circuit route and detection spans.",
-                },
-                new[]
-                {
-                    "Close editor",
-                    "Click Close editor to return to the crossing. If you entered values that you didn't apply, you can keep editing or discard them.",
+                    "The preview updates automatically after every pick or typed value and changes nothing in your mod. Detach, Clear circuit, and Delete also preview first; Apply saves the previewed change as one Undo step. Leaving the editor with unapplied values lets you keep editing or discard them.",
                 },
             },
             GuideLabel = "Connections guide",
@@ -296,28 +272,14 @@ internal static class HelpCatalog
                 new[]
                 {
                     "Changes & terrain",
-                    "See what this mod and underlying mods change, and check terrain output.",
+                    "This tab is read-only. Underlying mods appears when a mod supplying a map layer changes the object, and Terrain appears for location signs and objects with a ground mask.",
                 },
                 new[]
                 {
-                    "Object information",
-                    "Check the object's origin, category, group membership, and use in the game, plus Information and Inspection notes.",
+                    "Information & notes",
+                    "Information and Inspection notes list findings that don't have a repair action. Repairable problems appear on the Object tab.",
                 },
-                new[]
-                {
-                    "Identity & Copy ID",
-                    "View the object's IDs and click Copy ID to copy the object ID, placement, and map ID. Copy ID also appears in the managed object view.",
-                },
-                new[]
-                {
-                    "State & dependencies",
-                    "Review the object's enabled state, supported edits, dependencies, and runtime state.",
-                },
-                new[]
-                {
-                    "Remove modification",
-                    "Click Remove modification below the message area to restore the state the object would have without this mod's modification.",
-                },
+                new[] { "Copy ID", "Copy ID also appears in the managed object view, where the tabs aren't shown." },
                 new[]
                 {
                     "Recheck & Retry",
