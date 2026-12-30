@@ -31,7 +31,8 @@ public sealed class PadDistanceGizmo : SceneGizmoBase
             Func<TrackLocation, PadBindingGesture> beginGesture,
             Action<TrackLocation> moved,
             Action<TrackLocation, TrackLocation?> released,
-            Action<Exception?> cancelled
+            Action<Exception?> cancelled,
+            Func<bool> inputBlocked
         )
         {
             Track = track;
@@ -39,6 +40,7 @@ public sealed class PadDistanceGizmo : SceneGizmoBase
             Moved = moved;
             Released = released;
             Cancelled = cancelled;
+            InputBlocked = inputBlocked;
         }
 
         internal NativeTrackPoses Track { get; }
@@ -46,6 +48,7 @@ public sealed class PadDistanceGizmo : SceneGizmoBase
         internal Action<TrackLocation> Moved { get; }
         internal Action<TrackLocation, TrackLocation?> Released { get; }
         internal Action<Exception?> Cancelled { get; }
+        internal Func<bool> InputBlocked { get; }
     }
 
     Binding Bound => binding ?? throw new InvalidOperationException("The pad distance gizmo has not been initialized");
@@ -101,13 +104,14 @@ public sealed class PadDistanceGizmo : SceneGizmoBase
         Func<TrackLocation, PadBindingGesture> beginGesture,
         Action<TrackLocation> moved,
         Action<TrackLocation, TrackLocation?> released,
-        Action<Exception?> cancelled
+        Action<Exception?> cancelled,
+        Func<bool> inputBlocked
     )
     {
         this.attachment = attachment;
         this.identity = identity;
         this.start = start;
-        binding = new Binding(track, beginGesture, moved, released, cancelled);
+        binding = new Binding(track, beginGesture, moved, released, cancelled, inputBlocked);
         try
         {
             if (current != null || GizmoController.IsShown)
@@ -125,6 +129,8 @@ public sealed class PadDistanceGizmo : SceneGizmoBase
             throw;
         }
     }
+
+    protected override bool CanDrag() => !Bound.InputBlocked() && CanStartDragBase();
 
     protected override void RegisterCurrent()
     {

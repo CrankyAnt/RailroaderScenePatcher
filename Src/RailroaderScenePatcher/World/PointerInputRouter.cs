@@ -55,6 +55,7 @@ public sealed class PointerInputRouter : MonoBehaviour
     internal bool GizmoShown { get; set; }
     internal Action? RefreshRegions { get; set; }
     internal Func<Vector2, (bool Hit, Action? Apply)>? ResolveInspectionClick { get; set; }
+    internal Func<Vector2, bool>? OnComplexMarker { get; set; }
     internal Rect ChoiceListBounds { get; set; }
     internal Action<float>? ScrollChoiceList { get; set; }
     internal Action? InspectionClick { get; private set; }
@@ -323,7 +324,11 @@ public sealed class PointerInputRouter : MonoBehaviour
                     WorldInspecting
                     && !navigating
                     && primaryPressed
-                    && (overChoices || !WorldInputHooks.PlacementHandleTakesPress());
+                    && (
+                        overChoices
+                        || OnComplexMarker?.Invoke(point) == true
+                        || !WorldInputHooks.PlacementHandleTakesPress()
+                    );
                 if (needsWorldShield || inspectClick)
                 {
                     parts.DragImage.raycastTarget = false;
@@ -424,6 +429,7 @@ public sealed class PointerInputRouter : MonoBehaviour
     {
         RefreshRegions = null;
         ResolveInspectionClick = null;
+        OnComplexMarker = null;
         ScrollChoiceList = null;
         captured =
             worldCaptured =

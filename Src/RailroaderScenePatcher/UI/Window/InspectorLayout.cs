@@ -396,7 +396,7 @@ internal sealed class InspectorLayout(
                     .Tooltip(
                         "Select in world",
                         EditReasons.Tooltip(
-                            "Click an object's marker, frame, or label in the world to select it. If a choice list opens, select a row. Select in world stays on; click again to turn it off.",
+                            "Click an object's marker, frame, or label in the world to select it. Click a group's marker or frame to select the whole group, or double-click the marker to show its parts. If a choice list opens, select a row. Select in world stays on; click again to turn it off.",
                             select
                         )
                     );
@@ -1201,21 +1201,27 @@ internal sealed class InspectorLayout(
     {
         if (CrossingOfSelected() != null)
             return ScenePatcherUi.Slot("Select group", InventoryPresentationState.SelectGroupTip, null, () =>
-            {
-                var crossing = CrossingOf(act.Inventory(), act.Selected());
-                if (crossing?.Row != null)
-                    InspectHolder(crossing.Row);
-                else if (crossing?.Node is { } node)
-                    outlinerPanel.SelectCrossingNode(crossing.NodeKey, node);
-            });
+                SelectGroupOf(act.Selected())
+            );
         return ScenePatcherUi.Slot(
             "Select group",
             InventoryPresentationState.SelectGroupTip,
             InventoryPresentationState.SelectableGroupOf(Inspected.Inventory, Inspected.Selected) == null
                 ? "this part's group isn't in the outliner. " + WindowGuidance.ClickRefresh
                 : null,
-            () => InspectHolder(InventoryPresentationState.SelectableGroupOf(act.Inventory(), act.Selected()))
+            () => SelectGroupOf(act.Selected())
         );
+    }
+
+    internal void SelectGroupOf(SceneObservation? part)
+    {
+        var crossing = CrossingOf(act.Inventory(), part);
+        if (crossing == null)
+            InspectHolder(InventoryPresentationState.SelectableGroupOf(act.Inventory(), part));
+        else if (crossing.Row != null)
+            InspectHolder(crossing.Row);
+        else if (crossing.Node is { } node)
+            outlinerPanel.SelectCrossingNode(crossing.NodeKey, node);
     }
 
     void InspectHolder(SceneObservation? entry)
@@ -2211,7 +2217,7 @@ internal sealed class InspectorLayout(
                 : "Choose an endpoint";
             var intro = pending.ListOpen
                 ? ScenePatcherUi.Tint(ScenePatcherUi.Blue, pending.OfferCountText + " ")
-                    + ScenePatcherUi.Literal(pending.OfferListInstruction)
+                    + ScenePatcherUi.Literal(PendingSelection.SeveralOffers)
                 : ScenePatcherUi.Literal(purpose + " in the world.");
             var paused = pending.InspectOnly
                 ? ""

@@ -64,6 +64,14 @@ internal sealed class WorldInteraction(
     internal bool GizmoJustEnded => Time.frameCount <= gizmoEnded + 1;
     internal NativeTrackPoses? Poses => poses();
     internal bool TrackGraph => poses() != null;
+    internal bool PointerOnComplexMarker
+    {
+        get
+        {
+            var pointer = Input.mousePosition;
+            return Selection?.OnComplexMarker(new Vector2(pointer.x, Screen.height - pointer.y)) == true;
+        }
+    }
 
     internal void Start(SpatialSelection selection) => Selection = selection;
 

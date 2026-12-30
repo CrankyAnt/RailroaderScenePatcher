@@ -10,7 +10,6 @@ using RailroaderScenePatcher.Core.Scene;
 
 static class SelectionTests
 {
-    static readonly int[] CrossingGroupObjects = { 2, 1, 3 };
     static readonly string[] ConfirmedMapIds = { "map", "layer" };
 
     sealed class Candidates : ISelectionScene
@@ -154,11 +153,11 @@ static class SelectionTests
             .ToArray();
         candidates.Items.AddRange(new[] { first, second }.Concat(members));
         var marker = new PickTarget(300, 300, true, false);
-        var crossing = new PickGroup(marker, CrossingGroupObjects, kind: ComplexKind.GradeCrossingSetup, choiceRoot: 1);
+        var crossing = new PickGroup(marker, 1);
         var picked = WorldPick.Resolve(
             301,
             299,
-            new[] { new PickTarget(900, 300, true, false), marker, marker, marker },
+            new[] { new PickTarget(900, 300, true, false), default, default, default },
             new[] { crossing }
         );
         var pool = new[] { first }.Concat(members).ToArray();
@@ -166,29 +165,27 @@ static class SelectionTests
         var overlapping = WorldPick.Resolve(
             301,
             299,
-            new[] { new PickTarget(302, 308, true, false), marker, marker, marker },
+            new[] { new PickTarget(302, 308, true, false), default, default, default },
             new[] { crossing }
         );
         var overlappingOffers = overlapping.Objects.Select(i => pool[i]).ToArray();
         foreach (
-            var (rule, offers, crossingSetup, hover, chosen, expected) in new (
+            var (rule, offers, hover, chosen, expected) in new (
                 string,
                 SelectionCandidate[],
-                bool,
                 SelectionCandidate?,
                 SelectionCandidate?,
                 SelectionCandidate?
             )[]
             {
-                ("A single hit is selected", new[] { first }, false, null, null, first),
-                ("Several hits wait for a choice", new[] { first, second }, false, null, null, null),
-                ("Hovering an offer chooses nothing", new[] { first, second }, false, second, null, null),
-                ("A chosen offer is selected", new[] { first, second }, false, first, second, second),
-                ("A crossing pick waits for a choice", crossingOffers, picked.IsCrossingSetup, null, null, null),
+                ("A single hit is selected", new[] { first }, null, null, first),
+                ("Several hits wait for a choice", new[] { first, second }, null, null, null),
+                ("Hovering an offer chooses nothing", new[] { first, second }, second, null, null),
+                ("A chosen offer is selected", new[] { first, second }, first, second, second),
+                ("A crossing pick selects the crossing root", crossingOffers, null, null, members[0]),
                 (
                     "A marker that overlaps a group symbol is offered beside the group",
                     overlappingOffers,
-                    overlapping.IsCrossingSetup,
                     null,
                     first,
                     first
@@ -196,17 +193,8 @@ static class SelectionTests
                 (
                     "A group symbol that a marker overlaps is offered beside the marker",
                     overlappingOffers,
-                    overlapping.IsCrossingSetup,
                     null,
                     members[0],
-                    members[0]
-                ),
-                (
-                    "A chosen first crossing row selects the crossing root",
-                    crossingOffers,
-                    picked.IsCrossingSetup,
-                    null,
-                    crossingOffers[0],
                     members[0]
                 ),
             }
@@ -215,7 +203,7 @@ static class SelectionTests
             var session = new SelectionSession(candidates);
             session.StartSelecting("Select scene object");
             var pending = NotNull(session.Selecting);
-            pending.Offer(offers, crossingSetup);
+            pending.Offer(offers);
             if (hover != null)
                 pending.Highlight = hover;
             if (chosen != null)

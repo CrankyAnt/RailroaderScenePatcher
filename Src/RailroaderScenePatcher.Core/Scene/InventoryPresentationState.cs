@@ -644,8 +644,10 @@ internal sealed class InventoryPresentationState
     internal static string GroupLine(bool trackSide) =>
         "Group of scene objects" + (trackSide ? ", not a track group" : "");
 
-    internal static string GroupMarkerText(string? name, bool trackSide) =>
-        (String.IsNullOrEmpty(name) ? "" : name + "\n") + GroupLine(trackSide);
+    internal static string GroupMarkerText(string? name, bool trackSide, bool unfolded) =>
+        (String.IsNullOrEmpty(name) ? "" : name + "\n")
+        + GroupLine(trackSide)
+        + (unfolded ? "" : "\nDouble-click to show its parts, then select one.");
 
     internal static string InspectionOnlyLine(string? reason) => "Inspection only: " + EditReasons.Sentence(reason);
 

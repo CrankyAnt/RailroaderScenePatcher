@@ -218,19 +218,6 @@ internal static class NamedTargets
         ),
         NamedTarget.Mod(
             "RailroaderScenePatcher.World.WorldSelectionOverlay",
-            "OwnFrames",
-            MethodShape.Instance(
-                "System.Void",
-                $"{ModType}World.SpatialCandidate[]",
-                $"{ModType}World.WorldSelectionOverlay+Shape[]",
-                $"{CoreType}Scene.ObjectMarkingFrame[]",
-                $"{ModType}World.WorldSelectionOverlay+GroupLayout",
-                $"{ModType}World.WorldSelectionOverlay+ScreenPass",
-                $"{UnityType}Vector3"
-            )
-        ),
-        NamedTarget.Mod(
-            "RailroaderScenePatcher.World.WorldSelectionOverlay",
             "Resolve",
             MethodShape.Instance(
                 $"{CoreType}Scene.WorldPickResult",
@@ -834,7 +821,8 @@ internal static class NamedTargets
             MethodShape.Instance(
                 "System.ValueTuple`2<System.Boolean, System.Action>",
                 $"{UnityType}Vector2",
-                $"System.Collections.Generic.IReadOnlyList`1<{UnityType}Rect>"
+                $"System.Collections.Generic.IReadOnlyList`1<{UnityType}Rect>",
+                "System.Boolean"
             )
         ),
         NamedTarget.Mod(
@@ -858,7 +846,7 @@ internal static class NamedTargets
                 $"System.Collections.Generic.IReadOnlyList`1<{UnityType}Rect>",
                 $"{CoreType}Editing.SelectionCandidate",
                 "out System.Boolean",
-                "out System.Boolean",
+                $"out System.Collections.Generic.IReadOnlyList`1<{ModType}World.PickedComplex>",
                 "System.Boolean"
             )
         ),

@@ -835,9 +835,10 @@ internal sealed class PatcherBehaviour : MonoBehaviour, IDisposable
                     inputRouter.Initialize(selection.WorldInput);
                     inputRouter.RefreshRegions = SyncInputRegions;
                     inputRouter.ResolveInspectionClick = point =>
-                        presentation?.IsOpen == true && !Requests.Busy
-                            ? selection.ResolveInspectionClick(point, presentation.WorldUiBounds())
+                        presentation?.IsOpen == true
+                            ? selection.ResolveInspectionClick(point, presentation.WorldUiBounds(), Requests.Busy)
                             : default;
+                    inputRouter.OnComplexMarker = selection.OnComplexMarker;
                     inputRouter.ScrollChoiceList = selection.ScrollChoiceList;
                 }
                 catch (Exception e)
@@ -2700,6 +2701,7 @@ internal sealed class PatcherBehaviour : MonoBehaviour, IDisposable
             var crossingNodeFrame = Duplicate.CrossingNodeFrame();
             var marked = Outliner.ShowsMilestones ? Milestones.ChosenEntry : Selected;
             var links = Inspector.ShownLink.Tracks;
+            selection.KeepUnfolded(marked, crossingNodeFrame);
             if (selection.Choice == null && marked == null && crossingNodeFrame == null && links.Count == 0)
                 return;
             DrawInspectedIcon(overlay, marked);
@@ -2857,11 +2859,14 @@ internal sealed class PatcherBehaviour : MonoBehaviour, IDisposable
 
     void SelectFromWorld()
     {
-        if (Interaction.Selection?.TakeSelected() is not { } observation)
+        if (Interaction.Selection?.TakeSelected() is not var (observation, standsForGroup))
             return;
         PatcherLog.Debug(() => SelectionOffers.SelectedLog(observation.Identity.Path));
         Interaction.ClearPickedTrack();
-        InspectObservation(observation);
+        if (standsForGroup)
+            Inspector.SelectGroupOf(observation);
+        else
+            InspectObservation(observation);
     }
 
     void EndWorldChoice()
@@ -3698,7 +3703,7 @@ internal sealed class PatcherBehaviour : MonoBehaviour, IDisposable
                 inspection,
                 mode,
                 trackPlaced,
-                () => Requests.Busy,
+                () => Requests.Busy || Interaction.PointerOnComplexMarker,
                 (
                     Begin: () =>
                     {

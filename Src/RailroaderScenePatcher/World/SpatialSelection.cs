@@ -293,6 +293,8 @@ internal sealed class SpatialSelection
     readonly Func<IReadOnlyList<SceneObservation>?>? entries;
     IReadOnlyList<SceneObservation>? selectable;
     readonly SelectionSession session;
+    readonly UnfoldedComplex unfolded = new();
+    IReadOnlyList<PickedComplex> pickedComplexes = Array.Empty<PickedComplex>();
     SpatialCandidate[] candidates = Array.Empty<SpatialCandidate>();
     SpatialCandidate? source;
     SpatialCandidate? confirmedMark;
@@ -389,7 +391,7 @@ internal sealed class SpatialSelection
         this.entries = entries;
         scene = new SpatialSelectionScene(inventory, entries);
         session = new SelectionSession(scene);
-        overlay = new WorldSelectionOverlay(entries, groupMarkingPiece);
+        overlay = new WorldSelectionOverlay(entries, groupMarkingPiece, unfolded);
     }
 
     SpatialCandidate[] Offered(
@@ -459,11 +461,21 @@ internal sealed class SpatialSelection
         ClearMarks();
     }
 
-    internal SceneObservation? TakeSelected()
+    internal (SceneObservation Row, bool StandsForGroup)? TakeSelected()
     {
-        var selected = Find(Selecting?.Candidate);
-        return session.TakeSelected() == null ? null : selected?.Observation;
+        var candidate = Selecting?.Candidate;
+        var part = pickedComplexes.FirstOrDefault(complex => ReferenceEquals(complex.Choice, candidate))?.PartInstead;
+        var row = part ?? Find(candidate)?.Observation;
+        return session.TakeSelected() == null || row == null ? null : (row, part != null);
     }
+
+    internal void KeepUnfolded(SceneObservation? selected, SpatialCandidate? crossingNode)
+    {
+        if (unfolded.Key != null && !overlay.HoldsUnfolded(selected?.Handle, crossingNode?.Parts))
+            unfolded.Fold();
+    }
+
+    internal bool OnComplexMarker(Vector2 pointer) => overlay.OnComplexMarker(pointer);
 
     internal void Begin(
         SelectionKind kind,
@@ -518,10 +530,14 @@ internal sealed class SpatialSelection
         AcceptPick(pending, camera, pointer, pick, bound);
     }
 
-    internal (bool Hit, Action? Apply) ResolveInspectionClick(Vector2 pointer, IReadOnlyList<Rect> covered)
+    internal (bool Hit, Action? Apply) ResolveInspectionClick(
+        Vector2 pointer,
+        IReadOnlyList<Rect> covered,
+        bool onlyUnfolds
+    )
     {
         var pending = Selecting;
-        if (pending == null || covered.Any(rect => rect.Contains(pointer)))
+        if (pending == null || onlyUnfolds && pending.ListOpen || covered.Any(rect => rect.Contains(pointer)))
             return default;
         if (pending.ListOpen && overlay.OverChoiceChrome(pointer))
         {
@@ -530,29 +546,32 @@ internal sealed class SpatialSelection
         }
         var camera = Camera.main;
         if (camera == null)
-            return (false, () => pending.Offer(Array.Empty<SelectionCandidate>()));
+            return onlyUnfolds ? default : (false, () => pending.Offer(Array.Empty<SelectionCandidate>()));
         var pick = ResolvePick(pending, camera, pointer, covered);
-        return (pick.Hits.Length != 0, () => AcceptPick(pending, camera, pointer, pick, null));
+        var complex = pick is { Hits.Length: 1, Complexes.Count: 1 } ? pick.Complexes[0].Key : null;
+        if (unfolded.Click(complex, Time.unscaledTime, new ScreenPoint(pointer.x, pointer.y)))
+            return (true, null);
+        return onlyUnfolds ? default : (pick.Hits.Length != 0, () => AcceptPick(pending, camera, pointer, pick, null));
     }
 
     readonly struct PickResult
     {
         internal readonly SpatialCandidate[] Candidates;
         internal readonly SelectionCandidate[] Hits;
-        internal readonly bool HitChoiceListRow,
-            IsCrossingSetup;
+        internal readonly bool HitChoiceListRow;
+        internal readonly IReadOnlyList<PickedComplex> Complexes;
 
         internal PickResult(
             SpatialCandidate[] candidates,
             SelectionCandidate[] hits,
             bool hitChoiceListRow,
-            bool isCrossingSetup
+            IReadOnlyList<PickedComplex> complexes
         )
         {
             Candidates = candidates;
             Hits = hits;
             HitChoiceListRow = hitChoiceListRow;
-            IsCrossingSetup = isCrossingSetup;
+            Complexes = complexes;
         }
     }
 
@@ -567,10 +586,10 @@ internal sealed class SpatialSelection
             covered,
             pending.Candidate,
             out var listRow,
-            out var isCrossingSetup,
+            out var complexes,
             pending.ListOpen
         );
-        return new PickResult(current, hits, listRow, isCrossingSetup);
+        return new PickResult(current, hits, listRow, complexes);
     }
 
     void AcceptPick(
@@ -593,8 +612,9 @@ internal sealed class SpatialSelection
             }
         }
         candidates = pick.Candidates;
+        pickedComplexes = pick.Complexes;
         overlay.PlaceChoiceListAt(pointer);
-        pending.Offer(pick.Hits, pick.IsCrossingSetup, bound, hit => ClickedPoint(Find(hit), camera, pointer));
+        pending.Offer(pick.Hits, bound, hit => ClickedPoint(Find(hit), camera, pointer));
     }
 
     static double[]? ClickedPoint(SpatialCandidate? candidate, Camera camera, Vector2 pointer)
@@ -707,6 +727,7 @@ internal sealed class SpatialSelection
         overlay.ClearInteraction();
         source = null;
         candidates = Array.Empty<SpatialCandidate>();
+        pickedComplexes = Array.Empty<PickedComplex>();
         excluded = null;
         limitedTo = null;
         selectable = null;

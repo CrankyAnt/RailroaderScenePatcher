@@ -23,9 +23,17 @@ using MarkingPoint = RailroaderScenePatcher.Core.Scene.ScreenPoint;
 
 namespace RailroaderScenePatcher.World;
 
+internal sealed class PickedComplex(object key, SelectionCandidate choice, SceneObservation? partInstead)
+{
+    internal object Key { get; } = key;
+    internal SelectionCandidate Choice { get; } = choice;
+    internal SceneObservation? PartInstead { get; } = partInstead;
+}
+
 internal sealed class WorldSelectionOverlay(
     Func<IReadOnlyList<SceneObservation>?>? entries,
-    Func<SceneObservation, ObjectMarkingGroupPiece?>? groupMarkingPiece
+    Func<SceneObservation, ObjectMarkingGroupPiece?>? groupMarkingPiece,
+    UnfoldedComplex unfolded
 )
 {
     const float MarkerSize = (float)ObjectMarkingGeometry.MarkerSize;
@@ -48,6 +56,8 @@ internal sealed class WorldSelectionOverlay(
         internal virtual bool Covers(Vector2 pointer) => InFrame(pointer);
 
         internal bool Contains(Vector2 pointer) => Marker.Contains(pointer) || Covers(pointer);
+
+        internal abstract Shape MovedTo(Vector2 center);
     }
 
     sealed class ObjectShape(
@@ -62,9 +72,14 @@ internal sealed class WorldSelectionOverlay(
 
         internal override bool Covers(Vector2 pointer) =>
             InFrame(pointer) || (Track != null && Track.Contains(new MarkingPoint(pointer.x, pointer.y)));
+
+        internal override Shape MovedTo(Vector2 center) => new ObjectShape(MarkerAt(center), Outline, Icon, Track);
     }
 
-    sealed class GroupShape(Rect marker, IReadOnlyList<MarkingPoint>? outline) : Shape(marker, outline);
+    sealed class GroupShape(Rect marker, IReadOnlyList<MarkingPoint>? outline) : Shape(marker, outline)
+    {
+        internal override Shape MovedTo(Vector2 center) => new GroupShape(MarkerAt(center), Outline);
+    }
 
     readonly struct ScreenFrame(Rect bounds, IReadOnlyList<MarkingPoint> outline)
     {
@@ -706,12 +721,12 @@ internal sealed class WorldSelectionOverlay(
         IReadOnlyList<Rect> uiBounds,
         SelectionCandidate? chosen,
         out bool listRow,
-        out bool isCrossingSetup,
+        out IReadOnlyList<PickedComplex> complexes,
         bool choiceListOpen = false
     )
     {
         listRow = false;
-        isCrossingSetup = false;
+        complexes = Array.Empty<PickedComplex>();
         covered = uiBounds;
         if (covered.Any(r => r.Contains(pointer)))
             return Array.Empty<SelectionCandidate>();
@@ -735,9 +750,41 @@ internal sealed class WorldSelectionOverlay(
         if (LabelAt(pointer) is { } labelled && !OnShownMarker(view, camera, origin, pointer))
             return Current(new[] { labelled });
         var result = Resolve(view, camera, origin, pointer);
-        isCrossingSetup = result.IsCrossingSetup;
-        return Current(result.Objects.Select(i => view.Candidates[i]));
+        var picked = new List<PickedComplex>();
+        var hits = Current(
+                result
+                    .Objects.SelectMany(i =>
+                        view.Groups.Sharing.TryGetValue(i, out var sharing) ? sharing.Prepend(i) : new[] { i }
+                    )
+                    .Select(i => view.Candidates[i])
+            )
+            .ToList();
+        foreach (var group in result.Groups.Select(g => view.Groups.Shown[g]))
+            if (group.Group.StandIn is { } standIn)
+            {
+                hits.Add(standIn.Choice);
+                picked.Add(new PickedComplex(group.Group.Key, standIn.Choice, standIn.Observation));
+            }
+            else if (group.Choice is { } whole && hits.Find(whole.Matches) is { } choice)
+                picked.Add(new PickedComplex(group.Group.Key, choice, null));
+        complexes = picked;
+        return hits.ToArray();
     }
+
+    internal bool HoldsUnfolded(object? selected, IReadOnlyList<GameObject>? selectedParts) =>
+        inventoryGroups.FirstOrDefault(group => unfolded.Is(group.Key)) is { } open
+        && open.Members.Any(member =>
+            ReferenceEquals(member.Row.Handle, selected)
+            || selectedParts?.Any(part => ReferenceEquals(part, member.Row.Handle)) == true
+        );
+
+    readonly List<Rect> complexMarkers = new List<Rect>();
+
+    internal bool OnComplexMarker(Vector2 pointer) =>
+        Time.frameCount - drawnFrame <= 1 && complexMarkers.Any(marker => marker.Contains(pointer));
+
+    bool IsWhole(SpatialCandidate candidate) =>
+        inventoryGroups.Any(group => group.Whole >= 0 && Same(group.Members[group.Whole].Candidate, candidate.Choice));
 
     internal SelectionCandidate[] PickUndrawn(
         SpatialCandidate[] candidates,
@@ -772,7 +819,6 @@ internal sealed class WorldSelectionOverlay(
         var shapes = ProjectAll(candidates, pass, origin, chosen, out var measured);
         passProjected = shapes;
         var groups = Groups(candidates, measured, pass, origin, chosen, inspectedMark);
-        OwnFrames(candidates, shapes, measured, groups, pass, origin);
         return new MarkedView(candidates, shapes, measured, groups);
     }
 
@@ -912,7 +958,7 @@ internal sealed class WorldSelectionOverlay(
             pickTargets = new PickTarget[shapes.Length];
         for (var i = 0; i < shapes.Length; i++)
             pickTargets[i] =
-                !groups.Absent[i] && shapes[i] is { } shape
+                !groups.Hidden[i] && shapes[i] is { } shape
                     ? Target(shape, Marked(shape, candidates[i], camera, origin))
                     : Target(null, false);
         return WorldPick.Resolve(
@@ -920,24 +966,25 @@ internal sealed class WorldSelectionOverlay(
             pointer.y,
             pickTargets,
             groups
-                .Shown.Select(group => new PickGroup(
-                    Target(group.Shape, true),
-                    group.Members,
-                    group.Own,
-                    group.Kind,
-                    group.ChoiceRoot
-                ))
+                .Shown.Select(group => new PickGroup(Target(group.Shape, true), group.Whole, group.Unfolded))
                 .ToArray()
         );
     }
 
-    sealed class ShownGroup(int[] members, int[] own, int choiceRoot, GroupShape? shape, ComplexKind kind, string text)
+    sealed class ShownGroup(
+        InventoryGroup group,
+        int whole,
+        SelectionCandidate? choice,
+        bool unfolded,
+        GroupShape? shape,
+        string text
+    )
     {
-        internal readonly int[] Members = members;
-        internal readonly int[] Own = own;
-        internal readonly int ChoiceRoot = choiceRoot;
+        internal readonly InventoryGroup Group = group;
+        internal readonly int Whole = whole;
+        internal readonly SelectionCandidate? Choice = choice;
+        internal readonly bool Unfolded = unfolded;
         internal readonly GroupShape? Shape = shape;
-        internal readonly ComplexKind Kind = kind;
         internal readonly string Text = text;
     }
 
@@ -945,8 +992,8 @@ internal sealed class WorldSelectionOverlay(
     {
         internal ShownGroup[] Shown = Array.Empty<ShownGroup>();
         internal readonly bool[] Hidden = new bool[candidates];
-        internal readonly bool[] Absent = new bool[candidates];
-        internal readonly List<int> OwnAtGroupDistance = new List<int>();
+        internal readonly Dictionary<int, IReadOnlyList<int>> Sharing = new Dictionary<int, IReadOnlyList<int>>();
+        internal readonly Dictionary<int, Vector2> Beside = new Dictionary<int, Vector2>();
     }
 
     object? groupMarkingSnapshot;
@@ -1003,6 +1050,7 @@ internal sealed class WorldSelectionOverlay(
     }
 
     sealed class InventoryGroup(
+        object key,
         GameObject root,
         GroupMember[] members,
         int stands,
@@ -1011,6 +1059,7 @@ internal sealed class WorldSelectionOverlay(
         SceneObservation? placementTarget
     )
     {
+        internal readonly object Key = key;
         internal readonly GameObject Root = root;
         internal readonly GroupMember[] Members = members;
         internal readonly bool[] Listed = members.Select(member => member.Listed).ToArray();
@@ -1018,6 +1067,22 @@ internal sealed class WorldSelectionOverlay(
         internal readonly int ChoiceRoot = choiceRoot;
         internal readonly ComplexKind Kind = kind;
         internal readonly SceneObservation? PlacementTarget = placementTarget;
+        internal readonly int Whole = choiceRoot >= 0 ? choiceRoot : stands;
+        internal readonly SpatialCandidate? StandIn =
+            choiceRoot < 0 && stands < 0 ? StandInFor(root, members[0].Candidate) : null;
+
+        static SpatialCandidate StandInFor(GameObject root, SpatialCandidate part) =>
+            new SpatialCandidate(
+                new SelectionCandidate(
+                    part.Choice.Handle,
+                    part.Choice.Identity,
+                    root.name + " (" + InventoryPresentationState.GroupFamily + ")",
+                    part.Choice.Evidence
+                ),
+                part.Points,
+                "",
+                part.Observation
+            );
     }
 
     object? groupedFrom;
@@ -1096,7 +1161,15 @@ internal sealed class WorldSelectionOverlay(
                     var members = placed
                         .Select(member => new GroupMember(member.Object, member.Row, member.Listed))
                         .ToArray();
-                    return new InventoryGroup(group.Anchor, members, stands, choiceRoot, group.Kind, placementTarget);
+                    return new InventoryGroup(
+                        group.Key,
+                        group.Anchor,
+                        members,
+                        stands,
+                        choiceRoot,
+                        group.Kind,
+                        placementTarget
+                    );
                 });
                 if (read != null)
                     found.Add(read);
@@ -1279,7 +1352,7 @@ internal sealed class WorldSelectionOverlay(
         var layout = new GroupLayout(candidates.Length);
         for (var i = 0; i < candidates.Length; i++)
             if (NativeSceneObjects.OfferedOnlyByGroup(candidates[i].Observation) && !Same(candidates[i], chosen))
-                layout.Hidden[i] = layout.Absent[i] = true;
+                layout.Hidden[i] = true;
         var groups = GroupsOf(candidates);
         if (groups.Length == 0)
             return layout;
@@ -1293,7 +1366,6 @@ internal sealed class WorldSelectionOverlay(
             var groupMembers = groups[g].Members;
             var indices = map[g];
             var listed = groups[g].Listed;
-            var memberCount = 0;
             var hasListed = false;
             var anyProjected = false;
             var anySpecial = false;
@@ -1302,7 +1374,6 @@ internal sealed class WorldSelectionOverlay(
                 var idx = indices[k];
                 if (idx < 0)
                     continue;
-                memberCount++;
                 if (listed[k])
                     hasListed = true;
                 if (passProjected != null && idx < passProjected.Length && passProjected[idx] != null)
@@ -1312,6 +1383,11 @@ internal sealed class WorldSelectionOverlay(
             }
             if (!hasListed)
                 continue;
+            var whole = groups[g].Whole < 0 ? -1 : indices[groups[g].Whole];
+            var open = unfolded.Is(groups[g].Key);
+            foreach (var m in indices)
+                if (m >= 0 && (!open || m == whole))
+                    layout.Hidden[m] = true;
             var root = groups[g].Root;
             if (
                 !anyProjected
@@ -1330,11 +1406,6 @@ internal sealed class WorldSelectionOverlay(
                 )
                     continue;
             }
-            var members = new int[memberCount];
-            var mPos = 0;
-            for (var k = 0; k < indices.Length; k++)
-                if (indices[k] >= 0)
-                    members[mPos++] = indices[k];
             var crossing =
                 groups[g].Kind == ComplexKind.GradeCrossingSetup
                     ? CrossingPieceOf(g, origin, false, passBudgeted)
@@ -1404,48 +1475,17 @@ internal sealed class WorldSelectionOverlay(
                 pass.SceneToClip,
                 pass.View
             );
-            if (marking.Spread)
-                continue;
-            var stands = groups[g].Stands < 0 ? -1 : indices[groups[g].Stands];
-            var controller = groups[g].Kind == ComplexKind.GradeCrossingSetup ? groups[g].ChoiceRoot : -1;
-            if (stands < 0 && controller >= 0 && listed[controller])
-                stands = indices[controller];
-            if (!Complexes.RootStands(stands, members))
-                stands = -1;
-            if (marking.Shows == GroupShows.Objects)
-            {
-                if (
-                    stands >= 0
-                    && !Complexes.ShowsOwn(
-                        marking.Shows,
-                        Same(candidates[stands], chosen),
-                        Inspected(candidates[stands]),
-                        true
-                    )
-                )
-                    layout.Hidden[stands] = layout.Absent[stands] = true;
-                continue;
-            }
-            var own = anySpecial
-                ? members.Where(m => Same(candidates[m], chosen) || Inspected(candidates[m])).ToArray()
-                : Array.Empty<int>();
-            foreach (var m in members)
-                layout.Hidden[m] = !Complexes.ShowsOwn(
-                    marking.Shows,
-                    Same(candidates[m], chosen),
-                    Inspected(candidates[m]),
-                    m == stands
-                );
-            var ownDistance = Complexes.OwnFrameDistance(marking.Shows);
-            if (own.Length != 0 && ownDistance > ObjectMarkingGeometry.FrameDistance)
-                layout.OwnAtGroupDistance.AddRange(own);
-            var choiceRoot = groups[g].ChoiceRoot < 0 ? -1 : indices[groups[g].ChoiceRoot];
+            var shape = ProjectGroup(marking, camera);
+            if (open)
+                ThinParts(layout, candidates, measured, indices, marking, shape, inspected, origin);
             var top = groups[g].Stands < 0 ? null : groupMembers[groups[g].Stands].Candidate.Observation;
             var text = InventoryPresentationState.GroupMarkerText(
                 top?.DisplayName ?? (root != null ? root.name : null),
-                InventoryPresentationState.TrackSide(groups[g].Kind, top?.Category, top?.Bridge ?? BridgeKind.None)
+                InventoryPresentationState.TrackSide(groups[g].Kind, top?.Category, top?.Bridge ?? BridgeKind.None),
+                open
             );
-            shown.Add(new ShownGroup(members, own, choiceRoot, ProjectGroup(marking, camera), groups[g].Kind, text));
+            var choice = whole >= 0 ? candidates[whole].Choice : groups[g].StandIn?.Choice;
+            shown.Add(new ShownGroup(groups[g], whole, choice, open, shape, text));
         }
         layout.Shown = shown.ToArray();
         return layout;
@@ -1478,27 +1518,56 @@ internal sealed class WorldSelectionOverlay(
         return shapes;
     }
 
-    void OwnFrames(
-        SpatialCandidate[] candidates,
-        Shape?[] shapes,
-        ObjectMarkingFrame?[] measured,
+    void ThinParts(
         GroupLayout layout,
-        ScreenPass pass,
+        SpatialCandidate[] candidates,
+        ObjectMarkingFrame?[] measured,
+        int[] parts,
+        GroupMarking marking,
+        GroupShape? whole,
+        SpatialCandidate? inspected,
         Vector3 origin
     )
     {
-        var camera = pass.Camera;
-        foreach (var m in layout.OwnAtGroupDistance)
+        if (passProjected is not { } shapes)
+            return;
+        static MarkingPoint Center(Shape shape) => new MarkingPoint(shape.Marker.center.x, shape.Marker.center.y);
+        var markers = new List<PartMarker>();
+        foreach (var m in parts)
         {
-            var frame = measured[m];
-            if (frame == null || frame.Frame.HasValue)
+            if (m < 0 || layout.Hidden[m] || shapes[m] is not { } shape)
                 continue;
-            var distance = Double.IsNaN(frame.Distance)
-                ? (camera.transform.position - Live(candidates[m], origin)).magnitude
-                : frame.Distance;
-            if (distance > ObjectMarkingGeometry.FrameDistance)
-                shapes[m] = Project(candidates[m], pass, origin, Double.PositiveInfinity, out _);
+            layout.Hidden[m] = true;
+            markers.Add(
+                new PartMarker(
+                    m,
+                    measured[m]?.Marker ?? Point(Live(candidates[m], origin)),
+                    Center(shape),
+                    Same(candidates[m], inspected?.Choice)
+                )
+            );
         }
+        foreach (
+            var shown in PartMarkers.Shown(
+                markers,
+                whole == null ? ((WorldPoint, MarkingPoint)?)null : (marking.Marker, Center(whole))
+            )
+        )
+        {
+            layout.Hidden[shown.Index] = false;
+            if (shown.Sharing.Count != 0)
+                layout.Sharing[shown.Index] = shown.Sharing;
+            if (shown.MovedTo is not { } at)
+                continue;
+            layout.Beside[shown.Index] = new Vector2((float)at.X, (float)at.Y);
+            KeepBeside(layout, shapes, shown.Index);
+        }
+    }
+
+    static void KeepBeside(GroupLayout layout, Shape?[] shapes, int index)
+    {
+        if (layout.Beside.TryGetValue(index, out var center))
+            shapes[index] = shapes[index]?.MovedTo(center);
     }
 
     readonly struct ScreenPass(Camera camera, Vector3 origin)
@@ -1643,7 +1712,7 @@ internal sealed class WorldSelectionOverlay(
         }
         else if (!InFront(camera, anchor))
             return null;
-        else if (showDetails || marking.Shows == GroupShows.MarkerAndFrame)
+        else if (showDetails || ObjectMarkingGeometry.FramesMarker(marking.Distance))
             frame = MarkerFrame(anchor);
         var marker = MarkerAt(anchor);
         return OnScreen(marker, frame, null) ? new GroupShape(marker, frame?.Outline) : null;
@@ -1728,7 +1797,7 @@ internal sealed class WorldSelectionOverlay(
     readonly ObservationPace pace = new ObservationPace();
     readonly double[] viewKey = new double[33];
     ClipView? drawnMap;
-    readonly object?[] passInputs = new object?[4];
+    readonly object?[] passInputs = new object?[5];
     SpatialCandidate? keptSource;
     readonly List<int> moving = new List<int>(),
         waiting = new List<int>();
@@ -1820,13 +1889,13 @@ internal sealed class WorldSelectionOverlay(
             passInputs[1] = pending?.Candidate;
             passInputs[2] = keptSource;
             passInputs[3] = snapshot;
+            passInputs[4] = unfolded.Key;
             Shape?[] projected;
             ObjectMarkingFrame?[] measured;
             GroupLayout groups;
             if (drawnView is { } reused && reuse.Reuses(viewKey, passInputs, Time.frameCount))
             {
                 (projected, measured, groups) = (reused.Shapes, reused.Measured, reused.Groups);
-                var own = false;
                 foreach (var i in moving)
                 {
                     if (projected[i] == null)
@@ -1838,7 +1907,7 @@ internal sealed class WorldSelectionOverlay(
                         ObjectMarkingGeometry.FrameDistance,
                         out measured[i]
                     );
-                    own |= groups.OwnAtGroupDistance.Contains(i);
+                    KeepBeside(groups, projected, i);
                 }
                 var hadWaiting = waiting.Count != 0 || waitingGroupPieces.Count != 0 || deferredGroupPieces;
                 if (waiting.Count != 0)
@@ -1855,7 +1924,7 @@ internal sealed class WorldSelectionOverlay(
                             ObjectMarkingGeometry.FrameDistance,
                             out measured[i]
                         );
-                        own |= groups.OwnAtGroupDistance.Contains(i);
+                        KeepBeside(groups, projected, i);
                         if (!lastWaits)
                             waiting.RemoveAt(w);
                     }
@@ -1875,8 +1944,6 @@ internal sealed class WorldSelectionOverlay(
                     deferredGroupPieces = false;
                     reuse.Forget();
                 }
-                if (own)
-                    OwnFrames(candidates, projected, measured, groups, pass, origin);
             }
             else
             {
@@ -1888,7 +1955,6 @@ internal sealed class WorldSelectionOverlay(
                 projected = ProjectAll(candidates, pass, origin, pending?.Candidate, out measured, moving, waiting);
                 passProjected = projected;
                 groups = Groups(candidates, measured, pass, origin, pending?.Candidate, source);
-                OwnFrames(candidates, projected, measured, groups, pass, origin);
                 reuse.Keep(viewKey, passInputs, Time.frameCount, !passIncomplete && !budget.Exhausted);
             }
             var view = new MarkedView(candidates, projected, measured, groups);
@@ -1896,10 +1962,22 @@ internal sealed class WorldSelectionOverlay(
             drawnFrame = Time.frameCount;
             if (labelHit != null && !overChoice && OnShownMarker(view, camera, origin, pointer))
                 labelHit = null;
+            complexMarkers.Clear();
+            foreach (var group in groups.Shown)
+                if (group.Shape is { } shape)
+                    complexMarkers.Add(shape.Marker);
+            var overHandle =
+                pending is { InspectOnly: true }
+                && !overChoice
+                && !overUi
+                && !OnComplexMarker(pointer)
+                && WorldInputHooks.PlacementHandleTakesPress();
+            if (overHandle)
+                labelHit = null;
             var labelHitChoice = labelHit?.Choice;
             var labelHitListed = labelHit != null && overChoice;
             var pointed =
-                pending == null || overUi || overChoice || labelHit != null
+                pending == null || overUi || overChoice || overHandle || labelHit != null
                     ? null
                     : Resolve(view, camera, origin, pointer);
             var under = pointed?.HoveredObjects ?? Array.Empty<int>();
@@ -1962,10 +2040,19 @@ internal sealed class WorldSelectionOverlay(
                 if (group.Shape is not { } groupShape)
                     continue;
                 bool hovered = pointed != null && pointed.Groups.Contains(index);
-                bool open =
-                    pending != null
-                    && several
-                    && group.Members.Any(m => groups.Hidden[m] && pending.Offers.Contains(candidates[m].Choice));
+                var offer = offers?.FirstOrDefault(choice =>
+                    choice.Label == group.Choice?.Label && choice.Matches(group.Choice)
+                );
+                bool open = offer != null;
+                if (listOpen != null && offer != null && group.Group.StandIn is { } standIn)
+                    marks.Rows.Add(
+                        new ChoiceRow(
+                            standIn,
+                            groupShape,
+                            Tone(WorldMark.Marker),
+                            ObjectLabel(standIn, listOpen.Number(offer) + "  ", offers)
+                        )
+                    );
                 marks.Drawn.Add(
                     new GroupMark(
                         groupShape,
@@ -1992,6 +2079,11 @@ internal sealed class WorldSelectionOverlay(
                     out _,
                     fresh: GizmoController.IsShown
                 );
+                foreach (var moved in groups.Beside)
+                    if (Same(candidates[moved.Key], source.Choice))
+                        shape = shape?.MovedTo(moved.Value);
+                if (shape != null && IsWhole(source))
+                    complexMarkers.Add(shape.Marker);
                 if (markedRow != null)
                 {
                     if (hasSource)

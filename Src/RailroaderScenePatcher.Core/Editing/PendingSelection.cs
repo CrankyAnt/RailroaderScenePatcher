@@ -180,12 +180,10 @@ public sealed class PendingSelection
     }
 
     public bool InspectOnly { get; internal set; }
-    bool crossingSetup;
     Dictionary<SelectionCandidate, IReadOnlyList<double>?> clickedPoints = new();
 
     public void Offer(
         IEnumerable<SelectionCandidate> hits,
-        bool isCrossingSetup = false,
         IEnumerable<SelectionCandidate>? currentBindings = null,
         Func<SelectionCandidate, IReadOnlyList<double>?>? clickedPoint = null
     )
@@ -194,7 +192,6 @@ public sealed class PendingSelection
             return;
         Offers = Array.AsReadOnly(hits.Where(c => c != null && c.Identity.Kind == Kind).ToArray());
         clickedPoints = Offers.Distinct().ToDictionary(offer => offer, offer => clickedPoint?.Invoke(offer));
-        crossingSetup = isCrossingSetup && Kind == SelectionKind.SceneObject;
         Candidate = Offers.Count == 1 ? Offers[0] : null;
         Highlight = null;
         var bound =
@@ -214,20 +211,11 @@ public sealed class PendingSelection
         Offers = Array.Empty<SelectionCandidate>();
         Candidate = null;
         Highlight = null;
-        crossingSetup = false;
         Problem = null;
     }
 
     public const string SeveralOffers = "Select a row from the list.";
-    public string OfferCountText =>
-        Offers.Count
-        + (
-            crossingSetup && ListOpen ? " objects from the selected crossing."
-            : Kind == SelectionKind.SceneObject ? " objects."
-            : " candidates."
-        );
-    public string OfferListInstruction =>
-        crossingSetup && ListOpen ? "Select a crossing object from the list." : SeveralOffers;
+    public string OfferCountText => Offers.Count + (Kind == SelectionKind.SceneObject ? " objects." : " candidates.");
     public const string NoOffer = NoOfferStart + "Try a different point.";
     public const string NoObjectOffer = NoOffer + " To change a Map Editor object, use the Map Editor.";
     const string NoOfferStart = "Nothing to select where you clicked. ";

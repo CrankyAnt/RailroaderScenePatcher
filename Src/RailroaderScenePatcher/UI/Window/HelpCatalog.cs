@@ -56,7 +56,7 @@ internal static class HelpCatalog
                 new[]
                 {
                     "Select in world",
-                    "Click Select in world, then click an object's marker, frame, or label to select it. If several objects overlap, select one from the choice list. Select in world stays on after each selection until you click the button again, press Escape, or start an edit.",
+                    "Click Select in world, then click an object's marker, frame, or label to select it. Click a group's marker or frame to select the whole group, or double-click the marker to show markers for its parts. When part markers crowd together, only some appear. Zoom in to see the rest. If several objects overlap or parts at the same spot share a marker, select one from the choice list. Select in world stays on after each selection until you click the button again, press Escape, or start an edit.",
                 },
                 new[]
                 {
