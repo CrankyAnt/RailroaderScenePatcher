@@ -100,6 +100,8 @@ public abstract class SceneTargetHandler
 
     internal virtual TrackLocation? AwaitedTrack(object target) => null;
 
+    internal virtual bool WaitsForOtherHolder(object target) => false;
+
     internal virtual void NoteTrack(object target) { }
 
     internal virtual void StopWaiting(object target) { }

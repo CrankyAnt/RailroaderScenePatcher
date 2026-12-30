@@ -35,6 +35,7 @@ static class ReplacementMarkerIdTests
     public static void Run()
     {
         RepairAndClearKeepTheRegistrationOfASameSegmentHolder();
+        UndoOffTheTrackRegistersTheMarkerWhenItsTrackReturns();
         ARegistrationClaimDoesNotCountAsARepairedDuplicate();
         RefusesInvalidAndConflictingIdsBeforeMutation();
         YardLimitRepairAppliesBeforeEnableAndRebind();
@@ -357,6 +358,72 @@ static class ReplacementMarkerIdTests
                 && w.Own(w.Speed) == "none",
             "Clear preserves peer registration"
         );
+    }
+
+    static void UndoOffTheTrackRegistersTheMarkerWhenItsTrackReturns()
+    {
+        foreach (var (peers, registered) in new[] { ("none", true), ("one without", true), ("one with", false) })
+        {
+            var when = "Same-segment holder: " + peers;
+            var w = new FakeMarkerIdWorld();
+            var peer = new FakeMarker
+            {
+                Id = w.Speed.Id,
+                Segment = w.Speed.Segment,
+                End = "a",
+                Distance = 3,
+            };
+            if (peers != "none")
+            {
+                w.Markers.Objects["World/Signs/Duplicate peer"] = new List<object> { peer };
+                w.Markers.Load(peer);
+                if (registered)
+                    w.Markers.Load(w.Speed);
+            }
+            void Reconcile() => _ = w.Session.ReconcileFollowingAndPads();
+            var target = Marker(SpeedPath);
+            var file = w.Session.ScenePatchFileText;
+            var track = w.Markers.Segments["Sjdl"];
+            w.Markers.Segments["Sjdl"] = new List<double> { 5 };
+            Reconcile();
+            Assert(w.Session.SetMarkerId(target, "SP_Mrepair", null).Applied, when + ", replacement ID applies");
+            Reconcile();
+            w.MapEditor.Undo();
+            Reconcile();
+            w.Markers.Segments["Sjdl"] = track;
+            Reconcile();
+            Reconcile();
+            Assert(
+                w.Speed.Id == "Mg6m"
+                    && w.Own(w.Speed) == (registered ? "Sjdl|a|10" : "none")
+                    && w.Own(peer) == (registered ? "none" : "Sjdl|a|3")
+                    && w.Session.ScenePatchFileText == file,
+                when + ", registrations and file: " + w.Registrations()
+            );
+            var unverified = w.Session.CleanupUnverified(target);
+            var rechecked = w.Session.Recheck(target);
+            Assert(!unverified && rechecked.Applied, when + ", Recheck confirms the marker: " + rechecked.Error);
+            Assert(
+                w.Session.Edit(target, FakeMarkerIdWorld.Place(1090), null).Applied && w.Speed.Position[0] == 90,
+                when + ", the marker can be edited"
+            );
+            Assert(
+                !w.Session.Bind(target, MarkerBinding.At(new TrackLocation("Nnew", "a", 30))).Applied
+                    && w.Speed.Segment == "Sjdl",
+                when + ", a duplicate marker ID still refuses a new track location"
+            );
+            if (registered)
+                continue;
+            Assert(
+                w.Session.SetMarkerId(Marker("World/Signs/Duplicate peer"), "SP_Mpeer00", null).Applied,
+                when + ", the other holder takes a replacement ID"
+            );
+            Reconcile();
+            Assert(
+                w.Own(w.Speed) == "Sjdl|a|10" && w.Own(peer) == "Sjdl|a|3",
+                when + ", the marker takes the freed registration"
+            );
+        }
     }
 
     static void RefusesInvalidAndConflictingIdsBeforeMutation()

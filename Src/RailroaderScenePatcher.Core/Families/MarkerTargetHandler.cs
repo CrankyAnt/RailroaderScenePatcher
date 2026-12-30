@@ -60,7 +60,7 @@ internal sealed class MarkerStateEditor
     readonly ITrackMarkerWorld world;
     readonly string structure;
     readonly MarkerConsumer? consumer;
-    readonly HashSet<object> offTrack = new HashSet<object>(ByIdentity.Instance);
+    readonly HashSet<object> waiting = new HashSet<object>(ByIdentity.Instance);
 
     internal MarkerStateEditor(ITrackMarkerWorld world, string structure, MarkerConsumer? consumer)
     {
@@ -121,20 +121,29 @@ internal sealed class MarkerStateEditor
 
     internal void NoteTrack(object target)
     {
-        if (world.Location(target) is { } location && !Resolvable(location))
-            offTrack.Add(target);
+        if (
+            world.Location(target) is { } location
+            && (!Resolvable(location) || waiting.Contains(target) && PeerOwnsBucket(target, location))
+        )
+            waiting.Add(target);
         else
-            offTrack.Remove(target);
+            waiting.Remove(target);
     }
 
-    internal void StopWaiting(object target) => offTrack.Remove(target);
+    internal void StopWaiting(object target) => waiting.Remove(target);
 
-    internal IReadOnlyCollection<object> WaitingForTrack => offTrack;
+    internal IReadOnlyCollection<object> WaitingForTrack => waiting;
 
     internal TrackLocation? AwaitedTrack(object target) =>
         (world.Registrations(target) ?? Array.Empty<MarkerRegistration>()).Any(entry => entry.HoldsMarker)
             ? null
             : world.Location(target);
+
+    internal bool WaitsForOtherHolder(object target) =>
+        waiting.Contains(target)
+        && world.Location(target) is { } location
+        && PeerOwnsBucket(target, location)
+        && GroupProblem(target) == null;
 
     bool PeerOwnsBucket(object target, TrackLocation location) =>
         (world.Registrations(target) ?? Array.Empty<MarkerRegistration>()).Any(entry =>
@@ -422,16 +431,17 @@ internal sealed class MarkerStateEditor
             renamed = true;
         }
         var group = world.GroupActivity(target);
-        if (
-            rebind
-            || ActivityChanges(target, active, group)
-            || Coherence(target) != null
-            || world.DependentProblem(target) != null
-        )
+        var changes = rebind || ActivityChanges(target, active, group);
+        var keepsOthers = false;
+        if (changes || Coherence(target) != null || world.DependentProblem(target) != null)
         {
             var holders = Holders(target);
             if (holders?.Duplicate == true)
-                throw new InvalidOperationException(Refused(holders, target));
+            {
+                if (changes || !waiting.Contains(target))
+                    throw new InvalidOperationException(Refused(holders, target));
+                keepsOthers = true;
+            }
         }
         if (group != null && active == false)
         {
@@ -443,9 +453,12 @@ internal sealed class MarkerStateEditor
         var written = rebind || Coherence(target) != null || world.DependentProblem(target) != null;
         if (written)
         {
-            world.Unregister(target);
+            if (keepsOthers)
+                world.UnregisterOwn(target);
+            else
+                world.Unregister(target);
             world.SetLocation(target, location);
-            if (world.Registers(target) && Resolvable(location))
+            if (world.Registers(target) && Resolvable(location) && !(keepsOthers && PeerOwnsBucket(target, location)))
                 world.Register(target);
             world.RefreshDependents(target);
         }
@@ -506,7 +519,7 @@ internal sealed class MarkerStateEditor
             )
         )
             return "the marker's placement differs from what the edit requires";
-        return Coherence(target, false, acceptPeerBucket: markerId != null)
+        return Coherence(target, false, acceptPeerBucket: markerId != null || waiting.Contains(target))
             ?? world.DependentProblem(target)
             ?? GroupProblem(target)
             ?? consumer?.Problem(target, Resolvable(location), following, explicitApply)?.Text;
@@ -562,7 +575,7 @@ internal sealed class MarkerStateEditor
                 : "game still lists " + entries.Count + " track location(s) for this marker";
         if (acceptPeerBucket && entries.Count == 0 && PeerOwnsBucket(target, location))
             return null;
-        if (leftBehind && entries.Count == 0 && offTrack.Contains(target))
+        if (leftBehind && entries.Count == 0 && waiting.Contains(target))
             return null;
         if (entries.Count != 1)
             return "game lists " + entries.Count + " track location(s) for this marker (expected 1)";
@@ -655,6 +668,8 @@ public abstract class MarkerTargetHandler : SceneTargetHandler
     internal override IReadOnlyCollection<object> WaitingForTrack => StateEditor.WaitingForTrack;
 
     internal override TrackLocation? AwaitedTrack(object target) => StateEditor.AwaitedTrack(target);
+
+    internal override bool WaitsForOtherHolder(object target) => StateEditor.WaitsForOtherHolder(target);
 
     internal override void NoteTrack(object target) => StateEditor.NoteTrack(target);
 

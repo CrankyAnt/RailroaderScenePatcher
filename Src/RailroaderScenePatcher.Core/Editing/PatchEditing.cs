@@ -2518,7 +2518,11 @@ public sealed class PatchEditingSession : IPlacementEditor, IModificationReadout
                     scene.StopWaiting(target);
                     continue;
                 }
-                if (engine.IsUnsafe(target) || scene.Reading(target, bound, TrackMargin.Game).OffTrack)
+                if (
+                    engine.IsUnsafe(target)
+                    || scene.Reading(target, bound, TrackMargin.Game).OffTrack
+                    || scene.WaitsForOtherHolder(target)
+                )
                     continue;
                 scene.Preflight(target);
                 var state = scene.Read(target);
@@ -2542,7 +2546,11 @@ public sealed class PatchEditingSession : IPlacementEditor, IModificationReadout
             catch (Exception e)
             {
                 scene.StopWaiting(target);
-                PatcherLog.Debug("Registering a marker whose track is back failed: " + PatcherLog.Reason(e));
+                PatcherLog.Debug(
+                    "Registering a marker whose track is back failed: "
+                        + (engine.BuiltAs(target) is { } identity ? identity.Path + ": " : "")
+                        + PatcherLog.Reason(e)
+                );
             }
     }
 
@@ -2936,7 +2944,10 @@ public sealed class PatchEditingSession : IPlacementEditor, IModificationReadout
         }
         catch (Exception e)
         {
-            var failure = following ? "Following the track failed. " : "Rebuilding the crossing pad failed. ";
+            var failure =
+                following ? "Following the track failed. "
+                : scene.IsCrossingPad(target) ? "Rebuilding the crossing pad failed. "
+                : "Registering the track marker failed. ";
             if (
                 TryRestoreAndDescribe(
                     engine,

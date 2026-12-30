@@ -258,6 +258,8 @@ public sealed class SceneCapabilities : SceneTargetHandler, IInspectionScene, ID
 
     internal override TrackLocation? AwaitedTrack(object target) => Owner(target).AwaitedTrack(target);
 
+    internal override bool WaitsForOtherHolder(object target) => Owner(target).WaitsForOtherHolder(target);
+
     internal override void NoteTrack(object target) => Owner(target).NoteTrack(target);
 
     internal override void CheckMarkerId(object target, ObjectState state) =>
