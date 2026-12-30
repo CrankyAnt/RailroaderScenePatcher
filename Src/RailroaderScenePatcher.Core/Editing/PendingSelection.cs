@@ -179,7 +179,7 @@ public sealed class PendingSelection
             throw new InvalidOperationException("The loaded map context is unavailable");
     }
 
-    public bool InspectOnly { get; set; }
+    public bool InspectOnly { get; internal set; }
     bool crossingSetup;
     Dictionary<SelectionCandidate, IReadOnlyList<double>?> clickedPoints = new();
 
@@ -230,7 +230,7 @@ public sealed class PendingSelection
         crossingSetup && ListOpen ? "Select a crossing object from the list." : SeveralOffers;
     public const string NoOffer = NoOfferStart + "Try a different point.";
     public const string NoObjectOffer = NoOffer + " To change a Map Editor object, use the Map Editor.";
-    const string NoOfferStart = "No candidate where you clicked. ";
+    const string NoOfferStart = "Nothing to select where you clicked. ";
 
     public static string CurrentBindingOffer(SelectionIdentity current) =>
         NoOfferStart + current + " is already the current binding.";
@@ -284,23 +284,13 @@ public sealed class PendingSelection
                         + sourceDifference
                         + ". Click Cancel and inspect it again."
             );
-        var difference = Difference(candidate, out var sharedCandidate);
-        if (
-            difference != null
-            && sharedCandidate
-            && InspectOnly
-            && Source == null
-            && Kind == SelectionKind.SceneObject
-            && StillOffered(candidate)
-        )
-            difference = null;
-        if (difference != null)
+        if (Difference(candidate, out var sharedCandidate) is { } difference)
             return Refuse(
                 sharedCandidate
                     ? "The candidate shares its identity "
                         + candidate.Identity
                         + " with another object, so a scene patch cannot target it. Pick an object whose path is unique."
-                    : "Scene Patcher couldn't confirm the selected object. Details: " + difference + ". Pick again."
+                    : NotConfirmed(difference)
             );
         if (!maps.SequenceEqual(scene.MapIds, StringComparer.Ordinal))
             return Refuse(
@@ -316,6 +306,22 @@ public sealed class PendingSelection
         End();
         return true;
     }
+
+    internal SelectionCandidate? Take()
+    {
+        if (!IsPending || Candidate is not { } candidate)
+            return null;
+        if (!StillOffered(candidate))
+        {
+            Refuse(NotConfirmed(Difference(candidate, out _) ?? "Scene Patcher can no longer find it"));
+            return null;
+        }
+        ClearOffers();
+        return candidate;
+    }
+
+    static string NotConfirmed(string difference) =>
+        "That item wasn't selected because " + difference + ". Try clicking again.";
 
     string? Difference(SelectionCandidate candidate, out bool shared)
     {
@@ -409,6 +415,8 @@ public static class SelectionOffers
     internal static string ChoiceConfirmedLog(string? forObject, string label) =>
         EditFeedback.LogEntry("World choice", forObject, "Confirmed choice: " + label + ".");
 
+    internal static string SelectedLog(string path) => EditFeedback.LogEntry("Select in world", path, "Selected.");
+
     internal static string ChoiceTag(string word, int number, int offers) =>
         offers > 1 && number > 0 ? word + " " + number : word;
 
@@ -494,48 +502,59 @@ public static class SelectionOffers
 public sealed class SelectionSession
 {
     readonly ISelectionScene scene;
-    public PendingSelection? Pending { get; private set; }
+    public PendingSelection? Choice { get; private set; }
+    public PendingSelection? Pending => Choice is { InspectOnly: false } ? Choice : null;
+    public PendingSelection? Selecting => Choice is { InspectOnly: true } ? Choice : null;
     public ConfirmedSelection? Confirmed { get; private set; }
     public WorldPickShield WorldInput { get; }
 
     public SelectionSession(ISelectionScene scene)
     {
         this.scene = scene ?? throw new ArgumentNullException(nameof(scene));
-        WorldInput = new WorldPickShield(() => Pending?.ClearOffers());
+        WorldInput = new WorldPickShield(() => Selecting?.ClearOffers());
     }
 
-    public void Begin(SelectionKind kind, string purpose, SelectionCandidate? source = null, bool inspectOnly = false)
+    public void Begin(SelectionKind kind, string purpose, SelectionCandidate? source = null)
     {
         if (Pending != null)
             throw new InvalidOperationException("A selection is already pending");
-        Pending = new PendingSelection(scene, kind, purpose, source) { InspectOnly = inspectOnly };
+        var pick = new PendingSelection(scene, kind, purpose, source);
+        StopSelecting();
+        Choice = pick;
+    }
+
+    public void StartSelecting(string purpose)
+    {
+        if (Pending != null)
+            throw new InvalidOperationException("A selection is already pending");
+        Choice = new PendingSelection(scene, SelectionKind.SceneObject, purpose) { InspectOnly = true };
+    }
+
+    public SelectionCandidate? TakeSelected() => Selecting?.Take();
+
+    public void StopSelecting()
+    {
+        if (Selecting == null)
+            return;
+        Choice = null;
+        WorldInput.EndChoice();
     }
 
     public bool Confirm()
     {
         if (Pending == null || !Pending.Confirm())
             return false;
-        var inspectOnly = Pending.InspectOnly;
         Confirmed = Pending.Confirmed;
-        Pending = null;
-        if (inspectOnly)
-            WorldInput.EndChoice();
+        Choice = null;
         return true;
     }
 
-    public void Cancel(bool windowClosed = false)
+    public void Cancel()
     {
-        var endsInspectionInput = windowClosed || Pending?.InspectOnly == true;
-        Pending?.Cancel();
-        Pending = null;
-        if (endsInspectionInput)
-            WorldInput.EndChoice();
-    }
-
-    public void Clear()
-    {
-        Cancel();
-        Consume();
+        if (Pending == null)
+            return;
+        Pending.Cancel();
+        Choice = null;
     }
 
     public bool Inspect(object? inspectedHandle, SelectionIdentity? inspectedIdentity)

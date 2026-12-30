@@ -170,7 +170,9 @@ internal sealed class NativePresentation : IDisposable
     Func<float>? dividerWidth;
 
     internal Action? ResetRequested,
-        CancelEdit;
+        CancelEdit,
+        FieldEntered;
+    TMP_InputField? enteredField;
     internal Func<bool>? PartialRefresh;
     internal Action<UIPanelBuilder, HelpRegion>? Help;
     internal Action<UIPanelBuilder>? Details;
@@ -1391,23 +1393,34 @@ internal sealed class NativePresentation : IDisposable
 
     void NoteFieldFocus()
     {
+        TMP_InputField? focused = null;
         try
         {
             var selected = EventSystem.current == null ? null : EventSystem.current.currentSelectedGameObject;
-            if (selected == null || window == null)
-                return;
-            var field = selected.GetComponent<TMP_InputField>();
+            var field = selected == null || window == null ? null : selected.GetComponent<TMP_InputField>();
             if (
-                field != null
+                selected != null
+                && window != null
+                && field != null
                 && field.isFocused
                 && (
                     selected.transform.IsChildOf(window.transform)
                     || (details != null && selected.transform.IsChildOf(details.transform))
                 )
             )
+            {
                 fieldFocusFrame = Time.frameCount;
+                focused = field;
+            }
         }
         catch { }
+        if (
+            focused != null
+            && focused != enteredField
+            && focused.GetComponentInParent<global::UI.Builder.FilterField>() == null
+        )
+            FieldEntered?.Invoke();
+        enteredField = focused;
     }
 
     const float NativeOutlineViewRowHeight = 26,

@@ -110,7 +110,7 @@ static class SelectionTests
 
     internal static void Run()
     {
-        AChoiceAmongSeveralOffersIsExplicit();
+        AClickSelectsOneObject();
         ConfirmationEndsWhenInspectionChanges();
         UnresolvedSceneTargets();
         ReplacementChoices();
@@ -143,7 +143,7 @@ static class SelectionTests
         }
     }
 
-    static void AChoiceAmongSeveralOffersIsExplicit()
+    static void AClickSelectsOneObject()
     {
         var candidates = new Candidates();
         SelectionCandidate first = Obj(new object(), "replacement", "Replacement board"),
@@ -180,10 +180,10 @@ static class SelectionTests
                 SelectionCandidate?
             )[]
             {
-                ("A single hit confirms", new[] { first }, false, null, null, first),
+                ("A single hit is selected", new[] { first }, false, null, null, first),
                 ("Several hits wait for a choice", new[] { first, second }, false, null, null, null),
                 ("Hovering an offer chooses nothing", new[] { first, second }, false, second, null, null),
-                ("A chosen offer confirms", new[] { first, second }, false, first, second, second),
+                ("A chosen offer is selected", new[] { first, second }, false, first, second, second),
                 ("A crossing pick waits for a choice", crossingOffers, picked.IsCrossingSetup, null, null, null),
                 (
                     "A marker that overlaps a group symbol is offered beside the group",
@@ -202,7 +202,7 @@ static class SelectionTests
                     members[0]
                 ),
                 (
-                    "A chosen first crossing row confirms the crossing root",
+                    "A chosen first crossing row selects the crossing root",
                     crossingOffers,
                     picked.IsCrossingSetup,
                     null,
@@ -212,18 +212,39 @@ static class SelectionTests
             }
         )
         {
-            var pending = new PendingSelection(candidates, SelectionKind.SceneObject, "Select scene object");
+            var session = new SelectionSession(candidates);
+            session.StartSelecting("Select scene object");
+            var pending = NotNull(session.Selecting);
             pending.Offer(offers, crossingSetup);
             if (hover != null)
                 pending.Highlight = hover;
             if (chosen != null)
                 pending.Choose(chosen);
-            var confirmed = pending.Confirm();
-            Check(
-                confirmed == (expected != null)
-                    && (expected == null || pending.Confirmed?.Identity.Equals(expected.Identity) == true),
-                rule
-            );
+            Check(ReferenceEquals(session.TakeSelected(), expected), rule);
+        }
+        var twin = new SelectionCandidate(new object(), first.Identity, "Twin");
+        candidates.Items.Add(twin);
+        foreach (
+            var (rule, offered, expected) in new[]
+            {
+                ("An object that shares its identity is selected", twin, twin),
+                (
+                    "An object that is gone is not selected",
+                    Obj(new object(), "gone", "Removed board"),
+                    (SelectionCandidate?)null
+                ),
+                (
+                    "An object replaced by another with its identity is not selected",
+                    new SelectionCandidate(new object(), second.Identity, "Replaced board"),
+                    null
+                ),
+            }
+        )
+        {
+            var session = new SelectionSession(candidates);
+            session.StartSelecting("Select scene object");
+            NotNull(session.Selecting).Offer(new[] { offered });
+            Check(ReferenceEquals(session.TakeSelected(), expected), rule);
         }
     }
 
@@ -236,20 +257,6 @@ static class SelectionTests
         scene.Items.Add(board);
         scene.Items.Add(track);
         var session = new SelectionSession(scene);
-
-        session.Begin(SelectionKind.SceneObject, "Select in world", inspectOnly: true);
-        NotNull(session.Pending).Offer(new[] { board });
-        Check(session.Confirm(), "Confirm inspect-only");
-        var inspected = session.Confirmed;
-        Check(
-            !session.Inspect(board.Handle, boardId)
-                && ReferenceEquals(inspected, session.Confirmed)
-                && session.Inspect(new object(), null)
-                && session.Confirmed == null
-                && !session.Inspect(board.Handle, boardId)
-                && session.Confirmed == null,
-            "Inspection confirmation clears on other object"
-        );
 
         Start(session, SelectionKind.TrackSegment, board, track);
         Check(session.Confirm(), "Confirm Follow");
@@ -339,9 +346,6 @@ static class SelectionTests
         scene.Items.Clear();
         scene.Items.Add(source);
         scene.Items.Add(Obj(new object(), "board", "Board"));
-        choice = new PendingSelection(scene, SelectionKind.SceneObject, "Select scene object") { InspectOnly = true };
-        choice.Offer(new[] { source });
-        Check(choice.Confirm() && choice.Problem == null, "InspectOnly allows shared identity");
         choice = new PendingSelection(scene, SelectionKind.SceneObject, "Replace scene target");
         choice.Offer(new[] { source });
         Check(!choice.Confirm(), "Patch-targeted choice without source refuses shared identity");

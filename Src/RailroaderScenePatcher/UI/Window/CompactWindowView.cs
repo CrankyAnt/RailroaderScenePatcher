@@ -588,7 +588,7 @@ internal sealed class CompactWindowView(
                 + (selected() is not { } current ? "none" : current.DisplayName + " (" + current.Identity.Path + ")")
                 + "; pending world choice="
                 + (
-                    selection?.Pending is not { } pending
+                    selection?.Choice is not { } pending
                         ? "no"
                         : "yes ("
                             + pending.Kind

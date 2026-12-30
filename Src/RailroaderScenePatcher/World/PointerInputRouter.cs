@@ -319,7 +319,11 @@ public sealed class PointerInputRouter : MonoBehaviour
             try
             {
                 var needsWorldShield = !navigating && (WorldPicking || (WorldEditing && !GizmoShown));
-                var inspectClick = WorldInspecting && !navigating && primaryPressed;
+                var inspectClick =
+                    WorldInspecting
+                    && !navigating
+                    && primaryPressed
+                    && (overChoices || !WorldInputHooks.PlacementHandleTakesPress());
                 if (needsWorldShield || inspectClick)
                 {
                     parts.DragImage.raycastTarget = false;

@@ -76,6 +76,7 @@ internal sealed class InspectorLayout(
         firstOpenDone;
     RectTransform? refreshButton,
         windowHelpButton;
+    (Image Background, Sprite Idle)? selectInWorld;
     string? teleportNameEntry;
     string teleportNameShown = "";
     TargetIdentity? teleportNameFor;
@@ -389,15 +390,20 @@ internal sealed class InspectorLayout(
                 var selected = Inspected.Selected;
                 var pending = World.Pending != null;
                 var select = EditReasons.SelectInWorld(World.SelectionAvailable, pending);
-                ui.Button(row, "Select in world", () => act.BeginSelection(SelectionKind.SceneObject, null))
+                var selectButton = ui.Button(row, "Select in world", act.ToggleSelecting);
+                selectButton
                     .Inactive(select != null)
                     .Tooltip(
                         "Select in world",
                         EditReasons.Tooltip(
-                            "Click an object's marker in the world. If a list opens, select a row. Then click Confirm to inspect the object.",
+                            "Click an object's marker, frame, or label in the world to select it. If a choice list opens, select a row. Select in world stays on; click again to turn it off.",
                             select
                         )
                     );
+                selectInWorld = selectButton.RectTransform.GetComponent<Button>().targetGraphic is Image background
+                    ? (background, background.sprite)
+                    : null;
+                ShowSelecting(World.Selecting);
                 var groupNode = selected == null ? outlinerPanel.CrossingNode : null;
                 var (entry, point, focus) =
                     outlinerPanel.ShowsMilestones ? milestonesPanel.FocusTarget()
@@ -435,7 +441,7 @@ internal sealed class InspectorLayout(
                         EditReasons.Tooltip(
                             outlinerPanel.ShowsMilestones
                                 ? "End the selection here and in the Map Editor, and cancel a pending world choice. Applied changes stay."
-                                : "End the inspection and cancel a pending world choice, gizmo, or snap. Applied changes stay.",
+                                : "End the inspection, close any open choice list, and cancel a track or node pick, a gizmo, or a snap. Applied changes stay, and Select in world stays on.",
                             clear
                         )
                     );
@@ -455,6 +461,15 @@ internal sealed class InspectorLayout(
                     : ui.HelpButton(row, HelpRegion.Window, "Window");
             })
             .Height(ScenePatcherUi.RowHeight);
+
+    internal void ShowSelecting(bool selecting)
+    {
+        if (selectInWorld is not { } button || button.Background == null)
+            return;
+        var sprite = selecting ? UIBuilderAssets.Shared.segmentSelected.single : button.Idle;
+        if (button.Background.sprite != sprite)
+            button.Background.sprite = sprite;
+    }
 
     void ClearMilestoneSelection()
     {
@@ -604,7 +619,7 @@ internal sealed class InspectorLayout(
                         )
                 );
         });
-        if (World.Pending != null || World.SelectionProblem != null || feedback.Messages.Count != 0)
+        if (World.ReportedChoice != null || World.SelectionProblem != null || feedback.Messages.Count != 0)
             DrawMessages(builder, messageHeight);
         ui.ActionRow(
             builder,
@@ -2167,7 +2182,7 @@ internal sealed class InspectorLayout(
     {
         builder.AddHRule();
         crossingPanel.WithdrawStalePreview();
-        var pending = World.Pending;
+        var pending = World.ReportedChoice;
         string? source = null,
             state = "";
         if (pending == null)
@@ -2218,9 +2233,8 @@ internal sealed class InspectorLayout(
                     pending.Offers.Count,
                     candidate.Choice.Identity
                 );
-                var action =
-                    World.ChoosingSnap ? " Click Confirm to choose this target. Click Apply to move the object."
-                    : pending.InspectOnly ? " Click Confirm to inspect this object."
+                var action = World.ChoosingSnap
+                    ? " Click Confirm to choose this target. Click Apply to move the object."
                     : " Click Confirm to select this target.";
                 candidateLine =
                     "\n"
@@ -3065,7 +3079,7 @@ internal sealed class InspectorLayout(
 
     void DrawChoice(UIPanelBuilder builder)
     {
-        if (World.Pending is not { } pending)
+        if (World.ReportedChoice is not { } pending)
             return;
         ScenePatcherUi.Section(builder, "World choice", divider: false);
         ScenePatcherUi.PlainLabel(
@@ -3129,7 +3143,11 @@ internal sealed class InspectorLayout(
                 SelectionOffers.ChoiceTag("Choose", pending.Number(choice), pending.Offers.Count)
                     + ": "
                     + SelectionOffers.ChoiceLabel(choice, pending.Offers, observation: act.Find(choice)?.Observation),
-                () => pending.Choose(choice)
+                () =>
+                {
+                    pending.Choose(choice);
+                    act.SelectFromWorld();
+                }
             );
             button.Tooltip(
                 "Choose this candidate",
@@ -3168,7 +3186,7 @@ internal sealed class InspectorLayout(
             return;
         }
         DrawChoice(builder);
-        ScenePatcherUi.Section(builder, "Inventory", divider: World.Pending != null);
+        ScenePatcherUi.Section(builder, "Inventory", divider: World.ReportedChoice != null);
         ScenePatcherUi.PlainLabel(builder, status.Inventory);
         if (status.Signs != null)
             ScenePatcherUi.PlainLabel(builder, status.Signs);

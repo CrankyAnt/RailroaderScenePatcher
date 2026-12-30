@@ -362,6 +362,16 @@ internal static class NamedTargets
             )
         ),
         NamedTarget.Mod(
+            "RailroaderScenePatcher.Session.PatcherBehaviour",
+            "ToggleSelecting",
+            MethodShape.Instance("System.Void")
+        ),
+        NamedTarget.Mod(
+            "RailroaderScenePatcher.Session.PatcherBehaviour",
+            "SelectFromWorld",
+            MethodShape.Instance("System.Void")
+        ),
+        NamedTarget.Mod(
             "RailroaderScenePatcher.World.PointerInputRouter",
             "Update",
             MethodShape.Instance("System.Void")
@@ -808,11 +818,15 @@ internal static class NamedTargets
                 "System.Void",
                 $"{CoreType}Editing.SelectionKind",
                 $"{CoreType}Scene.SceneObservation",
-                "System.Boolean",
                 $"System.Collections.Generic.IReadOnlyList`1<{CoreType}Editing.SelectionIdentity>",
                 "System.String",
                 "System.Collections.Generic.HashSet`1<System.String>"
             )
+        ),
+        NamedTarget.Mod(
+            "RailroaderScenePatcher.World.SpatialSelection",
+            "StartSelecting",
+            MethodShape.Instance("System.Void")
         ),
         NamedTarget.Mod(
             "RailroaderScenePatcher.World.SpatialSelection",

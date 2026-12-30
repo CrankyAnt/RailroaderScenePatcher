@@ -204,6 +204,7 @@ internal sealed class PadBindingController(
 
     void Moved(TrackLocation location)
     {
+        world.StopSelecting();
         padDragFields ??= (string[])fields.Clone();
         if (!EnteredEditValues.FillTrackLocation(fields, location))
             return;

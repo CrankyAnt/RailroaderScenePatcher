@@ -35,7 +35,7 @@ public sealed class GizmoController : SceneGizmoBase
             InspectedTarget inspected,
             TrackPlacedObjects trackPlaced,
             Func<bool> inputBlocked,
-            Action beginEdit,
+            (Action Begin, Action Moved) edit,
             Action<Outcome?, (string Text, StatusTone Tone)?> finished,
             DragFault dragFault
         )
@@ -45,7 +45,7 @@ public sealed class GizmoController : SceneGizmoBase
             Inspected = inspected;
             TrackPlaced = trackPlaced;
             InputBlocked = inputBlocked;
-            BeginEdit = beginEdit;
+            Edit = edit;
             Finished = finished;
             DragFault = dragFault;
         }
@@ -55,7 +55,7 @@ public sealed class GizmoController : SceneGizmoBase
         internal InspectedTarget Inspected { get; set; }
         internal TrackPlacedObjects TrackPlaced { get; }
         internal Func<bool> InputBlocked { get; }
-        internal Action BeginEdit { get; }
+        internal (Action Begin, Action Moved) Edit { get; }
         internal Action<Outcome?, (string Text, StatusTone Tone)?> Finished { get; }
         internal DragFault DragFault { get; }
     }
@@ -208,7 +208,7 @@ public sealed class GizmoController : SceneGizmoBase
         TransformGizmoMode mode,
         TrackPlacedObjects trackPlaced,
         Func<bool> inputBlocked,
-        Action beginEdit,
+        (Action Begin, Action Moved) edit,
         Action<Outcome?, (string Text, StatusTone Tone)?> finished
     )
     {
@@ -220,7 +220,7 @@ public sealed class GizmoController : SceneGizmoBase
             inspected,
             trackPlaced,
             inputBlocked,
-            beginEdit,
+            edit,
             finished,
             new DragFault(attachment.Fault)
         );
@@ -276,7 +276,7 @@ public sealed class GizmoController : SceneGizmoBase
         bound.DragFault.Begin();
         try
         {
-            bound.BeginEdit();
+            bound.Edit.Begin();
             var started = new PlacementGesture(
                 bound.Engine,
                 RequiredAttachment.Session,
@@ -304,6 +304,8 @@ public sealed class GizmoController : SceneGizmoBase
             Fail("The gizmo can only move or rotate objects");
             return;
         }
+        if (delta.TotalTranslation != Vector3.zero || delta.TotalRotation != Quaternion.identity)
+            Bound.Edit.Moved();
         try
         {
             var start = drag.Initial;

@@ -98,6 +98,7 @@ internal sealed class EmptyFileCleanupPanel(
             feedback.Refuse(place, action, NoEditing);
             return;
         }
+        session.BeginEdit();
         var current = editor.Session;
         try
         {

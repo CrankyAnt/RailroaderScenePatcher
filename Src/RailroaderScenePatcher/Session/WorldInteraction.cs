@@ -73,6 +73,8 @@ internal sealed class WorldInteraction(
         Selection = null;
     }
 
+    internal void StopSelecting() => Selection?.StopSelecting();
+
     internal void Attach(SnapController snap) => Snap = snap;
 
     internal void Detach()

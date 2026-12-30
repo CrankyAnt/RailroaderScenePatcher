@@ -480,11 +480,17 @@ internal sealed class WorldState(
     internal const string GizmoDragging = GizmoController.DraggingState;
     internal readonly bool SelectionAvailable = selection != null,
         SnapAvailable = snap != null,
+        Selecting = selection?.Selecting != null,
         GizmoActive = gizmo.Active,
         ChoosingSnap = flags.ChoosingSnap,
         HasPickedBinding = flags.PickedBinding,
         FollowsTracks = flags.FollowsTracks;
-    internal readonly PendingSelection? Pending = selection?.Pending;
+    internal readonly PendingSelection? Pending = selection?.Pending,
+        ReportedChoice = selection?.Selecting is { ListOpen: false, Problem: null }
+        && selected != null
+        && inputProblem == null
+            ? null
+            : selection?.Choice;
     internal readonly ConfirmedSelection? Confirmed = selection?.Confirmed,
         ConfirmedForInspected = selected != null && selection?.ConfirmedFor(selected) == true
             ? selection.Confirmed

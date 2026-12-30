@@ -410,6 +410,17 @@ internal static class WorldInputHooks
             && HitsHandle(native, mouse.position.ReadValue());
     }
 
+    internal static bool PlacementHandleTakesPress()
+    {
+        var mouse = Mouse.current;
+        var shown = gizmos();
+        var placement = Usable(shown.Visual);
+        return mouse != null
+            && placement != null
+            && IsVisible(placement, shown)
+            && HitsHandle(placement, mouse.position.ReadValue());
+    }
+
     static bool HitsHandle(TransformGizmo visual, Vector2 pointer)
     {
         var camera = visual.Camera != null ? visual.Camera : Camera.main;

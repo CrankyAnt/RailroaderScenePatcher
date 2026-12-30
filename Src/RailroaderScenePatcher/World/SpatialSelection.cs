@@ -290,6 +290,8 @@ internal sealed class SpatialSelection
 {
     readonly WorldSelectionOverlay overlay;
     readonly SpatialSelectionScene scene;
+    readonly Func<IReadOnlyList<SceneObservation>?>? entries;
+    IReadOnlyList<SceneObservation>? selectable;
     readonly SelectionSession session;
     SpatialCandidate[] candidates = Array.Empty<SpatialCandidate>();
     SpatialCandidate? source;
@@ -371,7 +373,9 @@ internal sealed class SpatialSelection
         return followedMark;
     }
 
+    internal PendingSelection? Choice => session.Choice;
     internal PendingSelection? Pending => session.Pending;
+    internal PendingSelection? Selecting => session.Selecting;
     internal WorldPickShield WorldInput => session.WorldInput;
     bool withdrawn;
     internal ConfirmedSelection? Confirmed => withdrawn ? null : session.Confirmed;
@@ -382,6 +386,7 @@ internal sealed class SpatialSelection
         Func<SceneObservation, ObjectMarkingGroupPiece?>? groupMarkingPiece = null
     )
     {
+        this.entries = entries;
         scene = new SpatialSelectionScene(inventory, entries);
         session = new SelectionSession(scene);
         overlay = new WorldSelectionOverlay(entries, groupMarkingPiece);
@@ -419,10 +424,50 @@ internal sealed class SpatialSelection
     IReadOnlyList<SelectionIdentity>? excluded;
     HashSet<string>? limitedTo;
 
+    SpatialCandidate[] Startable(
+        SelectionKind kind,
+        bool inspectOnly,
+        IReadOnlyList<SelectionIdentity>? excluded,
+        HashSet<string>? limitedTo
+    )
+    {
+        if (Camera.main == null)
+            throw new InvalidOperationException("The Map Editor camera is unavailable. " + PatcherLog.ReportToAuthor);
+        SceneCoordinates.Offset();
+        var current = Offered(kind, inspectOnly, excluded, limitedTo);
+        if (current.Length == 0)
+            throw new InvalidOperationException(
+                "Nothing in the loaded map matches this selection. Check the outliner for scene objects or the Map Editor for tracks."
+            );
+        return current;
+    }
+
+    internal void StartSelecting()
+    {
+        var current = Startable(SelectionKind.SceneObject, true, null, null);
+        session.StartSelecting("Select scene object");
+        overlay.ClearInteraction();
+        candidates = current;
+        selectable = entries?.Invoke();
+    }
+
+    internal void StopSelecting()
+    {
+        if (Selecting == null)
+            return;
+        session.StopSelecting();
+        ClearMarks();
+    }
+
+    internal SceneObservation? TakeSelected()
+    {
+        var selected = Find(Selecting?.Candidate);
+        return session.TakeSelected() == null ? null : selected?.Observation;
+    }
+
     internal void Begin(
         SelectionKind kind,
         SceneObservation? origin,
-        bool inspectOnly = false,
         IReadOnlyList<SelectionIdentity>? excluded = null,
         string? purpose = null,
         HashSet<string>? limitedTo = null
@@ -430,25 +475,13 @@ internal sealed class SpatialSelection
     {
         if (Pending != null)
             return;
-        if (Camera.main == null)
-            throw new InvalidOperationException("The Map Editor camera is unavailable. " + PatcherLog.ReportToAuthor);
-        SceneCoordinates.Offset();
-        var current = Offered(kind, inspectOnly, excluded, limitedTo);
+        var current = Startable(kind, false, excluded, limitedTo);
         var newSource = origin == null ? null : SpatialSelectionScene.Observe(origin);
-        if (current.Length == 0)
-            throw new InvalidOperationException(
-                "Nothing in the loaded map matches this selection. Check the outliner for scene objects or the Map Editor for tracks."
-            );
-        purpose ??= (
-            kind == SelectionKind.SceneObject
-                ? (origin == null ? "Select scene object" : "Select replacement scene object")
-                : (
-                    kind == SelectionKind.TrackSegment
-                        ? "Select replacement track segment"
-                        : "Select replacement track node"
-                )
-        );
-        session.Begin(kind, purpose, newSource?.Choice, inspectOnly);
+        purpose ??=
+            kind == SelectionKind.SceneObject ? "Select replacement scene object"
+            : kind == SelectionKind.TrackSegment ? "Select replacement track segment"
+            : "Select replacement track node";
+        session.Begin(kind, purpose, newSource?.Choice);
         overlay.ClearInteraction();
         candidates = current;
         this.excluded = excluded;
@@ -461,7 +494,7 @@ internal sealed class SpatialSelection
     internal void Pick(Vector2 pointer, IReadOnlyList<Rect> covered)
     {
         var pending = Pending;
-        if (pending == null || pending.InspectOnly)
+        if (pending == null)
             return;
         if (covered.Any(rect => rect.Contains(pointer)))
             return;
@@ -487,8 +520,8 @@ internal sealed class SpatialSelection
 
     internal (bool Hit, Action? Apply) ResolveInspectionClick(Vector2 pointer, IReadOnlyList<Rect> covered)
     {
-        var pending = Pending;
-        if (pending?.InspectOnly != true || covered.Any(rect => rect.Contains(pointer)))
+        var pending = Selecting;
+        if (pending == null || covered.Any(rect => rect.Contains(pointer)))
             return default;
         if (pending.ListOpen && overlay.OverChoiceChrome(pointer))
         {
@@ -548,7 +581,7 @@ internal sealed class SpatialSelection
         SelectionCandidate[]? bound
     )
     {
-        if (!ReferenceEquals(Pending, pending))
+        if (!ReferenceEquals(Choice, pending))
             return;
         if (pick.HitChoiceListRow && pick.Hits.Length == 1)
         {
@@ -608,23 +641,22 @@ internal sealed class SpatialSelection
         return selected;
     }
 
-    internal void Cancel(bool windowClosed = false)
+    internal void Cancel()
     {
-        if (session.Pending != null)
-        {
-            withdrawn = true;
-            confirmedMark = null;
-        }
-        session.Cancel(windowClosed);
+        if (Pending == null)
+            return;
+        withdrawn = true;
+        confirmedMark = null;
+        session.Cancel();
         ClearMarks();
     }
 
     internal void Clear()
     {
-        session.Clear();
-        confirmedMark = null;
+        Cancel();
+        Selecting?.ClearOffers();
+        Consume();
         withdrawn = false;
-        ClearMarks();
     }
 
     internal void Consume()
@@ -666,6 +698,7 @@ internal sealed class SpatialSelection
     internal void Release()
     {
         Cancel();
+        StopSelecting();
         overlay.Release();
     }
 
@@ -676,6 +709,7 @@ internal sealed class SpatialSelection
         candidates = Array.Empty<SpatialCandidate>();
         excluded = null;
         limitedTo = null;
+        selectable = null;
     }
 
     internal Vector3? FrameMiddle(SceneObservation entry)
@@ -684,7 +718,7 @@ internal sealed class SpatialSelection
         return middle.HasValue ? SceneCoordinates.CheckedMap(middle.Value) : (Vector3?)null;
     }
 
-    internal Rect ChoiceListBounds => Pending?.ListOpen == true ? overlay.ChoiceBounds : default;
+    internal Rect ChoiceListBounds => Choice?.ListOpen == true ? overlay.ChoiceBounds : default;
 
     internal void ScrollChoiceList(float wheel) => overlay.ScrollChoiceList(wheel);
 
@@ -692,6 +726,17 @@ internal sealed class SpatialSelection
     {
         WorldSelectionOverlay.Hide(canvas);
         overlay.ClearInteraction();
+    }
+
+    void ReadSelectable()
+    {
+        if (Selecting is not { ListOpen: false })
+            return;
+        var current = entries?.Invoke();
+        if (ReferenceEquals(current, selectable))
+            return;
+        selectable = current;
+        candidates = Offered(SelectionKind.SceneObject, true, null, null);
     }
 
     internal void Draw(
@@ -706,11 +751,12 @@ internal sealed class SpatialSelection
         IReadOnlyList<(string Segment, bool Linked)>? links = null
     )
     {
-        if (Pending == null && inspected == null && node == null && links is not { Count: not 0 })
+        if (Choice == null && inspected == null && node == null && links is not { Count: not 0 })
             return;
         var camera = Camera.main;
         if (camera == null)
             return;
+        ReadSelectable();
         var original = source ?? (inspected == null ? node : SpatialSelectionScene.Observe(inspected));
         var confirmed = Confirmed;
         var relation =
@@ -740,7 +786,7 @@ internal sealed class SpatialSelection
                 : null;
         overlay.Draw(
             candidates,
-            Pending,
+            Choice,
             original,
             source != null,
             relation,

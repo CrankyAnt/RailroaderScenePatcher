@@ -55,8 +55,13 @@ internal static class HelpCatalog
                 },
                 new[]
                 {
+                    "Select in world",
+                    "Click Select in world, then click an object's marker, frame, or label to select it. If several objects overlap, select one from the choice list. Select in world stays on after each selection until you click the button again, press Escape, or start an edit.",
+                },
+                new[]
+                {
                     "Clear & Escape",
-                    "Click Clear to end the selection. Press Escape to cancel the current tool. If a choice list is open, the first press closes the list and the second cancels the tool.",
+                    "Click Clear to end the selection without turning off Select in world. Press Escape to turn off Select in world or cancel the current tool. If a choice list is open, Escape closes the list first.",
                 },
                 new[]
                 {
