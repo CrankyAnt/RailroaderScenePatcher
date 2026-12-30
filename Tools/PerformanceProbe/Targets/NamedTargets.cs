@@ -781,8 +781,7 @@ internal static class NamedTargets
                 "System.Void",
                 $"{ModType}UI.Window.ScenePatcherUi",
                 "[Railroader]UI.Builder.UIPanelBuilder",
-                $"{ModType}UI.Window.TabSpec",
-                "System.String"
+                $"{ModType}UI.Window.TabSpec"
             )
         ),
         NamedTarget.Mod(

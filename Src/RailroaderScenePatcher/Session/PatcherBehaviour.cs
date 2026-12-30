@@ -1322,6 +1322,7 @@ internal sealed class PatcherBehaviour : MonoBehaviour, IDisposable
             );
             presentation.ValueFields = EnteredFields;
             presentation.PartialRefresh = Inspector.TryPartialRefresh;
+            presentation.RefreshAroundField = Inspector.RefreshAroundField;
             presentation.ResetRequested = ResetLayout;
             presentation.FieldEntered = Interaction.StopSelecting;
             presentation.CancelEdit = () => CancelRequest("you canceled before the edit ran");
@@ -1974,7 +1975,7 @@ internal sealed class PatcherBehaviour : MonoBehaviour, IDisposable
                     || PadBinding.Dragging
                     || Interaction.GizmoJustEnded
                     || EscapeGizmo()
-                    || Duplicate.Placing
+                    || Duplicate.Open
                 );
         if (escapable != escapeHeld)
             try
@@ -2633,6 +2634,11 @@ internal sealed class PatcherBehaviour : MonoBehaviour, IDisposable
                 CancelGizmo();
                 presentation?.RequestRefresh();
                 return true;
+        }
+        if (Duplicate.Open)
+        {
+            Duplicate.Cancel();
+            return true;
         }
         return Interaction.GizmoJustEnded;
     }

@@ -129,6 +129,7 @@ internal sealed class NativePresentation : IDisposable
         hadSavedBounds,
         openOnTick,
         dirty = true,
+        dirtyAroundField,
         disposed,
         panelPlaced,
         detailsPlaced,
@@ -184,6 +185,7 @@ internal sealed class NativePresentation : IDisposable
     TMP_InputField? enteredField;
     internal EnteredFields? ValueFields;
     internal Func<bool>? PartialRefresh;
+    internal Action? RefreshAroundField;
     internal Action<UIPanelBuilder, HelpRegion>? Help;
     internal Action<UIPanelBuilder>? Details;
     internal Func<bool>? AutoOpenReady;
@@ -281,7 +283,7 @@ internal sealed class NativePresentation : IDisposable
             if (!disposed)
             {
                 click?.Invoke();
-                dirty = true;
+                RequestRefresh();
             }
         });
         var rect = created.Item1;
@@ -628,7 +630,7 @@ internal sealed class NativePresentation : IDisposable
             {
                 help.NativeWindow.CloseWindow();
                 HelpRegion = null;
-                dirty = true;
+                RequestRefresh();
                 return;
             }
             if (help == null)
@@ -648,7 +650,7 @@ internal sealed class NativePresentation : IDisposable
                 help.Show();
             helpSizing = 2;
             boundsFrame = -1;
-            dirty = true;
+            RequestRefresh();
         }
         catch
         {
@@ -662,7 +664,7 @@ internal sealed class NativePresentation : IDisposable
         if (shown || disposed)
             return;
         HelpRegion = null;
-        dirty = true;
+        RequestRefresh();
         helpClosed = true;
     }
 
@@ -700,7 +702,7 @@ internal sealed class NativePresentation : IDisposable
         }
         catch { }
         HelpRegion = null;
-        dirty = true;
+        RequestRefresh();
     }
 
     void SizeHelp()
@@ -799,7 +801,7 @@ internal sealed class NativePresentation : IDisposable
                 }
             }
             boundsFrame = -1;
-            dirty = true;
+            RequestRefresh();
         }
         catch { }
     }
@@ -1372,12 +1374,12 @@ internal sealed class NativePresentation : IDisposable
             if (disposed || !IsOpen || editBusy)
                 return;
             action();
-            dirty = true;
+            RequestRefresh();
         };
 
     internal void RequestRefresh()
     {
-        dirty = true;
+        dirty = dirtyAroundField = true;
     }
 
     internal void PauseTooltip()
@@ -1608,23 +1610,8 @@ internal sealed class NativePresentation : IDisposable
             && (!editBusy || keepsFields)
             && !Input.GetMouseButton(0)
             && Time.frameCount > pointerFrame + 1
-            && !window.GetComponentsInChildren<TMP_InputField>().Any(f => f.isFocused)
         )
-        {
-            restoreScroll = scroll == null ? (float?)null : scroll.content.anchoredPosition.y;
-            dirty = false;
-            if (PartialRefresh == null || !PartialRefresh())
-                window.Refresh();
-            ApplyScrollStep();
-            scrollStepFrame = Time.frameCount + 3;
-            if (ShownDetails is { } shown)
-            {
-                var detailsScroll = shown.GetComponentInChildren<ScrollRect>();
-                restoreDetailsScroll = detailsScroll == null ? (float?)null : detailsScroll.content.anchoredPosition.y;
-                restoreDetailsFrame = Time.frameCount;
-                shown.Refresh();
-            }
-        }
+            Redraw(window.GetComponentsInChildren<TMP_InputField>().Any(f => f.isFocused));
         if (restoreDetailsScroll.HasValue && ShownDetails is { } restored && Time.frameCount > restoreDetailsFrame)
         {
             WindowGeometry.RestoreScrollOffset(
@@ -1633,6 +1620,32 @@ internal sealed class NativePresentation : IDisposable
             );
             restoreDetailsScroll = null;
         }
+    }
+
+    void Redraw(bool aroundField)
+    {
+        if (aroundField)
+        {
+            if (!dirtyAroundField)
+                return;
+            RefreshAroundField?.Invoke();
+        }
+        else
+        {
+            restoreScroll = scroll == null ? (float?)null : scroll.content.anchoredPosition.y;
+            dirty = false;
+            if (PartialRefresh == null || !PartialRefresh())
+                window.Refresh();
+        }
+        dirtyAroundField = false;
+        ApplyScrollStep();
+        scrollStepFrame = Time.frameCount + 3;
+        if (ShownDetails is not { } shown)
+            return;
+        var detailsScroll = shown.GetComponentInChildren<ScrollRect>();
+        restoreDetailsScroll = detailsScroll == null ? (float?)null : detailsScroll.content.anchoredPosition.y;
+        restoreDetailsFrame = Time.frameCount;
+        shown.Refresh();
     }
 
     internal void ClearFocus()

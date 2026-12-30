@@ -15,7 +15,7 @@ internal sealed class TabSpec(
     InspectorTab tab,
     string title,
     Action<UIPanelBuilder>? drawBody,
-    IReadOnlyList<UiAct> actions,
+    Func<IReadOnlyList<UiAct>> actions,
     string? unavailable = null,
     bool fitFullLabels = false,
     bool blockBackground = false
@@ -24,7 +24,7 @@ internal sealed class TabSpec(
     internal InspectorTab Tab => tab;
     internal string Title => title;
     internal Action<UIPanelBuilder>? DrawBody => drawBody;
-    internal IReadOnlyList<UiAct> Actions => actions;
+    internal IReadOnlyList<UiAct> Actions => actions();
     internal string? Unavailable => unavailable;
     internal bool FitFullLabels => fitFullLabels;
     internal bool BlockBackground => blockBackground;
@@ -33,9 +33,12 @@ internal sealed class TabSpec(
 internal static class InspectorTabs
 {
     const float HelpTopInset = 1f,
-        HelpBottomClearance = 7f;
+        HelpBottomClearance = 7f,
+        HelpGap = 4f,
+        TabTitleMargin = 2f,
+        LeastTitleScale = 0.75f;
 
-    internal static void DrawTab(ScenePatcherUi ui, UIPanelBuilder builder, TabSpec spec, string? actionBlock)
+    internal static void DrawTab(ScenePatcherUi ui, UIPanelBuilder builder, TabSpec spec)
     {
         var view = ui.ScrollBody(builder, ScenePatcherUi.TabBodyMinimumHeight, content =>
         {
@@ -44,21 +47,24 @@ internal static class InspectorTabs
             else
                 spec.DrawBody(content);
         });
-        var shown = spec.Actions.Where(act => act.Label != null).ToArray();
-        RectTransform? actions =
-            shown.Length == 0 ? null : ui.ActionRow(builder, shown, actionBlock, fitFullLabels: spec.FitFullLabels);
         if (spec.BlockBackground)
-        {
             NativePresentation.BlockBackground(view.GetComponent<ScrollRect>().viewport);
-            if (actions != null)
-                NativePresentation.BlockBackground(actions);
-        }
+    }
+
+    internal static void DrawActions(ScenePatcherUi ui, UIPanelBuilder builder, TabSpec spec, string? actionBlock)
+    {
+        var shown = spec.Actions.Where(act => act.Label != null).ToArray();
+        if (shown.Length == 0)
+            return;
+        var actions = ui.ActionRow(builder, shown, actionBlock, fitFullLabels: spec.FitFullLabels);
+        if (spec.BlockBackground)
+            NativePresentation.BlockBackground(actions);
     }
 
     internal static void ConfigureTabStrip(
         global::UI.TabView.TabView tabView,
         IReadOnlyList<TabSpec> tabs,
-        RectTransform? helpButton
+        RectTransform helpButton
     )
     {
         var tabsLayout = tabView.Ensure<LayoutElement>();
@@ -74,14 +80,8 @@ internal static class InspectorTabs
                 continue;
             strip = parent;
             toggles.Add(toggle);
-            parent.Height(ScenePatcherUi.TabStripHeight);
-            var title = toggle.GetComponentInChildren<TMP_Text>(true);
-            if (title == null)
-                continue;
-            title.overflowMode = TextOverflowModes.Ellipsis;
-            title.textWrappingMode = TextWrappingModes.NoWrap;
-            title.margin = new Vector4(8, title.margin.y, 8, title.margin.w);
         }
+        toggles = toggles.OrderBy(toggle => ((RectTransform)toggle.transform).anchorMin.x).ToList();
         for (var i = 0; i < toggles.Count && i < tabs.Count; i++)
         {
             if (tabs[i].Unavailable is not { } reason)
@@ -92,52 +92,48 @@ internal static class InspectorTabs
                 text.alpha = InactiveStyle.Alpha;
             toggle.Ensure<global::UI.Tooltips.UITooltipProvider>().TooltipInfo = new TooltipInfo(tabs[i].Title, reason);
         }
-        if (strip == null || helpButton == null)
+        if (strip == null)
             return;
-        var expands = false;
-        var horizontal = strip.GetComponent<HorizontalLayoutGroup>();
-        if (horizontal != null && horizontal.childForceExpandWidth)
-            expands = true;
-        else
-            foreach (var toggle in toggles)
-            {
-                var element = toggle.GetComponent<LayoutElement>();
-                if (element != null && element.flexibleWidth > 0)
-                {
-                    expands = true;
-                    break;
-                }
-            }
-        if (!expands)
+        strip.Height(ScenePatcherUi.TabStripHeight);
+        PlaceTabs(toggles, PlaceHelp(strip, helpButton) + HelpGap);
+    }
+
+    static float PlaceHelp(RectTransform strip, RectTransform button)
+    {
+        var layout = button.Ensure<LayoutElement>();
+        var width = layout.preferredWidth;
+        layout.ignoreLayout = true;
+        button.SetParent(strip, false);
+        button.anchorMin = button.anchorMax = button.pivot = Vector2.one;
+        button.sizeDelta = new Vector2(width, ScenePatcherUi.TabStripHeight - HelpTopInset - HelpBottomClearance);
+        button.anchoredPosition = new Vector2(0f, -HelpTopInset);
+        return width;
+    }
+
+    static void PlaceTabs(List<Toggle> toggles, float reserved)
+    {
+        var titles = toggles.Select(toggle => toggle.GetComponentInChildren<TMP_Text>(true)).ToArray();
+        foreach (var title in titles)
         {
-            var spacer = new GameObject("Tab help spacer", typeof(RectTransform), typeof(LayoutElement))
-            {
-                layer = strip.gameObject.layer,
-            };
-            spacer.transform.SetParent(strip, false);
-            var spacerLayout = spacer.GetComponent<LayoutElement>();
-            spacerLayout.minWidth = 4f;
-            spacerLayout.flexibleWidth = 10000f;
-            spacerLayout.flexibleHeight = 0f;
+            title.overflowMode = TextOverflowModes.Ellipsis;
+            title.textWrappingMode = TextWrappingModes.NoWrap;
+            title.margin = new Vector4(TabTitleMargin, title.margin.y, TabTitleMargin, title.margin.w);
         }
-        var buttonLayout = helpButton.GetComponent<LayoutElement>();
-        var buttonWidth = buttonLayout != null && buttonLayout.preferredWidth > 0 ? buttonLayout.preferredWidth : 28f;
-        var slot = new GameObject("Tab help slot", typeof(RectTransform), typeof(LayoutElement))
+        var widths = titles.Select(title => title.GetPreferredValues(title.text).x).ToArray();
+        var share = (widths.Sum() + reserved) / toggles.Count;
+        var left = 0f;
+        for (var i = 0; i < toggles.Count; i++)
         {
-            layer = strip.gameObject.layer,
-        };
-        slot.transform.SetParent(strip, false);
-        slot.transform.SetAsLastSibling();
-        var slotLayout = slot.GetComponent<LayoutElement>();
-        slotLayout.minWidth = slotLayout.preferredWidth = buttonWidth;
-        slotLayout.flexibleWidth = 0f;
-        slotLayout.minHeight = slotLayout.preferredHeight = ScenePatcherUi.TabStripHeight;
-        slotLayout.flexibleHeight = 0f;
-        helpButton.SetParent(slot.transform, false);
-        helpButton.anchorMin = new Vector2(0f, 1f);
-        helpButton.anchorMax = new Vector2(1f, 1f);
-        helpButton.pivot = new Vector2(0.5f, 1f);
-        helpButton.sizeDelta = new Vector2(0f, ScenePatcherUi.TabStripHeight - HelpTopInset - HelpBottomClearance);
-        helpButton.anchoredPosition = new Vector2(0f, -HelpTopInset);
+            var right = left + widths[i] - share;
+            var tab = (RectTransform)toggles[i].transform;
+            tab.anchorMin = new Vector2((float)i / toggles.Count, 0f);
+            tab.anchorMax = new Vector2((i + 1f) / toggles.Count, 1f);
+            tab.offsetMin = new Vector2(left, 0f);
+            tab.offsetMax = new Vector2(right, 0f);
+            left = right;
+            titles[i].fontSizeMax = titles[i].fontSize;
+            titles[i].fontSizeMin = titles[i].fontSize * LeastTitleScale;
+            titles[i].enableAutoSizing = true;
+        }
     }
 }

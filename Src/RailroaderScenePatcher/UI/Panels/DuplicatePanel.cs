@@ -288,7 +288,7 @@ internal sealed class DuplicatePanel(
         ui.Presentation?.RequestRefresh();
     }
 
-    void Cancel()
+    internal void Cancel()
     {
         duplicate.Cancel();
         feedback.ClearPlace(DuplicatePlace);

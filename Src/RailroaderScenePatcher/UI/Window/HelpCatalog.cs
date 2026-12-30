@@ -71,7 +71,7 @@ internal static class HelpCatalog
                 new[]
                 {
                     "Escape",
-                    "If a choice list is open, Escape closes the list first. Otherwise it cancels an active drag, pick, or Duplicate placement, or turns off Select in world.",
+                    "If a choice list is open, Escape closes the list first. Otherwise it cancels an active drag or pick, or turns off Select in world. In Duplicate, Escape hides the preview at the pointer so Place is available again, or ends Duplicate if you aren't placing.",
                 },
                 new[]
                 {
@@ -166,7 +166,7 @@ internal static class HelpCatalog
                 new[]
                 {
                     "Typing values",
-                    "A typed value applies as one Undo step when you press Enter or leave the field. Press Escape or enter invalid text to restore the previous value. If Scene Patcher refuses a value, it changes nothing, leaves your text in the field, and gives the reason in the message area.",
+                    "A typed value applies as one Undo step when you press Enter or leave the field. Invalid text restores the previous value. If Scene Patcher refuses a value, it changes nothing, leaves your text in the field, and gives the reason in the message area. To reverse an applied value, use Undo in the Map Editor.",
                 },
                 new[]
                 {

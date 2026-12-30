@@ -26,7 +26,7 @@ internal sealed class CompactWindowView(
         ui.ClearTyped();
         inspector.ResetLiveDragVisuals();
         builder.ConfigureLayout(4f);
-        inspector.DrawLeftBand(builder, CompactWindowLayout.Width);
+        inspector.DrawLeftBandSection(builder, () => CompactWindowLayout.Width);
         inspector.DrawInspector(builder);
         DrawOutlinerSection(builder);
         builder.Spacer(CompactWindowLayout.GripClearance);

@@ -443,7 +443,6 @@ internal sealed class OutlinerPanel(
         results = DrawRows(builder, measure, summary =>
             "<style=Footnote>" + ScenePatcherUi.Literal(summary) + "</style>"
         );
-        rows = results;
         milestones.DrawSwitch(builder);
         builder.AddHRule();
         builder.Spacer(4f);
@@ -485,7 +484,7 @@ internal sealed class OutlinerPanel(
 
     internal UIPanel DrawRows(UIPanelBuilder builder, TMP_Text? countLine, Func<string, string> countMarkup)
     {
-        return builder.AddRebuildableSection(items =>
+        return rows = builder.AddRebuildableSection(items =>
         {
             var list = Shown;
             list.DrawnSearch = list.Search;

@@ -76,6 +76,20 @@ internal sealed class InspectorLayout(
         builtByPlace,
         builtMilestones,
         builtNoEditableObjects;
+    readonly List<UIPanel> liveSections = new();
+    (
+        object? Selected,
+        string? CrossingNode,
+        bool Compact,
+        bool Locked,
+        bool Duplicate,
+        bool Milestones,
+        bool Managed,
+        bool MarkerIdRepair
+    ) builtShape;
+    (string Stamp, int Modifications) rowsChange;
+    string? rowsProblems;
+    (InspectorSnapshot View, IReadOnlyList<SupportedEdits.Edit> Edits)? readEdits;
     IReadOnlyList<SceneObservation>? builtEntries;
     int builtCount;
     (string Stamp, int Modifications) builtChange;
@@ -148,6 +162,58 @@ internal sealed class InspectorLayout(
         return true;
     }
 
+    (
+        object? Selected,
+        string? CrossingNode,
+        bool Compact,
+        bool Locked,
+        bool Duplicate,
+        bool Milestones,
+        bool Managed,
+        bool MarkerIdRepair
+    ) Shape() =>
+        (
+            Inspected.Selected?.Handle,
+            outlinerPanel.CrossingNodeKey,
+            ui.LivePresentation.Compact,
+            filePanel.Locked,
+            duplicatePanel.Open,
+            milestonesPanel.Open,
+            Managed != null,
+            markerIdPanel.RepairOpen
+        );
+
+    void LiveSection(UIPanelBuilder builder, float spacing, Action<UIPanelBuilder> draw) =>
+        liveSections.Add(
+            builder.AddRebuildableSection(section =>
+            {
+                section.ConfigureLayout(spacing);
+                draw(section);
+            })
+        );
+
+    internal void RefreshAroundField()
+    {
+        act.RefreshSeveralModifications();
+        Fresh();
+        if (filePanel.Locked || builtShape != Shape())
+            return;
+        leftBandSection?.SetNeedsRebuild();
+        foreach (var section in liveSections)
+            section.SetNeedsRebuild();
+        messageArea.Refresh();
+        if (rowsChange == Save.Change && rowsProblems == Inspected.ProblemStamp())
+            return;
+        KeepRowStamps();
+        outlinerPanel.RebuildRows();
+    }
+
+    void KeepRowStamps()
+    {
+        rowsChange = Save.Change;
+        rowsProblems = Inspected.ProblemStamp();
+    }
+
     internal void BuildDeferredRows()
     {
         if (rowsDueFrame < 0 || Time.frameCount < rowsDueFrame || Input.GetMouseButton(0))
@@ -156,13 +222,18 @@ internal sealed class InspectorLayout(
         outlinerPanel.RebuildRows();
     }
 
-    internal void DrawLeftBandSection(UIPanelBuilder builder)
+    internal void DrawLeftBandSection(UIPanelBuilder builder) =>
+        DrawLeftBandSection(builder, () =>
+            Mathf.Clamp(outlinerPanel.Width, OutlinerPanel.MinimumWidth, OutlinerMaximum())
+        );
+
+    internal void DrawLeftBandSection(UIPanelBuilder builder, Func<float> width)
     {
         leftBandSection = builder.AddRebuildableSection(section =>
         {
             section.ConfigureLayout(0f);
             Fresh();
-            DrawLeftBand(section, Mathf.Clamp(outlinerPanel.Width, OutlinerPanel.MinimumWidth, OutlinerMaximum()));
+            DrawLeftBand(section, width());
         });
     }
 
@@ -223,6 +294,7 @@ internal sealed class InspectorLayout(
         inspectorSection = null;
         rowsDueFrame = -1;
         Fresh();
+        KeepRowStamps();
         if (ui.LivePresentation.Compact && !filePanel.Locked)
         {
             builtCompact = true;
@@ -255,7 +327,6 @@ internal sealed class InspectorLayout(
                 var width = Mathf.Clamp(outlinerPanel.Width, OutlinerPanel.MinimumWidth, OutlinerMaximum());
                 var outlinerRect = row.VStack(col =>
                 {
-                    currentBandWidth = width;
                     outlinerPanel.Draw(col);
                 });
                 FilePanel.LockControls(Save.WindowLock, outlinerRect, filePanel.Locked ? refreshButton : null);
@@ -292,8 +363,6 @@ internal sealed class InspectorLayout(
         columns.flexibleHeight = 10000;
     }
 
-    float currentBandWidth = OutlinerPanel.DefaultWidth;
-
     float OutlinerMaximum() =>
         Mathf.Max(
             OutlinerPanel.MinimumWidth,
@@ -305,9 +374,9 @@ internal sealed class InspectorLayout(
 
     bool Stale => Inspected.Inventory == null || Inspected.Inventory.IsStale || Inspected.ScenePatchFilesStale;
 
-    internal void DrawLeftBand(UIPanelBuilder builder, float? overrideWidth = null)
+    void DrawLeftBand(UIPanelBuilder builder, float width)
     {
-        var fit = LeftBandWidth <= (overrideWidth ?? currentBandWidth) + 0.5f;
+        var fit = LeftBandWidth <= width + 0.5f;
         var stale = Stale;
         var (unsaved, saveText) = Save.Unsaved;
         var saveAvailable = Save.SaveAvailable;
@@ -532,7 +601,11 @@ internal sealed class InspectorLayout(
         builder.ConfigureLayout(4f);
         act.RefreshSeveralModifications();
         Fresh();
-        FilePanel.LockControls(Save.WindowLock, DrawRightBand(builder), windowHelpButton);
+        builtShape = Shape();
+        liveSections.Clear();
+        LiveSection(builder, 0f, section =>
+            FilePanel.LockControls(Save.WindowLock, DrawRightBand(section), windowHelpButton)
+        );
         if (duplicatePanel.Open && !filePanel.Locked)
         {
             duplicatePanel.Draw(builder);
@@ -551,6 +624,26 @@ internal sealed class InspectorLayout(
             DrawFooter(builder);
             return;
         }
+        LiveSection(builder, 4f, DrawHeading);
+        if (Managed is { } managed && !filePanel.Locked)
+        {
+            DrawManaged(builder, managed, MessageHeight);
+            return;
+        }
+        if (markerIdPanel.RepairOpen && Inspected.Selected is { } repairing && !filePanel.Locked)
+        {
+            DrawDuplicateIdRepairView(builder, repairing, MessageHeight);
+            return;
+        }
+        if (filePanel.Locked)
+            filePanel.Draw(builder);
+        else
+            DrawTabs(builder);
+        DrawFooter(builder);
+    }
+
+    void DrawHeading(UIPanelBuilder builder)
+    {
         var headingRow = ScenePatcherUi.HRow(
             builder,
             row =>
@@ -562,63 +655,44 @@ internal sealed class InspectorLayout(
             ScenePatcherUi.RowHeight
         );
         FilePanel.LockControls(Save.WindowLock, headingRow);
-        if (Managed is { } managed && !filePanel.Locked)
+        if (StateOf() is { } state)
         {
-            if (StateOf() is { } managedState)
-                StateRow(builder, managedState, ScenePatcherUi.RowHeight);
-            DrawManaged(builder, managed, MessageHeight);
-            return;
-        }
-        if (markerIdPanel.RepairOpen && Inspected.Selected is { } repairing && !filePanel.Locked)
-        {
-            if (StateOf() is { } repairState)
-                StateRow(builder, repairState, ScenePatcherUi.RowHeight);
-            DrawDuplicateIdRepairView(builder, repairing, MessageHeight);
-            return;
-        }
-        if (Inspected.Selected == null)
-        {
-            var crossingLabel = duplicatePanel.CrossingNodeLabel();
-            var subtitle = DuplicateState.EmptyInstruction(crossingLabel) ?? DuplicateState.CrossingField;
-            ScenePatcherUi.Line(
-                builder,
-                $"<style=Footnote>{ScenePatcherUi.Literal(subtitle)}</style>",
-                DuplicateState.EmptyHeading(crossingLabel),
-                subtitle
-            );
-            if (outlinerPanel.CrossingNode?.Identity != null && !filePanel.Locked)
-                duplicatePanel.DrawCrossingNode(builder);
-        }
-        else if (StateOf() is { } state)
             StateRow(builder, state, ScenePatcherUi.RowHeight);
-
-        if (filePanel.Locked)
-            filePanel.Draw(builder);
-        else
-        {
-            var edits = InspectedEdits();
-            EnsureAvailableTab(edits);
-            var specs = BuildTabs(edits);
-            builder.AddTabbedPanels(inspectorTab, tabs =>
-            {
-                foreach (var spec in specs)
-                {
-                    var currentSpec = spec;
-                    tabs.AddTab(currentSpec.Title, ScenePatcherUi.TabId(currentSpec.Tab), body =>
-                        InspectorTabs.DrawTab(ui, body, currentSpec, ChoiceBlock)
-                    );
-                }
-            });
-            var section = headingRow.parent;
-            var tabView = section.GetChild(section.childCount - 1).GetComponent<global::UI.TabView.TabView>();
-            var tabHelp = ui.TabHelpButton(builder, () =>
-            {
-                var region = HelpRegionOf(ActiveTab);
-                return (region, HelpCatalog.Regions[region].Title);
-            });
-            InspectorTabs.ConfigureTabStrip(tabView, specs, tabHelp);
+            return;
         }
-        DrawFooter(builder);
+        var crossingLabel = duplicatePanel.CrossingNodeLabel();
+        var subtitle = DuplicateState.EmptyInstruction(crossingLabel) ?? DuplicateState.CrossingField;
+        ScenePatcherUi.Line(
+            builder,
+            $"<style=Footnote>{ScenePatcherUi.Literal(subtitle)}</style>",
+            DuplicateState.EmptyHeading(crossingLabel),
+            subtitle
+        );
+        if (outlinerPanel.CrossingNode?.Identity != null && !filePanel.Locked)
+            duplicatePanel.DrawCrossingNode(builder);
+    }
+
+    void DrawTabs(UIPanelBuilder builder)
+    {
+        var edits = InspectedEdits();
+        EnsureAvailableTab(edits);
+        var specs = BuildTabs(edits);
+        builder.AddTabbedPanels(inspectorTab, tabs =>
+        {
+            foreach (var spec in specs)
+                tabs.AddTab(spec.Title, ScenePatcherUi.TabId(spec.Tab), body =>
+                {
+                    InspectorTabs.DrawTab(ui, body, spec);
+                    LiveSection(body, 0f, section => InspectorTabs.DrawActions(ui, section, spec, ChoiceBlock));
+                });
+        });
+        var tabHelp = ui.TabHelpButton(builder, () =>
+        {
+            var region = HelpRegionOf(ActiveTab);
+            return (region, HelpCatalog.Regions[region].Title);
+        });
+        var tabView = tabHelp.parent.GetChild(tabHelp.GetSiblingIndex() - 1).GetComponent<global::UI.TabView.TabView>();
+        InspectorTabs.ConfigureTabStrip(tabView, specs, tabHelp);
     }
 
     ManagedObject? Managed => Inspected.Managed;
@@ -793,10 +867,12 @@ internal sealed class InspectorLayout(
     }
 
     TabSpec[] BuildTabs(IReadOnlyList<SupportedEdits.Edit> edits) =>
-        new[] { ObjectTab(edits), ConnectionsTab(edits), MilestoneTab(edits), DetailsTab() };
+        new[] { ObjectTab(), ConnectionsTab(edits), MilestoneTab(edits), DetailsTab() };
 
-    TabSpec ObjectTab(IReadOnlyList<SupportedEdits.Edit> edits) =>
-        new(InspectorTab.Object, "Object", Inspected.Selected == null ? null : DrawObject, ObjectActs(edits));
+    TabSpec ObjectTab() =>
+        new(InspectorTab.Object, "Object", Inspected.Selected == null ? null : DrawObject, () =>
+            ObjectActs(InspectedEdits())
+        );
 
     TabSpec ConnectionsTab(IReadOnlyList<SupportedEdits.Edit> edits)
     {
@@ -808,7 +884,10 @@ internal sealed class InspectorLayout(
             Inspected.Selected == null || unavailable != null
                 ? null
                 : builder => connectionsTab.Draw(builder, View, edits, ChoiceBlock),
-            unavailable != null ? Array.Empty<UiAct>() : connectionsTab.Actions(View, edits, ChoiceBlock),
+            () =>
+                unavailable != null
+                    ? Array.Empty<UiAct>()
+                    : connectionsTab.Actions(View, InspectedEdits(), ChoiceBlock),
             unavailable: unavailable,
             fitFullLabels: crossing && crossingPanel.EditorOpen,
             blockBackground: crossing
@@ -822,13 +901,13 @@ internal sealed class InspectorLayout(
             InspectorTab.Milestone,
             "Milestone",
             Inspected.Selected == null || unavailable != null ? null : builder => DrawMilestone(builder, edits),
-            unavailable != null ? Array.Empty<UiAct>() : MilestoneActs(edits),
+            () => unavailable != null ? Array.Empty<UiAct>() : MilestoneActs(InspectedEdits()),
             unavailable: unavailable
         );
     }
 
     TabSpec DetailsTab() =>
-        new(InspectorTab.Details, "Details", Inspected.Selected == null ? null : DrawDetails, Array.Empty<UiAct>());
+        new(InspectorTab.Details, "Details", Inspected.Selected == null ? null : DrawDetails, Array.Empty<UiAct>);
 
     string? HoldWarning => LiveSceneReads.HoldWarning(Inspected.Selected);
 
@@ -1524,6 +1603,14 @@ internal sealed class InspectorLayout(
 
     internal IReadOnlyList<SupportedEdits.Edit> InspectedEdits()
     {
+        var shown = View;
+        if (readEdits is not { } read || !ReferenceEquals(read.View, shown))
+            readEdits = read = (shown, ReadEdits());
+        return read.Edits;
+    }
+
+    IReadOnlyList<SupportedEdits.Edit> ReadEdits()
+    {
         var selected = Inspected.Selected;
         if (selected == null)
             return Array.Empty<SupportedEdits.Edit>();
@@ -1670,6 +1757,11 @@ internal sealed class InspectorLayout(
     void DrawFooter(UIPanelBuilder builder)
     {
         DrawMessages(builder, MessageHeight);
+        LiveSection(builder, 0f, DrawFooterActions);
+    }
+
+    void DrawFooterActions(UIPanelBuilder builder)
+    {
         var choosing = filePanel.Locked || duplicatePanel.Open || World.Pending != null;
         if (!builtCompact && milestonesPanel.Open && !choosing)
         {
