@@ -640,7 +640,6 @@ public sealed class SceneObservation
                 new[]
                 {
                     DisplayName,
-                    Identity.Scene,
                     Identity.Path,
                     GroupPath == null ? null : SceneObjectRules.PartName(GroupPath, Identity.Path),
                     CategoryName,

@@ -365,7 +365,7 @@ internal sealed class OutlinerPanel(
                     )
                     : new TooltipInfo(
                         "Search objects",
-                        "Show only the objects whose name, number, category, kind, place, path, or marker ID contains the text you type."
+                        "Show only the objects whose name, number, category, kind, place, path, marker ID, or \"inspection only\" label contains the text you type."
                     );
                 var searchWidth = search.Ensure<LayoutElement>();
                 searchWidth.minWidth = 0;

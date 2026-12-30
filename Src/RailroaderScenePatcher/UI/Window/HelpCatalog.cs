@@ -76,7 +76,7 @@ internal static class HelpCatalog
                 new[]
                 {
                     "Search",
-                    "Type in the search field to list only the objects whose name, number, category, kind, place, path, or marker ID contains the text.",
+                    "Type in the search field to list only the objects whose name, number, category, kind, place, path, marker ID, or \"inspection only\" label contains the text.",
                 },
                 new[]
                 {
