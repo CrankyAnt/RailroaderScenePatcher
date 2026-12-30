@@ -211,6 +211,8 @@ internal sealed class GroupWorld : IGroupWorld, IConstructionSegmentWorld, IDisp
         }
     }
 
+    internal static void RefreshPartialDisables() => partialDisables.Refresh();
+
     static readonly LogOnce tickFailures = new();
 
     internal static void WorldLoaded() => host?.WorldLoaded();
