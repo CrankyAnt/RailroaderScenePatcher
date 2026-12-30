@@ -132,14 +132,6 @@ internal static class SupportedEdits
     internal static bool EditsBinding(string? structure) =>
         FamilyDescriptors.ByStructure(structure)?.HoldsBinding == true;
 
-    internal static bool OffersBindingRepair(IEnumerable<InspectionProblem> problems) =>
-        problems.Any(problem =>
-            problem.Kind
-                is InspectionProblemKind.MarkerBinding
-                    or InspectionProblemKind.MarkerDistance
-                    or InspectionProblemKind.SpanBinding
-        );
-
     internal static bool HoldsBinding(FamilyId family) => FamilyDescriptors.ById(family)?.HoldsBinding == true;
 
     internal static bool FollowsGroup(SceneObservation? entry) => entry?.FollowsTrackGroup == true;

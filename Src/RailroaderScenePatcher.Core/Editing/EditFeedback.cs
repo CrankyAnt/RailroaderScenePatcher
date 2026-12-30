@@ -24,6 +24,15 @@ internal enum FeedbackKind
     Gizmo,
 }
 
+[Flags]
+internal enum MessageAction
+{
+    None = 0,
+    Recheck = 1 << 0,
+    Guide = 1 << 1,
+    Retry = 1 << 2,
+}
+
 internal readonly struct FileVersionSnapshot(
     object? owner,
     FileVersionState state,
@@ -147,7 +156,8 @@ internal sealed class EditFeedback
         long order,
         bool followUp,
         FeedbackKind kind,
-        RefusalCode refusalCode
+        RefusalCode refusalCode,
+        MessageAction actions = MessageAction.None
     )
     {
         internal FeedbackPlace Source => source;
@@ -158,6 +168,7 @@ internal sealed class EditFeedback
         internal FeedbackKind Kind => kind;
         internal RefusalCode RefusalCode => refusalCode;
         internal Recovery? Recovery { get; set; }
+        internal MessageAction Actions { get; set; } = actions;
     }
 
     internal Recovery? Recovery => messages.Select(m => m.Recovery).FirstOrDefault(r => r != null);
@@ -168,8 +179,9 @@ internal sealed class EditFeedback
         StatusTone tone,
         bool followUp,
         FeedbackKind kind = FeedbackKind.Normal,
-        RefusalCode refusalCode = RefusalCode.None
-    ) => new Message(place, message ?? "", tone, ++messageOrder, followUp, kind, refusalCode);
+        RefusalCode refusalCode = RefusalCode.None,
+        MessageAction actions = MessageAction.None
+    ) => new Message(place, message ?? "", tone, ++messageOrder, followUp, kind, refusalCode, actions);
 
     readonly List<Message> messages = new List<Message>();
     Message? interrupted;
@@ -288,10 +300,15 @@ internal sealed class EditFeedback
         FeedbackKind kind = FeedbackKind.Normal
     ) => Report(place, message.Text, message.Tone, kind);
 
-    internal void Follow(FeedbackPlace place, string message, StatusTone tone)
+    internal void Follow(
+        FeedbackPlace place,
+        string message,
+        StatusTone tone,
+        MessageAction actions = MessageAction.None
+    )
     {
         messages.RemoveAll(m => m.FollowUp);
-        messages.Insert(0, New(place, message, tone, true));
+        messages.Insert(0, New(place, message, tone, true, actions: actions));
         Log();
     }
 
@@ -473,6 +490,12 @@ internal sealed class EditFeedback
             RecoveryWarning(recovery.Kind) ? StatusTone.Warning : StatusTone.Bad,
             refusalCode: isRefusal ? outcome.RefusalCode : RefusalCode.None
         );
+        var actions = MessageAction.Guide;
+        if (recovery.Kind is FailureKind.IncompleteCleanup or FailureKind.Blocked)
+            actions |= MessageAction.Recheck;
+        else if (recovery.Kind == FailureKind.AwaitingOutput)
+            actions |= MessageAction.Retry;
         messages[0].Recovery = recovery;
+        messages[0].Actions = actions;
     }
 }

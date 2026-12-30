@@ -92,6 +92,8 @@ internal sealed class CompactWindowView(
         inspector.DrawRightBand(builder);
         if (inspector.Managed is { } managed)
             DrawManaged(builder, managed);
+        else if (inspector.RepairingDuplicateMarkerId && selected() is { } repairing)
+            DrawDuplicateIdRepair(builder, repairing);
         else
             DrawInspector(builder);
         DrawOutlinerSection(builder);
@@ -104,6 +106,14 @@ internal sealed class CompactWindowView(
         if (inspector.StateOf() is { } state)
             InspectorLayout.StateRow(builder, state, ScenePatcherUi.RowHeight);
         inspector.DrawManaged(builder, managed, CompactWindowLayout.MessageHeight);
+    }
+
+    void DrawDuplicateIdRepair(UIPanelBuilder builder, SceneObservation repairing)
+    {
+        inspector.ObjectHeading(builder).Height(ScenePatcherUi.RowHeight);
+        if (inspector.StateOf() is { } state)
+            InspectorLayout.StateRow(builder, state, ScenePatcherUi.RowHeight);
+        inspector.DrawDuplicateIdRepairView(builder, repairing, CompactWindowLayout.MessageHeight);
     }
 
     void DrawInspector(UIPanelBuilder builder)
@@ -183,7 +193,10 @@ internal sealed class CompactWindowView(
         {
             if (text.overflowMode != TextOverflowModes.Ellipsis || text.textWrappingMode != TextWrappingModes.NoWrap)
                 continue;
-            if (text.GetComponentInParent<TMP_InputField>() != null)
+            if (
+                text.GetComponentInParent<TMP_InputField>() != null
+                || text.GetComponentInParent<HorizontalLayoutGroup>() != null
+            )
                 continue;
             text.overflowMode = TextOverflowModes.Overflow;
             text.textWrappingMode = TextWrappingModes.Normal;
@@ -461,11 +474,7 @@ internal sealed class CompactWindowView(
         return inspector.TrackPickActs().Append(inspector.TrackLocationActs(reads.EditBlock()).Set).ToArray();
     }
 
-    UiAct[] DetailsActs() =>
-        inspector
-            .TabActs(InspectorTab.Details)
-            .Concat(new[] { inspector.CopyIdAct(), inspector.RecheckAct(), inspector.GuideAct() })
-            .ToArray();
+    UiAct[] DetailsActs() => new[] { inspector.CopyIdAct() };
 
     void DrawOutlinerSection(UIPanelBuilder builder)
     {

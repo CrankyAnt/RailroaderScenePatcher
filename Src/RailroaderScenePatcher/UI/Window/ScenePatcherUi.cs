@@ -2,7 +2,6 @@
 // SPDX-License-Identifier: MIT
 using System;
 using System.Collections.Generic;
-using System.Globalization;
 using System.Linq;
 using System.Text.RegularExpressions;
 using RailroaderScenePatcher.Core.Editing;
@@ -16,25 +15,6 @@ using UnityEngine;
 using UnityEngine.UI;
 
 namespace RailroaderScenePatcher.UI.Window;
-
-internal sealed class ProblemButtonText : MonoBehaviour
-{
-    internal (RectTransform Frame, TMP_Text Text, string Label)? shown;
-    float lastWidth;
-
-    void LateUpdate()
-    {
-        if (shown is not { } set)
-            return;
-        var width = set.Frame.rect.width;
-        if (width <= 0 || width == lastWidth)
-            return;
-        lastWidth = width;
-        set.Text.text = ScenePatcherUi.ProblemButtonLabel(set.Label, width, value =>
-            set.Text.GetPreferredValues(value).x
-        );
-    }
-}
 
 internal sealed class ListHeading(string text) : TMP_Dropdown.OptionData("— " + text + " —");
 
@@ -133,24 +113,6 @@ internal sealed class ScenePatcherUi
         ActionRowBudget = 340,
         ActionRowSpacing = 4;
 
-    internal static string ProblemButtonLabel(string label, float buttonWidth, Func<string, float> measure)
-    {
-        var width = buttonWidth - 2 * ButtonPadding;
-        if (measure(label) <= width)
-            return label;
-        label = ShortLabel(label);
-        if (measure(label) <= width)
-            return label;
-        var starts = StringInfo.ParseCombiningCharacters(label);
-        for (var i = starts.Length - 1; i >= 0; i--)
-        {
-            var candidate = label.Substring(0, starts[i]).TrimEnd() + "…";
-            if (measure(candidate) <= width)
-                return candidate;
-        }
-        return String.Empty;
-    }
-
     internal static float ButtonWidth(params float[]? labelWidths)
     {
         float widest = 0;
@@ -169,7 +131,6 @@ internal sealed class ScenePatcherUi
         {
             InspectorLayout.RemoveModification => "Remove",
             FilePanelState.Copy => "Copy",
-            ReplacementMarkerIdState.RepairDuplicateId => "Repair ID",
             _ => label,
         };
 
@@ -939,21 +900,6 @@ internal sealed class ScenePatcherUi
         return fit;
     }
 
-    internal IConfigurableElement ProblemButton(UIPanelBuilder builder, string label, Action action)
-    {
-        var button = Button(builder, label, action);
-        var frame = button.RectTransform;
-        var text = frame.GetComponentInChildren<TMP_Text>(true);
-        FitButton(button, label);
-        button.Height(RowHeight);
-        var shorter = ShortLabel(label);
-        frame.GetComponent<LayoutElement>().minWidth =
-            shorter == label ? 0 : ButtonWidth(text.GetPreferredValues(shorter).x);
-        text.textWrappingMode = TextWrappingModes.NoWrap;
-        frame.gameObject.AddComponent<ProblemButtonText>().shown = (frame, text, label);
-        return button;
-    }
-
     internal RectTransform HelpButton(UIPanelBuilder row, HelpRegion region, string scope)
     {
         var open = LivePresentation.HelpRegion == region;
@@ -1132,33 +1078,40 @@ internal sealed class ScenePatcherUi
         return (RectTransform)dot.transform;
     }
 
-    internal void DrawBindingProposal(UIPanelBuilder builder, string[] fields, string? block)
+    internal bool DrawBindingProposal(UIPanelBuilder builder, string[] fields, string? block, bool divider = true)
     {
         var selected = selectedRow();
-        if (
-            selected?.MarkerLocation is not { } marker
-            || String.IsNullOrWhiteSpace(marker.Segment)
-            || !(selected.Handle is GameObject source)
-            || source == null
-        )
-            return;
+        if (selected?.MarkerLocation is not { } marker || !(selected.Handle is GameObject source) || source == null)
+            return false;
+        var emptyRequired =
+            String.IsNullOrWhiteSpace(marker.Segment)
+            && selected.ProblemDetails.Any(problem => problem.Kind == InspectionProblemKind.MarkerBinding);
         var graphAvailable = trackBindings.GraphAvailable;
-        if (graphAvailable)
+        if (!emptyRequired)
         {
-            if (
-                !selected.MarkerOffTrack
-                && !new TrackReading(marker, trackBindings.SegmentLengths(marker.Segment), TrackMargin.File).OffTrack
-            )
-                return;
+            if (String.IsNullOrWhiteSpace(marker.Segment))
+                return false;
+            if (graphAvailable)
+            {
+                if (
+                    !selected.MarkerOffTrack
+                    && !new TrackReading(
+                        marker,
+                        trackBindings.SegmentLengths(marker.Segment),
+                        TrackMargin.File
+                    ).OffTrack
+                )
+                    return false;
+            }
+            else if (selected.MarkerLocationStatus != ReferenceStatus.Missing)
+                return false;
         }
-        else if (selected.MarkerLocationStatus != ReferenceStatus.Missing)
-            return;
 
-        Section(builder, "Track location proposal");
+        Section(builder, "Track location proposal", divider);
         if (!graphAvailable)
         {
             PlainLabel(builder, "The track graph is unavailable. You can enter the track location manually.");
-            return;
+            return true;
         }
         var point = NativeInventory.MapPosition(source.transform);
         BindingProposal proposal;
@@ -1175,7 +1128,7 @@ internal sealed class ScenePatcherUi
                 builder,
                 "The patcher couldn't check the track near this marker. You can enter the track location manually."
             );
-            return;
+            return true;
         }
         if (proposal.Candidates.Count == 0)
         {
@@ -1183,7 +1136,7 @@ internal sealed class ScenePatcherUi
                 builder,
                 "No enabled track is within 25 m of this marker. Enter the track location manually or select a segment in the world."
             );
-            return;
+            return true;
         }
         PlainLabel(
             builder,
@@ -1202,5 +1155,6 @@ internal sealed class ScenePatcherUi
                     Presentation?.RequestRefresh();
                 }));
         }
+        return true;
     }
 }

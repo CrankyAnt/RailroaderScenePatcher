@@ -1509,7 +1509,7 @@ internal sealed class NativeInventory : IInspectionScene
                 );
             }
             if (markerHolders.Problem(go, repairable, enabled: enabled && marker.enabled) is string shared)
-                problems.Add(new InspectionProblem(shared));
+                problems.Add(new InspectionProblem(shared, InspectionProblemKind.DuplicateMarkerId));
         }
 
         void CheckConstructionSegments(string? structure)

@@ -43,7 +43,6 @@ internal sealed class InspectorLayout(
 {
     internal const string ChangesStateTip = "Whether this mod added the object or changed an existing object.";
     internal const string RemoveModification = "Remove modification";
-    const string RepairBinding = "Repair track binding";
     const string ClearBinding = "Clear binding",
         ClearLocation = "Clear location";
     static readonly FeedbackPlace TeleportNamePlace = new("Teleport name");
@@ -63,6 +62,7 @@ internal sealed class InspectorLayout(
         IdsColumn = EnteredEditValues.Columns("IDs");
 
     readonly UIState<string> inspectorTab = new UIState<string>(ScenePatcherUi.TabId(InspectorTab.Object));
+    readonly MessageAreaView messageArea = new MessageAreaView(ui, act, feedback, crossingPanel, filePanel, padBinding);
     readonly TMP_InputField?[] placementInputs = new TMP_InputField?[6];
     readonly TMP_InputField?[] bindingInputs = new TMP_InputField?[3];
     TMP_Text? segmentLengthText;
@@ -77,8 +77,6 @@ internal sealed class InspectorLayout(
     string? teleportNameEntry;
     string teleportNameShown = "";
     TargetIdentity? teleportNameFor;
-    GameObject? gizmoDragMessage,
-        padDragMessage;
     UIPanel? leftBandSection,
         inspectorSection;
     bool builtCompact,
@@ -208,8 +206,7 @@ internal sealed class InspectorLayout(
     internal void ResetLiveDragVisuals()
     {
         Array.Clear(placementInputs, 0, placementInputs.Length);
-        gizmoDragMessage = null;
-        padDragMessage = null;
+        messageArea.ResetLiveDragVisuals();
     }
 
     MilestoneLinkPanel.ShownLink shownLink;
@@ -562,6 +559,13 @@ internal sealed class InspectorLayout(
             DrawManaged(builder, managed, ScenePatcherUi.InspectorMessageHeight);
             return;
         }
+        if (markerIdPanel.RepairOpen && Inspected.Selected is { } repairing && !filePanel.Locked)
+        {
+            if (StateOf() is { } repairState)
+                StateRow(builder, repairState, ScenePatcherUi.RowHeight);
+            DrawDuplicateIdRepairView(builder, repairing, ScenePatcherUi.InspectorMessageHeight);
+            return;
+        }
         if (Inspected.Selected == null)
         {
             var crossingLabel = duplicatePanel.CrossingNodeLabel();
@@ -606,6 +610,18 @@ internal sealed class InspectorLayout(
     }
 
     internal ManagedObject? Managed => Inspected.Managed;
+    internal bool RepairingDuplicateMarkerId => markerIdPanel.RepairOpen;
+
+    internal void DrawDuplicateIdRepairView(UIPanelBuilder builder, SceneObservation inspected, float messageHeight) =>
+        ObjectProblemsView.DrawDuplicateIdRepairView(
+            ui,
+            builder,
+            markerIdPanel,
+            inspected,
+            () => DrawMessages(builder, messageHeight),
+            World.Pending != null ? FooterActs() : null,
+            Save.WindowLock.Reason
+        );
 
     internal void DrawManaged(UIPanelBuilder builder, ManagedObject managed, float messageHeight)
     {
@@ -796,8 +812,6 @@ internal sealed class InspectorLayout(
             TabActs(InspectorTab.Details)
         );
 
-    string SelectionProblemMarkup =>
-        World.SelectionProblem is { } problem ? ScenePatcherUi.ToneMarkup(problem.Text, problem.Tone) : "";
     string? HoldWarning => LiveSceneReads.HoldWarning(Inspected.Selected);
 
     string? ListedCategory() => OutlinerGrouping.ListedLine(Inspected.Inventory?.Entries, Inspected.Selected);
@@ -965,7 +979,20 @@ internal sealed class InspectorLayout(
                 ScenePatcherUi.RowHeight
             );
         DrawTrackGroup(builder, selected);
-        DrawObjectProblems(builder, selected);
+        var problems = ProblemsOf(selected);
+        ObjectProblemsView.Draw(
+            ui,
+            builder,
+            ObjectProblems.List(
+                selected,
+                problems,
+                problems.Count != 0 ? markerIdPanel.RepairedMarkerId() : null,
+                Inspected.HoldsConstructionSegments
+            ),
+            Stale,
+            ProblemRepairBlock,
+            RunProblemRepair
+        );
     }
 
     void DrawEquipmentGuide(UIPanelBuilder builder, SceneObservation selected)
@@ -1235,32 +1262,34 @@ internal sealed class InspectorLayout(
         return following;
     }
 
-    void DrawObjectProblems(UIPanelBuilder builder, SceneObservation selected)
-    {
-        var problems = ProblemsOf(selected);
-        var duplicateRepair = ReplacementMarkerIdState.OffersDuplicateRepair(
-            selected.Identity.Structure,
-            selected.DuplicateMarkerId
+    string? ProblemRepairBlock(ProblemRepair repair) =>
+        ChoiceBlock
+        ?? (
+            repair == ProblemRepair.DuplicateMarkerId ? markerIdPanel.DuplicateRepairBlock
+            : repair == ProblemRepair.FollowAnchor ? Unavailable(EditKind.Follow) ?? Save.EditBlock
+            : Save.EditBlock
         );
-        if (problems.Count == 0 && !Stale && !duplicateRepair)
-            return;
-        ScenePatcherUi.Section(builder, "Detected problems");
-        if (Stale)
-            builder.AddLabel(ScenePatcherUi.Tint(ScenePatcherUi.Amber, InventoryPresentationState.StaleProblems));
-        if (problems.Count == 0 && duplicateRepair)
-            ScenePatcherUi.PlainLabel(builder, ReplacementMarkerIdState.NoDetectedProblems(true));
-        var repaired = problems.Count != 0 ? markerIdPanel.RepairedMarkerId() : null;
-        foreach (var problem in problems)
-            builder.AddLabel(
-                ScenePatcherUi.Tint(
-                    ScenePatcherUi.Red,
-                    ReplacementMarkerIdState.ProblemText(problem, repaired, selected.MarkerLocation?.Segment)
-                )
-            );
-        if (problems.Count != 0)
-            DrawProblemRepairs(builder, selected);
-        if (duplicateRepair)
-            markerIdPanel.DrawDuplicateIdRepair(builder);
+
+    void RunProblemRepair(ProblemRepair repair)
+    {
+        switch (repair)
+        {
+            case ProblemRepair.DuplicateMarkerId:
+                markerIdPanel.OpenRepair();
+                break;
+            case ProblemRepair.TrackBinding:
+            case ProblemRepair.StarterLocation:
+            case ProblemRepair.ConstructionSegments:
+            case ProblemRepair.CrossingCoverage:
+                ui.Presentation?.ResetTabScroll();
+                ShowTab(InspectorTab.Connections);
+                break;
+            case ProblemRepair.FollowAnchor:
+                ui.Presentation?.ResetTabScroll();
+                ShowTab(InspectorTab.Object);
+                act.ChangeObjectMode(ObjectMode.Follow);
+                break;
+        }
     }
 
     void DrawDetails(UIPanelBuilder builder)
@@ -1468,31 +1497,6 @@ internal sealed class InspectorLayout(
             ScenePatcherUi.PlainLabel(builder, ScenePatcherUi.Breakable(line));
     }
 
-    void DrawProblemRepairs(UIPanelBuilder builder, SceneObservation selected)
-    {
-        if (ConstructionSegmentEditing.OffersConstructionRepair(selected.ProblemDetails))
-            ui.ProblemButton(builder, ConstructionSegmentEditing.RepairConstructionSegments, () =>
-                    ShowTab(InspectorTab.Connections)
-                )
-                .Tooltip(
-                    ConstructionSegmentEditing.RepairConstructionSegments,
-                    ConstructionSegmentEditing.RepairConstructionSegmentsTip
-                );
-        if (!SupportedEdits.OffersBindingRepair(selected.ProblemDetails))
-            return;
-        var block = Save.EditBlock
-            ?? (IsStarter || SupportedEdits.EditsBinding(selected.Identity.Structure) ? null : NoBinding());
-        ui.ProblemButton(builder, RepairBinding, () => ShowTab(InspectorTab.Connections))
-            .Inactive(block != null)
-            .Tooltip(
-                RepairBinding,
-                EditReasons.Tooltip(
-                    "Open the Connections tab. Click Track to select a track in the world, or enter a track location and click Set.",
-                    block
-                )
-            );
-    }
-
     static OutlinerGrouping.CrossingHolder? CrossingOf(SceneInventory? inventory, SceneObservation? selected) =>
         OutlinerGrouping.GroupPathOf(inventory?.Entries, selected) != null || SeparateFromGroup(inventory, selected)
             ? null
@@ -1693,7 +1697,8 @@ internal sealed class InspectorLayout(
         var block = marker ? Save.EditBlock : NoBinding();
         if (HoldsBinding)
         {
-            ScenePatcherUi.Section(builder, "Pick a track");
+            var hasProposal = ui.DrawBindingProposal(builder, editFields.Binding, block, divider: false);
+            ScenePatcherUi.Section(builder, "Pick a track", divider: hasProposal);
             TrackPickRow(builder);
             ScenePatcherUi.Section(builder, pad ? "Crossing pad binding" : "Track binding");
             var locationTip = pad
@@ -1720,7 +1725,6 @@ internal sealed class InspectorLayout(
                     builder,
                     "<style=Footnote>" + ScenePatcherUi.Literal(PadBindingWindow.PadGizmoState(false)) + "</style>"
                 );
-            ui.DrawBindingProposal(builder, editFields.Binding, block);
             ui.CurrentMarkerBinding(builder, pad ? "Track binding" : null);
         }
         if (pad)
@@ -1942,7 +1946,8 @@ internal sealed class InspectorLayout(
     void DrawStarterLocation(UIPanelBuilder builder, SceneObservation selected)
     {
         var block = Save.EditBlock;
-        ScenePatcherUi.Section(builder, "Place on the track");
+        var hasProposal = ui.DrawBindingProposal(builder, editFields.Binding, block, divider: false);
+        ScenePatcherUi.Section(builder, "Place on the track", divider: hasProposal);
         TrackPickRow(builder);
         ScenePatcherUi.Section(builder, "Track location");
         ui.ValueRow(
@@ -1956,7 +1961,6 @@ internal sealed class InspectorLayout(
             "The front of the car cut starts at this track location. The cut extends toward the end you enter (a or b). When you click Set, the patcher uses the game's placement rule to check this cut with the setup's other cuts.",
             column => column == 2
         );
-        ui.DrawBindingProposal(builder, editFields.Binding, block);
         ui.CurrentMarkerBinding(builder, "Current track location");
         foreach (var reference in selected.ConnectionReferences)
             ui.ReferenceField(builder, reference);
@@ -2043,14 +2047,7 @@ internal sealed class InspectorLayout(
         Inspected.Selected != null
         && (Inspected.Selected.Identity.Structure == LocationSigns.Structure || Inspected.Selected.GroundMask != null);
 
-    internal void ShowLiveGizmoDrag(bool dragging)
-    {
-        if (gizmoDragMessage != null && gizmoDragMessage.activeSelf != dragging)
-            gizmoDragMessage.SetActive(dragging);
-        var padDragging = padBinding.Dragging;
-        if (padDragMessage != null && padDragMessage.activeSelf != padDragging)
-            padDragMessage.SetActive(padDragging);
-    }
+    internal void ShowLiveGizmoDrag(bool dragging) => messageArea.ShowLiveGizmoDrag(dragging);
 
     internal void ShowLivePlacement(bool dragging)
     {
@@ -2159,166 +2156,8 @@ internal sealed class InspectorLayout(
         ui.ActionRow(builder, FooterActs(), Save.WindowLock.Reason);
     }
 
-    static string PickPrompt(PendingSelection pending) =>
-        pending.Purpose switch
-        {
-            null => "Choose an object",
-            TrackPickPurpose.CircuitStart => "Select the track where the circuit route starts",
-            TrackPickPurpose.CircuitEnd => "Select the track where the circuit route ends",
-            TrackPickPurpose.CircuitIsland => "Select where the road crosses the circuit route",
-            TrackPickPurpose.Snap => "Choose the snap target",
-            _ => pending.Kind == SelectionKind.TrackSegment ? "Choose a track" : "Choose an endpoint",
-        };
-
-    internal LayoutElement DrawMessages(UIPanelBuilder builder, float messageHeight)
-    {
-        builder.AddHRule();
-        crossingPanel.WithdrawStalePreview();
-        var pending = World.ReportedChoice;
-        string? source = null,
-            state = "";
-        var version = Save.FileVersion;
-        var primary = EditFeedback.Primary(version, Save.WorkingPlace != null, pending != null);
-        if (primary == EditFeedback.PrimaryMessage.Working)
-        {
-            source = Save.WorkingPlace;
-            state = "In progress...";
-        }
-        else if (primary == EditFeedback.PrimaryMessage.WorldChoice && pending != null && World.SelectionAvailable)
-        {
-            source = "World choice";
-            var intro = pending.ListOpen
-                ? ScenePatcherUi.Tint(ScenePatcherUi.Blue, pending.OfferCountText + " ")
-                    + ScenePatcherUi.Literal(PendingSelection.SeveralOffers)
-                : ScenePatcherUi.Literal(PickPrompt(pending) + " in the world.");
-            var paused = pending.InspectOnly
-                ? ""
-                : ScenePatcherUi.Literal(" Map Editor selection is paused. Click Cancel to resume it.");
-            var problem =
-                pending.Problem == null || pending.ListOpen
-                    ? ""
-                    : " " + ScenePatcherUi.ToneMarkup(pending.Problem, pending.ProblemTone);
-            var blocker =
-                World.InputProblem == null ? "" : " " + ScenePatcherUi.Tint(ScenePatcherUi.Red, World.InputProblem);
-            var selectionError = World.SelectionProblem == null ? "" : " " + SelectionProblemMarkup;
-            state = intro + paused + problem + blocker + selectionError;
-        }
-        else if (primary == EditFeedback.PrimaryMessage.BackupDiagnosis)
-        {
-            source = ScenePatchFileRecoveryPanel.RecoveryPlace.Name;
-            state = ScenePatcherUi.Literal(EditFeedback.BackupNotice(version));
-        }
-        else if (World.SelectionProblem != null)
-        {
-            source = World.SelectionProblem?.FromMarkings == true ? null : "World choice";
-            state = SelectionProblemMarkup;
-        }
-        else if (Managed != null)
-        {
-            state = null;
-        }
-        else if (Inspected.Selected != null && Save.FooterEditBlock is string block)
-        {
-            source = "Editing";
-            state = ScenePatcherUi.Tint(ScenePatcherUi.Amber, EditReasons.EditingLine(block));
-        }
-        else if (
-            feedback.Recovery?.Kind != FailureKind.IncompleteCleanup
-            && feedback.Recovery?.Kind != FailureKind.Blocked
-            && Inspected.CleanupState is string cleanup
-        )
-        {
-            source = "Editing";
-            state = ScenePatcherUi.Tint(ScenePatcherUi.Amber, cleanup);
-        }
-        else if (HoldWarning is string warning)
-        {
-            source = PatcherBehaviour.ActivityPlace.Name;
-            state = ScenePatcherUi.Tint(ScenePatcherUi.Amber, warning);
-        }
-
-        var messages = feedback.Messages;
-        var messageArea = ui.LivePresentation.Scroll(
-            builder,
-            messageHeight,
-            lines =>
-            {
-                gizmoDragMessage = ScenePatcherUi
-                    .MessageSlot(
-                        lines,
-                        PatcherBehaviour.GizmoPlace.Name,
-                        ScenePatcherUi.Literal(WorldState.GizmoDragging),
-                        false
-                    )
-                    .gameObject;
-                padDragMessage = ScenePatcherUi
-                    .MessageSlot(
-                        lines,
-                        PatcherBehaviour.BindingPlace.Name,
-                        ScenePatcherUi.Literal(PadBindingWindow.PadGizmoDragging),
-                        false
-                    )
-                    .gameObject;
-                ShowLiveGizmoDrag(World.GizmoActive);
-                var firstReport = 0;
-                if (state is { Length: > 0 })
-                    ScenePatcherUi.MessageSlot(lines, source, state, false);
-                else if (messages.Count != 0)
-                {
-                    ReportSlot(0);
-                    firstReport = 1;
-                }
-                for (var i = firstReport; i < messages.Count; i++)
-                    ReportSlot(i);
-                if (
-                    Stale
-                    && !filePanel.Locked
-                    && messages.All(message => message.RefusalCode != RefusalCode.StaleInventory)
-                )
-                    ScenePatcherUi.MessageSlot(
-                        lines,
-                        InventoryPresentationState.StaleWord,
-                        ScenePatcherUi.Tint(ScenePatcherUi.Amber, InventoryPresentationState.StaleNotice),
-                        false
-                    );
-
-                void ReportSlot(int i)
-                {
-                    var message = messages[i];
-                    var older = i > 0;
-                    var tone = ScenePatcherUi.ToneColor(message.Tone);
-                    var text = EditFeedback.WithoutSource(message.Source.Name, message.Text);
-                    var slot = ScenePatcherUi
-                        .MessageSlot(
-                            lines,
-                            message.Source.Name,
-                            ScenePatcherUi.PathBreaks(
-                                tone == null
-                                    ? ScenePatcherUi.Literal(text)
-                                    : ScenePatcherUi.Tint(tone + (older ? "80" : ""), text)
-                            ),
-                            older
-                        )
-                        .GetComponentInChildren<TMP_Text>(true);
-                    ui.AddTyped(() =>
-                    {
-                        crossingPanel.WithdrawStalePreview();
-                        if (slot != null && !feedback.Messages.Contains(message))
-                            slot.text = "";
-                    });
-                }
-            },
-            false
-        );
-        var messageScroll = messageArea.GetComponent<ScrollRect>();
-        ScenePatcherUi.EnsureViewportMask(messageScroll.viewport);
-        var area = messageArea.GetComponent<LayoutElement>();
-        area.preferredHeight = messageHeight;
-        area.flexibleHeight = 0;
-        var fit = messageArea.gameObject.AddComponent<MessageAreaFit>();
-        fit.Set(messageScroll, area, messageHeight, messageHeight * ScenePatcherUi.MessageAreaMaximumScale);
-        return area;
-    }
+    internal LayoutElement DrawMessages(UIPanelBuilder builder, float messageHeight) =>
+        messageArea.Draw(builder, messageHeight, View, Stale, HasTerrain, ModificationBlock());
 
     internal UiAct[] FooterActs()
     {
@@ -2335,7 +2174,7 @@ internal sealed class InspectorLayout(
                     "Cancel gizmo drag"
                 ),
             };
-        return new[] { duplicatePanel.DuplicateAct(), RemoveModificationAct(), RecheckAct(), GuideAct() };
+        return new[] { duplicatePanel.DuplicateAct(), RemoveModificationAct() };
     }
 
     string? ModificationBlock() =>
@@ -2419,47 +2258,6 @@ internal sealed class InspectorLayout(
             )
         );
 
-    internal UiAct RecheckAct()
-    {
-        var identity = Inspected.Selected?.Identity;
-        var block = Inspected.CleanupNeedsReload
-            ? ModObjects.UnfinishedRemoval + " " + WindowGuidance.ReloadMapEditor
-            : ModificationBlock();
-        return ScenePatcherUi.Slot(
-            "Recheck",
-            "Compare the object with the scene patch file after a failed edit. Apply the file's settings wherever they differ.",
-            block,
-            () =>
-            {
-                if (identity == null)
-                    return;
-                act.Inspect();
-                EditTarget(
-                    identity,
-                    PatcherBehaviour.ModificationPlace,
-                    "Recheck",
-                    SessionEdits.Recheck,
-                    guarded: false
-                );
-            }
-        );
-    }
-
-    internal UiAct GuideAct()
-    {
-        return ScenePatcherUi.Slot(
-            "Guide",
-            "Open the guide for the failed action.",
-            feedback.Recovery == null ? "No failed action to show here." : null,
-            () =>
-            {
-                if (feedback.Recovery != null)
-                    GuideLinks.Open(GuideLinks.FailedAction);
-            },
-            "Guide for the failed action"
-        );
-    }
-
     internal UiAct[] TabActs(InspectorTab id)
     {
         var selected = Inspected.Selected;
@@ -2477,44 +2275,7 @@ internal sealed class InspectorLayout(
                 return new[] { row.Set, row.Detach, row.Clear };
             }
             case InspectorTab.Details:
-            {
-                if (!HasTerrain)
-                    return Array.Empty<UiAct>();
-                var idle = block;
-                var retried = identity;
-                if (idle == null && selected != null && Inspected.Output(selected, out _) is { } output)
-                {
-                    var dissolved =
-                        output.Outstanding.Count == 0
-                            ? OutlinerGrouping.DissolvedGroupOf(Inspected.Inventory?.Entries, selected)
-                            : null;
-                    if (dissolved != null && Inspected.Output(dissolved, out _, group: true)?.Outstanding.Count != 0)
-                        retried = dissolved.Identity;
-                    else if (output.Outstanding.Count == 0)
-                        idle = "No terrain output is pending.";
-                }
-                return new[]
-                {
-                    ScenePatcherUi.Slot(
-                        "Retry",
-                        "Ask the game to rebuild the pending terrain output.",
-                        idle,
-                        () =>
-                        {
-                            if (retried == null || act.RetryTerrain(retried) is not { } outcome)
-                                return;
-                            feedback.Report(
-                                PatcherBehaviour.TerrainPlace,
-                                outcome.Applied
-                                    ? "Terrain requested again."
-                                    : "Terrain retry refused: " + outcome.Error,
-                                outcome.Applied ? StatusTone.Good : StatusTone.Bad
-                            );
-                        },
-                        "Retry terrain output"
-                    ),
-                };
-            }
+                return Array.Empty<UiAct>();
             default:
             {
                 if (SupportedEdits.Find(InspectedEdits(), EditKind.Activity) is not { Never: false } activity)
@@ -2771,7 +2532,7 @@ internal sealed class InspectorLayout(
         if (World.ReportedChoice is not { } pending)
             return;
         ScenePatcherUi.Section(builder, "World choice", divider: false);
-        ScenePatcherUi.PlainLabel(builder, PickPrompt(pending) + ".");
+        ScenePatcherUi.PlainLabel(builder, MessageAreaView.PickPrompt(pending) + ".");
         if (pending.Source != null)
             ScenePatcherUi.PlainLabel(
                 builder,

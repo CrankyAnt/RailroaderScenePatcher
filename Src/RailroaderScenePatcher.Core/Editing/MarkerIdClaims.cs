@@ -102,11 +102,8 @@ internal static class MarkerIdClaims
 internal static class ReplacementMarkerIdState
 {
     internal const string SetMarkerId = "Set replacement ID",
-        ClearMarkerId = "Clear replacement ID",
-        RepairDuplicateId = "Repair duplicate marker ID";
+        ClearMarkerId = "Clear replacement ID";
     internal const string GenerateId = "Generate";
-    internal const string RepairDuplicateIdTip =
-        "Open the Connections tab. In its Replacement ID section, enter a replacement ID and click Set replacement ID.";
     internal const string ReplacementIdInstruction =
         "Click Generate or enter an unused ID. Enter at least one character, with no spaces at either end. "
         + "The prefixes passengerStop: and flare: are reserved.";
@@ -119,22 +116,9 @@ internal static class ReplacementMarkerIdState
         + ReplacementMarkerIds.GeneratedPrefix
         + ". You can edit the ID. To use a different prefix for future IDs, replace the text before the underscore with unaccented letters and digits.";
 
-    internal static bool ShowsDuplicateRepairs(string? structure, bool offersRepair, bool hasReplacementId) =>
-        ObjectOperations.SupportsMarkerId(structure) && (offersRepair || hasReplacementId);
-
-    internal static bool OffersDuplicateRepair(string? structure, bool duplicateMarkerId) =>
-        ObjectOperations.SupportsMarkerId(structure) && duplicateMarkerId;
-
-    internal static string? DuplicateRepairReason(bool offersRepair, string? replacementIdReason, string? currentId) =>
-        offersRepair ? replacementIdReason
-        : currentId == null || currentId.Trim().Length == 0 ? "This marker already has a replacement ID."
-        : "This marker already uses "
-            + ReferenceReadout.Id(ReferenceKind.Marker, currentId, ReferenceStatus.Observed)
-            + " as its replacement ID.";
-
     internal static string NoDetectedProblems(bool offersDuplicateRepair) =>
         offersDuplicateRepair
-            ? "None while the marker is inactive. Repair the duplicate marker ID before changing whether the marker is enabled, what it binds to, or what it follows."
+            ? "This marker is inactive, so it doesn't conflict while disabled. Repair the duplicate marker ID before changing whether the marker is enabled, what it binds to, or what it follows."
             : "None detected";
 
     internal static string ProblemText(InspectionProblem problem, string? repairedId, string? segment)
@@ -150,7 +134,7 @@ internal static class ReplacementMarkerIdState
                         + ReferenceReadout.Id(ReferenceKind.Segment, segment, ReferenceStatus.Missing)
                         + "."
             )
-            + " Click Repair track binding to open the Connections tab, and then set a track location.";
+            + " Click Repair on this line to open the Connections tab, and then set a track location.";
     }
 
     internal static Refusal? MarkerIdUnavailableRefusal(bool generic, string? underlying, int sharers, bool hasValue) =>

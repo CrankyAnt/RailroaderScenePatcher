@@ -505,6 +505,7 @@ internal sealed class PatcherBehaviour : MonoBehaviour, IDisposable
                     CancelGizmo();
                     ResetEditPreview();
                     CrossingConnections.CloseForm();
+                    MarkerIds.CloseRepair();
                 },
                 Edited: OwnChange,
                 TrackTerrain: TrackEditTerrain,
@@ -1698,6 +1699,7 @@ internal sealed class PatcherBehaviour : MonoBehaviour, IDisposable
         if (fileLock != FilePanelState.Kind.None)
         {
             Duplicate.End();
+            MarkerIds.CloseRepair();
             CancelGizmo();
             ResetEditPreview();
             Interaction.Selection?.Cancel();
@@ -2275,6 +2277,8 @@ internal sealed class PatcherBehaviour : MonoBehaviour, IDisposable
             editingStatus,
             feedback.Place?.Name,
             feedback.Result,
+            feedback.Messages.Count,
+            MarkerIds.RepairOpen,
             scenePatchFileInspection,
             String.Join("\n", ShownDiagnostics()),
             selectionProblem?.Text,
@@ -2393,7 +2397,8 @@ internal sealed class PatcherBehaviour : MonoBehaviour, IDisposable
                             + (output.Error ?? "").TrimEnd('.')
                             + ". "
                             + WindowGuidance.RetryOnDetails,
-                        StatusTone.Bad
+                        StatusTone.Bad,
+                        MessageAction.Retry
                     );
                     break;
                 case (TerrainFollow.Outstanding, TerrainFollow.None):
@@ -2417,7 +2422,8 @@ internal sealed class PatcherBehaviour : MonoBehaviour, IDisposable
                     + TerrainOverdueSeconds
                     + " seconds. "
                     + WindowGuidance.RetryOnDetails,
-                StatusTone.Warning
+                StatusTone.Warning,
+                MessageAction.Retry
             );
         }
         return problem
@@ -2866,6 +2872,7 @@ internal sealed class PatcherBehaviour : MonoBehaviour, IDisposable
                 CancelGizmo();
                 ResetEditPreview();
                 CrossingConnections.CloseForm();
+                MarkerIds.CloseRepair();
                 Selected = null;
             },
             "the inspection was cleared before the request ran"
@@ -3128,6 +3135,7 @@ internal sealed class PatcherBehaviour : MonoBehaviour, IDisposable
         && !FilePanel.Locked
         && !Duplicate.Open
         && !Milestones.Open
+        && !MarkerIds.RepairOpen
         && Interaction.Selection?.Pending == null
         && attachment != null
         && attachment.Session.Blocked == null

@@ -70,7 +70,7 @@ internal static class HelpCatalog
                 new[]
                 {
                     "Failed edits",
-                    "If the patcher can't verify that it reversed a failed edit, click Recheck or reload the Map Editor.",
+                    "When a message reports a failed edit, incomplete cleanup, or pending or stopped terrain output, its Recheck, Guide, or Retry buttons appear directly with that message in the message area, and only while that message is shown. Reloading the Map Editor still clears incomplete cleanup.",
                 },
             },
             GuideLabel = "Modder manual",
@@ -165,7 +165,7 @@ internal static class HelpCatalog
                 new[]
                 {
                     "Detected problems",
-                    "Detected problems appears below the fields and lists issues you can fix. Other findings appear under Information or Inspection notes on the Details tab.",
+                    "Detected problems appears below the fields. Each problem of the selected object takes one short line, with its full text in the tooltip. Each problem you can repair has a Repair button at the right end of its line. When you must repair a duplicate marker ID first, Repair is unavailable and its tooltip names that repair. For most problems, Repair opens the relevant tab with any proposal at the top. For a duplicate marker ID, Repair opens a view with only that repair and a Close button to return to the tabs. After you repair a problem, its line disappears. Other findings remain under Information or Inspection notes on the Details tab.",
                 },
                 new[]
                 {
@@ -280,7 +280,7 @@ internal static class HelpCatalog
                 new[]
                 {
                     "Recheck & Retry",
-                    "Click Recheck to make the object match the scene patch file. When terrain output is pending, click Retry to request new output.",
+                    "Recheck and Retry appear in the message area directly with the message they belong to, and only while that message is shown, rather than on the Details tab. Click Recheck to make the object match the scene patch file, or click Retry when terrain output is pending or stopped.",
                 },
             },
             GuideLabel = "Details guide",

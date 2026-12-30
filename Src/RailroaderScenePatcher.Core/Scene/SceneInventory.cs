@@ -1284,6 +1284,7 @@ public enum InspectionProblemKind
     Mark,
     MissingObject,
     Modification,
+    DuplicateMarkerId,
 }
 
 public sealed class InspectionProblem
