@@ -61,7 +61,9 @@ internal sealed class PadBindingController(
             return gizmo != null && gizmo.Active;
         }
     }
-    bool IsPad => selected()?.Identity.Structure == CrossingPadScene.Structure;
+    bool IsPad => IsPadRow(selected());
+
+    static bool IsPadRow(SceneObservation? row) => row?.Identity.Structure == CrossingPadScene.Structure;
 
     internal void Arm()
     {
@@ -238,19 +240,20 @@ internal sealed class PadBindingController(
         acts.RequestRefresh();
     }
 
-    internal TrackLocation StoredBinding(TrackLocation entered)
+    internal TrackLocation StoredBinding(SceneObservation target, TrackLocation entered)
     {
+        var pad = IsPadRow(target);
         double? length = null;
         try
         {
-            if (IsPad && world.Poses is { } poses)
+            if (pad && world.Poses is { } poses)
                 length = PadDistance.Length(poses, entered.Segment);
         }
         catch
         {
             length = null;
         }
-        return PadBindingWindow.StoredBinding(entered, IsPad, length);
+        return PadBindingWindow.StoredBinding(entered, pad, length);
     }
 
     internal void UseFields()

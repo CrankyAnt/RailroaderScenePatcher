@@ -58,7 +58,6 @@ internal sealed class WorldInteraction(
     }
     internal bool GizmoJustEnded => Time.frameCount <= gizmoEnded + 1;
     internal NativeTrackPoses? Poses => poses();
-    internal bool TrackGraph => poses() != null;
     internal bool ComplexMarkerTakesClick
     {
         get
@@ -86,16 +85,32 @@ internal sealed class WorldInteraction(
         CloseGizmo();
     }
 
-    internal (TrackLocation? At, bool Found) Locate(PickedTrack picked, string segment) =>
-        picked.ClickedPoint is { } point && poses() is { } graph
-            ? (
-                graph.Nearest(
-                    segment,
-                    SceneCoordinates.ToScene(new Vector3((float)point[0], (float)point[1], (float)point[2]))
-                ),
-                true
-            )
-            : (null, false);
+    internal TrackLocation? Locate(PickedTrack picked, Action<(string Reason, bool ClickAgain)> refuse)
+    {
+        TrackLocation? Refuse(string reason, bool clickAgain = true)
+        {
+            refuse((reason, clickAgain));
+            return null;
+        }
+        if (poses() is not { } graph)
+            return Refuse(
+                "the patcher can't locate your click on the track because it can't access the track graph in this game build",
+                clickAgain: false
+            );
+        if (picked.Identity.Identifier is not { } segment)
+            return Refuse("the clicked track has no segment ID");
+        if (picked.ClickedPoint is not { } point)
+            return Refuse("the patcher couldn't find the point you clicked on the track segment");
+        try
+        {
+            var clicked = new Vector3((float)point[0], (float)point[1], (float)point[2]);
+            return graph.Nearest(segment, SceneCoordinates.ToScene(clicked));
+        }
+        catch (Exception e)
+        {
+            return Refuse(PatcherLog.Reason(e, useBaseException: true).TrimEnd('.'));
+        }
+    }
 
     internal GizmoController OpenGizmo(GameObject root) => Gizmo = root.AddComponent<GizmoController>();
 

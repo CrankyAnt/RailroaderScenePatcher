@@ -29,6 +29,7 @@ public enum EnteredResult
     None,
     Unchanged,
     Restored,
+    Waiting,
     Applied,
     Refused,
 }
@@ -38,7 +39,7 @@ public sealed class EnteredGroup(
     string label,
     string[] texts,
     Func<SceneObservation?, string[]> own,
-    Func<SceneObservation, bool> apply
+    Func<SceneObservation, string[], bool> apply
 )
 {
     public EnteredKind Kind => kind;
@@ -47,18 +48,18 @@ public sealed class EnteredGroup(
 
     public string[] Own(SceneObservation? target) => own(target);
 
-    public bool Apply(SceneObservation target) => apply(target);
+    public bool Apply(SceneObservation target, string[] entered) => apply(target, entered);
 
-    public bool Shows(IReadOnlyList<string> values) =>
+    public bool Shows(IReadOnlyList<string> entered, IReadOnlyList<string> values) =>
         kind switch
         {
-            EnteredKind.TrackLocation => EnteredEditValues.SameFields(texts, values, EnteredEditValues.BindingIds),
+            EnteredKind.TrackLocation => EnteredEditValues.SameFields(entered, values, EnteredEditValues.BindingIds),
             EnteredKind.Segments => new HashSet<string>(
-                ConstructionSegmentEditing.SegmentIds(texts[0]),
+                ConstructionSegmentEditing.SegmentIds(entered[0]),
                 StringComparer.Ordinal
             ).SetEquals(ConstructionSegmentEditing.SegmentIds(values[0])),
-            EnteredKind.TeleportName => texts[0].Trim() == values[0].Trim(),
-            _ => EnteredEditValues.SameFields(texts, values),
+            EnteredKind.TeleportName => entered[0].Trim() == values[0].Trim(),
+            _ => EnteredEditValues.SameFields(entered, values),
         };
 
     public bool Valid(int index) =>
@@ -74,9 +75,28 @@ public sealed class EnteredGroup(
         };
 }
 
-public sealed class EnteredValues(IReadOnlyList<EnteredGroup> groups, Action<SceneObservation> refused)
+public sealed class EnteredValues(
+    IReadOnlyList<EnteredGroup> groups,
+    Func<SceneObservation?> selected,
+    Func<bool> busy,
+    Func<SceneObservation, SceneObservation> current,
+    Action<SceneObservation> refused
+)
 {
+    sealed class WaitingValue(EnteredGroup group, SceneObservation target, string?[] entered)
+    {
+        internal EnteredGroup Group => group;
+        internal SceneObservation Target => target;
+        internal string?[] Entered => entered;
+        internal List<Action> Next { get; } = new();
+
+        internal bool IsFor(EnteredGroup other, SceneObservation? row) =>
+            ReferenceEquals(group, other) && ReferenceEquals(target.Handle, row?.Handle);
+    }
+
+    readonly List<WaitingValue> waiting = new();
     (EnteredGroup Group, int Index, SceneObservation Target, string Before)? typed;
+    bool releasing;
 
     public IReadOnlyList<EnteredGroup> Groups => groups;
     public bool Typing => typed != null;
@@ -86,9 +106,9 @@ public sealed class EnteredValues(IReadOnlyList<EnteredGroup> groups, Action<Sce
     public bool TypingIn(EnteredGroup group, int index) =>
         typed is { } typing && ReferenceEquals(typing.Group, group) && typing.Index == index;
 
-    public void Begin(EnteredGroup group, int index, SceneObservation? target)
+    public void Begin(EnteredGroup group, int index)
     {
-        if (target == null || TypingIn(group, index))
+        if (selected() is not { } target || TypingIn(group, index))
             return;
         End(EnteredEnd.Leave);
         typed = (group, index, target, group.Texts[index]);
@@ -99,33 +119,113 @@ public sealed class EnteredValues(IReadOnlyList<EnteredGroup> groups, Action<Sce
         if (typed is not var (group, index, target, before))
             return EnteredResult.None;
         typed = null;
-        var own = group.Own(target);
+        var texts = group.Texts;
+        var old = WithWaiting(group, target);
         if (end == EnteredEnd.Escape)
         {
-            group.Texts[index] = own[index];
+            texts[index] = old[index];
             return EnteredResult.Restored;
         }
-        if (group.Shows(own))
+        if (group.Shows(texts, old))
         {
-            own.CopyTo(group.Texts, 0);
+            old.CopyTo(texts, 0);
             return EnteredResult.Unchanged;
         }
-        if (end == EnteredEnd.Leave && group.Texts[index] == before)
+        if (end == EnteredEnd.Leave && texts[index] == before)
             return EnteredResult.Unchanged;
         if (!group.Valid(index))
         {
-            group.Texts[index] = own[index];
+            texts[index] = old[index];
             return EnteredResult.Restored;
         }
-        if (group.Apply(target))
-            return EnteredResult.Applied;
-        refused(target);
-        return EnteredResult.Refused;
+        waiting.Add(
+            new WaitingValue(
+                group,
+                target,
+                texts.Select((text, i) => i == index || text != old[i] ? text : null).ToArray()
+            )
+        );
+        var result = Release();
+        return waiting.Count == 0 ? result : EnteredResult.Waiting;
     }
 
-    public void Select(SceneObservation? current, SceneObservation? next, Action select)
+    public EnteredResult Land() => releasing ? EnteredResult.None : End(EnteredEnd.Leave);
+
+    public bool LandBefore(Action next)
     {
-        if (ReferenceEquals(current?.Handle, next?.Handle))
+        if (releasing)
+            return true;
+        End(EnteredEnd.Leave);
+        if (waiting.Count == 0)
+            return true;
+        waiting[waiting.Count - 1].Next.Add(next);
+        return false;
+    }
+
+    public EnteredResult Release()
+    {
+        var result = EnteredResult.None;
+        if (releasing)
+            return result;
+        releasing = true;
+        try
+        {
+            while (waiting.Count != 0 && !busy())
+            {
+                var value = waiting[0];
+                waiting.RemoveAt(0);
+                result = Apply(value);
+                foreach (var next in value.Next)
+                    next();
+            }
+        }
+        finally
+        {
+            releasing = false;
+        }
+        return result;
+    }
+
+    EnteredResult Apply(WaitingValue value)
+    {
+        var group = value.Group;
+        var target = current(value.Target);
+        var before = WithWaiting(group, selected());
+        var drafts = group.Texts.Select((text, i) => text != before[i] ? text : null).ToArray();
+        var own = group.Own(target);
+        var entered = own.Select((text, i) => value.Entered[i] ?? text).ToArray();
+        var result =
+            group.Shows(entered, own) ? EnteredResult.Unchanged
+            : group.Apply(target, entered) ? EnteredResult.Applied
+            : EnteredResult.Refused;
+        if (result == EnteredResult.Refused)
+        {
+            foreach (var later in waiting.Where(later => later.IsFor(group, target)))
+                for (var i = 0; i < entered.Length; i++)
+                    later.Entered[i] ??= value.Entered[i];
+            refused(target);
+        }
+        var shown = selected();
+        var ofTarget = ReferenceEquals(shown?.Handle, target.Handle);
+        var now = WithWaiting(group, shown);
+        for (var i = 0; i < now.Length; i++)
+            if (!TypingIn(group, i))
+                group.Texts[i] =
+                    !ofTarget ? drafts[i] ?? now[i]
+                    : result == EnteredResult.Refused ? LastWaiting(group, shown, i) ?? entered[i]
+                    : now[i];
+        return result;
+    }
+
+    string? LastWaiting(EnteredGroup group, SceneObservation? target, int index) =>
+        waiting.LastOrDefault(value => value.IsFor(group, target) && value.Entered[index] != null)?.Entered[index];
+
+    string[] WithWaiting(EnteredGroup group, SceneObservation? target) =>
+        group.Own(target).Select((own, i) => LastWaiting(group, target, i) ?? own).ToArray();
+
+    public void Select(SceneObservation? next, Action select)
+    {
+        if (ReferenceEquals(selected()?.Handle, next?.Handle))
         {
             select();
             if (next != null && typed is { } typing)
@@ -134,19 +234,24 @@ public sealed class EnteredValues(IReadOnlyList<EnteredGroup> groups, Action<Sce
         }
         End(EnteredEnd.Leave);
         select();
-        Fill(next);
+        Fill();
     }
 
-    public void Fill(SceneObservation? target)
+    public void Fill()
     {
+        var target = selected();
         foreach (var group in groups)
         {
-            var own = group.Own(target);
-            for (var i = 0; i < own.Length; i++)
+            var values = WithWaiting(group, target);
+            for (var i = 0; i < values.Length; i++)
                 if (!TypingIn(group, i))
-                    group.Texts[i] = own[i];
+                    group.Texts[i] = values[i];
         }
     }
 
-    public void Drop() => typed = null;
+    public void Drop()
+    {
+        typed = null;
+        waiting.Clear();
+    }
 }

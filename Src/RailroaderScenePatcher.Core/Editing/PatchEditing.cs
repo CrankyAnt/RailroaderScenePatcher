@@ -1774,7 +1774,7 @@ public sealed class PatchEditingSession : IPlacementEditor, IModificationReadout
         return false;
     }
 
-    public bool HasActivityValue(TargetIdentity target) =>
+    bool HasActivityValue(TargetIdentity target) =>
         AnyEntryFor(target, item => item["active"] is { Type: not JTokenType.Null }, matchStructure: true);
 
     public bool HoldsInactive(TargetIdentity target) =>

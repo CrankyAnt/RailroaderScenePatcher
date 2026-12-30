@@ -514,9 +514,7 @@ internal sealed class ConnectionsTabView(
                 "Bind to track"
             );
         var reason = edit.Reason
-            ?? (
-                !view.World.SelectionAvailable ? "World selection is unavailable." : choiceBlock ?? view.Save.EditBlock
-            );
+            ?? (!view.World.SelectionAvailable ? EditReasons.SelectionUnavailable : choiceBlock ?? view.Save.EditBlock);
         return ScenePatcherUi.Slot(
             "Track",
             tip,

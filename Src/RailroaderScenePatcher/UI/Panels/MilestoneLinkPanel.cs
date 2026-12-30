@@ -171,6 +171,11 @@ internal sealed class MilestoneLinkPanel(
             }
         );
 
+    PresentLink? PresentLinkOf(TargetIdentity identity) =>
+        attachment()?.Session is { } session && session.MilestoneLinkOf(identity) is { } link
+            ? new PresentLink(link, session.Milestones.LinkProblem(link), session.HasMilestoneLink(identity))
+            : null;
+
     internal UiAct[] TabActions(SceneObservation inspected, string? block)
     {
         if (attachment()?.Session is not { } session)
@@ -178,11 +183,7 @@ internal sealed class MilestoneLinkPanel(
         var identity = inspected.Identity;
         try
         {
-            var link = session.MilestoneLinkOf(identity);
-            var present =
-                link == null
-                    ? (PresentLink?)null
-                    : new PresentLink(link, session.Milestones.LinkProblem(link), session.HasMilestoneLink(identity));
+            var present = PresentLinkOf(identity);
             Start(
                 session.Milestones,
                 new LinkSubject(inspected.Handle, identity),
@@ -208,14 +209,11 @@ internal sealed class MilestoneLinkPanel(
         ShownLink shown;
         try
         {
-            var link = session.MilestoneLinkOf(identity);
             shown = DrawEditor(
                 builder,
                 session.Milestones,
                 new LinkSubject(inspected.Handle, identity),
-                link == null
-                    ? null
-                    : new PresentLink(link, session.Milestones.LinkProblem(link), session.HasMilestoneLink(identity)),
+                PresentLinkOf(identity),
                 (block, null, pickBlock),
                 chosen => Submit(identity, chosen),
                 inlineActions: false

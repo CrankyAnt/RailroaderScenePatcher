@@ -31,14 +31,14 @@ internal sealed class EnteredEdits
     readonly EditFeedback feedback;
     readonly Func<SceneObservation?, WorldPoint?> groupCenter;
     readonly Func<SceneObservation?, IReadOnlyList<string>> segmentsOf;
-    readonly Func<TrackLocation, TrackLocation> storedBinding;
+    readonly Func<SceneObservation, TrackLocation, TrackLocation> storedBinding;
     readonly LandEdit land;
 
     internal EnteredEdits(
         EditFeedback feedback,
         Func<SceneObservation?, WorldPoint?> groupCenter,
         Func<SceneObservation?, IReadOnlyList<string>> segmentsOf,
-        Func<TrackLocation, TrackLocation> storedBinding,
+        Func<SceneObservation, TrackLocation, TrackLocation> storedBinding,
         LandEdit land
     )
     {
@@ -89,9 +89,9 @@ internal sealed class EnteredEdits
         return new double[] { rotation.x, rotation.y, rotation.z, rotation.w };
     }
 
-    bool Place(SceneObservation target)
+    bool Place(SceneObservation target, string[] texts)
     {
-        var entered = EnteredEditValues.Placement(Placement, PlacementValues(target), target.Rotation, EnteredRotation);
+        var entered = EnteredEditValues.Placement(texts, PlacementValues(target), target.Rotation, EnteredRotation);
         if (entered == null)
         {
             feedback.Refuse(PatcherBehaviour.PlacementPlace, PlacementAction, WindowGuidance.EnterPlacement);
@@ -120,16 +120,16 @@ internal sealed class EnteredEdits
                 EnteredEditValues.StarterAction(location.Segment, location.End, location.Distance),
                 SessionEdits.PlaceStarter(target.Identity, location)
             );
-        var stored = storedBinding(location);
+        var stored = storedBinding(target, location);
         return (
             EnteredEditValues.BindingAction(stored.Segment, stored.End, stored.Distance),
             SessionEdits.Bind(target.Identity, MarkerBinding.At(stored))
         );
     }
 
-    internal bool Bind(SceneObservation target)
+    bool Bind(SceneObservation target, string[] texts)
     {
-        if (EnteredEditValues.TrackLocation(Binding) is not { } location)
+        if (EnteredEditValues.TrackLocation(texts) is not { } location)
         {
             feedback.Refuse(
                 PatcherBehaviour.BindingPlace,
@@ -145,21 +145,21 @@ internal sealed class EnteredEdits
     string[] CurrentSegments(SceneObservation? target) =>
         new[] { ConstructionSegmentEditing.SegmentText(segmentsOf(target)) };
 
-    bool SetSegments(SceneObservation target) =>
+    bool SetSegments(SceneObservation target, string[] texts) =>
         land(
             target,
             PatcherBehaviour.SegmentsPlace,
             "Construction segments",
-            SessionEdits.SetConstructionSegments(target.Identity, ConstructionSegmentEditing.SegmentIds(Segments[0])),
+            SessionEdits.SetConstructionSegments(target.Identity, ConstructionSegmentEditing.SegmentIds(texts[0])),
             Segments
         );
 
     static string[] CurrentPadLength(SceneObservation? target) =>
         new[] { target?.PadLength is double length ? CrossingPadScene.DisplayLength(length) : "" };
 
-    bool SetPadLength(SceneObservation target)
+    bool SetPadLength(SceneObservation target, string[] texts)
     {
-        EnteredEditValues.Entered(PadLength[0], target.PadLength ?? Double.NaN, out var length);
+        EnteredEditValues.Entered(texts[0], target.PadLength ?? Double.NaN, out var length);
         return land(
             target,
             PadLengthPlace,
@@ -172,9 +172,9 @@ internal sealed class EnteredEdits
     static string[] CurrentTeleportName(SceneObservation? target) =>
         new[] { target == null ? "" : TeleportNameField.Value(target) };
 
-    bool SetTeleportName(SceneObservation target)
+    bool SetTeleportName(SceneObservation target, string[] texts)
     {
-        if (TeleportNameField.Refusal(TeleportName[0]) is { } refusal)
+        if (TeleportNameField.Refusal(texts[0]) is { } refusal)
         {
             feedback.Refuse(TeleportNamePlace, TeleportNameAction, refusal);
             return false;
@@ -183,7 +183,7 @@ internal sealed class EnteredEdits
             target,
             TeleportNamePlace,
             TeleportNameAction,
-            SessionEdits.SetTeleportName(target.Identity, TeleportName[0]),
+            SessionEdits.SetTeleportName(target.Identity, texts[0]),
             TeleportName
         );
     }

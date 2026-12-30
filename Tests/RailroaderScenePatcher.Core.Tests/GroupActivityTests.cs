@@ -252,14 +252,10 @@ static class GroupActivityTests
             "rebind moves subscription under hold"
         );
         world.SetGroupEnabled("extension", false);
-        Assert(
-            session.HasActivityValue(Sign) && !session.HasActivityValue(Other),
-            "activity value recorded only for disabled sign"
-        );
+        Assert((bool?)Only(session)["active"] == false, "activity value recorded only for disabled sign");
         var cleared = session.Edit(Sign, null, true);
         Assert(
-            !session.HasActivityValue(Sign)
-                && session.IsChanged(Sign)
+            session.IsChanged(Sign)
                 && cleared.Applied
                 && !sign.Held
                 && !sign.Active

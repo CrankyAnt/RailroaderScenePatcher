@@ -95,6 +95,13 @@ internal sealed class NativeUiAccess(
         ReleaseClicks = releaseClicks;
 }
 
+internal sealed class ValueFieldOpening : MonoBehaviour, ICanvasRaycastFilter
+{
+    internal EnteredFields? Fields;
+
+    public bool IsRaycastLocationValid(Vector2 point, Camera? camera) => Fields?.OpenAt(point, camera) != true;
+}
+
 internal sealed class NativePresentation : IDisposable
 {
     static float RestoredContent(float saved, float minimumWindow, float frame) =>
@@ -127,6 +134,7 @@ internal sealed class NativePresentation : IDisposable
         detailsPlaced,
         helpClosed,
         editBusy,
+        keepsFields,
         editCanCancel,
         tooltipHidden;
     Sprite? entrySprite,
@@ -174,6 +182,7 @@ internal sealed class NativePresentation : IDisposable
         CancelEdit,
         FieldEntered;
     TMP_InputField? enteredField;
+    internal EnteredFields? ValueFields;
     internal Func<bool>? PartialRefresh;
     internal Action<UIPanelBuilder, HelpRegion>? Help;
     internal Action<UIPanelBuilder>? Details;
@@ -1182,7 +1191,17 @@ internal sealed class NativePresentation : IDisposable
         busyOverlay.offsetMin = busyOverlay.offsetMax = Vector2.zero;
         busyOverlay.gameObject.AddComponent<Image>().color = new Color(0, 0, 0, 0.6f);
         busyOverlay.gameObject.AddComponent<CanvasGroup>().ignoreParentGroups = true;
+        busyOverlay.gameObject.AddComponent<ValueFieldOpening>().Fields = ValueFields;
         busyOverlay.gameObject.SetActive(editBusy);
+    }
+
+    bool ValueFieldFocused
+    {
+        get
+        {
+            var events = EventSystem.current;
+            return events != null && ValueFields?.Has(events.currentSelectedGameObject) == true;
+        }
     }
 
     internal void SetEditBusy(bool busy, bool terrain, bool canCancel)
@@ -1193,6 +1212,8 @@ internal sealed class NativePresentation : IDisposable
             if (busyCancel?.RectTransform != null)
                 busyCancel.Inactive(!canCancel);
         }
+        keepsFields = busy && terrain && !canCancel;
+        ValueFields?.KeepOpen(keepsFields);
         if (editBusy != busy)
         {
             editBusy = busy;
@@ -1200,7 +1221,8 @@ internal sealed class NativePresentation : IDisposable
             window.NativeWindow.contentRectTransform.Ensure<CanvasGroup>().interactable = !busy;
             if (busy)
             {
-                ClearFocus();
+                if (!keepsFields || !ValueFieldFocused)
+                    ClearFocus();
                 var grip = window.GetComponentInChildren<global::UI.Common.PanelResizer>(true);
                 if (grip != null && grip.enabled)
                 {
@@ -1583,7 +1605,7 @@ internal sealed class NativePresentation : IDisposable
         if (
             dirty
             && IsOpen
-            && !editBusy
+            && (!editBusy || keepsFields)
             && !Input.GetMouseButton(0)
             && Time.frameCount > pointerFrame + 1
             && !window.GetComponentsInChildren<TMP_InputField>().Any(f => f.isFocused)

@@ -245,8 +245,6 @@ internal static class ConstructionSegmentEditing
     internal const string ConstructionSegmentsEffect =
         "The game shows or hides parts of this bridge, such as its steel and abutments, based on the construction "
         + "state of these track segments. Setting other segments changes which parts the game shows. The bridge stays in place.";
-    internal const string SegmentDetachReason =
-        "A construction controller can't be detached. It needs its construction segments to show or hide parts of the bridge.";
     const string ConstructionRecovery =
         " On the Connections tab, click Track to add each segment of the bridge's track, or enter segment IDs.";
     static readonly char[] SegmentSeparators = { ',', ' ', '\t' };

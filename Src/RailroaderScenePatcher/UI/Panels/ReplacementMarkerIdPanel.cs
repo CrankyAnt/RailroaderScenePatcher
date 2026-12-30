@@ -26,7 +26,7 @@ internal sealed class ReplacementMarkerIdPanel(
     (Action<SceneObservation> Select, Action<InspectorTab> ShowTab) actions
 )
 {
-    internal static readonly FeedbackPlace MarkerIdPlace = new("Replacement ID");
+    static readonly FeedbackPlace MarkerIdPlace = new("Replacement ID");
 
     internal sealed class SharerReading(object? handle, int frame)
     {

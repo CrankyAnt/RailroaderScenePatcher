@@ -13,7 +13,7 @@ namespace RailroaderScenePatcher.Railroader;
 
 internal interface IMapEditorEvents
 {
-    bool AllowSaveClick();
+    bool AllowSaveClick(Action click);
     void BeforeSave();
     void AfterSave();
     Exception SaveFailed(Exception error);
@@ -66,12 +66,12 @@ internal static class NativeSaveClick
         Installation = Installation.Removed();
     }
 
-    static bool BeforeClick(object __instance)
+    static bool BeforeClick(object __instance, MethodBase __originalMethod)
     {
         var events = MapEditorEditingHooks.Attached;
         if (events == null || !MapEditorEditingHooks.IsAttachedTo(readMapEditor?.Invoke(__instance)))
             return true;
-        return events.AllowSaveClick();
+        return events.AllowSaveClick(() => __originalMethod.Invoke(__instance, Array.Empty<object>()));
     }
 }
 

@@ -39,6 +39,9 @@ static class EnteredValuesTests
         readonly string[] texts = { "", "", "" };
         SceneObservation? selected;
         string? refusedFor;
+        bool rebuilding;
+
+        internal bool EditsRebuildTerrain { get; set; }
 
         internal World()
         {
@@ -56,7 +59,13 @@ static class EnteredValuesTests
             );
             mapEditor.Session = session;
             group = new EnteredGroup(EnteredKind.TrackLocation, "Track location", texts, Own, Apply);
-            values = new EnteredValues(new[] { group }, row => refusedFor = row.Identity.Path);
+            values = new EnteredValues(
+                new[] { group },
+                () => selected,
+                () => rebuilding,
+                row => Row((FakeMarker)row.Handle),
+                row => refusedFor = row.Identity.Path
+            );
             Select(first);
         }
 
@@ -81,14 +90,31 @@ static class EnteredValuesTests
                 ? new[] { marker.Segment ?? "", marker.End ?? "", DisplayText.Number(marker.Distance) }
                 : new[] { "", "", "" };
 
-        bool Apply(SceneObservation row) =>
-            EnteredEditValues.TrackLocation(texts) is { } location
-            && session.Bind(row.Identity, MarkerBinding.At(location)).Applied;
+        bool Apply(SceneObservation row, string[] entered)
+        {
+            Check(!rebuilding, "No edit runs while the terrain rebuilds");
+            var applied =
+                EnteredEditValues.TrackLocation(entered) is { } location
+                && session.Bind(row.Identity, MarkerBinding.At(location)).Applied;
+            rebuilding = applied && EditsRebuildTerrain;
+            return applied;
+        }
+
+        internal void RebuildTerrain() => rebuilding = true;
+
+        internal void FinishTerrain()
+        {
+            do
+            {
+                rebuilding = false;
+                values.Release();
+            } while (rebuilding);
+        }
 
         internal void Select(FakeMarker? marker)
         {
             var next = marker == null ? null : Row(marker);
-            values.Select(selected, next, () => selected = next);
+            values.Select(next, () => selected = next);
         }
 
         internal void SelectSecond() => Select(second);
@@ -101,11 +127,11 @@ static class EnteredValuesTests
 
         internal void Type(int index, string text)
         {
-            values.Begin(group, index, selected);
+            values.Begin(group, index);
             texts[index] = text;
         }
 
-        internal void Focus(int index) => values.Begin(group, index, selected);
+        internal void Focus(int index) => values.Begin(group, index);
 
         internal EnteredResult Finish(EnteredEnd end) => values.End(end);
 
@@ -113,10 +139,14 @@ static class EnteredValuesTests
 
         internal void Undo()
         {
-            Leave();
-            mapEditor.Undo();
-            values.Fill(selected);
+            if (values.LandBefore(Undo))
+            {
+                mapEditor.Undo();
+                values.Fill();
+            }
         }
+
+        internal void Read() => values.Fill();
 
         static string At(FakeMarker marker) => marker.Segment + "/" + marker.End + "/" + marker.Distance;
 
@@ -321,6 +351,168 @@ static class EnteredValuesTests
                     "Mfirst"
                 ),
                 (
+                    "A value that waits for the terrain makes no edit yet and stays in the field",
+                    w =>
+                    {
+                        w.RebuildTerrain();
+                        w.Type(Distance, "7");
+                        w.Leave();
+                        w.Read();
+                    },
+                    untouched,
+                    "S1/a/7",
+                    null
+                ),
+                (
+                    "Values typed during each rebuild apply in turn, each as its own Undo step",
+                    w =>
+                    {
+                        w.EditsRebuildTerrain = true;
+                        w.Type(Segment, "S3");
+                        w.Type(End, "b");
+                        w.Type(Distance, "7");
+                        w.Leave();
+                        w.FinishTerrain();
+                        w.Undo();
+                        w.FinishTerrain();
+                    },
+                    "first S3/b/5, second S2/a/6, undo 2",
+                    "S3/b/5",
+                    null
+                ),
+                (
+                    "The next field keeps its typing while a waiting value applies",
+                    w =>
+                    {
+                        w.RebuildTerrain();
+                        w.Type(Segment, "S3");
+                        w.Type(Distance, "7");
+                        w.FinishTerrain();
+                    },
+                    "first S3/a/5, second S2/a/6, undo 1",
+                    "S3/a/7",
+                    null
+                ),
+                (
+                    "A waiting value applies to the object it was typed for",
+                    w =>
+                    {
+                        w.RebuildTerrain();
+                        w.Type(Distance, "7");
+                        w.SelectSecond();
+                        w.Type(Distance, "8");
+                        w.FinishTerrain();
+                        w.Leave();
+                    },
+                    "first S1/a/7, second S2/a/8, undo 2",
+                    "S2/a/8",
+                    null
+                ),
+                (
+                    "Undo reverses the value that waits, and not the value typed after it",
+                    w =>
+                    {
+                        w.RebuildTerrain();
+                        w.Type(Distance, "7");
+                        w.Undo();
+                        w.Type(End, "b");
+                        w.Leave();
+                        w.FinishTerrain();
+                    },
+                    "first S1/b/5, second S2/a/6, undo 1",
+                    "S1/b/5",
+                    null
+                ),
+                (
+                    "Typing the old value again reverses the value that waits",
+                    w =>
+                    {
+                        w.RebuildTerrain();
+                        w.Type(Distance, "7");
+                        w.Leave();
+                        w.Type(Distance, "5");
+                        w.Leave();
+                        w.FinishTerrain();
+                    },
+                    "first S1/a/5, second S2/a/6, undo 2",
+                    "S1/a/5",
+                    null
+                ),
+                (
+                    "Escape and invalid text keep the value that waits",
+                    w =>
+                    {
+                        w.RebuildTerrain();
+                        w.Type(Distance, "7");
+                        w.Leave();
+                        w.Type(Distance, "8");
+                        w.Finish(EnteredEnd.Escape);
+                        w.Type(Distance, "x");
+                        w.Leave();
+                        w.FinishTerrain();
+                    },
+                    "first S1/a/7, second S2/a/6, undo 1",
+                    "S1/a/7",
+                    null
+                ),
+                (
+                    "Undo runs once after a waiting value that is refused",
+                    w =>
+                    {
+                        w.Type(Distance, "7");
+                        w.Type(End, "b");
+                        w.Leave();
+                        w.RebuildTerrain();
+                        w.Type(Distance, "700");
+                        w.Undo();
+                        w.FinishTerrain();
+                    },
+                    "first S1/a/7, second S2/a/6, undo 1",
+                    "S1/a/7",
+                    "Mfirst"
+                ),
+                (
+                    "A waiting value that is refused stays in the field",
+                    w =>
+                    {
+                        w.RebuildTerrain();
+                        w.Type(Distance, "700");
+                        w.Leave();
+                        w.FinishTerrain();
+                    },
+                    untouched,
+                    "S1/a/700",
+                    "Mfirst"
+                ),
+                (
+                    "A refused waiting value applies with the next one that makes it valid",
+                    w =>
+                    {
+                        w.RebuildTerrain();
+                        w.Type(Segment, "Snowhere");
+                        w.Type(Distance, "8");
+                        w.Type(Segment, "S3");
+                        w.Leave();
+                        w.FinishTerrain();
+                    },
+                    "first S3/a/8, second S2/a/6, undo 1",
+                    "S3/a/8",
+                    "Mfirst"
+                ),
+                (
+                    "A waiting value that is refused leaves the fields of another object alone",
+                    w =>
+                    {
+                        w.RebuildTerrain();
+                        w.Type(Distance, "700");
+                        w.SelectSecond();
+                        w.FinishTerrain();
+                    },
+                    untouched,
+                    "S2/a/6",
+                    "Mfirst"
+                ),
+                (
                     "An incomplete track location waits in the fields",
                     w =>
                     {
@@ -370,30 +562,27 @@ static class EnteredValuesTests
                 kind,
                 "",
                 texts,
-                _ => new[] { own },
-                _ =>
+                _ => new[] { applied ?? own },
+                (_, entered) =>
                 {
-                    applied = texts[0];
+                    applied = entered[0];
                     return true;
                 }
             );
-            var values = new EnteredValues(new[] { group }, _ => { });
-            values.Begin(
-                group,
-                0,
-                new SceneObservation(
-                    new object(),
-                    new TargetIdentity("s", "p", "c"),
-                    FamilyId.TrackMarker,
-                    true,
-                    new double[3],
-                    new double[4],
-                    Array.Empty<ObservedBinding>(),
-                    Array.Empty<string>(),
-                    Array.Empty<string>(),
-                    null
-                )
+            var row = new SceneObservation(
+                new object(),
+                new TargetIdentity("s", "p", "c"),
+                FamilyId.TrackMarker,
+                true,
+                new double[3],
+                new double[4],
+                Array.Empty<ObservedBinding>(),
+                Array.Empty<string>(),
+                Array.Empty<string>(),
+                null
             );
+            var values = new EnteredValues(new[] { group }, () => row, () => false, same => same, _ => { });
+            values.Begin(group, 0);
             texts[0] = typed;
             var result = values.End(EnteredEnd.Leave);
             Check(

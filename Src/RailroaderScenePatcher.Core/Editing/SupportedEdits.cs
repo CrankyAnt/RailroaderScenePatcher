@@ -130,7 +130,7 @@ internal static class SupportedEdits
         MarkerEnable = "Enabling it would put its track markers on the track",
         NoConnections = "This object has no track or crossing settings";
 
-    internal static bool IsConnectionEdit(EditKind kind) =>
+    static bool IsConnectionEdit(EditKind kind) =>
         kind
             is EditKind.Binding
                 or EditKind.PadLength
@@ -141,7 +141,7 @@ internal static class SupportedEdits
                 or EditKind.Coverage
                 or EditKind.BellSound;
 
-    internal static string? ConnectionsUnavailable(SceneObservation? entry, IReadOnlyList<Edit> edits)
+    static string? ConnectionsUnavailable(SceneObservation? entry, IReadOnlyList<Edit> edits)
     {
         if (entry == null)
             return null;
@@ -164,7 +164,7 @@ internal static class SupportedEdits
         );
     }
 
-    internal static string? MilestoneUnavailable(SceneObservation? entry, IReadOnlyList<Edit> edits)
+    static string? MilestoneUnavailable(SceneObservation? entry, IReadOnlyList<Edit> edits)
     {
         if (entry == null)
             return null;
@@ -429,7 +429,7 @@ internal static class ObjectOperations
     internal static Refusal NotYetSupported(string kind) =>
         new Refusal(RefusalCode.Family, kind + " cannot be edited", ReasonLabel.NotYetSupported);
 
-    internal static string? GroupMoveRefusal(SceneObjectVerdict? verdict) =>
+    static string? GroupMoveRefusal(SceneObjectVerdict? verdict) =>
         verdict != null && verdict.Disposition != GroupDisposition.Group && verdict.ReasonIsSentence
             ? verdict.Reason ?? ""
             : null;

@@ -180,13 +180,15 @@ internal static class EditReasons
 
     internal static string? BlockedValueTip(string? block) => Tooltip(null, block);
 
-    internal const string InspectFirst = "Inspect an object first.";
+    internal const string InspectFirst = "Inspect an object first.",
+        SelectionUnavailable = "World selection is unavailable.",
+        PickPending = "Finish or cancel the track or node pick first.";
     internal const string NothingToSelect =
         "The loaded map has no objects that the patcher can edit, so there is nothing to select in the world.";
 
     internal static string? SelectInWorld(bool available, bool pending, bool placing) =>
-        !available ? "World selection is unavailable."
-        : pending ? "Finish or cancel the track or node pick first."
+        !available ? SelectionUnavailable
+        : pending ? PickPending
         : placing
             ? "Clicking in the world places the mod object, so you can't select anything. Place the object, click Release or press Esc to stop placing, or click Cancel to discard it."
         : null;

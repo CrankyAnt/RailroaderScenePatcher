@@ -626,7 +626,7 @@ internal sealed class ScenePatcherUi
             Field(builder, field.Key, Breakable(field.Value));
     }
 
-    internal string StoredBindingReadout()
+    string StoredBindingReadout()
     {
         var selected = selectedRow();
         var at = selected?.MarkerLocation;
@@ -759,6 +759,8 @@ internal sealed class ScenePatcherUi
     }
 
     internal bool BindEntered(string[] values, int index, TMP_InputField field) => entered().Bind(values, index, field);
+
+    internal void ShowEntered() => entered().Show();
 
     internal void IdRow(
         UIPanelBuilder builder,

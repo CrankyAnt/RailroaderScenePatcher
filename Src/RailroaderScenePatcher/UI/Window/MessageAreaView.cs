@@ -324,7 +324,7 @@ internal sealed class MessageAreaView(
 
     UiAct RetryTerrainAct(InspectorSnapshot.SaveState save, InspectorSnapshot.InspectedState inspected, bool hasTerrain)
     {
-        var block = inspected.Selected == null ? "Inspect an object first." : save.EditBlock;
+        var block = inspected.Selected == null ? EditReasons.InspectFirst : save.EditBlock;
         var (retried, _) = PendingTerrain(inspected, hasTerrain);
         var idle = block ?? (retried == null ? "No terrain output is pending." : null);
         return ScenePatcherUi.Slot(

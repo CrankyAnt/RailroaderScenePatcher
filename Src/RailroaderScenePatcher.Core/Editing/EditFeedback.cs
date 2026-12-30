@@ -143,7 +143,7 @@ internal sealed class EditFeedback
         : backupDiagnosis ? PrimaryMessage.BackupDiagnosis
         : PrimaryMessage.None;
 
-    internal static bool HasBackupNotice(FileVersionSnapshot? version) => version?.HasBackupNotice == true;
+    static bool HasBackupNotice(FileVersionSnapshot? version) => version?.HasBackupNotice == true;
 
     long messageOrder;
 
@@ -234,12 +234,14 @@ internal sealed class EditFeedback
         inspected = null;
     }
 
-    internal void KeepRefusal(string objectName)
+    internal void KeepRefusal(string objectName, bool left)
     {
         if (messages.Count == 0)
             return;
         interrupted = messages[0];
         keptRefusal = (messages[0], objectName);
+        if (left)
+            LeaveObject();
     }
 
     void LeaveObject()

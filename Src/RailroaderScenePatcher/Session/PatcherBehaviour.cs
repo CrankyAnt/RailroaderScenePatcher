@@ -287,15 +287,22 @@ internal sealed class PatcherBehaviour : MonoBehaviour, IDisposable
             feedback,
             row => InspectedGroupPiece(row)?.Center,
             row => ReferenceEquals(row?.Handle, Selected?.Handle) ? CurrentSegments() : Array.Empty<string>(),
-            location => PadBinding.StoredBinding(location),
+            (target, location) => PadBinding.StoredBinding(target, location),
             LandEntered
         );
-        var enteredValues = new EnteredValues(enteredEdits.Groups, row =>
-            feedback.KeepRefusal(ListedName(row.Identity) ?? row.Identity.Name)
+        var enteredValues = new EnteredValues(
+            enteredEdits.Groups,
+            () => Selected,
+            () => Requests.Busy,
+            row => InventoryPresentationState.CurrentSelection(inventory, row) ?? row,
+            row =>
+                feedback.KeepRefusal(
+                    ListedName(row.Identity) ?? row.Identity.Name,
+                    left: !ReferenceEquals(row.Handle, Selected?.Handle)
+                )
         );
         var enteredFields = new EnteredFields(
             enteredValues,
-            () => Selected,
             kind =>
             {
                 if (kind == EnteredKind.TrackLocation)
@@ -349,7 +356,7 @@ internal sealed class PatcherBehaviour : MonoBehaviour, IDisposable
             (
                 OpenBlock: () => WindowLock.Reason,
                 EditBlock: () => Inspector.ChoiceBlock ?? EmptyFileCleanup.CleanupCommandBlock(),
-                PickBlock: () => Interaction.Selection == null ? "World selection is unavailable." : null,
+                PickBlock: () => Interaction.Selection == null ? EditReasons.SelectionUnavailable : null,
                 SegmentsAt: NativeTrackPoses.SegmentsAt,
                 Open: OpenMilestones,
                 CancelPick: CancelTrackPick,
@@ -385,7 +392,7 @@ internal sealed class PatcherBehaviour : MonoBehaviour, IDisposable
                 Select: observation =>
                 {
                     CancelGizmo();
-                    ResetEditPreview();
+                    CrossingConnections.ResetPreview();
                     Selected = InventoryPresentationState.CurrentSelection(inventory, observation);
                 },
                 ReadPlacement: ReadPlacement,
@@ -504,7 +511,6 @@ internal sealed class PatcherBehaviour : MonoBehaviour, IDisposable
                 Select: entry =>
                 {
                     CancelGizmo();
-                    ResetEditPreview();
                     CrossingConnections.CloseForm();
                     Selected = InventoryPresentationState.CurrentSelection(inventory, entry);
                     ReadPlacement();
@@ -531,7 +537,6 @@ internal sealed class PatcherBehaviour : MonoBehaviour, IDisposable
                 {
                     Interaction.StopSelecting();
                     CancelGizmo();
-                    ResetEditPreview();
                     CrossingConnections.CloseForm();
                     MarkerIds.CloseRepair();
                 },
@@ -703,7 +708,7 @@ internal sealed class PatcherBehaviour : MonoBehaviour, IDisposable
 
     void InspectOn(SceneObservation entry, InspectorTab tab)
     {
-        ResetEditPreview();
+        CrossingConnections.ResetPreview();
         Selected = entry;
         Inspector.ShowTab(tab);
         feedback.Inspecting(entry.Handle);
@@ -713,7 +718,7 @@ internal sealed class PatcherBehaviour : MonoBehaviour, IDisposable
     void SelectEntry(SceneObservation? entry)
     {
         CancelGizmo();
-        ResetEditPreview();
+        CrossingConnections.ResetPreview();
         if (inventory != null)
             Selected = InventoryPresentationState.CurrentSelection(inventory, entry);
         ReadPlacement();
@@ -732,7 +737,7 @@ internal sealed class PatcherBehaviour : MonoBehaviour, IDisposable
                 Milestones.Close();
             }
             var typing = EnteredValues.Typing;
-            EnteredValues.Select(inspected, value, () =>
+            EnteredValues.Select(value, () =>
                 inspected = typing ? InventoryPresentationState.CurrentSelection(inventory, value) ?? value : value
             );
             EnteredFields.Show();
@@ -1232,7 +1237,7 @@ internal sealed class PatcherBehaviour : MonoBehaviour, IDisposable
         DisposePresentation();
         Interaction.Selection?.Cancel();
         selectionProblem = null;
-        ResetEditPreview();
+        CrossingConnections.ResetPreview();
         Detach();
         attachedMapEditor = found;
         presentationSnapshot = null;
@@ -1250,6 +1255,7 @@ internal sealed class PatcherBehaviour : MonoBehaviour, IDisposable
             attachment = new MapEditorAttachment(parts.Engine, found);
             MapEditorEditingHooks.Attach(found, attachment.Manager, attachment);
             attachment.LandEntered = EnteredFields.Land;
+            attachment.LandEnteredBefore = EnteredFields.LandBefore;
             attachment.VersionChanged = VersionChanged;
             attachment.SaveRefused = check =>
             {
@@ -1314,6 +1320,7 @@ internal sealed class PatcherBehaviour : MonoBehaviour, IDisposable
                     ClickedTooltips.Release
                 )
             );
+            presentation.ValueFields = EnteredFields;
             presentation.PartialRefresh = Inspector.TryPartialRefresh;
             presentation.ResetRequested = ResetLayout;
             presentation.FieldEntered = Interaction.StopSelecting;
@@ -1411,7 +1418,7 @@ internal sealed class PatcherBehaviour : MonoBehaviour, IDisposable
         milestoneRereadFrame = 0;
         presentation?.SetFileLock(FilePanelState.Kind.None);
         if (parts != null)
-            ResetEditPreview();
+            CrossingConnections.ResetPreview();
         parts?.Interaction.Detach();
         parts?.PadBinding.Cancel();
         InterruptRequest("you left the Map Editor before the request ran");
@@ -1463,8 +1470,6 @@ internal sealed class PatcherBehaviour : MonoBehaviour, IDisposable
                 StatusTone.Plain
             );
     }
-
-    void ResetEditPreview() => CrossingConnections.ResetPreview();
 
     void ModObjectsChanged()
     {
@@ -1535,7 +1540,7 @@ internal sealed class PatcherBehaviour : MonoBehaviour, IDisposable
             presentation?.RequestRefresh();
             if (entry != null)
             {
-                ResetEditPreview();
+                CrossingConnections.ResetPreview();
                 Selected = entry;
             }
             else
@@ -1706,11 +1711,6 @@ internal sealed class PatcherBehaviour : MonoBehaviour, IDisposable
         PlacementEffect effect
     )
     {
-        if (Requests.Busy)
-        {
-            feedback.Refuse(place, action, "Another edit is still running.");
-            return false;
-        }
         var applied = false;
         landing = true;
         HoldPress();
@@ -1735,8 +1735,10 @@ internal sealed class PatcherBehaviour : MonoBehaviour, IDisposable
                 Interaction.HoldGizmo();
                 PadBinding.Cancel();
                 RefreshEdited();
-                lookAgainAt = Selected;
+                lookAgainAt = target;
                 lookAgainFrame = Time.frameCount + 2;
+                if (!ReferenceEquals(Selected?.Handle, target.Handle))
+                    feedback.ClearPlace(place);
             }
         }
         finally
@@ -1830,7 +1832,7 @@ internal sealed class PatcherBehaviour : MonoBehaviour, IDisposable
             Duplicate.End();
             MarkerIds.CloseRepair();
             CancelGizmo();
-            ResetEditPreview();
+            CrossingConnections.ResetPreview();
             Interaction.Selection?.Cancel();
             InterruptRequest(FilePanelState.Reason(fileLock));
             presentation?.ClearFocus();
@@ -2179,6 +2181,7 @@ internal sealed class PatcherBehaviour : MonoBehaviour, IDisposable
                     StatusTone.Plain
                 );
         }
+        EnteredFields.Release();
         ShowEditBusy();
         if (presentation != null)
         {
@@ -2798,7 +2801,7 @@ internal sealed class PatcherBehaviour : MonoBehaviour, IDisposable
         if (Interaction.Selection?.Pending != null)
             return;
         CancelGizmo();
-        ResetEditPreview();
+        CrossingConnections.ResetPreview();
         try
         {
             var selection = Interaction.Selection
@@ -2835,7 +2838,7 @@ internal sealed class PatcherBehaviour : MonoBehaviour, IDisposable
             return;
         }
         CompleteSteppedRefresh();
-        ResetEditPreview();
+        CrossingConnections.ResetPreview();
         try
         {
             selection.StartSelecting();
@@ -2907,7 +2910,7 @@ internal sealed class PatcherBehaviour : MonoBehaviour, IDisposable
     {
         Interaction.Selection?.Cancel();
         selectionProblem = null;
-        ResetEditPreview();
+        CrossingConnections.ResetPreview();
     }
 
     bool EscapeGizmo() => PointerOverPanel() && (Interaction.GizmoShown || Requests.Kind == RequestKind.Gizmo);
@@ -2930,7 +2933,6 @@ internal sealed class PatcherBehaviour : MonoBehaviour, IDisposable
                 Interaction.Selection?.Clear();
                 selectionProblem = null;
                 CancelGizmo();
-                ResetEditPreview();
                 CrossingConnections.CloseForm();
                 MarkerIds.CloseRepair();
                 Selected = null;
@@ -3036,42 +3038,9 @@ internal sealed class PatcherBehaviour : MonoBehaviour, IDisposable
     SceneInventory NewInventory(NativeInventory native) =>
         new SceneInventory(native, entries => OutlinerGrouping.Prepared(entries, Outliner.TrackPoint));
 
-    TrackLocation? LocationOf(PickedTrack picked)
-    {
-        const string action = "Select track location";
-        if (trackPoses == null)
-        {
-            feedback.Refuse(
-                BindingPlace,
-                action,
-                "the patcher can't locate your click on the track because it can't access the track graph in this game build. "
-                    + WindowGuidance.EnterByHand
-            );
-            return null;
-        }
-        try
-        {
-            var (at, found) = Interaction.Locate(picked, picked.Identity.Identifier ?? "");
-            if (found)
-                return at;
-            feedback.Refuse(
-                BindingPlace,
-                action,
-                "the patcher couldn't find the point you clicked on the track segment. " + WindowGuidance.EnterByHand
-            );
-        }
-        catch (Exception e)
-        {
-            RefuseClickLocation(BindingPlace, action, e);
-        }
-        return null;
-    }
-
-    void RefuseClickLocation(FeedbackPlace place, string action, Exception exception) =>
-        feedback.Refuse(
-            place,
-            action,
-            PatcherLog.Reason(exception, useBaseException: true).TrimEnd('.') + ". " + WindowGuidance.EnterByHand
+    TrackLocation? LocationOf(PickedTrack picked) =>
+        Interaction.Locate(picked, refusal =>
+            feedback.Refuse(BindingPlace, "Select track location", refusal.Reason + ". " + WindowGuidance.EnterByHand)
         );
 
     internal string? EditBlock() => ObjectEditBlock() ?? severalModifications;
@@ -3207,7 +3176,7 @@ internal sealed class PatcherBehaviour : MonoBehaviour, IDisposable
 
     void ReadPlacement()
     {
-        EnteredValues.Fill(Selected);
+        EnteredValues.Fill();
         MarkerIds.Fields[0] = MarkerIds.CurrentMarkerId();
         EnteredFields.Show();
     }
@@ -3684,7 +3653,7 @@ internal sealed class PatcherBehaviour : MonoBehaviour, IDisposable
             feedback.Refreshed();
             DropSelectionProblem();
         }
-        ResetEditPreview();
+        CrossingConnections.ResetPreview();
         if (inventory == null)
         {
             AddMapEditorDiagnostic("Inspection is unavailable");
@@ -3791,7 +3760,7 @@ internal sealed class PatcherBehaviour : MonoBehaviour, IDisposable
         CancelSteppedRefresh();
         if (!preserveFeedback)
             feedback.Refreshed();
-        ResetEditPreview();
+        CrossingConnections.ResetPreview();
         try
         {
             var read = inventory ?? throw new InvalidOperationException("Inspection is unavailable");

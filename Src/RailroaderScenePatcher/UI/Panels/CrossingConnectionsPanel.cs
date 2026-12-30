@@ -666,7 +666,13 @@ internal sealed class CrossingConnectionsPanel(
     {
         if (!editorOpen)
             return;
-        var at = ClickedLocation(picked);
+        var at = worldInteraction.Locate(picked, refusal =>
+            feedback.Refuse(
+                CoveragePlace,
+                "Track location from the click",
+                refusal.ClickAgain ? refusal.Reason + ". Click the track again." : refusal.Reason
+            )
+        );
         if (at == null)
             return;
         if (pick != TrackPickPurpose.CircuitIsland)
@@ -676,47 +682,6 @@ internal sealed class CrossingConnectionsPanel(
             var problem = Draft.Place(at);
             if (problem != null)
                 feedback.Report(CoveragePlace, problem.Text, problem.Tone);
-        }
-    }
-
-    TrackLocation? ClickedLocation(PickedTrack picked)
-    {
-        const string action = "Track location from the click";
-        if (!worldInteraction.TrackGraph)
-        {
-            feedback.Refuse(
-                CoveragePlace,
-                action,
-                "the patcher can't locate your click on the track because it can't access the track graph in this game build"
-            );
-            return null;
-        }
-        if (picked.Identity.Identifier is not { } segment)
-        {
-            feedback.Refuse(CoveragePlace, action, "the clicked track has no segment ID. Click the track again.");
-            return null;
-        }
-        try
-        {
-            var (at, found) = worldInteraction.Locate(picked, segment);
-            if (!found)
-                throw new InvalidOperationException(
-                    "the patcher couldn't find the point you clicked on the segment's curve"
-                );
-            if (at == null || at.Segment != segment)
-                throw new InvalidOperationException(
-                    "the patcher couldn't measure the distance along segment " + segment
-                );
-            return at;
-        }
-        catch (Exception e)
-        {
-            feedback.Refuse(
-                CoveragePlace,
-                action,
-                PatcherLog.Reason(e, useBaseException: true).TrimEnd('.') + ". Click the track again."
-            );
-            return null;
         }
     }
 

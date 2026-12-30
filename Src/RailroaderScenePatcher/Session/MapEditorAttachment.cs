@@ -50,6 +50,7 @@ internal sealed class MapEditorAttachment : IDisposable, IMapEditorEvents
     readonly PendingExit pendingExit = new PendingExit();
     Action? dismissExit;
     internal Action LandEntered = () => { };
+    internal Func<Action, bool> LandEnteredBefore = _ => true;
     internal Action VersionChanged = () => { };
     internal Action<SaveCheck> SaveRefused = _ => { };
     internal Action SaveAllowed = () => { };
@@ -133,9 +134,10 @@ internal sealed class MapEditorAttachment : IDisposable, IMapEditorEvents
         }
     }
 
-    bool IMapEditorEvents.AllowSaveClick()
+    bool IMapEditorEvents.AllowSaveClick(Action click)
     {
-        LandEntered();
+        if (!LandEnteredBefore(click))
+            return false;
         SaveCheck check;
         var unexpected = false;
         try
@@ -247,8 +249,7 @@ internal sealed class MapEditorAttachment : IDisposable, IMapEditorEvents
 
     bool IMapEditorEvents.BeforeHistory(bool undo)
     {
-        LandEntered();
-        if (RefusesHistoryStep(undo))
+        if (!LandEnteredBefore(undo ? Manager.Undo : Manager.Redo) || RefusesHistoryStep(undo))
             return false;
         nativeDirty.BeginHistoryExecution();
         Session.BeginHistoryExecution();
@@ -302,11 +303,12 @@ internal sealed class MapEditorAttachment : IDisposable, IMapEditorEvents
 
     void IMapEditorEvents.ObjectRenamed(string from, string to) => Session.FollowRename(from, to);
 
-    bool IMapEditorEvents.AllowLeave(Action leave)
+    bool IMapEditorEvents.AllowLeave(Action leave) => AllowLeave(leave);
+
+    bool AllowLeave(Action leave)
     {
-        if (pendingExit.Open)
+        if (pendingExit.Open || !LandEnteredBefore(LeaveNow))
             return false;
-        LandEntered();
         try
         {
             Session.CheckFileVersion();
@@ -322,6 +324,12 @@ internal sealed class MapEditorAttachment : IDisposable, IMapEditorEvents
             WithdrawExit();
             Fault.Fail(EditingFailure.ExitCancelled, PatcherLog.Reason(e, useBaseException: true) ?? "");
             return false;
+        }
+
+        void LeaveNow()
+        {
+            if (AllowLeave(leave))
+                leave();
         }
     }
 
@@ -348,8 +356,9 @@ internal sealed class MapEditorAttachment : IDisposable, IMapEditorEvents
 
     bool IMapEditorEvents.AllowRelaunch(string mapIdentifier)
     {
-        LandEntered();
-        MapEditorReload.Request(this, mapIdentifier);
+        void Request() => MapEditorReload.Request(this, mapIdentifier);
+        if (LandEnteredBefore(Request))
+            Request();
         return false;
     }
 

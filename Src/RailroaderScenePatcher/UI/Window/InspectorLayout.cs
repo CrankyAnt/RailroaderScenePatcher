@@ -202,7 +202,7 @@ internal sealed class InspectorLayout(
         objectMode == ObjectMode.Rotate
             ? global::UI.Gizmos.TransformGizmoMode.Rotate
             : global::UI.Gizmos.TransformGizmoMode.Move;
-    internal string? ChoiceBlock => World.Pending != null ? "Finish or cancel the track or node pick first." : null;
+    internal string? ChoiceBlock => World.Pending != null ? EditReasons.PickPending : null;
 
     internal FeedbackView FeedbackView() => Core.Editing.FeedbackView.Inspector(ActiveTab, objectMode);
 
@@ -381,7 +381,7 @@ internal sealed class InspectorLayout(
         own.flexibleWidth = 0;
     }
 
-    internal RectTransform DrawRightBand(UIPanelBuilder builder) =>
+    RectTransform DrawRightBand(UIPanelBuilder builder) =>
         builder
             .HStack(row =>
             {
@@ -693,7 +693,7 @@ internal sealed class InspectorLayout(
             });
         });
 
-    internal RectTransform ObjectHeading(UIPanelBuilder builder) =>
+    RectTransform ObjectHeading(UIPanelBuilder builder) =>
         Inspected.Selected is not { } selected
             ? duplicatePanel.EmptyHeading(builder)
             : ScenePatcherUi.Heading(
@@ -1186,11 +1186,10 @@ internal sealed class InspectorLayout(
             "Stop following and keep the current placement.",
             ChoiceBlock ?? unavailable ?? (following == null ? "This object does not follow a track." : null),
             () =>
-                EditTarget(
-                    identity,
+                act.Edit(
                     PatcherBehaviour.FollowPlace,
                     "Stop following",
-                    SessionEdits.StopFollowing,
+                    SessionEdits.StopFollowing(identity),
                     effect: PlacementEffect.Fixes
                 ),
             "Stop following"
@@ -1572,36 +1571,23 @@ internal sealed class InspectorLayout(
         connectionsTab.DrawCrossingBell(builder, View, InspectedEdits());
 
     internal string? CoveragePickBlock =>
-        ChoiceBlock ?? Save.EditBlock ?? (World.SelectionAvailable ? null : "World selection is unavailable.");
+        ChoiceBlock ?? Save.EditBlock ?? (World.SelectionAvailable ? null : EditReasons.SelectionUnavailable);
 
     void DrawMilestone(UIPanelBuilder builder, IReadOnlyList<SupportedEdits.Edit> edits)
     {
         if (Inspected.Selected is not { } selected)
             return;
-        var block = SupportedEdits.Find(edits, EditKind.MilestoneLink)?.Reason ?? ChoiceBlock ?? Save.EditBlock;
-        shownLink = milestoneLinkPanel.Draw(builder, selected, block, CoveragePickBlock);
+        shownLink = milestoneLinkPanel.Draw(builder, selected, MilestoneBlock(edits), CoveragePickBlock);
     }
+
+    string? MilestoneBlock(IReadOnlyList<SupportedEdits.Edit> edits) =>
+        SupportedEdits.Find(edits, EditKind.MilestoneLink)?.Reason ?? ChoiceBlock ?? Save.EditBlock;
 
     UiAct[] MilestoneActs(IReadOnlyList<SupportedEdits.Edit> edits)
     {
         if (Inspected.Selected is not { } selected)
             return Array.Empty<UiAct>();
-        var block = SupportedEdits.Find(edits, EditKind.MilestoneLink)?.Reason ?? ChoiceBlock ?? Save.EditBlock;
-        return milestoneLinkPanel.TabActions(selected, block);
-    }
-
-    void EditTarget(
-        TargetIdentity? identity,
-        FeedbackPlace place,
-        string action,
-        Func<TargetIdentity, SessionEdit> change,
-        bool guarded = true,
-        string[]? submitted = null,
-        PlacementEffect effect = PlacementEffect.None
-    )
-    {
-        if (identity != null)
-            act.Edit(place, action, change(identity), guarded, submitted, effect: effect);
+        return milestoneLinkPanel.TabActions(selected, MilestoneBlock(edits));
     }
 
     IReadOnlyList<string> ChangeLines(SceneObservation? selected) => Inspected.ChangeLines(selected);
@@ -1678,6 +1664,7 @@ internal sealed class InspectorLayout(
         if (values == null)
             return;
         values.CopyTo(entered.Placement, 0);
+        ui.ShowEntered();
     }
 
     void DrawFooter(UIPanelBuilder builder)
@@ -1721,7 +1708,7 @@ internal sealed class InspectorLayout(
 
     string? ModificationBlock() =>
         filePanel.Locked ? FilePanelState.Reason(filePanel.Kind)
-        : Inspected.Selected == null ? "Inspect an object first."
+        : Inspected.Selected == null ? EditReasons.InspectFirst
         : Save.ModificationBlock;
 
     UiAct RemoveModificationAct()
@@ -1818,8 +1805,10 @@ internal sealed class InspectorLayout(
                 () =>
                 {
                     var enable = !enabled;
-                    EditTarget(identity, PatcherBehaviour.ActivityPlace, enable ? "Enable" : "Disable", target =>
-                        SessionEdits.Edit(target, null, enable)
+                    act.Edit(
+                        PatcherBehaviour.ActivityPlace,
+                        enable ? "Enable" : "Disable",
+                        SessionEdits.Edit(identity, null, enable)
                     );
                 },
                 other: enabled ? "Enable" : "Disable"

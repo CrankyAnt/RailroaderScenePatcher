@@ -91,7 +91,7 @@ internal sealed class DuplicatePanel(
     {
         var subject = selected() ?? CrossingNodeSource();
         if (subject == null)
-            return "Inspect an object first.";
+            return EditReasons.InspectFirst;
         return DuplicateState.Inactive(
             Rule(subject),
             attachment()?.Session.Blocked,
