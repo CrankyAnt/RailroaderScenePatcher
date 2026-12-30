@@ -59,6 +59,11 @@ internal sealed class HiddenMembers(bool drawingOnly = false) : IObjectVisibilit
         {
             if (component is PropInstance or CurveMeshBuilderBase)
                 growing.Add(root);
+            if (component is PropInstance prop)
+            {
+                prop.OnDidLoadModels -= HideLoaded;
+                prop.OnDidLoadModels += HideLoaded;
+            }
             if (
                 component == null
                 || drawingOnly && !Draws(component)
@@ -88,9 +93,19 @@ internal sealed class HiddenMembers(bool drawingOnly = false) : IObjectVisibilit
             return;
         hidden.Remove(root);
         growing.Remove(root);
+        if (root != null)
+            foreach (var prop in root.GetComponentsInChildren<PropInstance>(true))
+                prop.OnDidLoadModels -= HideLoaded;
         foreach (var component in members)
             Forget(component);
         Physics.SyncTransforms();
+    }
+
+    void HideLoaded(Transform model)
+    {
+        for (var at = model; at != null; at = at.parent)
+            if (hidden.ContainsKey(at.gameObject))
+                Hide(at.gameObject);
     }
 
     public void Refresh()

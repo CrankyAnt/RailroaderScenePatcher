@@ -1821,6 +1821,7 @@ internal sealed class PatcherBehaviour : MonoBehaviour, IDisposable
         if (Time.unscaledTime >= nextLinkUpdate)
         {
             nextLinkUpdate = Time.unscaledTime + 0.25f;
+            GroupWorld.RefreshPartialDisables();
             prepared.Runtime.UpdateLinkedObjects();
             prepared.Runtime.CompleteMarkedMilestones();
             if (attachment != null)
