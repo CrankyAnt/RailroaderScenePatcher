@@ -41,7 +41,7 @@ internal sealed class InspectorLayout(
     Action<UIPanelBuilder> drawCompact
 )
 {
-    internal const string ChangesStateTip = "Whether this mod added the object or changed an existing object.";
+    const string ChangesStateTip = "Whether this mod added the object or changed an existing object.";
     internal const string RemoveModification = "Remove modification";
     const float RefreshWidth = 75,
         LampSpacing = 4,
@@ -213,7 +213,8 @@ internal sealed class InspectorLayout(
 
     MilestoneLinkPanel.ShownLink shownLink;
 
-    internal MilestoneLinkPanel.ShownLink ShownLink => builtMilestones == milestonesPanel.Open ? shownLink : default;
+    internal MilestoneLinkPanel.ShownLink ShownLink =>
+        builtCompact || builtMilestones == milestonesPanel.Open ? shownLink : default;
 
     internal void DrawWindow(UIPanelBuilder builder)
     {
@@ -310,7 +311,7 @@ internal sealed class InspectorLayout(
         var stale = Stale;
         var (unsaved, saveText) = Save.Unsaved;
         var saveAvailable = Save.SaveAvailable;
-        builder
+        var band = builder
             .HStack(row =>
             {
                 row.ConfigureLayout(4f);
@@ -351,6 +352,8 @@ internal sealed class InspectorLayout(
                 row.Spacer();
             })
             .Height(ScenePatcherUi.RowHeight);
+        if (builtCompact)
+            FilePanel.LockControls(Save.WindowLock, band);
     }
 
     static void DrawLamp(UIPanelBuilder row, bool fit, string word, bool good, float wordWidth, string? reason)
@@ -448,7 +451,7 @@ internal sealed class InspectorLayout(
             })
             .Height(ScenePatcherUi.RowHeight);
 
-    internal UiAct CopyIdAct()
+    UiAct CopyIdAct()
     {
         var copy = EditReasons.CopyId(Inspected.Selected != null, Save.CopyIdRefusal);
         return ScenePatcherUi.Slot(
@@ -503,7 +506,7 @@ internal sealed class InspectorLayout(
 
     internal bool IsAdded(SceneObservation? entry) => InventoryPresentationState.IsAdded(entry, EditedModId);
 
-    internal string ChangesBadge(bool changed, FailureKind? failure) =>
+    string ChangesBadge(bool changed, FailureKind? failure) =>
         String.Join(
             " ",
             InventoryPresentationState
@@ -518,7 +521,12 @@ internal sealed class InspectorLayout(
 
     internal IReadOnlyList<InspectionProblem> ProblemsOf(SceneObservation entry) => Inspected.Problems(entry);
 
-    void DrawInspector(UIPanelBuilder builder)
+    float MessageHeight =>
+        filePanel.Locked ? ScenePatcherUi.FilePanelMessageHeight
+        : builtCompact ? CompactWindowLayout.MessageHeight
+        : ScenePatcherUi.InspectorMessageHeight;
+
+    internal void DrawInspector(UIPanelBuilder builder)
     {
         shownLink = default;
         builder.ConfigureLayout(4f);
@@ -531,7 +539,7 @@ internal sealed class InspectorLayout(
             DrawFooter(builder);
             return;
         }
-        if (milestonesPanel.Open && !filePanel.Locked)
+        if (!builtCompact && milestonesPanel.Open && !filePanel.Locked)
         {
             shownLink = milestonesPanel.Draw(builder);
             DrawFooter(builder);
@@ -558,14 +566,14 @@ internal sealed class InspectorLayout(
         {
             if (StateOf() is { } managedState)
                 StateRow(builder, managedState, ScenePatcherUi.RowHeight);
-            DrawManaged(builder, managed, ScenePatcherUi.InspectorMessageHeight);
+            DrawManaged(builder, managed, MessageHeight);
             return;
         }
         if (markerIdPanel.RepairOpen && Inspected.Selected is { } repairing && !filePanel.Locked)
         {
             if (StateOf() is { } repairState)
                 StateRow(builder, repairState, ScenePatcherUi.RowHeight);
-            DrawDuplicateIdRepairView(builder, repairing, ScenePatcherUi.InspectorMessageHeight);
+            DrawDuplicateIdRepairView(builder, repairing, MessageHeight);
             return;
         }
         if (Inspected.Selected == null)
@@ -613,10 +621,9 @@ internal sealed class InspectorLayout(
         DrawFooter(builder);
     }
 
-    internal ManagedObject? Managed => Inspected.Managed;
-    internal bool RepairingDuplicateMarkerId => markerIdPanel.RepairOpen;
+    ManagedObject? Managed => Inspected.Managed;
 
-    internal void DrawDuplicateIdRepairView(UIPanelBuilder builder, SceneObservation inspected, float messageHeight) =>
+    void DrawDuplicateIdRepairView(UIPanelBuilder builder, SceneObservation inspected, float messageHeight) =>
         ObjectProblemsView.DrawDuplicateIdRepairView(
             ui,
             builder,
@@ -627,7 +634,7 @@ internal sealed class InspectorLayout(
             Save.WindowLock.Reason
         );
 
-    internal void DrawManaged(UIPanelBuilder builder, ManagedObject managed, float messageHeight)
+    void DrawManaged(UIPanelBuilder builder, ManagedObject managed, float messageHeight)
     {
         ui.ScrollBody(builder, ScenePatcherUi.TabBodyMinimumHeight, content =>
         {
@@ -770,7 +777,7 @@ internal sealed class InspectorLayout(
         : problems == 1 ? "1 problem"
         : $"{problems} problems";
 
-    internal static RectTransform StateRow(UIPanelBuilder builder, HeadingState state, float height)
+    static RectTransform StateRow(UIPanelBuilder builder, HeadingState state, float height)
     {
         return ScenePatcherUi.HRow(
             builder,
@@ -788,12 +795,8 @@ internal sealed class InspectorLayout(
     TabSpec[] BuildTabs(IReadOnlyList<SupportedEdits.Edit> edits) =>
         new[] { ObjectTab(edits), ConnectionsTab(edits), MilestoneTab(edits), DetailsTab() };
 
-    internal TabSpec ObjectTab() => ObjectTab(InspectedEdits());
-
     TabSpec ObjectTab(IReadOnlyList<SupportedEdits.Edit> edits) =>
         new(InspectorTab.Object, "Object", Inspected.Selected == null ? null : DrawObject, ObjectActs(edits));
-
-    internal TabSpec ConnectionsTab() => ConnectionsTab(InspectedEdits());
 
     TabSpec ConnectionsTab(IReadOnlyList<SupportedEdits.Edit> edits)
     {
@@ -812,8 +815,6 @@ internal sealed class InspectorLayout(
         );
     }
 
-    internal TabSpec MilestoneTab() => MilestoneTab(InspectedEdits());
-
     TabSpec MilestoneTab(IReadOnlyList<SupportedEdits.Edit> edits)
     {
         var unavailable = SupportedEdits.TabUnavailable(InspectorTab.Milestone, Inspected.Selected, edits);
@@ -826,10 +827,8 @@ internal sealed class InspectorLayout(
         );
     }
 
-    internal TabSpec DetailsTab() =>
+    TabSpec DetailsTab() =>
         new(InspectorTab.Details, "Details", Inspected.Selected == null ? null : DrawDetails, Array.Empty<UiAct>());
-
-    internal UiAct[] CompactConnectionsActs() => connectionsTab.CompactActs(View, InspectedEdits(), ChoiceBlock);
 
     string? HoldWarning => LiveSceneReads.HoldWarning(Inspected.Selected);
 
@@ -1473,12 +1472,12 @@ internal sealed class InspectorLayout(
 
     OutlinerGrouping.CrossingHolder? CrossingOfSelected() => CrossingOf(Inspected.Inventory, Inspected.Selected);
 
-    internal bool SelectedHasGroup =>
+    bool SelectedHasGroup =>
         OutlinerGrouping.GroupPathOf(Inspected.Inventory?.Entries, Inspected.Selected) != null
         || SeparateFromGroup(Inspected.Inventory, Inspected.Selected)
         || CrossingOfSelected() != null;
 
-    internal UiAct SelectGroupAct()
+    UiAct SelectGroupAct()
     {
         if (CrossingOfSelected() != null)
             return ScenePatcherUi.Slot("Select group", InventoryPresentationState.SelectGroupTip, null, () =>
@@ -1512,13 +1511,13 @@ internal sealed class InspectorLayout(
         crossingPanel.LeaveCircuitEditor(() => act.Select(entry));
     }
 
-    internal const string EnabledTip =
+    const string EnabledTip =
         "Whether this object itself is enabled. An enabled object is still inactive in the scene while a parent is inactive or the game switches it off.";
 
     static bool KeptOffByGame(SceneObservation selected) =>
         LiveSceneReads.OwnActivity(selected) && LiveSceneReads.SwitchedOffByGame(selected);
 
-    internal static string EnabledText(SceneObservation selected) =>
+    static string EnabledText(SceneObservation selected) =>
         KeptOffByGame(selected) ? GameSwitchActivity.SwitchedOffByGame
         : !LiveSceneReads.OwnActivity(selected) ? "No"
         : selected.Active ? "Yes"
@@ -1605,9 +1604,9 @@ internal sealed class InspectorLayout(
             act.Edit(place, action, change(identity), guarded, submitted, effect: effect);
     }
 
-    internal IReadOnlyList<string> ChangeLines(SceneObservation? selected) => Inspected.ChangeLines(selected);
+    IReadOnlyList<string> ChangeLines(SceneObservation? selected) => Inspected.ChangeLines(selected);
 
-    internal string TerrainLine(SceneObservation selected, out bool failed)
+    string TerrainLine(SceneObservation selected, out bool failed)
     {
         string? problem = null;
         var output = !Inspected.Editable
@@ -1654,7 +1653,7 @@ internal sealed class InspectorLayout(
         );
     }
 
-    internal bool HasTerrain =>
+    bool HasTerrain =>
         Inspected.Selected != null
         && (Inspected.Selected.Identity.Structure == LocationSigns.Structure || Inspected.Selected.GroundMask != null);
 
@@ -1683,12 +1682,9 @@ internal sealed class InspectorLayout(
 
     void DrawFooter(UIPanelBuilder builder)
     {
-        DrawMessages(
-            builder,
-            filePanel.Locked ? ScenePatcherUi.FilePanelMessageHeight : ScenePatcherUi.InspectorMessageHeight
-        );
+        DrawMessages(builder, MessageHeight);
         var choosing = filePanel.Locked || duplicatePanel.Open || World.Pending != null;
-        if (milestonesPanel.Open && !choosing)
+        if (!builtCompact && milestonesPanel.Open && !choosing)
         {
             milestonesPanel.DrawFooter(builder);
             return;
@@ -1696,7 +1692,7 @@ internal sealed class InspectorLayout(
         ui.ActionRow(builder, FooterActs(), Save.WindowLock.Reason);
     }
 
-    internal LayoutElement DrawMessages(UIPanelBuilder builder, float messageHeight) =>
+    LayoutElement DrawMessages(UIPanelBuilder builder, float messageHeight) =>
         messageArea.Draw(builder, messageHeight, () => (View, Stale, HasTerrain, ModificationBlock()));
 
     internal void ShowMessages()
@@ -1705,7 +1701,7 @@ internal sealed class InspectorLayout(
         messageArea.Refresh();
     }
 
-    internal UiAct[] FooterActs()
+    UiAct[] FooterActs()
     {
         if (World.Pending != null)
             return new[] { ScenePatcherUi.Slot("Cancel", "Cancel the world choice.", null, act.CancelSelection) };

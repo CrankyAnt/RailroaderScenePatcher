@@ -50,6 +50,11 @@ internal static class HelpCatalog
                 },
                 new[]
                 {
+                    "Compact window",
+                    "Click the compact-window button in the title bar to open or close the compact window, or click Compact window at the top of this help window if title-bar icons aren't available. It keeps the same four tabs in the same place and order as the full window: Object, Connections, Milestone, and Details. Each tab has the same controls, tab ? help button, and button row, with the message area and Duplicate and Remove modification below them. Select in world, Focus, and Clear stay above the heading, and Select group appears beside it while a part of a group is selected. Views that replace the tabs in the full window also work here: the duplicate marker ID repair view with its Close button, the managed object view, and the Duplicate placement panel. Tab content scrolls vertically when it doesn't fit the available height. The outliner sits below the tabs and message area. Click Hide outliner to hide it, or Show outliner to show it again. Outliner search, filters, the By category and By place switch, and the Milestones list stay in the full window. Any active search or filter from the full window still applies, and the outliner summary line shows it.",
+                },
+                new[]
+                {
                     "Save & Undo",
                     "Save writes the scene patch file and Info.json without reloading. Undo reverses one edit at a time. If you're still in a field, both apply its value first, so Save includes it and Undo reverses it.",
                 },
@@ -201,7 +206,7 @@ internal static class HelpCatalog
                 new[]
                 {
                     "Track bindings & pad length",
-                    "Click Track beside the heading, then select a track in the world to apply a binding at once. Or enter a segment, end, and distance; those three fields apply together on Enter or when you leave one, with no Set button. Only crossing pads move when you change their binding, and Pad length applies the same way with Clear length beside it. In the button row below, Detach appears only on track markers and mileposts, and Clear binding appears only on markers and crossing pads this mod didn't add.",
+                    "Click Track beside the heading, then select a track in the world to apply a binding at once. Or enter a segment, end, and distance; those three fields apply together on Enter or when you leave one. Only crossing pads move when you change their binding, and Pad length applies the same way with Clear length beside it. In the button row below, Detach appears only on track markers and mileposts, and Clear binding appears only on markers and crossing pads this mod didn't add.",
                 },
                 new[]
                 {
@@ -351,7 +356,10 @@ internal static class HelpCatalog
                             .Tooltip("Session details", "Open or close the session details window.");
                     if (!presentation.TitleCompact)
                         ui.Button(row, "Compact window", () => presentation.ToggleCompact())
-                            .Tooltip("Compact window", "Switch to the narrow side rail.");
+                            .Tooltip(
+                                "Compact window",
+                                "Switch to the narrower compact window, with the outliner below the same tabs and controls."
+                            );
                 });
         }
         builder.AddLabel(help.Intro);

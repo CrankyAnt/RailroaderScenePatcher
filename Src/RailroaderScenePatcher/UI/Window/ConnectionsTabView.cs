@@ -174,12 +174,6 @@ internal sealed class ConnectionsTabView(
         return acts.ToArray();
     }
 
-    internal UiAct[] CompactActs(
-        InspectorSnapshot view,
-        IReadOnlyList<SupportedEdits.Edit> edits,
-        string? choiceBlock
-    ) => TrackPickAct(view, edits, choiceBlock) is { } track ? new[] { track } : Array.Empty<UiAct>();
-
     internal void DrawCrossingBell(
         UIPanelBuilder builder,
         InspectorSnapshot view,

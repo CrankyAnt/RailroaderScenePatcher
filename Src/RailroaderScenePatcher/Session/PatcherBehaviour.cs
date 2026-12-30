@@ -589,25 +589,7 @@ internal sealed class PatcherBehaviour : MonoBehaviour, IDisposable
             recovery,
             builder => CompactWindow.Draw(builder)
         );
-        var compactWindow = new CompactWindowView(
-            ui,
-            inspector,
-            outliner,
-            crossingConnections,
-            () => Duplicate.CrossingNodeLabel(),
-            () => Selected,
-            () => inventory,
-            () => attachment,
-            interaction,
-            (
-                CurrentPlacement: () => EnteredEdits.CurrentPlacement(Selected),
-                HoldsConstructionSegments: () => HoldsConstructionSegments,
-                GroupCenter: () => InspectedGroupPiece(Selected) != null,
-                TrackPoint: InspectedTrackPoint,
-                FocusUnavailable: FocusUnavailable,
-                EditBlock: EditBlock
-            )
-        );
+        var compactWindow = new CompactWindowView(ui, inspector, outliner, () => Selected, interaction);
         return new Collaborators(
             interaction,
             ui,

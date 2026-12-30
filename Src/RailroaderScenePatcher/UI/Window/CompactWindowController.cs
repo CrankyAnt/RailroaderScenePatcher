@@ -82,7 +82,9 @@ internal sealed class CompactWindowController(
                 new TooltipInfo(
                     Compact ? "Full window" : "Compact window",
                     EditReasons.Tooltip(
-                        Compact ? "Show the full window again." : "Switch to the compact side rail.",
+                        Compact
+                            ? "Show the full window again."
+                            : "Switch to the narrower compact window, with the outliner below the same tabs and controls.",
                         lockReason()
                     )
                 ),
@@ -415,13 +417,13 @@ internal sealed class CompactWindowController(
     Vector2 MinimumSize() =>
         new Vector2(
             CompactWindowLayout.Width,
-            OutlinerShown ? CompactWindowLayout.ExpandedLeastContent : CompactWindowLayout.CollapsedContent
+            OutlinerShown ? CompactWindowLayout.ExpandedLeastContent : CompactWindowLayout.CollapsedLeastContent
         ) + windowFrame();
 
     float DefaultHeight(bool outlinerShown, float frameY) =>
         Mathf.Min(
             Screen.height,
-            ((outlinerShown ? CompactWindowLayout.ExpandedLeastContent : CompactWindowLayout.CollapsedContent) + frameY)
+            ((outlinerShown ? CompactWindowLayout.ExpandedContent : CompactWindowLayout.CollapsedContent) + frameY)
                 * scale()
         );
 

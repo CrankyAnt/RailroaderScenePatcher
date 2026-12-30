@@ -172,7 +172,7 @@ internal sealed class CrossingConnectionsPanel(
             routes.EndMarks = EndMarks();
             return routes;
         }
-        return !ui.LivePresentation.Compact && appliedRoutes?.Current == true ? appliedRoutes : null;
+        return appliedRoutes?.Current == true ? appliedRoutes : null;
     }
 
     CoverageRoutes? DraftRoutes()
@@ -267,12 +267,6 @@ internal sealed class CrossingConnectionsPanel(
             names[circuit.Key] = ReferenceReadout.Circuit(circuit.Key);
         return names;
     }
-
-    internal string? ActiveCircuitName(SceneObservation crossing) =>
-        !editorOpen ? null
-        : form.Circuit is not { } key ? "Add detection"
-        : key.IsAddition ? "Detection addition " + key.Id
-        : CoverageName(crossing, key, ReadCoverage(crossing, out _));
 
     string CoverageName(SceneObservation crossing, CircuitKey key, CrossingCoverage? current) =>
         CoverageNames(crossing, current).TryGetValue(key, out var name) ? name : ReferenceReadout.Circuit(key);
@@ -764,7 +758,7 @@ internal sealed class CrossingConnectionsPanel(
         editorDetached = value?.Kind == CircuitKind.Detached;
     }
 
-    internal UiAct[] PickActs() =>
+    UiAct[] PickActs() =>
         new[]
         {
             ScenePatcherUi.Slot(
@@ -790,7 +784,7 @@ internal sealed class CrossingConnectionsPanel(
             ),
         };
 
-    internal (string Text, StatusTone Tone) NextStep()
+    (string Text, StatusTone Tone) NextStep()
     {
         if (CircuitPick is { } pick)
         {

@@ -493,13 +493,7 @@ internal sealed class DuplicatePanel(
             return;
         }
         var source = duplicate.Source?.Handle as GameObject;
-        if (
-            !open
-            || attachment() is not { } editor
-            || session.FileLocked()
-            || ui.LivePresentation.Compact
-            || source == null
-        )
+        if (!open || attachment() is not { } editor || session.FileLocked() || source == null)
         {
             End();
             placingGhost.Clear();

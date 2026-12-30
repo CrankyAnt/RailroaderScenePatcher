@@ -10,19 +10,21 @@ internal static class CompactWindowLayout
 {
     internal const float Width = 356;
     internal const float Row = 24,
+        TabStrip = 30,
         Spacing = 4,
         Rule = 14;
     internal const float MessageHeight = 112,
-        ObjectBody = 196,
-        ObjectCollapsedBody = 140,
+        TabBodyMinimum = 100,
+        TabBody = 250,
+        ExpandedTabBody = 210,
         GripClearance = 12;
-    internal const float CollapsedContent =
-        6 * Row + ObjectCollapsedBody + MessageHeight + 2 * Rule + GripClearance + 10 * Spacing;
+    const float ChromeContent = 7 * Row + TabStrip + MessageHeight + 2 * Rule + GripClearance + 13 * Spacing;
+    internal const float CollapsedLeastContent = ChromeContent + TabBodyMinimum;
+    internal const float CollapsedContent = ChromeContent + TabBody;
     internal const float OutlinerRow = 26;
     internal const int OutlinerRows = 6;
-    internal const float ExpandedLeastContent =
-        CollapsedContent + (ObjectBody - ObjectCollapsedBody) + OutlinerRows * OutlinerRow + Spacing;
-    internal const int ContextLines = 3;
+    internal const float ExpandedLeastContent = CollapsedLeastContent + OutlinerRows * OutlinerRow + Spacing;
+    internal const float ExpandedContent = ChromeContent + ExpandedTabBody + OutlinerRows * OutlinerRow + Spacing;
 
     internal static float WholeRows(float available, float row = OutlinerRow) =>
         Math.Max(row, (float)Math.Floor((available + 0.5f) / row) * row);
@@ -42,9 +44,6 @@ internal static class CompactWindowLayout
             : Math.Round(rows);
         return Math.Min(Math.Max(0, (float)target * row), Math.Max(0, contentHeight - shown));
     }
-
-    internal static float ContextPadding(int lines, float lineHeight, float spacing) =>
-        lines >= ContextLines ? 0 : (ContextLines - lines) * (lineHeight + spacing) - spacing;
 
     internal static int OutlinerRowsFor(float windowHeight, float defaultHeight, float scale)
     {
