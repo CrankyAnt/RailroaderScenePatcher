@@ -143,6 +143,12 @@ public static class WorldPick
         return result;
     }
 
+    public static WorldPickResult ResolveTracks(double x, double y, IReadOnlyList<PickTarget> targets)
+    {
+        var under = Enumerable.Range(0, targets.Count).Where(i => Touches(targets[i], x, y)).ToArray();
+        return new WorldPickResult(under, Array.Empty<int>(), under);
+    }
+
     static readonly WorldPickResult NoHit = new WorldPickResult(
         Array.Empty<int>(),
         Array.Empty<int>(),

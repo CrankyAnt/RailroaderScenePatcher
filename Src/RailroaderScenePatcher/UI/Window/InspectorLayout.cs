@@ -44,8 +44,7 @@ internal sealed class InspectorLayout(
     internal const string ChangesStateTip = "Whether this mod added the object or changed an existing object.";
     internal const string RemoveModification = "Remove modification";
     const string RepairBinding = "Repair track binding";
-    const string DiscardPrepared = "Discard",
-        ClearBinding = "Clear binding",
+    const string ClearBinding = "Clear binding",
         ClearLocation = "Clear location";
     static readonly FeedbackPlace TeleportNamePlace = new("Teleport name");
     const string SetTeleportNameAction = "Set teleport name";
@@ -69,8 +68,7 @@ internal sealed class InspectorLayout(
     TMP_Text? segmentLengthText;
     TMP_Text? padEndNote;
     ObjectMode objectMode;
-    bool candidateDetails,
-        dependenciesLong,
+    bool dependenciesLong,
         runtimeLong,
         firstOpenDone;
     RectTransform? refreshButton,
@@ -203,8 +201,7 @@ internal sealed class InspectorLayout(
         objectMode == ObjectMode.Rotate
             ? global::UI.Gizmos.TransformGizmoMode.Rotate
             : global::UI.Gizmos.TransformGizmoMode.Move;
-    internal bool CandidateDetails => candidateDetails;
-    internal string? ChoiceBlock => World.Pending != null ? "Confirm or cancel the pending world choice first." : null;
+    internal string? ChoiceBlock => World.Pending != null ? "Finish or cancel the track or node pick first." : null;
 
     internal FeedbackView FeedbackView() => Core.Editing.FeedbackView.Inspector(ActiveTab, objectMode);
 
@@ -441,7 +438,7 @@ internal sealed class InspectorLayout(
                         EditReasons.Tooltip(
                             outlinerPanel.ShowsMilestones
                                 ? "End the selection here and in the Map Editor, and cancel a pending world choice. Applied changes stay."
-                                : "End the inspection, close any open choice list, and cancel a track or node pick, a gizmo, or a snap. Applied changes stay, and Select in world stays on.",
+                                : "End the inspection, close any open choice list, and cancel a gizmo or a track or node pick. Applied changes stay, and Select in world stays on.",
                             clear
                         )
                     );
@@ -1094,48 +1091,24 @@ internal sealed class InspectorLayout(
     void DrawSnapSection(UIPanelBuilder builder, SceneObservation selected, string? block)
     {
         var unavailable = block ?? (World.SnapAvailable ? null : "Snapping is unavailable.");
-        var unprepared = unavailable
-            ?? (World.PreparedSnap == null ? "Choose a track or endpoint and confirm it first." : null);
         ui.ActionRow(
             builder,
             new[]
             {
-                ScenePatcherUi.Slot("Track", "Choose the track to snap to.", unavailable, () =>
-                    act.BeginSnap(SelectionKind.TrackSegment)
-                ),
-                ScenePatcherUi.Slot("Node", "Choose the endpoint to snap to.", unavailable, () =>
-                    act.BeginSnap(SelectionKind.TrackNode)
+                ScenePatcherUi.Slot(
+                    "Track",
+                    "Move the object once to the nearest point on a track you select in the world. Rotation and binding stay the same.",
+                    unavailable,
+                    () => Snap(SelectionKind.TrackSegment)
                 ),
                 ScenePatcherUi.Slot(
-                    "Apply",
-                    "Move the object once to the snap position without changing its rotation or binding.",
-                    unprepared,
-                    act.ApplySnap
-                ),
-                ScenePatcherUi.Slot(
-                    DiscardPrepared,
-                    "Discard the prepared snap. The object stays where it is.",
-                    unprepared,
-                    act.DiscardSnap,
-                    "Discard prepared snap"
+                    "Node",
+                    "Move the object once to an endpoint you select in the world. Rotation and binding stay the same.",
+                    unavailable,
+                    () => Snap(SelectionKind.TrackNode)
                 ),
             },
             ChoiceBlock
-        );
-        var offered = World.ChoosingSnap && World.Pending is { } offer ? act.Find(offer.Candidate) : null;
-        ScenePatcherUi.Field(
-            builder,
-            "Target",
-            World.PreparedSnap != null
-                    ? ReferenceReadout.Selection(World.PreparedSnap.Identity, ReferenceStatus.Observed)
-                : offered != null
-                    ? "Candidate: " + ReferenceReadout.Selection(offered.Choice.Identity, ReferenceStatus.Observed)
-                : "None"
-        );
-        ScenePatcherUi.Field(
-            builder,
-            "Position",
-            World.PreparedSnap == null ? "None" : EnteredEditValues.PositionLine(World.PreparedSnap.Placement.Position)
         );
         ScenePatcherUi.StarterPositionNote(builder, IsStarter);
         DrawFollowingSummary(builder, selected, block);
@@ -1143,12 +1116,31 @@ internal sealed class InspectorLayout(
             builder,
             "<style=Footnote>"
                 + (
-                    World.PreparedSnap != null ? "Click Apply to move the object to this position."
-                    : offered != null ? "Click Confirm to select this candidate, then click Apply to move the object."
-                    : World.ChoosingSnap ? "Select a track or endpoint in the world."
-                    : "Click Track or Node, then select a track or endpoint in the world. Click Confirm, then click Apply."
+                    World.Pending != null
+                        ? "Select a track or endpoint in the world to move the object there. Rotation and binding stay the same."
+                        : "Click Track or Node, then select a track or endpoint in the world to move the object there. Rotation and binding stay the same."
                 )
                 + "</style>"
+        );
+    }
+
+    void Snap(SelectionKind kind)
+    {
+        if (act.Selected()?.Identity is { } identity)
+            act.BeginPick(kind, TrackPickPurpose.Snap, picked => act.Snap(identity, picked));
+    }
+
+    void Follow(SelectionKind kind)
+    {
+        if (act.Selected() is not { } selected)
+            return;
+        act.BeginPick(kind, TrackPickPurpose.Follow, picked =>
+            act.Edit(
+                PatcherBehaviour.FollowPlace,
+                "Follow",
+                SessionEdits.Follow(selected.Identity, () => act.AnchorFor(picked, selected)),
+                effect: PlacementEffect.Follows
+            )
         );
     }
 
@@ -1158,56 +1150,35 @@ internal sealed class InspectorLayout(
     void DrawFollowSection(UIPanelBuilder builder, SceneObservation selected, string? block)
     {
         var unavailable = FollowBlock(block);
-        var picked = FollowTarget();
-        var identity = selected.Identity;
-        var row = new List<UiAct>
-        {
-            ScenePatcherUi.Slot("Track", "Choose the track to follow.", unavailable, () =>
-                act.BeginSelection(SelectionKind.TrackSegment, selected, trackPurpose: TrackPickPurpose.Follow)
-            ),
-            ScenePatcherUi.Slot("Node", "Choose the endpoint to follow.", unavailable, () =>
-                act.BeginSelection(SelectionKind.TrackNode, selected)
-            ),
-            ScenePatcherUi.Slot(
-                "Start",
-                "Keep the current placement relative to the selected track or endpoint.",
-                unavailable ?? (picked == null ? "Choose a track or endpoint and confirm it first." : null),
-                () =>
-                {
-                    if (picked == null)
-                        return;
-                    var maps = picked.MapIds.ToArray();
-                    EditTarget(
-                        identity,
-                        PatcherBehaviour.FollowPlace,
-                        "Follow",
-                        target => SessionEdits.Follow(target, () => act.AnchorFor(picked, maps, selected)),
-                        consumes: true,
-                        effect: PlacementEffect.Follows
-                    );
-                },
-                "Start following"
-            ),
-        };
-        if (picked != null)
-            row.Add(ScenePatcherUi.Slot("Cancel", "Cancel the confirmed track or endpoint.", null, act.ConsumeChoice));
-        ui.ActionRow(builder, row.ToArray(), ChoiceBlock);
+        ui.ActionRow(
+            builder,
+            new[]
+            {
+                ScenePatcherUi.Slot(
+                    "Track",
+                    "Follow a track you select in the world. The object stays where it is and keeps its placement relative to the track.",
+                    unavailable,
+                    () => Follow(SelectionKind.TrackSegment)
+                ),
+                ScenePatcherUi.Slot(
+                    "Node",
+                    "Follow an endpoint you select in the world. The object stays where it is and keeps its placement relative to the endpoint.",
+                    unavailable,
+                    () => Follow(SelectionKind.TrackNode)
+                ),
+            },
+            ChoiceBlock
+        );
         var following = DrawFollowingSummary(builder, selected, block);
-        if (picked != null)
-            ScenePatcherUi.Field(
-                builder,
-                "Picked",
-                ScenePatcherUi.Breakable(ReferenceReadout.Selection(picked.Identity, ReferenceStatus.Observed))
-            );
         ScenePatcherUi.WrappedLine(
             builder,
             "<style=Footnote>"
                 + (
-                    picked != null
-                        ? "Click Start to keep the object's placement relative to the selected track or endpoint."
+                    World.Pending != null
+                        ? "Select a track or endpoint in the world to start following it. The object stays where it is and keeps its relative placement."
                     : following != null
                         ? "Click Stop to end following, or click Track or Node to follow a different track or endpoint."
-                    : "Click Track or Node, then select a track or endpoint in the world. Click Confirm, then click Start."
+                    : "Click Track or Node, then select a track or endpoint in the world to start following it. The object stays where it is and keeps its relative placement."
                 )
                 + "</style>"
         );
@@ -1216,7 +1187,7 @@ internal sealed class InspectorLayout(
     FollowingPlacement? DrawFollowingSummary(UIPanelBuilder builder, SceneObservation selected, string? block)
     {
         var unavailable = FollowBlock(block);
-        var following = unavailable == null ? Inspected.Following : null;
+        var following = World.FollowsTracks ? Inspected.Following : null;
         var identity = selected.Identity;
         var stopAct = ScenePatcherUi.Slot(
             "Stop",
@@ -1516,7 +1487,7 @@ internal sealed class InspectorLayout(
             .Tooltip(
                 RepairBinding,
                 EditReasons.Tooltip(
-                    "Open the Connections tab. Enter a track location or click Segment to select a track in the world, and then click Set.",
+                    "Open the Connections tab. Click Track to select a track in the world, or enter a track location and click Set.",
                     block
                 )
             );
@@ -1628,23 +1599,6 @@ internal sealed class InspectorLayout(
         return Unavailable(edit);
     }
 
-    ConfirmedSelection? ConfirmedForInspected => World.ConfirmedForInspected;
-
-    ConfirmedSelection? FollowTarget()
-    {
-        var confirmed = World.Confirmed;
-        return
-            confirmed != null
-            && Inspected.Selected != null
-            && confirmed.Identity.Kind != SelectionKind.SceneObject
-            && (
-                confirmed.Source == null
-                || confirmed.Source.Equals(SelectionIdentity.SceneObject(Inspected.Selected.Identity))
-            )
-            ? confirmed
-            : null;
-    }
-
     internal void DrawCrossingBell(UIPanelBuilder builder)
     {
         ScenePatcherUi.Section(builder, BellSound);
@@ -1739,8 +1693,8 @@ internal sealed class InspectorLayout(
         var block = marker ? Save.EditBlock : NoBinding();
         if (HoldsBinding)
         {
-            ScenePatcherUi.Section(builder, "Replacement targets");
-            ReplacementRow(builder);
+            ScenePatcherUi.Section(builder, "Pick a track");
+            TrackPickRow(builder);
             ScenePatcherUi.Section(builder, pad ? "Crossing pad binding" : "Track binding");
             var locationTip = pad
                 ? "Click Set to rebuild the visible pad at the entered track location. The scene object's position stays the same. Enter a or b in End. Enter the distance from that end in meters. The patcher saves the distance from End A. You can also drag the gizmo to move the pad along the segment."
@@ -1849,94 +1803,81 @@ internal sealed class InspectorLayout(
         );
     }
 
-    internal UiAct[] ReplacementActs()
+    internal UiAct[] TrackPickActs()
     {
         if (Inspected.Selected is not { } selected)
             return Array.Empty<UiAct>();
-        var busy = Save.EditBlock ?? (World.SelectionAvailable ? ChoiceBlock : "World selection is unavailable.");
-        if (IsStarter)
-            return new[]
-            {
-                ScenePatcherUi.Slot(
-                    "Segment",
-                    "Click the track where the front of the car cut belongs and confirm the segment. The fields show the segment and the distance from End A to the point you clicked.",
-                    busy,
-                    () => act.BeginSelection(SelectionKind.TrackSegment, selected),
-                    "Place on a segment"
-                ),
-            };
-        if (Inspected.HoldsConstructionSegments)
-            return new[]
-            {
-                ScenePatcherUi.Slot(
-                    "Segment",
-                    "Select a track segment in the world and click Confirm. Click Picked to add it to the construction segments that control which bridge parts the game shows.",
-                    busy,
-                    () =>
-                        act.BeginSelection(
-                            SelectionKind.TrackSegment,
-                            selected,
-                            trackPurpose: TrackPickPurpose.ConstructionBinding
-                        ),
-                    "Replacement segment"
-                ),
-            };
-        var marker =
-            selected.Identity.Structure == CrossingPadScene.Structure
-            || selected.Identity.Structure == TrackMarkerScene.Structure
-            || selected.Identity.Structure == MilepostScene.Structure;
-        var reason =
-            !marker
+        var identity = selected.Identity;
+        var starter = IsStarter;
+        var segments = Inspected.HoldsConstructionSegments;
+        if (!starter && !segments && !HoldsBinding)
+            return Array.Empty<UiAct>();
+        var (tip, title) =
+            starter
                 ? (
-                    HoldsBinding
-                        ? NoBinding()
-                        : "This object doesn't take a track binding. Replacement targets are only for crossing pads, track markers, and mileposts."
+                    "Click the track where the front of the car cut starts to set its track location. The patcher checks the whole cut first. The marker object stays in place.",
+                    "Place on a segment"
                 )
+            : segments
+                ? (
+                    "Select a track segment in the world to add it to the construction segments and apply the list. Segments in the list that no longer exist are removed, and anything typed in the field is applied too. The bridge stays in place.",
+                    "Add construction segment"
+                )
+            : (
+                "Click a track in the world to bind the object to that point. A crossing pad moves there. A track marker or milepost stays in place.",
+                "Bind to track"
+            );
+        var reason =
+            !starter && !segments && !SupportedEdits.EditsBinding(identity.Structure) ? NoBinding()
             : !World.SelectionAvailable ? "World selection is unavailable."
-            : ChoiceBlock;
-        var pad = selected.Identity.Structure == CrossingPadScene.Structure;
+            : ChoiceBlock ?? Save.EditBlock;
         return new[]
         {
-            pad
-                ? default(UiAct)
-                : ScenePatcherUi.Slot(
-                    "Object",
-                    "Select a replacement object in the world and click Confirm.",
-                    reason,
-                    () => act.BeginSelection(SelectionKind.SceneObject, selected),
-                    "Replacement object"
-                ),
             ScenePatcherUi.Slot(
-                "Segment",
-                "Select a track segment in the world and click Confirm.",
+                "Track",
+                tip,
                 reason,
                 () =>
-                    act.BeginSelection(
-                        SelectionKind.TrackSegment,
-                        selected,
-                        trackPurpose: marker ? TrackPickPurpose.MarkerBinding : TrackPickPurpose.Other
-                    ),
-                "Replacement segment"
+                {
+                    if (segments)
+                        act.BeginPick(SelectionKind.TrackSegment, TrackPickPurpose.ConstructionSegment, picked =>
+                            AddSegment(identity, picked)
+                        );
+                    else
+                        act.BeginPick(SelectionKind.TrackSegment, TrackPickPurpose.TrackLocation, picked =>
+                        {
+                            if (act.LocationOf(picked) is not { } location)
+                                return;
+                            if (starter)
+                                PlaceStarter(identity, location);
+                            else
+                                Bind(identity, location);
+                        });
+                },
+                title
             ),
-            ScenePatcherUi.Slot(
-                "Node",
-                "Select a track node in the world and click Confirm.",
-                reason,
-                () => act.BeginSelection(SelectionKind.TrackNode, selected),
-                "Replacement node"
-            ),
-        }
-            .Where(act => act.Label != null)
-            .ToArray();
+        };
     }
 
-    void ReplacementRow(UIPanelBuilder builder) => ui.ActionRow(builder, ReplacementActs(), null);
+    void AddSegment(TargetIdentity identity, PickedTrack picked) =>
+        SetSegments(
+            identity,
+            ConstructionSegmentEditing.SegmentIds(
+                ConstructionSegmentEditing.AddSegment(
+                    editFields.Segments[0],
+                    picked.Identity.Identifier,
+                    act.Selected()?.MissingConstructionSegments
+                )
+            )
+        );
+
+    void TrackPickRow(UIPanelBuilder builder) => ui.ActionRow(builder, TrackPickActs(), null);
 
     void DrawConstructionSegments(UIPanelBuilder builder, SceneObservation selected)
     {
         var block = Save.EditBlock;
-        ScenePatcherUi.Section(builder, "Replacement targets");
-        ReplacementRow(builder);
+        ScenePatcherUi.Section(builder, "Pick a track");
+        TrackPickRow(builder);
         ScenePatcherUi.Section(builder, "Construction segments");
         ScenePatcherUi.PlainLabel(builder, ConstructionSegmentEditing.ConstructionSegmentsEffect);
         ui.ValueRow(
@@ -1974,34 +1915,35 @@ internal sealed class InspectorLayout(
             );
             return;
         }
+        SetSegments(identity, ids);
+    }
+
+    void SetSegments(TargetIdentity identity, IReadOnlyList<string> ids) =>
         act.Edit(
             PatcherBehaviour.SegmentsPlace,
             "Construction segments",
             SessionEdits.SetConstructionSegments(identity, ids),
-            true,
             submitted: editFields.Segments
         );
-    }
 
     void EditTarget(
         TargetIdentity? identity,
         FeedbackPlace place,
         string action,
         Func<TargetIdentity, SessionEdit> change,
-        bool consumes = false,
         bool guarded = true,
         PlacementEffect effect = PlacementEffect.None
     )
     {
         if (identity != null)
-            act.Edit(place, action, change(identity), consumes, guarded, effect: effect);
+            act.Edit(place, action, change(identity), guarded, effect: effect);
     }
 
     void DrawStarterLocation(UIPanelBuilder builder, SceneObservation selected)
     {
         var block = Save.EditBlock;
         ScenePatcherUi.Section(builder, "Place on the track");
-        ReplacementRow(builder);
+        TrackPickRow(builder);
         ScenePatcherUi.Section(builder, "Track location");
         ui.ValueRow(
             builder,
@@ -2217,6 +2159,17 @@ internal sealed class InspectorLayout(
         ui.ActionRow(builder, FooterActs(), Save.WindowLock.Reason);
     }
 
+    static string PickPrompt(PendingSelection pending) =>
+        pending.Purpose switch
+        {
+            null => "Choose an object",
+            TrackPickPurpose.CircuitStart => "Select the track where the circuit route starts",
+            TrackPickPurpose.CircuitEnd => "Select the track where the circuit route ends",
+            TrackPickPurpose.CircuitIsland => "Select where the road crosses the circuit route",
+            TrackPickPurpose.Snap => "Choose the snap target",
+            _ => pending.Kind == SelectionKind.TrackSegment ? "Choose a track" : "Choose an endpoint",
+        };
+
     internal LayoutElement DrawMessages(UIPanelBuilder builder, float messageHeight)
     {
         builder.AddHRule();
@@ -2224,15 +2177,8 @@ internal sealed class InspectorLayout(
         var pending = World.ReportedChoice;
         string? source = null,
             state = "";
-        if (pending == null)
-            candidateDetails = false;
         var version = Save.FileVersion;
-        var confirmation = World.Confirmed;
-        var confirmedForInspected =
-            Inspected.Selected != null
-            && confirmation?.Source != null
-            && confirmation.Source.Equals(SelectionIdentity.SceneObject(Inspected.Selected.Identity));
-        var primary = feedback.Primary(version, Save.WorkingPlace != null, pending != null, confirmedForInspected);
+        var primary = EditFeedback.Primary(version, Save.WorkingPlace != null, pending != null);
         if (primary == EditFeedback.PrimaryMessage.Working)
         {
             source = Save.WorkingPlace;
@@ -2240,18 +2186,11 @@ internal sealed class InspectorLayout(
         }
         else if (primary == EditFeedback.PrimaryMessage.WorldChoice && pending != null && World.SelectionAvailable)
         {
-            var candidate = act.Find(pending.Candidate);
             source = "World choice";
-            var purpose =
-                crossingPanel.Choosing.HasValue ? pending.Purpose
-                : World.ChoosingSnap ? "Choose the snap target"
-                : pending.Kind == SelectionKind.SceneObject ? "Choose an object"
-                : pending.Kind == SelectionKind.TrackSegment ? "Choose a track"
-                : "Choose an endpoint";
             var intro = pending.ListOpen
                 ? ScenePatcherUi.Tint(ScenePatcherUi.Blue, pending.OfferCountText + " ")
                     + ScenePatcherUi.Literal(PendingSelection.SeveralOffers)
-                : ScenePatcherUi.Literal(purpose + " in the world.");
+                : ScenePatcherUi.Literal(PickPrompt(pending) + " in the world.");
             var paused = pending.InspectOnly
                 ? ""
                 : ScenePatcherUi.Literal(" Map Editor selection is paused. Click Cancel to resume it.");
@@ -2262,40 +2201,7 @@ internal sealed class InspectorLayout(
             var blocker =
                 World.InputProblem == null ? "" : " " + ScenePatcherUi.Tint(ScenePatcherUi.Red, World.InputProblem);
             var selectionError = World.SelectionProblem == null ? "" : " " + SelectionProblemMarkup;
-            var candidateLine = "";
-            if (candidate != null)
-            {
-                var noun = pending.Kind == SelectionKind.SceneObject ? "Object" : "Candidate";
-                var choice = SelectionOffers.ChoiceLine(
-                    noun,
-                    pending.Number(candidate.Choice),
-                    pending.Offers.Count,
-                    candidate.Choice.Identity
-                );
-                var action = World.ChoosingSnap
-                    ? " Click Confirm to choose this target. Click Apply to move the object."
-                    : " Click Confirm to select this target.";
-                candidateLine =
-                    "\n"
-                    + ScenePatcherUi.Tint(ScenePatcherUi.Blue, ScenePatcherUi.Breakable(choice))
-                    + ScenePatcherUi.Literal(action);
-            }
-            var details = "";
-            if (candidate != null && candidateDetails)
-            {
-                if (candidate.Observation != null)
-                    details +=
-                        "\n"
-                        + ScenePatcherUi.Literal(
-                            InventoryPresentationState.ShownFamily(
-                                candidate.Observation,
-                                OutlinerGrouping.StandsAlone(Inspected.Inventory?.Entries, candidate.Observation)
-                            ) + (candidate.Observation.Active ? "" : " (inactive)")
-                        );
-                if (!String.IsNullOrEmpty(candidate.Details))
-                    details += "\n" + ScenePatcherUi.Literal(candidate.Details);
-            }
-            state = intro + paused + problem + blocker + selectionError + candidateLine + details;
+            state = intro + paused + problem + blocker + selectionError;
         }
         else if (primary == EditFeedback.PrimaryMessage.BackupDiagnosis)
         {
@@ -2306,18 +2212,6 @@ internal sealed class InspectorLayout(
         {
             source = World.SelectionProblem?.FromMarkings == true ? null : "World choice";
             state = SelectionProblemMarkup;
-        }
-        else if (primary == EditFeedback.PrimaryMessage.Reported)
-        {
-            state = null;
-        }
-        else if (primary == EditFeedback.PrimaryMessage.ConfirmedChoice && confirmation != null)
-        {
-            source = "World choice";
-            state = ScenePatcherUi.Tint(
-                ScenePatcherUi.Green,
-                "Confirmed choice: " + ReferenceReadout.Selection(confirmation.Identity, ReferenceStatus.Observed)
-            );
         }
         else if (Managed != null)
         {
@@ -2377,18 +2271,6 @@ internal sealed class InspectorLayout(
                 for (var i = firstReport; i < messages.Count; i++)
                     ReportSlot(i);
                 if (
-                    (
-                        primary == EditFeedback.PrimaryMessage.ConfirmedChoice
-                        || primary == EditFeedback.PrimaryMessage.Reported
-                    ) && EditFeedback.HasBackupNotice(version)
-                )
-                    ScenePatcherUi.MessageSlot(
-                        lines,
-                        ScenePatchFileRecoveryPanel.RecoveryPlace.Name,
-                        ScenePatcherUi.Literal(EditFeedback.BackupNotice(version)),
-                        true
-                    );
-                if (
                     Stale
                     && !filePanel.Locked
                     && messages.All(message => message.RefusalCode != RefusalCode.StaleInventory)
@@ -2440,43 +2322,8 @@ internal sealed class InspectorLayout(
 
     internal UiAct[] FooterActs()
     {
-        if (World.Pending is { } pending)
-        {
-            var candidate = act.Find(pending.Candidate);
-            var none = candidate == null ? "Click an object's marker or a track in the world first." : null;
-            return new[]
-            {
-                ScenePatcherUi.Slot(
-                    "Confirm",
-                    "Confirm the current candidate. This leaves the scene unchanged.",
-                    none,
-                    act.ConfirmSelection
-                ),
-                ScenePatcherUi.Slot("Cancel", "Cancel the world choice.", null, act.CancelSelection),
-                ScenePatcherUi.Slot("Focus", "Move the camera to the candidate.", none, () =>
-                {
-                    try
-                    {
-                        if (candidate != null)
-                            PatcherBehaviour.JumpTo(candidate.Position);
-                    }
-                    catch (Exception e)
-                    {
-                        PatcherLog.Debug(() => "Focus: " + PatcherLog.Reason(e, useBaseException: true));
-                        act.ReportSelectionProblem(
-                            "The camera couldn't move to the candidate. " + WindowGuidance.CancelAndStartAgain
-                        );
-                    }
-                }),
-                ScenePatcherUi.Slot(
-                    "Details",
-                    "Show or hide details about the current candidate in the message area.",
-                    EditReasons.CandidateDetailsReason(pending.Offers.Count),
-                    () => candidateDetails = !candidateDetails,
-                    "Candidate details"
-                ),
-            };
-        }
+        if (World.Pending != null)
+            return new[] { ScenePatcherUi.Slot("Cancel", "Cancel the world choice.", null, act.CancelSelection) };
         if (World.GizmoActive)
             return new[]
             {
@@ -2627,7 +2474,7 @@ internal sealed class InspectorLayout(
                 if (!IsStarter && !Inspected.HoldsConstructionSegments && !HoldsBinding)
                     return Array.Empty<UiAct>();
                 var row = TrackLocationActs(block);
-                return new[] { row.Set, row.Detach, row.Clear, row.Pick };
+                return new[] { row.Set, row.Detach, row.Clear };
             }
             case InspectorTab.Details:
             {
@@ -2704,8 +2551,6 @@ internal sealed class InspectorLayout(
         var structure = identity?.Structure;
         if (structure == StarterPlacementScene.Structure)
         {
-            var confirmedTrack = ConfirmedForInspected?.Identity;
-            var picked = confirmedTrack != null && confirmedTrack.Kind == SelectionKind.TrackSegment;
             return new TrackLocationRow(
                 ScenePatcherUi.Typed(
                     ScenePatcherUi.Slot(
@@ -2742,34 +2587,12 @@ internal sealed class InspectorLayout(
                             "Clearing the track location's mod value",
                             SessionEdits.ClearStarterTrack
                         )
-                ),
-                World.HasPickedBinding
-                    ? ScenePatcherUi.Slot(
-                        "Cancel",
-                        "Restore the current track location in the fields.",
-                        null,
-                        act.CancelPickedBinding
-                    )
-                    : ScenePatcherUi.Slot(
-                        "Picked",
-                        "Fill the segment field with the confirmed segment.",
-                        block ?? (picked ? null : "Click Segment to choose a segment, then confirm it."),
-                        () =>
-                        {
-                            if (confirmedTrack?.Identifier is not { } id)
-                                return;
-                            editFields.Binding[0] = id;
-                            padBinding.UseFields();
-                        },
-                        "Picked segment"
-                    )
+                )
             );
         }
         if (Inspected.HoldsConstructionSegments)
         {
             var current = Inspected.CurrentSegments;
-            var chosen = ConfirmedForInspected?.Identity;
-            var pickedSegment = chosen != null && chosen.Kind == SelectionKind.TrackSegment;
             return new TrackLocationRow(
                 ScenePatcherUi.Typed(
                     ScenePatcherUi.Slot(
@@ -2799,23 +2622,6 @@ internal sealed class InspectorLayout(
                             "Clearing the construction segments value",
                             target => SessionEdits.SetConstructionSegments(target, null)
                         )
-                ),
-                ScenePatcherUi.Slot(
-                    "Picked",
-                    "Add the confirmed segment to the segments field and remove segments that no longer exist.",
-                    block ?? (pickedSegment ? null : "Click Segment to choose a segment, then confirm it."),
-                    () =>
-                    {
-                        if (chosen?.Identifier is not { } id)
-                            return;
-                        editFields.Segments[0] = ConstructionSegmentEditing.AddSegment(
-                            editFields.Segments[0],
-                            id,
-                            act.Selected()?.MissingConstructionSegments
-                        );
-                        ui.FieldsChanged();
-                    },
-                    "Picked segment"
                 )
             );
         }
@@ -2824,8 +2630,6 @@ internal sealed class InspectorLayout(
             pad || structure == TrackMarkerScene.Structure || structure == MilepostScene.Structure ? block
             : Inspected.Selected == null ? block
             : NoBinding();
-        var confirmed = ConfirmedForInspected?.Identity;
-        var segment = confirmed != null && confirmed.Kind == SelectionKind.TrackSegment;
         return new TrackLocationRow(
             ScenePatcherUi.Typed(
                 ScenePatcherUi.Slot(
@@ -2869,27 +2673,7 @@ internal sealed class InspectorLayout(
                     EditTarget(identity, PatcherBehaviour.BindingPlace, "Clearing the binding's mod value", target =>
                         SessionEdits.Bind(target, null)
                     )
-            ),
-            World.HasPickedBinding
-                ? ScenePatcherUi.Slot(
-                    "Cancel",
-                    "Restore the current binding in the fields.",
-                    null,
-                    act.CancelPickedBinding
-                )
-                : ScenePatcherUi.Slot(
-                    "Picked",
-                    "Fill the segment field with the confirmed segment.",
-                    unavailable ?? (segment ? null : "Choose a replacement segment and confirm it first."),
-                    () =>
-                    {
-                        if (confirmed?.Identifier is not { } id)
-                            return;
-                        editFields.Binding[0] = id;
-                        padBinding.UseFields();
-                    },
-                    "Picked segment"
-                )
+            )
         );
     }
 
@@ -2920,14 +2704,16 @@ internal sealed class InspectorLayout(
             );
             return;
         }
+        PlaceStarter(identity, location);
+    }
+
+    void PlaceStarter(TargetIdentity identity, TrackLocation location) =>
         act.Edit(
             PatcherBehaviour.BindingPlace,
             EnteredEditValues.StarterAction(location.Segment, location.End, location.Distance),
             SessionEdits.PlaceStarter(identity, location),
-            true,
             submitted: editFields.Binding
         );
-    }
 
     void ApplyPlacement()
     {
@@ -2966,13 +2752,16 @@ internal sealed class InspectorLayout(
             );
             return;
         }
+        Bind(identity, location);
+    }
+
+    void Bind(TargetIdentity identity, TrackLocation location)
+    {
         location = padBinding.StoredBinding(location);
-        var value = MarkerBinding.At(location);
         act.Edit(
             PatcherBehaviour.BindingPlace,
             EnteredEditValues.BindingAction(location.Segment, location.End, location.Distance),
-            SessionEdits.Bind(identity, value),
-            true,
+            SessionEdits.Bind(identity, MarkerBinding.At(location)),
             submitted: editFields.Binding
         );
     }
@@ -2982,10 +2771,7 @@ internal sealed class InspectorLayout(
         if (World.ReportedChoice is not { } pending)
             return;
         ScenePatcherUi.Section(builder, "World choice", divider: false);
-        ScenePatcherUi.PlainLabel(
-            builder,
-            (World.ChoosingSnap ? "Select physical snap target" : pending.Purpose) + "."
-        );
+        ScenePatcherUi.PlainLabel(builder, PickPrompt(pending) + ".");
         if (pending.Source != null)
             ScenePatcherUi.PlainLabel(
                 builder,
@@ -2999,55 +2785,17 @@ internal sealed class InspectorLayout(
             );
         if (pending.Problem != null)
             builder.AddLabel(ScenePatcherUi.ToneMarkup(pending.Problem, pending.ProblemTone));
-        var candidate = act.Find(pending.Candidate);
-        if (candidate == null && pending.Offers.Count == 0)
+        if (pending.Offers.Count == 0)
             ScenePatcherUi.Line(builder, "Click an object's marker or a track in the world.", null, null);
-        if (candidate != null)
-        {
-            builder.AddLabel(
-                ScenePatcherUi.Tint(
-                    ScenePatcherUi.Blue,
-                    SelectionOffers.ChoiceTag("Candidate", pending.Number(candidate.Choice), pending.Offers.Count)
-                        + ": "
-                        + SelectionOffers.ChoiceLabel(candidate.Choice, pending.Offers, 60, candidate.Observation)
-                )
-            );
-            ScenePatcherUi.PlainLabel(
-                builder,
-                ScenePatcherUi.Breakable(
-                    ReferenceReadout.Selection(candidate.Choice.Identity, ReferenceStatus.Observed)
-                )
-            );
-            ScenePatcherUi.PlainLabel(builder, candidate.Details);
-            ui.Button(builder, "Inspect candidate", () =>
-                {
-                    if (candidate.Observation != null)
-                        act.InspectCandidate(candidate.Observation);
-                })
-                .Inactive(candidate.Observation == null)
-                .Tooltip(
-                    "Inspect candidate",
-                    EditReasons.Tooltip(
-                        "Inspect the candidate without confirming it.",
-                        candidate.Observation == null ? "Only a scene object can be inspected." : null
-                    )
-                );
-        }
         foreach (var offer in pending.Offers)
         {
-            if (ReferenceEquals(offer, pending.Candidate))
-                continue;
             var choice = offer;
             var button = ui.Button(
                 builder,
                 SelectionOffers.ChoiceTag("Choose", pending.Number(choice), pending.Offers.Count)
                     + ": "
                     + SelectionOffers.ChoiceLabel(choice, pending.Offers, observation: act.Find(choice)?.Observation),
-                () =>
-                {
-                    pending.Choose(choice);
-                    act.SelectFromWorld();
-                }
+                () => act.ChooseInWorld(() => pending.Choose(choice))
             );
             button.Tooltip(
                 "Choose this candidate",

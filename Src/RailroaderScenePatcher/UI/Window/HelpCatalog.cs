@@ -150,7 +150,7 @@ internal static class HelpCatalog
                 new[]
                 {
                     "Snap & Follow",
-                    "Under Snap and Follow, the controls for choosing a track or node appear alongside what the object follows and the Stop button.",
+                    "Under Snap and Follow, click Track or Node, then select a track or node in the world to apply the edit at once. This section also shows what the object follows and the Stop button.",
                 },
                 new[]
                 {
@@ -185,7 +185,7 @@ internal static class HelpCatalog
                 new[]
                 {
                     "Track bindings",
-                    "Click Set, Detach, or Clear binding. Only crossing pads move when you change their binding.",
+                    "Click Track, then select a track in the world to set the binding at once. You can also click Set, Detach, or Clear binding. Only crossing pads move when you change their binding.",
                 },
                 new[]
                 {
@@ -223,14 +223,14 @@ internal static class HelpCatalog
                 new[]
                 {
                     "Circuit route",
-                    "Click Pick start, click the track where the circuit starts, and click Confirm. Click Pick "
+                    "Click Pick start, then click the track where the circuit starts. Click Pick "
                         + "end and do the same where the circuit ends. Scene Patcher finds the route between the two ends with the "
                         + "game's route search. To change one end, pick it again.",
                 },
                 new[]
                 {
                     "Island span",
-                    "The island span centers on the crossing pad or the road. If neither is on the route, click Place island. Click where the road crosses the route, then click Confirm. Near either end of the route, Scene Patcher may move or shorten the island span to leave room for both approach spans. To adjust the island span, change Center and Length.",
+                    "The island span centers on the crossing pad or the road. If neither is on the route, click Place island, then click where the road crosses the route. Near either end of the route, Scene Patcher may move or shorten the island span to leave room for both approach spans. To adjust the island span, change Center and Length.",
                 },
                 new[]
                 {

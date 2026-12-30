@@ -458,8 +458,7 @@ internal sealed class WorldState(
     SceneObservation? selected,
     (bool Active, string? State) gizmo,
     SnapController? snap,
-    SnapRequest? prepared,
-    (bool ChoosingSnap, bool PickedBinding, bool FollowsTracks) flags,
+    bool followsTracks,
     (string Text, StatusTone Tone, bool FromMarkings)? problem,
     string? inputProblem
 )
@@ -469,21 +468,14 @@ internal sealed class WorldState(
         SnapAvailable = snap != null,
         Selecting = selection?.Selecting != null,
         GizmoActive = gizmo.Active,
-        ChoosingSnap = flags.ChoosingSnap,
-        HasPickedBinding = flags.PickedBinding,
-        FollowsTracks = flags.FollowsTracks;
+        FollowsTracks = followsTracks;
     internal readonly PendingSelection? Pending = selection?.Pending,
         ReportedChoice = selection?.Selecting is { ListOpen: false, Problem: null }
         && selected != null
         && inputProblem == null
             ? null
             : selection?.Choice;
-    internal readonly ConfirmedSelection? Confirmed = selection?.Confirmed,
-        ConfirmedForInspected = selected != null && selection?.ConfirmedFor(selected) == true
-            ? selection.Confirmed
-            : null;
     internal readonly string? GizmoState = gizmo.State,
         InputProblem = inputProblem;
-    internal readonly SnapRequest? PreparedSnap = prepared;
     internal readonly (string Text, StatusTone Tone, bool FromMarkings)? SelectionProblem = problem;
 }

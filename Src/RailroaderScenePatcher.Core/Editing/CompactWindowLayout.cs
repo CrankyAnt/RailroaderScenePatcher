@@ -119,21 +119,6 @@ internal static class CompactWindowLayout
         };
     }
 
-    internal static string LocationText(string[] fields, ReferenceStatus status)
-    {
-        if (fields == null || fields.Length < 3 || fields.All(String.IsNullOrWhiteSpace))
-            return "None";
-        if (String.IsNullOrWhiteSpace(fields[0]) && String.IsNullOrWhiteSpace(fields[2]))
-            return "None";
-        var parsed = EnteredEditValues.TryParseNumber(fields[2], out var distance);
-        return ReferenceReadout.Location(
-            fields[0],
-            fields[1],
-            parsed && !Double.IsNaN(distance) && !Double.IsInfinity(distance) ? (double?)distance : null,
-            status
-        );
-    }
-
     internal static string FilterName(OutlinerFilter value) =>
         value == OutlinerFilter.Changed ? InventoryPresentationState.ChangedFilter
         : value == OutlinerFilter.Disabled ? InventoryPresentationState.DisabledFilter

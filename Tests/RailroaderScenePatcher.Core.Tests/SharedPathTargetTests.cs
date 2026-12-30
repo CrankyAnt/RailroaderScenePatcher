@@ -322,12 +322,13 @@ static class SharedPathTargetTests
         var snap = new SnapController(session, scene, tracks);
         var inventory = new SceneInventory(scene);
         inventory.Refresh();
-        var pending = new PendingSelection(tracks, SelectionKind.TrackNode, "Snap physical position");
-        pending.Offer(new[] { node.Candidate });
-        Check(pending.Confirm(), "the snap target confirms");
+        var selection = new SelectionSession(tracks);
+        selection.Begin(SelectionKind.TrackNode, TrackPickPurpose.Snap);
+        NotNull(selection.Pending).Offer(new[] { node.Candidate });
+        var picked = NotNull(selection.TakePick());
         var pin = inventory.Pin(inventory.Entries.Single(entry => ReferenceEquals(entry.Handle, second)));
         var before = first.Position.ToArray();
-        var outcome = snap.Apply(snap.Prepare(secondId, pin, pending.Confirmed, node.Candidate));
+        var outcome = snap.Snap(secondId, pin, picked);
         Check(
             outcome.Applied
                 && second.Position[0] == 1870 - scene.Origin
@@ -336,17 +337,9 @@ static class SharedPathTargetTests
             "snap moves the inspected sign of two at one path and leaves the other: " + outcome.Error
         );
         var unkeyed = new TargetIdentity("s", Shared, "c");
-        string? refusal = null;
-        try
-        {
-            snap.Prepare(unkeyed, pin, pending.Confirmed, node.Candidate);
-        }
-        catch (InvalidOperationException e)
-        {
-            refusal = e.Message;
-        }
+        var refusal = snap.Snap(unkeyed, pin, picked).Error;
         Check(
-            refusal == PatchEngine.InspectedShared(unkeyed, 2) && refusal.Contains(Shared),
+            refusal == PatchEngine.InspectedShared(unkeyed, 2) && refusal?.Contains(Shared) == true,
             "an unkeyed shared path refuses and names the path: " + refusal
         );
     }

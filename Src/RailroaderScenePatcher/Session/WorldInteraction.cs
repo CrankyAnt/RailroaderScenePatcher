@@ -12,7 +12,6 @@ namespace RailroaderScenePatcher.Session;
 
 internal sealed class WorldInteraction(
     Func<NativeTrackPoses?> poses,
-    Action snapCleared,
     (Func<object?> Target, Func<string> Key, Func<bool> Pending, Func<bool> Busy) gizmoReads
 )
 {
@@ -22,10 +21,7 @@ internal sealed class WorldInteraction(
 
     internal SpatialSelection? Selection { get; private set; }
     internal SnapController? Snap { get; private set; }
-    internal SnapRequest? PreparedSnap { get; private set; }
-    internal bool ChoosingSnap { get; private set; }
     internal GizmoController? Gizmo { get; private set; }
-    internal ConfirmedSelection? PickedTrackSelection { get; private set; }
 
     internal bool GizmoActive
     {
@@ -59,8 +55,6 @@ internal sealed class WorldInteraction(
             return gizmo != null && gizmo.Shown ? gizmo.State : null;
         }
     }
-    internal bool HasPickedBinding =>
-        PickedTrackSelection != null && ReferenceEquals(PickedTrackSelection, Selection?.Confirmed);
     internal bool GizmoJustEnded => Time.frameCount <= gizmoEnded + 1;
     internal NativeTrackPoses? Poses => poses();
     internal bool TrackGraph => poses() != null;
@@ -87,56 +81,11 @@ internal sealed class WorldInteraction(
 
     internal void Detach()
     {
-        ClearPickedTrack();
-        ClearSnap();
         Snap = null;
         CloseGizmo();
     }
 
-    internal void ResetSnap()
-    {
-        PreparedSnap = null;
-        ChoosingSnap = false;
-    }
-
-    internal void ChooseSnap() => ChoosingSnap = Selection?.Pending != null;
-
-    internal void EndSnapChoice() => ChoosingSnap = false;
-
-    internal void PrepareSnap(
-        TargetIdentity identity,
-        InspectedTarget pinned,
-        ConfirmedSelection? confirmed,
-        SelectionCandidate choice
-    ) =>
-        PreparedSnap = (Snap ?? throw new InvalidOperationException("Snapping is unavailable.")).Prepare(
-            identity,
-            pinned,
-            confirmed,
-            choice
-        );
-
-    internal bool DiscardSnap()
-    {
-        var choosing = ChoosingSnap;
-        if (choosing)
-            Selection?.Cancel();
-        Selection?.Consume();
-        ResetSnap();
-        return choosing;
-    }
-
-    internal void ClearSnap()
-    {
-        ResetSnap();
-        snapCleared();
-    }
-
-    internal void PickTrack(ConfirmedSelection? picked) => PickedTrackSelection = picked;
-
-    internal void ClearPickedTrack() => PickedTrackSelection = null;
-
-    internal (TrackLocation? At, bool Found) Locate(ConfirmedSelection picked, string segment) =>
+    internal (TrackLocation? At, bool Found) Locate(PickedTrack picked, string segment) =>
         picked.ClickedPoint is { } point && poses() is { } graph
             ? (
                 graph.Nearest(

@@ -90,7 +90,7 @@ public sealed class CircuitWarning
         )
         + " At that speed, the crossing warns too late. To extend this approach span, click "
         + (Role == CircuitRole.ApproachA ? "Pick start" : "Pick end")
-        + ", click the track farther from the crossing, then click Confirm.";
+        + ", then click the track farther from the crossing.";
 
     string UncheckedText =>
         Unchecked switch

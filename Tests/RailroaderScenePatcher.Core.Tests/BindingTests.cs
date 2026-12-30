@@ -1705,19 +1705,13 @@ static class BindingTests
         );
         var inventory = new SceneInventory(capabilities);
         inventory.Refresh();
-        var selection = new PendingSelection(tracks, SelectionKind.TrackNode, "Snap physical position");
-        selection.Offer(new[] { node });
-        Assert(selection.Confirm(), "snap endpoint confirms");
-        var request = snap.Prepare(
-            Sign,
-            inventory.Pin(inventory.Entries.Single(e => ReferenceEquals(e.Handle, sign))),
-            selection.Confirmed,
-            node
-        );
+        var selection = new SelectionSession(tracks);
+        selection.Begin(SelectionKind.TrackNode, TrackPickPurpose.Snap);
+        NotNull(selection.Pending).Offer(new[] { node });
+        var picked = NotNull(selection.TakePick());
+        var inspected = inventory.Pin(inventory.Entries.Single(e => ReferenceEquals(e.Handle, sign)));
         Assert(
-            sign.Position[0] == 20
-                && Entry(world, sign) == "Nnew|a|9"
-                && snap.Apply(request).Applied
+            snap.Snap(Sign, inspected, picked).Applied
                 && sign.Position[0] == 50
                 && sign.Rotation[3] == 1
                 && Entry(world, sign) == "Nnew|a|9"

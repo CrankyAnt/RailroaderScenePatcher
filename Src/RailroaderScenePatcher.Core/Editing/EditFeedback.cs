@@ -122,8 +122,6 @@ internal sealed class EditFeedback
         BackupDiagnosis,
         Working,
         WorldChoice,
-        ConfirmedChoice,
-        Reported,
     }
 
     internal static PrimaryMessage Primary(FileVersionSnapshot? version, bool working, bool worldChoice) =>
@@ -137,27 +135,7 @@ internal sealed class EditFeedback
 
     internal static bool HasBackupNotice(FileVersionSnapshot? version) => version?.HasBackupNotice == true;
 
-    long messageOrder,
-        confirmedAt;
-    string? backupAtConfirmation;
-
-    internal void ChoiceConfirmed(FileVersionSnapshot? version)
-    {
-        confirmedAt = messageOrder;
-        backupAtConfirmation = version?.LastBackup;
-    }
-
-    internal PrimaryMessage Primary(FileVersionSnapshot? version, bool working, bool worldChoice, bool confirmedChoice)
-    {
-        var primary = Primary(version, working, worldChoice);
-        if (!confirmedChoice || working || worldChoice)
-            return primary;
-        if (primary == PrimaryMessage.BackupDiagnosis && version?.LastBackup != backupAtConfirmation)
-            return primary;
-        return messages.Count != 0 && messages[0].Order > confirmedAt
-            ? PrimaryMessage.Reported
-            : PrimaryMessage.ConfirmedChoice;
-    }
+    long messageOrder;
 
     internal static string BackupNotice(FileVersionSnapshot? version) =>
         "Scene Patcher backed up the original file at " + version?.LastBackup + ". " + version?.Message;

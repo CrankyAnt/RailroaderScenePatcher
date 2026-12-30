@@ -102,8 +102,7 @@ internal static class NamedTargets
             "Scan",
             MethodShape.Instance(
                 $"System.Collections.Generic.IEnumerable`1<{ModType}World.SpatialCandidate>",
-                $"{CoreType}Editing.SelectionKind",
-                "System.Boolean"
+                $"{CoreType}Editing.SelectionKind"
             )
         ),
         NamedTarget.Mod(
@@ -158,8 +157,6 @@ internal static class NamedTargets
                 $"{ModType}World.SpatialCandidate[]",
                 $"{CoreType}Editing.PendingSelection",
                 $"{ModType}World.SpatialCandidate",
-                "System.Boolean",
-                $"{ModType}World.SpatialCandidate",
                 $"{ModType}World.SpatialCandidate",
                 $"System.Collections.Generic.IReadOnlyList`1<{ModType}World.SpatialCandidate>",
                 $"{UnityType}Camera",
@@ -183,7 +180,6 @@ internal static class NamedTargets
                 $"{ModType}World.SpatialCandidate[]",
                 $"{ModType}World.WorldSelectionOverlay+ScreenPass",
                 $"{UnityType}Vector3",
-                $"{CoreType}Editing.SelectionCandidate",
                 $"out {CoreType}Scene.ObjectMarkingFrame[]",
                 "System.Collections.Generic.List`1<System.Int32>",
                 "System.Collections.Generic.List`1<System.Int32>"
@@ -212,7 +208,6 @@ internal static class NamedTargets
                 $"{CoreType}Scene.ObjectMarkingFrame[]",
                 $"{ModType}World.WorldSelectionOverlay+ScreenPass",
                 $"{UnityType}Vector3",
-                $"{CoreType}Editing.SelectionCandidate",
                 $"{ModType}World.SpatialCandidate"
             )
         ),
@@ -338,13 +333,12 @@ internal static class NamedTargets
         ),
         NamedTarget.Mod(
             "RailroaderScenePatcher.Session.PatcherBehaviour",
-            "BeginSelection",
+            "BeginPick",
             MethodShape.Instance(
                 "System.Void",
                 $"{CoreType}Editing.SelectionKind",
-                $"{CoreType}Scene.SceneObservation",
-                $"System.Nullable`1<{ModType}UI.Panels.CoveragePick>",
                 $"{CoreType}Editing.TrackPickPurpose",
+                $"System.Action`1<{CoreType}Editing.PickedTrack>",
                 "System.Collections.Generic.HashSet`1<System.String>"
             )
         ),
@@ -355,8 +349,8 @@ internal static class NamedTargets
         ),
         NamedTarget.Mod(
             "RailroaderScenePatcher.Session.PatcherBehaviour",
-            "SelectFromWorld",
-            MethodShape.Instance("System.Void")
+            "ChooseInWorld",
+            MethodShape.Instance("System.Void", "System.Action")
         ),
         NamedTarget.Mod(
             "RailroaderScenePatcher.World.PointerInputRouter",
@@ -810,10 +804,11 @@ internal static class NamedTargets
             MethodShape.Instance(
                 "System.Void",
                 $"{CoreType}Editing.SelectionKind",
+                $"{CoreType}Editing.TrackPickPurpose",
                 $"{CoreType}Scene.SceneObservation",
-                $"System.Collections.Generic.IReadOnlyList`1<{CoreType}Editing.SelectionIdentity>",
-                "System.String",
-                "System.Collections.Generic.HashSet`1<System.String>"
+                $"System.Collections.Generic.IEnumerable`1<{CoreType}Editing.SelectionIdentity>",
+                "System.Collections.Generic.HashSet`1<System.String>",
+                $"System.Action`1<{CoreType}Editing.PickedTrack>"
             )
         ),
         NamedTarget.Mod(
@@ -850,7 +845,6 @@ internal static class NamedTargets
                 $"{UnityType}Vector3",
                 $"{UnityType}Vector2",
                 $"System.Collections.Generic.IReadOnlyList`1<{UnityType}Rect>",
-                $"{CoreType}Editing.SelectionCandidate",
                 "out System.Boolean",
                 $"out System.Collections.Generic.IReadOnlyList`1<{ModType}World.PickedComplex>",
                 "System.Boolean"

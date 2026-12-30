@@ -84,15 +84,13 @@ internal struct TrackLocationRow
 {
     internal UiAct Set,
         Detach,
-        Clear,
-        Pick;
+        Clear;
 
-    internal TrackLocationRow(UiAct set, UiAct detach, UiAct clear, UiAct pick)
+    internal TrackLocationRow(UiAct set, UiAct detach, UiAct clear)
     {
         Set = set;
         Detach = detach;
         Clear = clear;
-        Pick = pick;
     }
 }
 

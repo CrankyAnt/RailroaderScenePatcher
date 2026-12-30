@@ -1924,7 +1924,7 @@ public sealed class PatchEditingSession : IPlacementEditor, IModificationReadout
         Action? validateBeforeMutation = null
     ) =>
         Change(
-            "Follow track",
+            anchor?.Node != null ? "Follow track node" : "Follow track",
             target,
             inspected,
             existing =>

@@ -186,7 +186,7 @@ internal static class EditReasons
 
     internal static string? SelectInWorld(bool available, bool pending, bool placing) =>
         !available ? "World selection is unavailable."
-        : pending ? "Confirm or cancel the current selection first."
+        : pending ? "Finish or cancel the track or node pick first."
         : placing
             ? "Clicking in the world places the mod object, so you can't select anything. Place the object, click Release or press Esc to stop placing, or click Cancel to discard it."
         : null;
@@ -200,9 +200,6 @@ internal static class EditReasons
 
     internal static string? Clear(bool inspected, bool pending) =>
         inspected || pending ? null : "There is no selection to clear.";
-
-    internal static string? CandidateDetailsReason(int offered) =>
-        offered == 0 ? "Click an object's marker or a track in the world first." : null;
 
     internal static string? NothingToClear(bool hasValue, string subject) =>
         hasValue ? null : "This mod sets no " + subject + ".";

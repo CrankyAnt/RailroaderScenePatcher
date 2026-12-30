@@ -96,7 +96,7 @@ internal sealed class WorldSelectionOverlay(
 
     sealed class MarkLabel(string text)
     {
-        internal string Text { get; set; } = text;
+        internal string Text { get; } = text;
     }
 
     abstract class Mark
@@ -137,7 +137,7 @@ internal sealed class WorldSelectionOverlay(
         internal SpatialCandidate Candidate { get; } = candidate;
         internal Shape? Shape { get; } = shape;
         internal Color Color { get; } = color;
-        internal string Text { get; set; } = text;
+        internal string Text { get; } = text;
         internal Rect Bounds { get; set; }
     }
 
@@ -719,7 +719,6 @@ internal sealed class WorldSelectionOverlay(
         Vector3 origin,
         Vector2 pointer,
         IReadOnlyList<Rect> uiBounds,
-        SelectionCandidate? chosen,
         out bool listRow,
         out IReadOnlyList<PickedComplex> complexes,
         bool choiceListOpen = false
@@ -734,14 +733,10 @@ internal sealed class WorldSelectionOverlay(
         {
             var row = ChoiceRowAt(pointer);
             listRow = row != null;
-            return row == null
-                ? Array.Empty<SelectionCandidate>()
-                : candidates.Where(c => row.Candidate.Choice.Matches(c.Choice)).Select(c => c.Choice).ToArray();
+            return row == null ? Array.Empty<SelectionCandidate>() : new[] { row.Candidate.Choice };
         }
         var view =
-            drawnView is { } drawn && Time.frameCount - drawnFrame <= 1
-                ? drawn
-                : ViewAt(candidates, camera, origin, chosen);
+            drawnView is { } drawn && Time.frameCount - drawnFrame <= 1 ? drawn : ViewAt(candidates, camera, origin);
         SelectionCandidate[] Current(IEnumerable<SpatialCandidate> hits) =>
             hits.Select(hit => candidates.FirstOrDefault(c => hit.Choice.Matches(c.Choice)))
                 .OfType<SpatialCandidate>()
@@ -786,16 +781,6 @@ internal sealed class WorldSelectionOverlay(
     bool IsWhole(SpatialCandidate candidate) =>
         inventoryGroups.Any(group => group.Whole >= 0 && Same(group.Members[group.Whole].Candidate, candidate.Choice));
 
-    internal SelectionCandidate[] PickUndrawn(
-        SpatialCandidate[] candidates,
-        Camera camera,
-        Vector3 origin,
-        Vector2 pointer
-    ) =>
-        Resolve(ViewAt(candidates, camera, origin, null), camera, origin, pointer)
-            .Objects.Select(i => candidates[i].Choice)
-            .ToArray();
-
     readonly struct MarkedView(
         SpatialCandidate[] candidates,
         Shape?[] shapes,
@@ -812,13 +797,13 @@ internal sealed class WorldSelectionOverlay(
     MarkedView? drawnView;
     int drawnFrame;
 
-    MarkedView ViewAt(SpatialCandidate[] candidates, Camera camera, Vector3 origin, SelectionCandidate? chosen)
+    MarkedView ViewAt(SpatialCandidate[] candidates, Camera camera, Vector3 origin)
     {
         budget.Begin();
         var pass = BeginPass(camera, origin, budgeted: false);
-        var shapes = ProjectAll(candidates, pass, origin, chosen, out var measured);
+        var shapes = ProjectAll(candidates, pass, origin, out var measured);
         passProjected = shapes;
-        var groups = Groups(candidates, measured, pass, origin, chosen, inspectedMark);
+        var groups = Groups(candidates, measured, pass, origin, inspectedMark);
         return new MarkedView(candidates, shapes, measured, groups);
     }
 
@@ -961,6 +946,8 @@ internal sealed class WorldSelectionOverlay(
                 !groups.Hidden[i] && shapes[i] is { } shape
                     ? Target(shape, Marked(shape, candidates[i], camera, origin))
                     : Target(null, false);
+        if (candidates.Length != 0 && candidates[0].Choice.Identity.Kind != SelectionKind.SceneObject)
+            return WorldPick.ResolveTracks(pointer.x, pointer.y, pickTargets);
         return WorldPick.Resolve(
             pointer.x,
             pointer.y,
@@ -1345,14 +1332,13 @@ internal sealed class WorldSelectionOverlay(
         ObjectMarkingFrame?[] measured,
         ScreenPass pass,
         Vector3 origin,
-        SelectionCandidate? chosen,
         SpatialCandidate? inspected
     )
     {
         var camera = pass.Camera;
         var layout = new GroupLayout(candidates.Length);
         for (var i = 0; i < candidates.Length; i++)
-            if (NativeSceneObjects.OfferedOnlyByGroup(candidates[i].Observation) && !Same(candidates[i], chosen))
+            if (NativeSceneObjects.OfferedOnlyByGroup(candidates[i].Observation))
                 layout.Hidden[i] = true;
         var groups = GroupsOf(candidates);
         if (groups.Length == 0)
@@ -1379,7 +1365,7 @@ internal sealed class WorldSelectionOverlay(
                     hasListed = true;
                 if (passProjected != null && idx < passProjected.Length && passProjected[idx] != null)
                     anyProjected = true;
-                if (Same(candidates[idx], chosen) || Inspected(candidates[idx]))
+                if (Inspected(candidates[idx]))
                     anySpecial = true;
             }
             if (!hasListed)
@@ -1496,7 +1482,6 @@ internal sealed class WorldSelectionOverlay(
         SpatialCandidate[] candidates,
         ScreenPass pass,
         Vector3 origin,
-        SelectionCandidate? chosen,
         out ObjectMarkingFrame?[] measured,
         List<int>? moving = null,
         List<int>? waiting = null
@@ -1508,7 +1493,7 @@ internal sealed class WorldSelectionOverlay(
         GroupsOf(candidates);
         for (var i = 0; i < candidates.Length; i++)
         {
-            if (NativeSceneObjects.OfferedOnlyByGroup(candidates[i].Observation) && !Same(candidates[i], chosen))
+            if (NativeSceneObjects.OfferedOnlyByGroup(candidates[i].Observation))
                 continue;
             shapes[i] = Project(candidates[i], pass, origin, ObjectMarkingGeometry.FrameDistance, out measured[i]);
             if (lastMoves)
@@ -1749,11 +1734,6 @@ internal sealed class WorldSelectionOverlay(
             _ => new Color(.8156863f, .7950737f, .746353f),
         };
 
-    static WorldMark OfferMark(bool clicked, bool hovered) =>
-        clicked ? WorldMark.CandidateSelected
-        : hovered ? WorldMark.CandidateHover
-        : WorldMark.Marker;
-
     static int DrawRank(Mark mark) =>
         mark.Emphasis switch
         {
@@ -1798,7 +1778,7 @@ internal sealed class WorldSelectionOverlay(
     readonly ObservationPace pace = new ObservationPace();
     readonly double[] viewKey = new double[33];
     ClipView? drawnMap;
-    readonly object?[] passInputs = new object?[5];
+    readonly object?[] passInputs = new object?[4];
     SpatialCandidate? keptSource;
     readonly List<int> moving = new List<int>(),
         waiting = new List<int>();
@@ -1846,8 +1826,6 @@ internal sealed class WorldSelectionOverlay(
         SpatialCandidate[] candidates,
         PendingSelection? pending,
         SpatialCandidate? source,
-        bool hasSource,
-        SpatialCandidate? confirmed,
         SpatialCandidate? followed,
         IReadOnlyList<SpatialCandidate>? bound,
         Camera camera,
@@ -1887,10 +1865,9 @@ internal sealed class WorldSelectionOverlay(
             if (source == null || keptSource == null || !source.Choice.Matches(keptSource.Choice))
                 keptSource = source;
             passInputs[0] = candidates;
-            passInputs[1] = pending?.Candidate;
-            passInputs[2] = keptSource;
-            passInputs[3] = snapshot;
-            passInputs[4] = unfolded.Key;
+            passInputs[1] = keptSource;
+            passInputs[2] = snapshot;
+            passInputs[3] = unfolded.Key;
             Shape?[] projected;
             ObjectMarkingFrame?[] measured;
             GroupLayout groups;
@@ -1953,9 +1930,9 @@ internal sealed class WorldSelectionOverlay(
                 moving.Clear();
                 waiting.Clear();
                 waitingGroupPieces.Clear();
-                projected = ProjectAll(candidates, pass, origin, pending?.Candidate, out measured, moving, waiting);
+                projected = ProjectAll(candidates, pass, origin, out measured, moving, waiting);
                 passProjected = projected;
-                groups = Groups(candidates, measured, pass, origin, pending?.Candidate, source);
+                groups = Groups(candidates, measured, pass, origin, source);
                 reuse.Keep(viewKey, passInputs, Time.frameCount, !passIncomplete && !budget.Exhausted);
             }
             var view = new MarkedView(candidates, projected, measured, groups);
@@ -1975,8 +1952,6 @@ internal sealed class WorldSelectionOverlay(
                 && WorldInputHooks.PlacementHandleTakesPress();
             if (overHandle)
                 labelHit = null;
-            var labelHitChoice = labelHit?.Choice;
-            var labelHitListed = labelHit != null && overChoice;
             var pointed =
                 pending == null || overUi || overChoice || overHandle || labelHit != null
                     ? null
@@ -1990,26 +1965,24 @@ internal sealed class WorldSelectionOverlay(
                     continue;
                 var candidate = candidates[index];
                 var shape = projected[index];
-                bool inOffers = pending != null && pending.Offers.Contains(candidate.Choice);
-                bool chosen = pending != null && ReferenceEquals(candidate.Choice, pending.Candidate);
-                bool offered = inOffers && (several || chosen);
+                bool offered = listOpen != null && listOpen.Offers.Contains(candidate.Choice);
                 bool rowHovered =
-                    inOffers
+                    offered
                     && (
-                        overUi && ReferenceEquals(candidate.Choice, pending?.Highlight)
-                        || ReferenceEquals(candidate.Choice, labelHitChoice) && (chosen || (several && labelHitListed))
+                        overUi && ReferenceEquals(candidate.Choice, listOpen?.Highlight)
+                        || overChoice && ReferenceEquals(candidate.Choice, labelHit?.Choice)
                     );
                 if (groups.Hidden[index])
                 {
-                    if (!offered || !several)
+                    if (!offered)
                         continue;
                     shape = rowHovered ? Project(candidate, pass, origin, Double.PositiveInfinity, out _) : null;
                 }
                 bool hovered = under.Contains(index) || rowHovered;
-                var color = Tone(OfferMark(chosen, hovered || highlightCandidates));
+                var color = Tone(hovered || highlightCandidates ? WorldMark.CandidateHover : WorldMark.Marker);
                 var emphasis =
                     rowHovered || hovered && highlightCandidates ? Emphasis.Strong
-                    : chosen || hovered ? Emphasis.Detailed
+                    : hovered ? Emphasis.Detailed
                     : Emphasis.Plain;
                 if (offered && listOpen != null)
                 {
@@ -2025,15 +1998,7 @@ internal sealed class WorldSelectionOverlay(
                         marks.Drawn.Add(new CandidateMark(candidate, shape, color, emphasis, null));
                 }
                 else if (shape != null && (emphasis != Emphasis.Plain || Marked(shape, candidate, camera, origin)))
-                    marks.Drawn.Add(
-                        new CandidateMark(
-                            candidate,
-                            shape,
-                            color,
-                            emphasis,
-                            offered ? new MarkLabel(ObjectLabel(candidate, "Candidate: ", kind: true)) : null
-                        )
-                    );
+                    marks.Drawn.Add(new CandidateMark(candidate, shape, color, emphasis, null));
             }
             for (var index = 0; index < groups.Shown.Length; index++)
             {
@@ -2057,7 +2022,11 @@ internal sealed class WorldSelectionOverlay(
                 marks.Drawn.Add(
                     new GroupMark(
                         groupShape,
-                        Tone(OfferMark(open && !hovered, hovered)),
+                        Tone(
+                            hovered ? WorldMark.CandidateHover
+                            : open ? WorldMark.CandidateSelected
+                            : WorldMark.Marker
+                        ),
                         open || hovered ? Emphasis.Detailed : Emphasis.Plain,
                         hovered && !open ? new MarkLabel(group.Text) : null
                     )
@@ -2065,13 +2034,7 @@ internal sealed class WorldSelectionOverlay(
             }
             if (source != null && source.Points.Length > 0)
             {
-                var markedRow = marks.Rows.FirstOrDefault(row => row.Candidate.Choice.Matches(source.Choice));
-                var marked = marks
-                    .Drawn.OfType<CandidateMark>()
-                    .Where(mark => mark.Candidate.Choice.Matches(source.Choice))
-                    .Select(mark => mark.Label)
-                    .OfType<MarkLabel>()
-                    .FirstOrDefault();
+                var listedSource = marks.Rows.Any(row => row.Candidate.Choice.Matches(source.Choice));
                 var shape = Project(
                     source,
                     pass,
@@ -2085,17 +2048,7 @@ internal sealed class WorldSelectionOverlay(
                         shape = shape?.MovedTo(moved.Value);
                 if (shape != null && IsWhole(source))
                     complexMarkers.Add(shape.Marker);
-                if (markedRow != null)
-                {
-                    if (hasSource)
-                        markedRow.Text = ObjectLabel(source, "Inspected: ");
-                }
-                else if (marked != null)
-                {
-                    if (hasSource)
-                        marked.Text = ObjectLabel(source, "Inspected: ");
-                }
-                else if (shape != null)
+                if (!listedSource && shape != null)
                     marks.Drawn.Add(new CandidateMark(source, shape, Gold, Emphasis.Detailed, null));
             }
             if (trackPoint != null)
@@ -2117,7 +2070,6 @@ internal sealed class WorldSelectionOverlay(
                         Project(end, pass, origin, Double.PositiveInfinity, out _),
                         end.Choice.Label
                     );
-            Relation(marks, confirmed, "Confirmed choice: ", pass, origin, pointer);
             void Links(bool linked, string label)
             {
                 foreach (var link in links ?? Array.Empty<(SpatialCandidate? Mark, bool Linked)>())
@@ -2125,11 +2077,9 @@ internal sealed class WorldSelectionOverlay(
                         Relation(marks, link.Mark, label, pass, origin, pointer);
             }
             Links(linked: true, "Linked: ");
-            var showsCurrent = SelectionOffers.ShowsCurrentRelations(confirmed != null);
-            if (showsCurrent)
-                Relation(marks, followed, "Follows: ", pass, origin, pointer);
+            Relation(marks, followed, "Follows: ", pass, origin, pointer);
             Links(linked: false, "Selected: ");
-            if (showsCurrent && bound != null)
+            if (bound != null)
                 foreach (var relation in bound)
                     Relation(marks, relation, "Bound: ", pass, origin, pointer, quietBound);
             Relation(marks, entered, "Entered segment: ", pass, origin, pointer);
@@ -2771,24 +2721,13 @@ internal sealed class WorldSelectionOverlay(
         return slash >= 0 ? text.Substring(slash + 1) : text;
     }
 
-    static string ObjectLabel(
-        SpatialCandidate candidate,
-        string prefix,
-        IEnumerable<SelectionCandidate>? offers = null,
-        bool kind = false
-    )
+    static string ObjectLabel(SpatialCandidate candidate, string prefix, IEnumerable<SelectionCandidate>? offers = null)
     {
         var observation = candidate.Observation;
         if (offers != null)
             return prefix
                 + SelectionOffers.ChoiceLabel(candidate.Choice, offers, length: null, observation: observation);
-        var name = Short(observation?.DisplayName ?? candidate.Choice.Label);
-        return prefix
-            + (
-                kind && observation != null
-                    ? name + " (" + InventoryPresentationState.ShownFamily(observation) + ")"
-                    : name
-            );
+        return prefix + Short(observation?.DisplayName ?? candidate.Choice.Label);
     }
 
     static Vector3 ScreenPoint(Camera camera, Vector3 point, Vector3 origin)
@@ -2882,11 +2821,7 @@ internal sealed class WorldSelectionOverlay(
         for (var i = 0; i < candidates.Length; i++)
         {
             var choice = candidates[i].Choice;
-            if (
-                hovered.Contains(i)
-                || pending != null
-                    && (ReferenceEquals(choice, pending.Candidate) || ReferenceEquals(choice, pending.Highlight))
-            )
+            if (hovered.Contains(i) || pending != null && ReferenceEquals(choice, pending.Highlight))
                 AddFocus(candidates[i], ObjectMarkingGeometry.FrameDistance);
         }
         if (source != null)

@@ -9,7 +9,6 @@ internal enum RequestKind
 {
     Other,
     Gizmo,
-    Snap,
 }
 
 internal sealed class RequestQueue

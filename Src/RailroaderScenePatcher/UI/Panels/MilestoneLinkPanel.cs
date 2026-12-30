@@ -18,7 +18,7 @@ internal sealed class MilestoneLinkPanel(
     ScenePatcherUi ui,
     Func<MapEditorAttachment?> attachment,
     EditSubmit edit,
-    (Action<HashSet<string>> Begin, Action Cancel) pick,
+    (Action<HashSet<string>, Action<string>> Begin, Action Cancel) pick,
     Func<string, IReadOnlyList<string>> segmentsAt,
     MilestoneStepRow steps
 )
@@ -84,24 +84,11 @@ internal sealed class MilestoneLinkPanel(
     (object Key, MilestoneLink? Present, IReadOnlyList<string> Followed)? started;
     readonly MomentChoice appears = new(),
         disappears = new();
-    MomentChoice? pickedFor;
     string? lastMilestone;
-
-    internal bool Picking { get; set; }
 
     internal void RememberMilestone(MilestoneLink link) => lastMilestone = link.Milestone;
 
     internal void Reset() => lastMilestone = null;
-
-    internal bool TakePick(ConfirmedSelection? picked)
-    {
-        if (!Picking)
-            return false;
-        Picking = false;
-        if (picked?.Identity.Identifier is { } id && pickedFor is { } choice)
-            choice.Segment = id;
-        return true;
-    }
 
     void Start(MilestoneEditing milestones, LinkSubject subject, MilestoneLink? present, IReadOnlyList<string> followed)
     {
@@ -453,13 +440,12 @@ internal sealed class MilestoneLinkPanel(
                 ? null
                 : ScenePatcherUi.Slot(
                     "Track",
-                    "Select a highlighted track segment in the world and click Confirm.",
+                    "Select a highlighted track segment in the world to fill in the segment. Click Set link to apply the link.",
                     pickBlock,
                     () =>
-                    {
-                        pickedFor = choice;
-                        pick.Begin(new HashSet<string>(segments.Select(option => option.Id)));
-                    },
+                        pick.Begin(new HashSet<string>(segments.Select(option => option.Id)), segment =>
+                            choice.Segment = segment
+                        ),
                     SelectSegment
                 ),
             SelectSegment

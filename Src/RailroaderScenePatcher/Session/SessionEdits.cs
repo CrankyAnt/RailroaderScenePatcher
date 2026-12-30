@@ -19,11 +19,9 @@ internal delegate void EditSubmit(
     FeedbackPlace place,
     string action,
     SessionEdit change,
-    bool consumes = false,
     bool guarded = true,
     string[]? submitted = null,
     string? result = null,
-    RequestKind kind = RequestKind.Other,
     Action<bool>? completed = null,
     PlacementEffect effect = PlacementEffect.None
 );
@@ -43,11 +41,7 @@ internal delegate void QueueRun(
     RequestKind kind = RequestKind.Other
 );
 
-internal delegate void SelectionStart(
-    SelectionKind kind,
-    SceneObservation? origin,
-    TrackPickPurpose trackPurpose = TrackPickPurpose.Other
-);
+internal delegate void PickStart(SelectionKind kind, TrackPickPurpose purpose, Action<PickedTrack> use);
 
 internal sealed class EditDrafts(SceneObservation target, (string Label, string[] Fields, string[] Draft)[] groups)
 {
@@ -132,27 +126,21 @@ internal sealed class InspectorActions(
     Func<bool?> wreck,
     Func<SceneObservation?, ObjectMarkingGroupPiece?> groupPiece,
     EditSubmit edit,
-    SelectionStart beginSelection,
+    PickStart beginPick,
+    Func<PickedTrack, TrackLocation?> locationOf,
     (
         Action Refresh,
         Action RefreshSeveralModifications,
         Action Inspect,
-        Action ConfirmSelection,
         Action CancelSelection,
         Action ToggleSelecting,
-        Action SelectFromWorld,
         Action ClearInspection,
-        Action ConsumeChoice,
-        Action CancelPickedBinding,
-        Action DiscardSnap,
         Action ReadNumericPlacement
     ) commands,
-    Action<SceneObservation> inspectCandidate,
     (Action<SceneObservation> Entry, Action<double[]> Point) focus,
     Action<SceneObservation?> select,
-    Action<SelectionKind> beginSnap,
-    Action<ObjectMode> changeObjectMode,
-    Action<string> reportSelectionProblem
+    Action<Action> chooseInWorld,
+    Action<ObjectMode> changeObjectMode
 )
 {
     internal readonly Func<SceneObservation?> Selected = selected;
@@ -163,26 +151,20 @@ internal sealed class InspectorActions(
     internal readonly Func<bool?> Wreck = wreck;
     internal readonly Func<SceneObservation?, ObjectMarkingGroupPiece?> GroupPiece = groupPiece;
     internal readonly EditSubmit Edit = edit;
-    internal readonly SelectionStart BeginSelection = beginSelection;
+    internal readonly PickStart BeginPick = beginPick;
+    internal readonly Func<PickedTrack, TrackLocation?> LocationOf = locationOf;
     internal readonly Action Refresh = commands.Refresh,
         RefreshSeveralModifications = commands.RefreshSeveralModifications,
         Inspect = commands.Inspect,
-        ConfirmSelection = commands.ConfirmSelection,
         CancelSelection = commands.CancelSelection,
         ToggleSelecting = commands.ToggleSelecting,
-        SelectFromWorld = commands.SelectFromWorld,
         ClearInspection = commands.ClearInspection,
-        ConsumeChoice = commands.ConsumeChoice,
-        CancelPickedBinding = commands.CancelPickedBinding,
-        DiscardSnap = commands.DiscardSnap,
         ReadNumericPlacement = commands.ReadNumericPlacement;
-    internal readonly Action<SceneObservation> InspectCandidate = inspectCandidate,
-        Focus = focus.Entry;
+    internal readonly Action<SceneObservation> Focus = focus.Entry;
     internal readonly Action<double[]> FocusPoint = focus.Point;
     internal readonly Action<SceneObservation?> Select = select;
-    internal readonly Action<SelectionKind> BeginSnap = beginSnap;
+    internal readonly Action<Action> ChooseInWorld = chooseInWorld;
     internal readonly Action<ObjectMode> ChangeObjectMode = changeObjectMode;
-    internal readonly Action<string> ReportSelectionProblem = reportSelectionProblem;
 
     internal string CopyIdText(SceneObservation entry) =>
         attachment() is { } current
@@ -217,16 +199,14 @@ internal sealed class InspectorActions(
 
     internal static ReferenceStatus FollowStatus(FollowAnchor anchor) => NativeTrackPoses.FollowAnchorStatus(anchor);
 
-    internal void ApplySnap()
+    internal void Snap(TargetIdentity target, PickedTrack picked)
     {
-        if (worldInteraction.Snap is not { } controller || worldInteraction.PreparedSnap is not { } request)
+        if (worldInteraction.Snap is not { } controller)
             return;
         Edit(
             PatcherBehaviour.SnapPlace,
             "Physical snap",
-            (session, inspection) => controller.Apply(request),
-            true,
-            kind: RequestKind.Snap,
+            (_, inspection) => controller.Snap(target, inspection, picked),
             effect: PlacementEffect.Fixes
         );
     }
@@ -234,9 +214,9 @@ internal sealed class InspectorActions(
     internal bool TryGizmoPlacement(out Vector3 map, out Quaternion rotation) =>
         worldInteraction.TryGizmoPlacement(out map, out rotation);
 
-    internal FollowAnchor AnchorFor(ConfirmedSelection picked, string[] maps, SceneObservation inspected)
+    internal FollowAnchor AnchorFor(PickedTrack picked, SceneObservation inspected)
     {
-        if (capabilities() is not { } current || !maps.SequenceEqual(current.MapIds))
+        if (capabilities() is not { } current || !picked.MapIds.SequenceEqual(current.MapIds))
             throw new InvalidOperationException(
                 "The map context changed after the track was selected. Select the track again."
             );

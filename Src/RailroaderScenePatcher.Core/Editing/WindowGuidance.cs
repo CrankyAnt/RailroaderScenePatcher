@@ -47,7 +47,7 @@ public static class WindowGuidance
             "." => "Use a decimal point.",
             var separator => "Use " + separator + " as the decimal separator.",
         };
-    public const string EnterByHand = "Type the end and distance.";
+    public const string EnterByHand = "Enter the segment ID, the end (a or b), and a distance, then click Set.";
     internal const string SetBindingByHand = "To move the pad, type the end and distance, then click Set.";
     public const string SelectActionAgain = "Select the action again.";
     public const string ReloadMap = "Reload the map.";

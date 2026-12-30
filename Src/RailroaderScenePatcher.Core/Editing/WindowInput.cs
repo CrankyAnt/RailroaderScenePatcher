@@ -14,7 +14,6 @@ internal static class WindowInput
         CancelDrag,
         CancelChoice,
         CancelGizmo,
-        CancelSnap,
     }
 
     internal const int FocusFrames = 2;
@@ -51,20 +50,12 @@ internal static class WindowInput
     internal static bool FieldHasFocus(int frame, int lastFocused) =>
         lastFocused >= 0 && frame - lastFocused <= FocusFrames;
 
-    internal static EscapeStep Escape(
-        bool fieldFocused,
-        bool listOpen,
-        bool pending,
-        bool dragging,
-        bool gizmo,
-        bool snap
-    ) =>
+    internal static EscapeStep Escape(bool fieldFocused, bool listOpen, bool pending, bool dragging, bool gizmo) =>
         fieldFocused ? EscapeStep.None
         : listOpen ? EscapeStep.CloseList
         : dragging ? EscapeStep.CancelDrag
         : pending ? EscapeStep.CancelChoice
         : gizmo ? EscapeStep.CancelGizmo
-        : snap ? EscapeStep.CancelSnap
         : EscapeStep.None;
 
     internal static bool HandleEscapeChoice(EscapeStep step, Action closeList, Action cancelChoice)

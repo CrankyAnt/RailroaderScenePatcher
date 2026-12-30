@@ -29,7 +29,6 @@ internal sealed class CompactWindowView(
     Func<SceneInventory?> inventory,
     Func<MapEditorAttachment?> attachment,
     WorldInteraction worldInteraction,
-    Func<string[]> bindingFields,
     (
         Func<string[]?> CurrentPlacement,
         Func<bool> HoldsConstructionSegments,
@@ -264,18 +263,7 @@ internal sealed class CompactWindowView(
     void BindingContext(UIPanelBuilder builder, SceneObservation selected)
     {
         BindingLine(builder);
-        if (worldInteraction.HasPickedBinding)
-        {
-            var pickedText = CompactWindowLayout.LocationText(bindingFields(), ReferenceStatus.Observed);
-            ScenePatcherUi.Line(
-                builder,
-                "<style=FieldLabel>PICKED</style> " + ScenePatcherUi.Tint(ScenePatcherUi.Green, pickedText),
-                "Picked track location",
-                "Click Set to use this track location: " + pickedText + ".",
-                ScenePatcherUi.LineHeight
-            );
-        }
-        else if (IsPad)
+        if (IsPad)
             EnabledLine(builder, selected);
         else
             PositionOnlyLine(builder);
@@ -428,22 +416,12 @@ internal sealed class CompactWindowView(
                 + ". Moving the marker object won't change this point.",
             ScenePatcherUi.LineHeight
         );
-        var picked = worldInteraction.HasPickedBinding;
-        var locationText = picked
-            ? CompactWindowLayout.LocationText(bindingFields(), ReferenceStatus.Observed)
-            : ui.StoredBindingReadout();
+        var locationText = ui.StoredBindingReadout();
         ScenePatcherUi.Line(
             builder,
-            "<style=FieldLabel>"
-                + (picked ? "PICKED LOCATION" : "TRACK LOCATION")
-                + "</style> "
-                + (
-                    picked
-                        ? ScenePatcherUi.Tint(ScenePatcherUi.Green, locationText)
-                        : ScenePatcherUi.Literal(locationText)
-                ),
-            picked ? "Picked track location" : "Track location",
-            (picked ? "Click Set to use this track location: " : "Track binding: ") + locationText + ".",
+            "<style=FieldLabel>TRACK LOCATION</style> " + ScenePatcherUi.Literal(locationText),
+            "Track location",
+            "Track binding: " + locationText + ".",
             ScenePatcherUi.LineHeight
         );
     }
@@ -478,12 +456,9 @@ internal sealed class CompactWindowView(
         var coverage = ObjectOperations.EditsCoverage(selected.Identity);
         if (coverage && crossing.EditorOpen)
             return crossing.PickActs();
-        if (coverage && attachment() != null)
-            return inspector.ReplacementActs();
-        if (!IsStarter && !reads.HoldsConstructionSegments() && !inspector.HoldsBinding)
-            return coverage ? inspector.ReplacementActs() : Array.Empty<UiAct>();
-        var row = inspector.TrackLocationActs(reads.EditBlock());
-        return inspector.ReplacementActs().Concat(new[] { row.Set, row.Pick }).ToArray();
+        if (coverage || !IsStarter && !reads.HoldsConstructionSegments() && !inspector.HoldsBinding)
+            return Array.Empty<UiAct>();
+        return inspector.TrackPickActs().Append(inspector.TrackLocationActs(reads.EditBlock()).Set).ToArray();
     }
 
     UiAct[] DetailsActs() =>
@@ -560,15 +535,7 @@ internal sealed class CompactWindowView(
                 + "; inspected="
                 + (selected() is not { } current ? "none" : current.DisplayName + " (" + current.Identity.Path + ")")
                 + "; pending world choice="
-                + (
-                    selection?.Choice is not { } pending
-                        ? "no"
-                        : "yes ("
-                            + pending.Kind
-                            + ", candidate "
-                            + (selection.Find(pending.Candidate) == null ? "none" : "clicked")
-                            + ")"
-                )
+                + (selection?.Choice is not { } pending ? "no" : "yes (" + pending.Kind + ")")
         );
     }
 }

@@ -251,7 +251,7 @@ internal static class ConstructionSegmentEditing
     internal const string SegmentDetachReason =
         "A construction controller can't be detached. It needs its construction segments to show or hide parts of the bridge.";
     const string ConstructionRecovery =
-        " On the Connections tab, select the segments of the bridge's track and click Set.";
+        " On the Connections tab, click Track to add each segment of the bridge's track, or enter segment IDs and click Set.";
     static readonly char[] SegmentSeparators = { ',', ' ', '\t' };
 
     internal static (IReadOnlyList<InspectionProblem> Problems, string? Note) ConstructionSegmentFindings(

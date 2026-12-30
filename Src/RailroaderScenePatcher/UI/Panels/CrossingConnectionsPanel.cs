@@ -20,13 +20,6 @@ using UnityEngine.UI;
 
 namespace RailroaderScenePatcher.UI.Panels;
 
-internal enum CoveragePick
-{
-    Start,
-    End,
-    Island,
-}
-
 internal sealed class CrossingConnectionsPanel(
     ScenePatcherUi ui,
     Func<SceneObservation?> selected,
@@ -50,7 +43,7 @@ internal sealed class CrossingConnectionsPanel(
         Action<UIPanelBuilder, SceneObservation> DrawMilestoneLink
     ) inspector,
     WorldInteraction worldInteraction,
-    (Action<CoveragePick> BeginPick, Action CancelSelection) world,
+    (Action<TrackPickPurpose, Action<PickedTrack>> BeginPick, Action CancelSelection) world,
     (
         Func<TrackLocation, IReadOnlyList<Vector3>?> EndMark,
         Func<CircuitRoute, GameObject?, ProposedIsland> Propose,
@@ -97,11 +90,9 @@ internal sealed class CrossingConnectionsPanel(
     bool editorOpen;
     CircuitKey? coverageCircuit;
     string newAddition = "";
-    CoveragePick? choosing;
     bool discardOpen,
         editorDetached;
     object? editorOwner;
-    ConfirmedSelection? coveragePick;
     PreparedCoverage? preparedCoverage;
     (EditFeedback.Message Message, string DraftStamp, string? ChangeStamp)? previewResult;
     CoverageRoutes? appliedRoutes,
@@ -115,11 +106,13 @@ internal sealed class CrossingConnectionsPanel(
 
     internal CircuitKey? SelectedCircuit => selected() is { } current ? StateOf(current).Circuit : null;
     internal bool EditorOpen => editorOpen;
-    internal CoveragePick? Choosing
-    {
-        get => choosing;
-        set => choosing = value;
-    }
+    TrackPickPurpose? CircuitPick =>
+        worldInteraction.Selection?.Pending?.Purpose
+            is TrackPickPurpose.CircuitStart
+                or TrackPickPurpose.CircuitEnd
+                or TrackPickPurpose.CircuitIsland
+            ? worldInteraction.Selection.Pending.Purpose
+            : null;
     internal string PreviewSnapshot =>
         draft.Revision
         + (
@@ -163,7 +156,6 @@ internal sealed class CrossingConnectionsPanel(
 
     internal void ResetPreview()
     {
-        choosing = null;
         preparedCoverage = null;
         appliedRoutes = null;
     }
@@ -612,7 +604,6 @@ internal sealed class CrossingConnectionsPanel(
 
     void OpenEditor(SceneObservation crossing, CircuitKey? key, CircuitCoverage? value)
     {
-        ClearPick();
         editorOwner = crossing.Handle;
         editorOpen = true;
         coverageCircuit = key;
@@ -626,9 +617,8 @@ internal sealed class CrossingConnectionsPanel(
 
     internal void CloseForm()
     {
-        ClearPick();
-        if (choosing.HasValue && worldInteraction.Selection is { Pending: not null } selection)
-            selection.Cancel();
+        if (CircuitPick != null)
+            worldInteraction.Selection?.Cancel();
         editorOpen = false;
         coverageCircuit = null;
         editorOwner = null;
@@ -637,19 +627,7 @@ internal sealed class CrossingConnectionsPanel(
         draftRoutes = null;
         draftRoutesStamp = null;
         newAddition = "";
-        choosing = null;
         draft.Open(null, null);
-    }
-
-    void ClearPick()
-    {
-        if (
-            coveragePick != null
-            && worldInteraction.Selection is { } selection
-            && ReferenceEquals(coveragePick, selection.Confirmed)
-        )
-            selection.Consume();
-        coveragePick = null;
     }
 
     internal void CheckEditorContext()
@@ -677,7 +655,7 @@ internal sealed class CrossingConnectionsPanel(
         {
             if (editorOpen)
             {
-                if (choosing.HasValue && worldInteraction.Selection?.Pending != null)
+                if (CircuitPick != null)
                     world.CancelSelection();
                 CloseForm();
                 ui.LivePresentation.ResetTabScroll();
@@ -685,13 +663,12 @@ internal sealed class CrossingConnectionsPanel(
             next();
         });
 
-    void BeginPick(CoveragePick pick)
+    void BeginPick(TrackPickPurpose pick)
     {
         if (worldInteraction.Selection is not { } selection || selection.Pending != null)
             return;
-        ClearPick();
         feedback.ClearPlace(CoveragePlace);
-        world.BeginPick(pick);
+        world.BeginPick(pick, picked => TakePick(pick, picked));
         ui.LivePresentation.RequestRefresh();
     }
 
@@ -713,24 +690,16 @@ internal sealed class CrossingConnectionsPanel(
             feedback.Report(CoveragePlace, NextStep());
     }
 
-    internal void HandleConfirmedPick(ConfirmedSelection? picked)
+    void TakePick(TrackPickPurpose pick, PickedTrack picked)
     {
-        if (!(choosing is CoveragePick pick))
+        if (!editorOpen)
             return;
-        choosing = null;
-        if (
-            !editorOpen
-            || selected() is not { } current
-            || picked?.Source?.Equals(SelectionIdentity.SceneObject(current.Identity)) != true
-        )
-            return;
-        coveragePick = picked;
         preparedCoverage = null;
         var at = ClickedLocation(picked);
         if (at == null)
             return;
-        if (pick != CoveragePick.Island)
-            PickEnd(pick == CoveragePick.Start, at);
+        if (pick != TrackPickPurpose.CircuitIsland)
+            PickEnd(pick == TrackPickPurpose.CircuitStart, at);
         else
         {
             var problem = draft.Place(at);
@@ -739,7 +708,7 @@ internal sealed class CrossingConnectionsPanel(
         }
     }
 
-    TrackLocation? ClickedLocation(ConfirmedSelection picked)
+    TrackLocation? ClickedLocation(PickedTrack picked)
     {
         const string action = "Track location from the click";
         if (!worldInteraction.TrackGraph)
@@ -824,39 +793,39 @@ internal sealed class CrossingConnectionsPanel(
         {
             ScenePatcherUi.Slot(
                 "Pick start",
-                "Click the track where the circuit starts, away from the crossing, then click Confirm. The end stays where it is.",
+                "Click the track where the circuit starts, away from the crossing. The end stays where it is.",
                 inspector.PickBlock(),
-                () => BeginPick(CoveragePick.Start),
+                () => BeginPick(TrackPickPurpose.CircuitStart),
                 "Pick the start of the circuit route"
             ),
             ScenePatcherUi.Slot(
                 "Pick end",
-                "Click the track where the circuit ends, past the crossing, then click Confirm. The start stays where it is.",
+                "Click the track where the circuit ends, past the crossing. The start stays where it is.",
                 inspector.PickBlock(),
-                () => BeginPick(CoveragePick.End),
+                () => BeginPick(TrackPickPurpose.CircuitEnd),
                 "Pick the end of the circuit route"
             ),
             ScenePatcherUi.Slot(
                 "Place island",
-                "Click the circuit route where the road crosses it, then click Confirm. Your click sets the center of the island span. Near either end of the circuit route, the span shifts as needed to leave room for both approach spans.",
+                "Click the circuit route where the road crosses it. Your click sets the center of the island span. Near either end of the circuit route, the span shifts as needed to leave room for both approach spans.",
                 inspector.PickBlock() ?? draft.RouteProblem?.Text,
-                () => BeginPick(CoveragePick.Island),
+                () => BeginPick(TrackPickPurpose.CircuitIsland),
                 "Place the island span"
             ),
         };
 
     internal (string Text, StatusTone Tone) NextStep()
     {
-        if (choosing is CoveragePick pick && worldInteraction.Selection?.Pending != null)
+        if (CircuitPick is { } pick)
         {
             switch (pick)
             {
-                case CoveragePick.Start:
-                    return ("Click the track where the circuit starts, then click Confirm.", StatusTone.Plain);
-                case CoveragePick.End:
-                    return ("Click the track where the circuit ends, then click Confirm.", StatusTone.Plain);
+                case TrackPickPurpose.CircuitStart:
+                    return ("Click the track where the circuit starts.", StatusTone.Plain);
+                case TrackPickPurpose.CircuitEnd:
+                    return ("Click the track where the circuit ends.", StatusTone.Plain);
                 default:
-                    return ("Click the circuit route where the road crosses it, then click Confirm.", StatusTone.Plain);
+                    return ("Click the circuit route where the road crosses it.", StatusTone.Plain);
             }
         }
         var ready = ReadyPreview;
@@ -1326,13 +1295,11 @@ internal sealed class CrossingConnectionsPanel(
             }
             if (value?.Kind == CircuitKind.Detached && preview.Error == null && !preview.Unchanged)
             {
-                ClearPick();
                 ReadForm(current?[target]);
                 routes = ReadRoutes(inspected.Handle, target, WorldSelectionOverlay.WorldMark.CandidateSelected);
             }
             if (value == null && !target.IsAddition && preview.Error == null)
             {
-                ClearPick();
                 var ranges = preview.Ranges;
                 ReadForm(
                     preview.Unchanged ? ToEdit(inspected, target, current?[target])
@@ -1444,7 +1411,6 @@ internal sealed class CrossingConnectionsPanel(
                     ? edit.DeleteDetection(identity, key.Id, inspection)
                     : edit.AddDetection(identity, key.Id, prepared.Value, inspection);
             },
-            true,
             completed: applied =>
             {
                 if (!ReferenceEquals(owner, selected()?.Handle))

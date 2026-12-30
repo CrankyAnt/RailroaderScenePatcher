@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: MIT
 using System;
 using System.Collections.Generic;
+using System.Globalization;
 using System.Linq;
 using Newtonsoft.Json.Linq;
 using RailroaderScenePatcher.Core.Editing;
@@ -112,14 +113,16 @@ static class SnapTests
             Snap = new SnapController(Session, Scene, Tracks);
         }
 
-        public SnapRequest Prepare(SnapGeometry geometry)
+        public Func<Outcome> Pick(SnapGeometry geometry)
         {
             var inv = new SceneInventory(Scene);
             inv.Refresh();
-            var sel = new PendingSelection(Tracks, geometry.Candidate.Identity.Kind, "Snap physical position");
-            sel.Offer(new[] { geometry.Candidate });
-            Assert(sel.Confirm(), "Snap target confirms");
-            return Snap.Prepare(ObjectId, inv.Pin(inv.Entries.Single()), sel.Confirmed, geometry.Candidate);
+            var selection = new SelectionSession(Tracks);
+            selection.Begin(geometry.Candidate.Identity.Kind, TrackPickPurpose.Snap);
+            NotNull(selection.Pending).Offer(new[] { geometry.Candidate });
+            var picked = NotNull(selection.TakePick());
+            var inspected = inv.Pin(inv.Entries.Single());
+            return () => Snap.Snap(ObjectId, inspected, picked);
         }
 
         public PlacementGesture BeginGesture()
@@ -148,7 +151,8 @@ static class SnapTests
             new SelectionCandidate(
                 handle ?? new object(),
                 SelectionIdentity.Graph(SelectionKind.TrackNode, "node-a"),
-                "Node A"
+                "Node A",
+                x.ToString(CultureInfo.InvariantCulture)
             ),
             new[] { new[] { x, 3.0, 5.0 } }
         );
@@ -177,16 +181,13 @@ static class SnapTests
         var node = Node();
         w.Tracks.Items.Add(node);
         var binding = w.Box.LogicalTrack;
-        var request = w.Prepare(node);
+        var snap = w.Pick(node);
         var file = w.Session.ScenePatchFileText;
         var gesture = w.BeginGesture();
         Assert(gesture.Preview(new Placement(GizmoPreviewPosition, w.Box.Rotation)).Applied, "Gizmo preview applies");
         var calls = w.Scene.MutationCalls;
         Assert(
-            !w.Snap.Apply(request).Applied
-                && w.Box.X == 16
-                && w.Scene.MutationCalls == calls
-                && w.Session.ScenePatchFileText == file,
+            !snap().Applied && w.Box.X == 16 && w.Scene.MutationCalls == calls && w.Session.ScenePatchFileText == file,
             "Stale snap cannot overwrite preview"
         );
         Assert(
@@ -196,7 +197,7 @@ static class SnapTests
                 && w.Session.ScenePatchFileText == file,
             "Cancel preserves file and history"
         );
-        Assert(w.Snap.Apply(w.Prepare(node)).Applied && w.Box.X == 20, "Snap follows cancelled gesture");
+        Assert(w.Pick(node)().Applied && w.Box.X == 20, "Snap follows cancelled gesture");
         gesture = w.BeginGesture();
         Assert(
             gesture.Preview(new Placement(CompletedGesturePosition, w.Box.Rotation)).Applied
@@ -226,7 +227,7 @@ static class SnapTests
         var w = new World();
         var node = Node();
         w.Tracks.Items.Add(node);
-        var request = w.Prepare(node);
+        var snap = w.Pick(node);
         var scans = 0;
         var replacement = new BoundBox();
         w.Tracks.BeforeScan = () =>
@@ -235,16 +236,16 @@ static class SnapTests
                 w.Scene.Objects["p"] = new List<object> { replacement };
         };
         Assert(
-            !w.Snap.Apply(request).Applied && w.Scene.MutationCalls == 0 && w.Box.X == 4 && replacement.X == 0,
+            !snap().Applied && w.Scene.MutationCalls == 0 && w.Box.X == 4 && replacement.X == 0,
             "Replaced object during track scan mutates nothing"
         );
 
         w = new World();
         w.Tracks.Items.Add(node);
-        request = w.Prepare(node);
+        snap = w.Pick(node);
         var file = w.Session.ScenePatchFileText;
         w.Scene.BeforeRead = () => w.Tracks.Items.Clear();
-        var result = w.Snap.Apply(request);
+        var result = snap();
         Assert(
             !result.Applied
                 && result.Error != null
@@ -267,7 +268,7 @@ static class SnapTests
                 w.Session.Edit(ObjectId, new Placement(PriorEditPosition, w.Box.Rotation), null).Applied,
                 "Prior edit succeeds"
             );
-            var request = w.Prepare(node);
+            var snap = w.Pick(node);
             var file = w.Session.ScenePatchFileText;
             var calls = w.Scene.MutationCalls;
             switch (change)
@@ -291,7 +292,7 @@ static class SnapTests
                     w.Scene.Objects["p"] = new List<object> { new BoundBox() };
                     break;
             }
-            var result = w.Snap.Apply(request);
+            var result = snap();
             Assert(
                 !result.Applied
                     && result.Error != null
@@ -310,11 +311,11 @@ static class SnapTests
         var w = new World();
         var node = Node();
         w.Tracks.Items.Add(node);
-        var request = w.Prepare(node);
+        var snap = w.Pick(node);
         var original = w.Session.ScenePatchFileText;
         var binding = w.Box.LogicalTrack;
         w.Scene.FailAfterDependentUpdate = 1;
-        var result = w.Snap.Apply(request);
+        var result = snap();
         Assert(
             !result.Applied
                 && result.Failure == FailureKind.Restored
@@ -327,10 +328,10 @@ static class SnapTests
         );
         w.Scene.FailAfterDependentUpdate = 2;
         w.Scene.FailRestore = true;
-        result = w.Snap.Apply(request);
+        result = snap();
         w.Scene.FailRestore = false;
         var calls = w.Scene.MutationCalls;
-        var blocked = w.Snap.Apply(w.Prepare(node));
+        var blocked = w.Pick(node)();
         Assert(
             !result.Applied
                 && result.Failure == FailureKind.IncompleteCleanup
@@ -341,7 +342,7 @@ static class SnapTests
         );
         Assert(
             w.Session.Recheck(ObjectId).Applied
-                && w.Snap.Apply(w.Prepare(node)).Applied
+                && w.Pick(node)().Applied
                 && w.Box.DependentX == 20
                 && ReferenceEquals(binding, w.Box.LogicalTrack),
             "Verified recovery permits snap and updates dependent state"
@@ -377,7 +378,7 @@ static class SnapTests
             var line = Seg("line", pts);
             w.Tracks.Items.Add(line);
             Assert(
-                w.Snap.Apply(w.Prepare(line)).Applied
+                w.Pick(line)().Applied
                     && Math.Abs(
                         w.Box.X
                             - (
@@ -392,17 +393,8 @@ static class SnapTests
         var invalid = new World();
         var bad = Node(x: Double.NaN);
         invalid.Tracks.Items.Add(bad);
-        var threw = false;
-        try
-        {
-            invalid.Prepare(bad);
-        }
-        catch (InvalidOperationException)
-        {
-            threw = true;
-        }
         Assert(
-            threw
+            !invalid.Pick(bad)().Applied
                 && invalid.Scene.MutationCalls == 0
                 && !NotNull(JObject.Parse(NotNull(invalid.Session.ScenePatchFileText))["modifications"]).Any(),
             "Nonfinite geometry refused without mutation"
@@ -416,7 +408,7 @@ static class SnapTests
         var curve = Seg("curve-a", CubicCurvePoints);
         w.Tracks.Items.Add(curve);
         Assert(
-            w.Snap.Apply(w.Prepare(curve)).Applied && Near(w.Box.Position, CurveSnapPosition, 1e-6),
+            w.Pick(curve)().Applied && Near(w.Box.Position, CurveSnapPosition, 1e-6),
             "Selected cubic curve supplies closest point"
         );
         var other = new BoundBox();
@@ -434,15 +426,8 @@ static class SnapTests
         var node = Node();
         w.Tracks.Items.Add(node);
         var binding = w.Box.LogicalTrack;
-        var request = w.Prepare(node);
         Assert(
-            w.Box.X == 4
-                && w.MapEditor.UndoGroups.Count == 0
-                && !NotNull(JObject.Parse(NotNull(w.Session.ScenePatchFileText))["modifications"]).Any(),
-            "Prepare has no side effects"
-        );
-        Assert(
-            w.Snap.Apply(request).Applied
+            w.Pick(node)().Applied
                 && w.Box.Position.SequenceEqual(new[] { 20.0, 3.0, 5.0 })
                 && w.Box.Rotation.SequenceEqual(new[] { 0.0, 1.0, 0.0, 0.0 })
                 && ReferenceEquals(binding, w.Box.LogicalTrack)
