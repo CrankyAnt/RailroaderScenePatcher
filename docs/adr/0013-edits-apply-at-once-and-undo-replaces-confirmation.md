@@ -1,0 +1,5 @@
+<!-- SPDX-FileCopyrightText: 2026 CrankyAnt -->
+<!-- SPDX-License-Identifier: MIT -->
+# Edits apply at once, and Undo replaces confirmation
+
+In scene patch editing, a click selects an object, and a single choice or an entered value changes it at once. Native Undo reverses the edit. The native map editor treats entered values the same way, and a confirmation on every edit costs a step without protecting more than Undo does. A button applies an edit only where several choices form one valid change, such as a milestone link or the circuit of a crossing, and for a replacement marker ID, because other data can refer to a marker by its ID. A question still comes before an action that would lose unfinished work or that Undo can't reverse. A separate mode that leads through one operation step by step was rejected: it takes more steps than the direct edit, and it repeats every operation in a second form that has to be maintained. A repair that needs more than one choice opens a view with only that repair. The cost is that an accidental choice changes the object until the modder undoes it. See ADR 0002, which places these edits in the native history.
