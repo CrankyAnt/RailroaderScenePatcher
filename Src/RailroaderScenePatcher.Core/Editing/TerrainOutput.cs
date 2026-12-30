@@ -71,7 +71,7 @@ public sealed class TerrainOutput : IDisposable
         + (
             !retry ? ""
             : retryHere ? " " + WindowGuidance.RetryOnChanges
-            : " Retry is on the group's Changes tab."
+            : " Retry is on the group's Details tab."
         );
 
     readonly ITerrainWorld world;

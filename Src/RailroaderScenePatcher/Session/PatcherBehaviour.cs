@@ -116,6 +116,7 @@ internal sealed class PatcherBehaviour : MonoBehaviour, IDisposable
         reloadRequirement,
         severalModifications;
     InspectorTab? worldEditActionTab;
+    ObjectMode worldEditActionMode;
     string scenePatchFileInspection = "",
         status = "Initializing",
         editingStatus = "";
@@ -130,8 +131,7 @@ internal sealed class PatcherBehaviour : MonoBehaviour, IDisposable
         loggedChoiceProblem,
         queuedKey,
         loggedVerdicts;
-    int worldEditActionMode,
-        numericEditFocusFrame,
+    int numericEditFocusFrame,
         refreshFrame,
         replayFrame,
         milestoneRereadFrame,
@@ -269,17 +269,7 @@ internal sealed class PatcherBehaviour : MonoBehaviour, IDisposable
                 EndWorldEditAction();
             },
             (
-                Target: () =>
-                    Selected != null
-                    && Inspector.ActiveTab == InspectorTab.Placement
-                    && Inspector.PlacementMode == SupportedEdits.GizmoMode
-                    && !IsPad
-                    && Interaction.Selection?.Pending == null
-                    && Editable
-                    && attachment != null
-                    && (GameObject)Selected.Handle != null
-                        ? Selected.Handle
-                        : null,
+                Target: () => CanShowGizmo() ? Selected.Handle : null,
                 Key: () =>
                     System.Runtime.CompilerServices.RuntimeHelpers.GetHashCode(Selected)
                     + "|"
@@ -300,6 +290,7 @@ internal sealed class PatcherBehaviour : MonoBehaviour, IDisposable
                 Placement: placementFields,
                 Binding: binding,
                 BindingChanged: () => PadBinding.UseFields(),
+                BindPlacementInput: (index, field) => Inspector.BindPlacementInput(index, field),
                 BindInput: (index, field) => Inspector.BindInput(index, field),
                 BeginNumericEdit: BeginNumericWorldEdit
             )
@@ -700,17 +691,8 @@ internal sealed class PatcherBehaviour : MonoBehaviour, IDisposable
             focus: (Focus, FocusPoint),
             select: SelectEntry,
             beginSnap: BeginSnap,
-            changePlacementMode: ChangePlacementMode,
-            reportSelectionProblem: text => selectionProblem = (text, StatusTone.Bad, false),
-            setGizmoTool: tool =>
-            {
-                if (Interaction.Selection?.Pending != null)
-                    return false;
-                Interaction.StopSelecting();
-                Interaction.SetGizmoMode(tool);
-                WorldInputHooks.PlacementAction();
-                return true;
-            }
+            changeObjectMode: ChangeObjectMode,
+            reportSelectionProblem: text => selectionProblem = (text, StatusTone.Bad, false)
         );
 
     void OpenMilestones() =>
@@ -1456,7 +1438,7 @@ internal sealed class PatcherBehaviour : MonoBehaviour, IDisposable
             && (
                 !open
                 || worldEditActionTab != Inspector.ActiveTab
-                || worldEditActionMode != Inspector.PlacementMode
+                || worldEditActionMode != Inspector.ObjectMode
                 || !ReferenceEquals(worldEditActionTarget, Selected?.Handle)
             )
         )
@@ -1469,12 +1451,12 @@ internal sealed class PatcherBehaviour : MonoBehaviour, IDisposable
         inputRouter.WorldInspecting = open && Interaction.Selection?.Selecting != null;
         inputRouter.WorldEditing = open && (Requests.Busy || pendingEdit || worldEditActionOpen || placing);
         inputRouter.GizmoShown = open && gizmoShown;
-        var placement = Inspector.ActiveTab == InspectorTab.Placement;
+        var onObject = Inspector.ActiveTab == InspectorTab.Object;
         var connections = Inspector.ActiveTab == InspectorTab.Connections;
         var recheckingStandingGizmo = Interaction.GizmoHolding && Requests.Kind == RequestKind.Gizmo;
         WorldInputHooks.GizmoEditOpen =
             open
-            && (placement || connections)
+            && (onObject || connections)
             && (
                 pendingEdit
                 || worldEditActionOpen
@@ -1485,7 +1467,7 @@ internal sealed class PatcherBehaviour : MonoBehaviour, IDisposable
         var gizmoTarget =
             open
             && Selected != null
-            && (placement && Inspector.PlacementMode == SupportedEdits.GizmoMode && !IsPad || connections && IsPad)
+            && (onObject && SupportedEdits.UsesGizmo(Inspector.ObjectMode) && !IsPad || connections && IsPad)
                 ? Selected.Handle
                 : null;
         WorldInputHooks.PlacementContext(gizmoTarget);
@@ -1495,7 +1477,7 @@ internal sealed class PatcherBehaviour : MonoBehaviour, IDisposable
     {
         worldEditActionOpen = true;
         worldEditActionTab = Inspector.ActiveTab;
-        worldEditActionMode = Inspector.PlacementMode;
+        worldEditActionMode = Inspector.ObjectMode;
         worldEditActionTarget = Selected?.Handle;
     }
 
@@ -2170,8 +2152,8 @@ internal sealed class PatcherBehaviour : MonoBehaviour, IDisposable
                 MarkFollowed();
                 MarkBound();
                 if (Interaction.Arm())
-                    BeginGizmo(Inspector.GizmoTool);
-                Inspector.ShowLivePlacement();
+                    BeginGizmo(Inspector.GizmoMode);
+                Inspector.ShowLivePlacement(Interaction.GizmoActive);
                 Inspector.ShowLiveGizmoDrag(Interaction.GizmoActive);
                 Inspector.ShowSelecting(Interaction.Selection?.Selecting != null);
                 LogChoiceProblem();
@@ -2315,7 +2297,7 @@ internal sealed class PatcherBehaviour : MonoBehaviour, IDisposable
             Inspector.ActiveTab,
             presentation?.HelpRegion,
             Inspector.CandidateDetails,
-            Inspector.GizmoTool,
+            Inspector.ObjectMode,
             Requests.Place?.Name,
             status,
             scene?.Status,
@@ -2933,8 +2915,10 @@ internal sealed class PatcherBehaviour : MonoBehaviour, IDisposable
         if (Selected != null && !ReferenceEquals(modeOf, Selected.Handle))
         {
             modeOf = Selected.Handle;
-            Inspector.PlacementMode = SupportedEdits.PlacementMode(following != null);
+            Inspector.ObjectMode = SupportedEdits.InitialObjectMode(following != null && CanMoveObject(Selected));
         }
+        else if (Selected != null && !CanMoveObject(Selected) && !SupportedEdits.UsesGizmo(Inspector.ObjectMode))
+            Inspector.ObjectMode = ObjectMode.Move;
         if (Selected == null)
             modeOf = null;
         Interaction.Selection?.Follows(Selected?.Handle, managed ? null : FollowingPlacement.Followed(following));
@@ -3213,18 +3197,57 @@ internal sealed class PatcherBehaviour : MonoBehaviour, IDisposable
         EndWorldEditAction();
     }
 
-    void ChangePlacementMode(int mode)
+    void ChangeObjectMode(ObjectMode mode)
     {
         Interaction.StopSelecting();
-        if (Inspector.PlacementMode == mode)
+        if (Selected != null && !CanMoveObject(Selected) && !SupportedEdits.UsesGizmo(mode))
+            return;
+        if (Inspector.ObjectMode == mode)
             return;
         if (
-            Inspector.PlacementMode == SupportedEdits.SnapMode
+            Inspector.ObjectMode == ObjectMode.Snap
             && (Interaction.ChoosingSnap || Interaction.PreparedSnap != null || Requests.Kind == RequestKind.Snap)
         )
             DiscardSnap();
-        Inspector.PlacementMode = mode;
+        Inspector.ObjectMode = mode;
+        if (SupportedEdits.UsesGizmo(mode))
+        {
+            if (Interaction.GizmoShown)
+            {
+                Interaction.SetGizmoMode(Inspector.GizmoMode);
+                WorldInputHooks.PlacementAction();
+            }
+        }
+        else
+            Interaction.CloseGizmo();
     }
+
+    bool CanMoveObject(SceneObservation entry) =>
+        SupportedEdits.CanEverPlace(entry)
+        && (
+            ObjectOperations.EditsCoverage(entry.Identity)
+                ? crossingCoverageScene?.MovesSetup == true
+                : entry.Identity.Structure != CrossingObjectScene.Structure
+                    || crossingObjectScene?.MovesCrossing == true
+        )
+        && !Inspector.HasSharedTarget(entry);
+
+    [MemberNotNullWhen(true, nameof(Selected))]
+    bool CanShowGizmo() =>
+        Selected != null
+        && Inspector.ActiveTab == InspectorTab.Object
+        && SupportedEdits.UsesGizmo(Inspector.ObjectMode)
+        && !IsManaged
+        && !FilePanel.Locked
+        && !Duplicate.Open
+        && !Milestones.Open
+        && Interaction.Selection?.Pending == null
+        && Editable
+        && attachment != null
+        && attachment.Session.Blocked == null
+        && severalModifications == null
+        && (GameObject)Selected.Handle != null
+        && CanMoveObject(Selected);
 
     void BeginSnap(SelectionKind kind)
     {
@@ -3291,6 +3314,7 @@ internal sealed class PatcherBehaviour : MonoBehaviour, IDisposable
         EndWorldEditAction();
         presentation?.ClearFocus();
         ReadPlacement();
+        Inspector.ShowPlacementFields();
     }
 
     void CancelPickedBinding()
@@ -3714,6 +3738,14 @@ internal sealed class PatcherBehaviour : MonoBehaviour, IDisposable
                 ),
                 (outcome, message) =>
                 {
+                    if (outcome is { Applied: true, Unchanged: true } && message == null)
+                    {
+                        Interaction.MarkGizmoEnded();
+                        ReadPlacement();
+                        RestoreEditDrafts(drafts);
+                        Inspector.ShowPlacementFields();
+                        return;
+                    }
                     Interaction.EndGizmo();
                     if (outcome?.Applied == true && !outcome.Unchanged)
                         CrossingConnections.ResetPreview();

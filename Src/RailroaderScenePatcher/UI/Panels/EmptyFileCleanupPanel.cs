@@ -314,7 +314,7 @@ internal sealed class EmptyFileCleanupPanel(
             feedback.Refuse(
                 RecoveryPlace,
                 action,
-                "Check the affected modifications on the Changes tab. " + WindowGuidance.RecheckBeforeEditing
+                "Check the affected modifications on the Details tab. " + WindowGuidance.RecheckBeforeEditing
             );
         else
             feedback.ReportFailure(

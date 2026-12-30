@@ -348,6 +348,16 @@ public sealed class GizmoController : SceneGizmoBase
         if (stopping || gesture == null)
             return;
         var result = gesture.Complete();
+        if (result is { Applied: true, Unchanged: true })
+        {
+            gesture = null;
+            live = null;
+            turnMiddle = null;
+            if (Shown)
+                Pose();
+            binding?.Finished(result, null);
+            return;
+        }
         Stop(false);
         if (result != null)
             binding?.Finished(result, null);

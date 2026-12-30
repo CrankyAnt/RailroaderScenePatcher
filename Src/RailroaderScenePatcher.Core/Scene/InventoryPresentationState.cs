@@ -667,7 +667,7 @@ internal sealed class InventoryPresentationState
     internal static string FailureTooltipLine(FailureKind failure) =>
         "This mod's modification to the object was "
         + (failure == FailureKind.Refused ? "refused" : "not applied")
-        + ". The Changes tab gives the reason.";
+        + ". The Details tab gives the reason.";
 
     internal static IReadOnlyList<Badge> Badges(bool changed, bool added, FailureKind? failure = null)
     {

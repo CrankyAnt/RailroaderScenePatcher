@@ -44,30 +44,32 @@ internal readonly struct FileVersionSnapshot(
 internal enum InspectorTab
 {
     Object,
-    Placement,
     Connections,
-    Changes,
+    Details,
 }
 
 internal readonly struct FeedbackView : IEquatable<FeedbackView>
 {
     readonly InspectorTab tab;
-    readonly int placementMode;
+    readonly ObjectMode objectMode;
 
-    FeedbackView(InspectorTab tab, int placementMode)
+    FeedbackView(InspectorTab tab, ObjectMode objectMode)
     {
         this.tab = tab;
-        this.placementMode = placementMode;
+        this.objectMode = objectMode;
     }
 
-    internal static FeedbackView Inspector(InspectorTab tab, int placementMode) =>
-        new(tab, tab == InspectorTab.Placement ? placementMode : 0);
+    internal static FeedbackView Inspector(InspectorTab tab, ObjectMode mode) =>
+        new(
+            tab,
+            tab == InspectorTab.Object ? (SupportedEdits.UsesGizmo(mode) ? ObjectMode.Move : mode) : ObjectMode.Move
+        );
 
-    public bool Equals(FeedbackView other) => tab == other.tab && placementMode == other.placementMode;
+    public bool Equals(FeedbackView other) => tab == other.tab && objectMode == other.objectMode;
 
     public override bool Equals(object? obj) => obj is FeedbackView other && Equals(other);
 
-    public override int GetHashCode() => (tab, placementMode).GetHashCode();
+    public override int GetHashCode() => (tab, objectMode).GetHashCode();
 
     public static bool operator ==(FeedbackView left, FeedbackView right) => left.Equals(right);
 

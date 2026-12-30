@@ -12,10 +12,9 @@ internal enum HelpRegion
     Window,
     Outliner,
     Object,
-    Placement,
     Connections,
     CircuitEditor,
-    Changes,
+    Details,
 }
 
 internal static class HelpCatalog
@@ -43,6 +42,11 @@ internal static class HelpCatalog
             Intro = "Inspect and edit scene objects. Click Save in the Map Editor to write Data/scene-patches.json.",
             Terms = new[]
             {
+                new[]
+                {
+                    "Window layout",
+                    "Beside the outliner, the full window has three areas: the heading with its tabs (Object, Connections, and Details), the active tab's content with its buttons in one row below it, and the message area with Duplicate and Remove modification in one row below it. Select in world, Focus, and Clear are above the heading. Select group appears beside the heading while a part of a group is selected. The tab ? button is at the right of the tab strip.",
+                },
                 new[]
                 {
                     "Save & Undo",
@@ -135,43 +139,42 @@ internal static class HelpCatalog
         [HelpRegion.Object] = new HelpText
         {
             Title = "Object",
-            Intro = "Check the selected object's state and what you can edit.",
-            Terms = new[]
-            {
-                new[] { "Supported edits", "Hover over a disabled control to see why you can't use it." },
-                new[]
-                {
-                    "Detected problems",
-                    "Under Detected problems, you'll find issues you can fix. Any other findings appear under Information or Inspection notes.",
-                },
-                new[]
-                {
-                    "Duplicate & Copy ID",
-                    "Click Duplicate to add a mod object like the selected one. You choose where this mod adds it. Copy ID copies the object ID, placement, and map ID.",
-                },
-            },
-            GuideLabel = "Object guide",
-            GuideTopic = GuideLinks.Object,
-        },
-        [HelpRegion.Placement] = new HelpText
-        {
-            Title = "Placement",
-            Intro = "Change where the object stands and which way it faces.",
+            Intro = "Edit the selected object's placement and state.",
             Terms = new[]
             {
                 new[]
                 {
-                    "Numeric & Gizmo",
-                    "Enter map coordinates and angles, or drag the gizmo handles. Press Escape to cancel a drag.",
+                    "Placement",
+                    "One row holds Move, Rotate, Snap, and Follow. Selecting an object activates Move and shows the gizmo. If the object already follows a track or endpoint, Follow is active instead, and clicking Move or Rotate shows the gizmo. Under Move and Rotate, you can type in the position and rotation fields, and they follow the gizmo during a drag. Pressing a gizmo handle without dragging changes nothing and adds no Undo step.",
                 },
                 new[]
                 {
                     "Snap & Follow",
-                    "Snap moves the object to a track or node once. Follow keeps the object in the same position relative to the track or node. When the track moves, the object moves with it.",
+                    "Under Snap and Follow, the controls for choosing a track or node appear alongside what the object follows and the Stop button.",
+                },
+                new[]
+                {
+                    "State & availability",
+                    "Disable or Enable appears in the button row below the tab's content. Controls that can never apply to the selected object are omitted. Temporarily unavailable controls stay visible, and their tooltip explains why you can't use them.",
+                },
+                new[]
+                {
+                    "Spawn points & crossing pads",
+                    "A spawn point's teleport name appears on this tab. For a crossing pad, one line points you to the Connections tab to move it along the track.",
+                },
+                new[]
+                {
+                    "Detected problems",
+                    "Detected problems appears below the fields and lists issues you can fix. Other findings appear under Information or Inspection notes on the Details tab.",
+                },
+                new[]
+                {
+                    "More actions & details",
+                    "Duplicate and Remove modification are below the message area. Click Duplicate to add a mod object like the selected one. You choose where this mod adds it. Copy ID, origin, category, use in the game, supported edits, dependencies, and runtime state are on the Details tab.",
                 },
             },
-            GuideLabel = "Placement guide",
-            GuideTopic = GuideLinks.Placement,
+            GuideLabel = "Object guide",
+            GuideTopic = GuideLinks.Object,
         },
         [HelpRegion.Connections] = new HelpText
         {
@@ -243,35 +246,50 @@ internal static class HelpCatalog
             GuideLabel = "Connections guide",
             GuideTopic = GuideLinks.CircuitEditor,
         },
-        [HelpRegion.Changes] = new HelpText
+        [HelpRegion.Details] = new HelpText
         {
-            Title = "Changes",
-            Intro = "Review or remove this mod's changes.",
+            Title = "Details",
+            Intro = "Review this mod's changes, object information, and runtime state.",
             Terms = new[]
             {
                 new[]
                 {
+                    "Changes & terrain",
+                    "See what this mod and underlying mods change, and check terrain output.",
+                },
+                new[]
+                {
+                    "Object information",
+                    "Check the object's origin, category, group membership, and use in the game, plus Information and Inspection notes.",
+                },
+                new[]
+                {
+                    "Identity & Copy ID",
+                    "View the object's IDs and click Copy ID to copy the object ID, placement, and map ID. Copy ID also appears in the managed object view.",
+                },
+                new[]
+                {
+                    "State & dependencies",
+                    "Review the object's enabled state, supported edits, dependencies, and runtime state.",
+                },
+                new[]
+                {
                     "Remove modification",
-                    "Restores the state the object would have without this mod's modification.",
+                    "Click Remove modification below the message area to restore the state the object would have without this mod's modification.",
                 },
                 new[]
                 {
                     "Recheck & Retry",
-                    "Click Recheck to make the object match the scene patch file. Click Retry to request new terrain output.",
+                    "Click Recheck to make the object match the scene patch file. When terrain output is pending, click Retry to request new output.",
                 },
             },
-            GuideLabel = "Changes guide",
-            GuideTopic = GuideLinks.Changes,
+            GuideLabel = "Details guide",
+            GuideTopic = GuideLinks.Details,
         },
     };
 
     internal static bool ForInspectorTab(HelpRegion region) =>
-        region
-            is HelpRegion.Object
-                or HelpRegion.Placement
-                or HelpRegion.Connections
-                or HelpRegion.CircuitEditor
-                or HelpRegion.Changes;
+        region is HelpRegion.Object or HelpRegion.Connections or HelpRegion.CircuitEditor or HelpRegion.Details;
 
     internal static void Draw(UIPanelBuilder builder, HelpRegion region, ScenePatcherUi ui, System.Action resetLayout)
     {

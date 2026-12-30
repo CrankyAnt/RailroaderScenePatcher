@@ -43,7 +43,7 @@ internal sealed class DuplicatePanel(
     ) session
 )
 {
-    const InspectorTab TabWithoutFirstClickEdits = InspectorTab.Placement;
+    const InspectorTab TabWithoutFirstClickEdits = InspectorTab.Object;
     static readonly FeedbackPlace DuplicatePlace = new("Duplicate");
     const string NoEditing = "editing is unavailable";
 

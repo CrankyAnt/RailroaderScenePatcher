@@ -102,18 +102,16 @@ internal sealed class ScenePatcherUi
         tab switch
         {
             InspectorTab.Object => "object",
-            InspectorTab.Placement => "placement",
             InspectorTab.Connections => "connections",
-            InspectorTab.Changes => "changes",
+            InspectorTab.Details => "details",
             _ => throw new ArgumentOutOfRangeException(nameof(tab)),
         };
 
     internal static InspectorTab TabOf(string? id) =>
         id switch
         {
-            "placement" => InspectorTab.Placement,
             "connections" => InspectorTab.Connections,
-            "changes" => InspectorTab.Changes,
+            "details" => InspectorTab.Details,
             _ => InspectorTab.Object,
         };
 
@@ -189,6 +187,7 @@ internal sealed class ScenePatcherUi
         string[] Placement,
         string[] Binding,
         Action BindingChanged,
+        Action<int, TMP_InputField> BindPlacementInput,
         Action<int, TMP_InputField> BindInput,
         Action<TMP_InputField> BeginNumericEdit
     ) edits;
@@ -203,6 +202,7 @@ internal sealed class ScenePatcherUi
             string[] Placement,
             string[] Binding,
             Action BindingChanged,
+            Action<int, TMP_InputField> BindPlacementInput,
             Action<int, TMP_InputField> BindInput,
             Action<TMP_InputField> BeginNumericEdit
         ) edits
@@ -812,7 +812,10 @@ internal sealed class ScenePatcherUi
                     FieldsChanged();
                 });
                 if (ReferenceEquals(values, edits.Placement))
+                {
+                    edits.BindPlacementInput(index, field);
                     field.onSelect.AddListener(_ => edits.BeginNumericEdit(field));
+                }
                 if (ReferenceEquals(values, edits.Binding))
                     edits.BindInput(index, field);
                 if (numeric(column))
@@ -959,15 +962,30 @@ internal sealed class ScenePatcherUi
         var button = Button(row, "?", () => LivePresentation.ToggleHelp(region));
         if (FitButton(button, "?") == 0)
             button.Width(28);
-        button.Tooltip(
-            scope + " help",
-            open ? "Close the " + scope.ToLowerInvariant() + " help."
-                : HelpCatalog.ForInspectorTab(region) && region != HelpRegion.CircuitEditor
-                    ? "Explain the " + scope + " tab."
-                : "Explain the " + scope.ToLowerInvariant() + "."
-        );
+        button.Tooltip(scope + " help", HelpButtonTip(region, scope, open));
         return button.RectTransform;
     }
+
+    internal RectTransform TabHelpButton(UIPanelBuilder row, Func<(HelpRegion Region, string Scope)> current)
+    {
+        var button = Button(row, "?", () => LivePresentation.ToggleHelp(current().Region));
+        if (FitButton(button, "?") == 0)
+            button.Width(28);
+        button.RectTransform.Ensure<global::UI.Tooltips.UITooltipProvider>().DynamicTooltipInfo = () =>
+        {
+            var (region, scope) = current();
+            return new TooltipInfo(
+                scope + " help",
+                HelpButtonTip(region, scope, LivePresentation.HelpRegion == region)
+            );
+        };
+        return button.RectTransform;
+    }
+
+    static string HelpButtonTip(HelpRegion region, string scope, bool open) =>
+        open ? "Close the " + scope.ToLowerInvariant() + " help."
+        : HelpCatalog.ForInspectorTab(region) && region != HelpRegion.CircuitEditor ? "Explain the " + scope + " tab."
+        : "Explain the " + scope.ToLowerInvariant() + ".";
 
     internal const int FullLabelRowLimit = 3;
 

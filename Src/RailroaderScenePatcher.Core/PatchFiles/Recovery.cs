@@ -184,7 +184,7 @@ public static class RecoveryGuidance
             case FailureKind.Restored:
                 return "The scene patch file is unchanged. Fix the problem and try again.";
             case FailureKind.AwaitingOutput:
-                return "Terrain output is still pending. Wait for the terrain to update before editing again, or click Retry on the Changes tab.";
+                return "Terrain output is still pending. Wait for the terrain to update before editing again, or click Retry on the Details tab.";
             case FailureKind.IncompleteCleanup:
             case FailureKind.Blocked:
                 return "Cleanup remains unverified. " + WindowGuidance.Recheck;

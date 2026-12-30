@@ -1409,7 +1409,7 @@ internal static class OutlinerGrouping
         return WithoutMarkup(String.Join("\n", lines));
     }
 
-    internal const string ChangedLine = "This mod changes the object. See the Changes tab for details.";
+    internal const string ChangedLine = "This mod changes the object. Open the Details tab to see what changed.";
 
     internal static string FolderTooltip(OutlineNode node) =>
         WithoutMarkup(

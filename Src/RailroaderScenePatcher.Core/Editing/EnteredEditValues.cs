@@ -42,7 +42,7 @@ public static class EnteredEditValues
     internal const string GroupCenterCaption = "Group center",
         PivotPosition = "Pivot position";
     internal const string GroupCenterTip =
-        "The center of the parts that move with the group, in map coordinates. The Changes tab shows the group's "
+        "The center of the parts that move with the group, in map coordinates. The Details tab shows the group's "
         + "pivot position as recorded in the scene patch file. That's the position of the group's top object.";
     internal static readonly int[] BindingIds = { 0 };
     internal const string ListSeparator = ", ";

@@ -28,17 +28,48 @@ internal enum EditKind
     Duplicate,
 }
 
+internal enum ObjectMode
+{
+    Move,
+    Rotate,
+    Snap,
+    Follow,
+}
+
 internal static class SupportedEdits
 {
-    internal const int NumericMode = 0,
-        GizmoMode = 1,
-        SnapMode = 2,
-        FollowMode = 3;
+    internal static readonly ObjectMode[] AllObjectModes =
+    {
+        ObjectMode.Move,
+        ObjectMode.Rotate,
+        ObjectMode.Snap,
+        ObjectMode.Follow,
+    };
 
-    internal static int PlacementMode(bool followsTrack) => followsTrack ? FollowMode : NumericMode;
+    internal static ObjectMode InitialObjectMode(bool followsTrack) =>
+        followsTrack ? ObjectMode.Follow : ObjectMode.Move;
 
-    internal static string? ModeTip(int mode, string? description, string? modeBlock, string? fieldBlock) =>
-        EditReasons.Tooltip(description, modeBlock ?? (mode == NumericMode ? fieldBlock : null));
+    internal static bool UsesGizmo(ObjectMode mode) => mode is ObjectMode.Move or ObjectMode.Rotate;
+
+    internal static bool CanEverPlace(SceneObservation? entry) =>
+        entry != null
+        && ObjectOperations.EditableStructure(entry.Identity.Structure)
+        && entry.Identity.Structure != CrossingPadScene.Structure
+        && WholeMoveRefusal(entry) == null;
+
+    internal static bool CanEverToggleActivity(SceneObservation? entry) =>
+        entry != null
+        && ObjectOperations.EditableStructure(entry.Identity.Structure)
+        && entry.Identity.Structure != ConstructionSceneryScene.Structure
+        && !ObjectOperations.EditsCoverage(entry.Identity)
+        && entry.Identity.Structure != CrossingObjectScene.Structure;
+
+    internal static string? ObjectModeTip(
+        ObjectMode mode,
+        string? description,
+        string? modeBlock,
+        string? fieldBlock
+    ) => EditReasons.Tooltip(description, modeBlock ?? (UsesGizmo(mode) ? fieldBlock : null));
 
     internal static string NameOf(EditKind kind) =>
         kind switch
@@ -238,18 +269,10 @@ internal static class SupportedEdits
     internal static Edit? Find(IEnumerable<Edit>? edits, EditKind kind) =>
         edits?.FirstOrDefault(edit => edit.Kind == kind);
 
-    internal static string? ModeReason(IEnumerable<Edit>? edits, int mode) =>
-        Find(edits, mode == FollowMode ? EditKind.Follow : EditKind.Move)?.Reason;
-
-    internal static string? ModeBlock(IEnumerable<Edit>? edits, int mode, bool keepsNumeric) =>
-        mode == NumericMode && keepsNumeric ? null : ModeReason(edits, mode);
-
-    static readonly int[] AllModes = { NumericMode, GizmoMode, SnapMode, FollowMode };
+    internal static string? ObjectModeReason(IEnumerable<Edit>? edits, ObjectMode mode) =>
+        Find(edits, mode == ObjectMode.Follow ? EditKind.Follow : EditKind.Move)?.Reason;
 
     internal static string? WholeMoveRefusal(SceneObservation? entry) => entry?.GroupMoveRefusal;
-
-    internal static IReadOnlyList<int> PlacementModes(SceneObservation? entry) =>
-        WholeMoveRefusal(entry) != null ? Array.Empty<int>() : AllModes;
 
     internal static IReadOnlyList<string> Lines(IReadOnlyList<Edit> edits)
     {

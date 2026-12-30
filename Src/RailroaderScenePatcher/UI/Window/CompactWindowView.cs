@@ -54,9 +54,8 @@ internal sealed class CompactWindowView(
     static string TitleOf(InspectorTab tab) =>
         tab switch
         {
-            InspectorTab.Placement => "Placement",
             InspectorTab.Connections => "Connections",
-            InspectorTab.Changes => "Changes",
+            InspectorTab.Details => "Details",
             _ => "Object",
         };
 
@@ -68,22 +67,18 @@ internal sealed class CompactWindowView(
             return view;
         switch (tab)
         {
-            case InspectorTab.Placement:
-                view.Context = PlacementContext;
-                view.Acts = () => inspector.TabActs(InspectorTab.Placement);
-                view.Fills = true;
-                break;
             case InspectorTab.Connections:
                 view.Context = builder => ConnectionsContext(builder, current);
                 view.Acts = () => ConnectionsActs(current);
                 break;
-            case InspectorTab.Changes:
-                view.Context = builder => ChangesContext(builder, current);
-                view.Acts = ChangesActs;
+            case InspectorTab.Details:
+                view.Context = builder => DetailsContext(builder, current);
+                view.Acts = DetailsActs;
                 break;
             default:
-                view.Context = builder => ObjectContext(builder, current);
+                view.Context = ObjectContext;
                 view.Acts = ObjectActs;
+                view.Fills = true;
                 break;
         }
         return view;
@@ -130,9 +125,11 @@ internal sealed class CompactWindowView(
             row =>
             {
                 inspector.ObjectHeading(row).EqualFlexibleWidth(0);
+                if (inspector.SelectedHasGroup)
+                    ui.ActButton(row, inspector.SelectGroupAct());
                 DrawTabLabel(row, view);
             },
-            spacing: 0f
+            spacing: 4f
         );
         if (selected() == null)
         {
@@ -167,13 +164,14 @@ internal sealed class CompactWindowView(
             builder.Spacer(padding);
     }
 
-    void PlacementContext(UIPanelBuilder builder)
+    void ObjectContext(UIPanelBuilder builder)
     {
         var collapsed = !ui.LivePresentation.CompactOutlinerShown;
+        var spec = inspector.ObjectTab();
         var body = ui.ScrollBody(
             builder,
             collapsed ? CompactWindowLayout.PlacementCollapsedBody : CompactWindowLayout.PlacementBody,
-            inspector.DrawPlacement,
+            content => spec.DrawBody?.Invoke(content),
             preferredHeight: CompactWindowLayout.PlacementBody,
             flexibleHeight: collapsed ? 10000 : 0
         );
@@ -197,27 +195,6 @@ internal sealed class CompactWindowView(
                 layout.preferredHeight = -1;
             }
         }
-    }
-
-    void ObjectContext(UIPanelBuilder builder, SceneObservation selected)
-    {
-        inspector.DrawOrigin(builder, withCategory: true);
-        var (partOf, groupPath) = inspector.PartLine();
-        if (partOf != null)
-            ScenePatcherUi.Line(builder, ScenePatcherUi.Literal(partOf), "Group", groupPath, ScenePatcherUi.LineHeight);
-        HonestPlacement(builder, selected);
-        var problems = inspector.ProblemsOf(selected);
-        if (problems.Count == 0)
-            return;
-        var first = problems[0].Text;
-        var suffix = problems.Count > 1 ? " (+" + (problems.Count - 1) + " more)" : "";
-        ScenePatcherUi.Line(
-            builder,
-            "<color=" + ScenePatcherUi.Red + "><b>Problem</b></color> " + ScenePatcherUi.Literal(first + suffix),
-            "Detected problems",
-            String.Join("\n", problems.Select(problem => problem.Text)),
-            ScenePatcherUi.LineHeight
-        );
     }
 
     void ConnectionsContext(UIPanelBuilder builder, SceneObservation selected)
@@ -310,7 +287,7 @@ internal sealed class CompactWindowView(
             );
     }
 
-    void ChangesContext(UIPanelBuilder builder, SceneObservation selected)
+    void DetailsContext(UIPanelBuilder builder, SceneObservation selected)
     {
         ScenePatcherUi.Line(
             builder,
@@ -494,11 +471,7 @@ internal sealed class CompactWindowView(
         ui.ActionRow(builder, acts, null);
     }
 
-    UiAct[] ObjectActs() =>
-        inspector
-            .TabActs(InspectorTab.Object, withDuplicate: false)
-            .Concat(inspector.SelectedHasGroup ? new[] { inspector.SelectGroupAct() } : Array.Empty<UiAct>())
-            .ToArray();
+    UiAct[] ObjectActs() => inspector.ObjectTab().Actions.ToArray();
 
     UiAct[] ConnectionsActs(SceneObservation selected)
     {
@@ -513,10 +486,10 @@ internal sealed class CompactWindowView(
         return inspector.ReplacementActs().Concat(new[] { row.Set, row.Pick }).ToArray();
     }
 
-    UiAct[] ChangesActs() =>
+    UiAct[] DetailsActs() =>
         inspector
-            .TabActs(InspectorTab.Changes)
-            .Concat(new[] { inspector.RecheckAct(), inspector.GuideAct() })
+            .TabActs(InspectorTab.Details)
+            .Concat(new[] { inspector.CopyIdAct(), inspector.RecheckAct(), inspector.GuideAct() })
             .ToArray();
 
     void DrawOutlinerSection(UIPanelBuilder builder)

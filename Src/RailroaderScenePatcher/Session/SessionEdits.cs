@@ -151,9 +151,8 @@ internal sealed class InspectorActions(
     (Action<SceneObservation> Entry, Action<double[]> Point) focus,
     Action<SceneObservation?> select,
     Action<SelectionKind> beginSnap,
-    Action<int> changePlacementMode,
-    Action<string> reportSelectionProblem,
-    Func<global::UI.Gizmos.TransformGizmoMode, bool> setGizmoTool
+    Action<ObjectMode> changeObjectMode,
+    Action<string> reportSelectionProblem
 )
 {
     internal readonly Func<SceneObservation?> Selected = selected;
@@ -182,9 +181,8 @@ internal sealed class InspectorActions(
     internal readonly Action<double[]> FocusPoint = focus.Point;
     internal readonly Action<SceneObservation?> Select = select;
     internal readonly Action<SelectionKind> BeginSnap = beginSnap;
-    internal readonly Action<int> ChangePlacementMode = changePlacementMode;
+    internal readonly Action<ObjectMode> ChangeObjectMode = changeObjectMode;
     internal readonly Action<string> ReportSelectionProblem = reportSelectionProblem;
-    internal readonly Func<global::UI.Gizmos.TransformGizmoMode, bool> SetGizmoTool = setGizmoTool;
 
     internal string CopyIdText(SceneObservation entry) =>
         attachment() is { } current

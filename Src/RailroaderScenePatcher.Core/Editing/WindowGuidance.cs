@@ -54,5 +54,5 @@ public static class WindowGuidance
     public const string ReloadMapBeforeRetrying = "Reload the map before trying again.";
     public const string PlacementKeptUntilReload =
         "The object stays at its current placement. Reload the map to regenerate the output.";
-    public const string RetryOnChanges = "Click Retry on the Changes tab.";
+    public const string RetryOnChanges = "Click Retry on the Details tab.";
 }

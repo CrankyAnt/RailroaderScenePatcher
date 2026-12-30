@@ -325,7 +325,8 @@ static class GizmoTests
         var returned = back.Begin();
         Assert(returned.Preview(Turned(0.4)).Applied && returned.Preview(Turned(0)).Applied, "Drag returns to start");
         var ended = returned.Complete();
-        var still = new Fixture().Begin().Complete();
+        var stillFixture = new Fixture();
+        var still = stillFixture.Begin().Complete();
         Assert(
             ended.Applied
                 && ended.Unchanged
@@ -334,7 +335,11 @@ static class GizmoTests
                 && back.Box.Rotation[3] == 1
                 && back.Scene.Registration == "original registration"
                 && still.Applied
-                && still.Unchanged,
+                && still.Unchanged
+                && stillFixture.Scene.MutationCalls == 0
+                && stillFixture.MapEditor.UndoGroups.Count == 0
+                && !stillFixture.MapEditor.IsDirty
+                && stillFixture.Store.Patch == null,
             "Zero-net-change gestures complete unchanged"
         );
     }
