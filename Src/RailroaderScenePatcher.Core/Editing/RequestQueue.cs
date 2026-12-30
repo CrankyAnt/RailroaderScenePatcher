@@ -30,10 +30,10 @@ internal sealed class RequestQueue
         this.feedback = feedback ?? throw new ArgumentNullException(nameof(feedback));
     }
 
-    internal RequestKind? Kind => pending?.Kind;
-    internal FeedbackPlace? Place => pending?.Place;
     internal bool Pending => pending != null;
-    internal bool Busy => Pending || running || Refreshing || WaitingForTerrain;
+    internal bool EditPending => pending is { Kind: not RequestKind.Gizmo };
+    internal FeedbackPlace? EditPlace => EditPending ? pending?.Place : null;
+    internal bool Busy => EditPending || running || Refreshing || WaitingForTerrain;
 
     internal void WaitForRefresh()
     {
@@ -114,19 +114,29 @@ internal sealed class RequestQueue
 
     internal bool Cancel(string reason)
     {
-        if (pending is not { } request)
+        if (pending is not { Kind: not RequestKind.Gizmo } request)
             return false;
         pending = null;
-        feedback.Refuse(request.Place, request.Action, reason, FeedbackKindFor(request.Kind));
+        feedback.Refuse(request.Place, request.Action, reason);
         return true;
     }
 
     internal bool Interrupt(string reason)
     {
-        if (pending is not { Kind: not RequestKind.Gizmo } request)
-            return Cancel(reason);
+        if (WithdrawGizmo())
+            return true;
+        if (pending is not { } request)
+            return false;
         pending = null;
         feedback.RefuseInterrupted(request.Place, request.Action, reason);
+        return true;
+    }
+
+    internal bool WithdrawGizmo()
+    {
+        if (pending is not { Kind: RequestKind.Gizmo })
+            return false;
+        pending = null;
         return true;
     }
 }

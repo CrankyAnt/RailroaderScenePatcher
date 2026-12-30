@@ -163,6 +163,8 @@ internal sealed class WorldInteraction(
         gizmoArmKey = null;
     }
 
+    internal void RearmGizmo() => gizmoArmKey = null;
+
     internal void MarkGizmoEnded() => gizmoEnded = Time.frameCount;
 
     internal bool Arm()

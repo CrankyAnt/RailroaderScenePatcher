@@ -530,7 +530,7 @@ internal sealed class PatcherBehaviour : MonoBehaviour, IDisposable
             (
                 InspectOn: InspectOn,
                 EditingBlock: EditingBlock,
-                Pending: () => Requests.Pending,
+                Pending: () => Requests.EditPending,
                 Busy: () => Requests.Busy,
                 FileLocked: () => FilePanel.Locked,
                 EndEdits: () =>
@@ -623,7 +623,7 @@ internal sealed class PatcherBehaviour : MonoBehaviour, IDisposable
             new InspectorSnapshot.SaveState(
                 attachment,
                 editingStatus,
-                Requests.Place?.Name,
+                Requests.EditPlace?.Name,
                 ChangeStamp,
                 (
                     Edit: EditBlock(),
@@ -1726,7 +1726,7 @@ internal sealed class PatcherBehaviour : MonoBehaviour, IDisposable
                 effect: effect,
                 entry: target
             );
-            if (Requests.Pending)
+            if (Requests.EditPending)
             {
                 while (!RequestReady(Double.PositiveInfinity)) { }
                 RunRequest();
@@ -2199,7 +2199,7 @@ internal sealed class PatcherBehaviour : MonoBehaviour, IDisposable
                 MarkFollowed();
                 MarkBound();
                 if (Interaction.Arm())
-                    BeginGizmo(Inspector.GizmoMode);
+                    BeginGizmo();
                 Inspector.ShowLivePlacement(Interaction.GizmoActive);
                 Inspector.ShowLiveGizmoDrag(Interaction.GizmoActive);
                 Inspector.ShowSelecting(Interaction.Selection?.Selecting != null);
@@ -2344,7 +2344,7 @@ internal sealed class PatcherBehaviour : MonoBehaviour, IDisposable
             Inspector.ActiveTab,
             presentation?.HelpRegion,
             Inspector.ObjectMode,
-            Requests.Place?.Name,
+            Requests.EditPlace?.Name,
             status,
             scene?.Status,
             inventory?.IsStale,
@@ -2629,8 +2629,6 @@ internal sealed class PatcherBehaviour : MonoBehaviour, IDisposable
                 presentation?.RequestRefresh();
                 return true;
             case WindowInput.EscapeStep.CancelGizmo:
-                if (Requests.Kind == RequestKind.Gizmo)
-                    CancelRequest("you canceled the gizmo before the action could run");
                 CancelGizmo();
                 presentation?.RequestRefresh();
                 return true;
@@ -2919,7 +2917,7 @@ internal sealed class PatcherBehaviour : MonoBehaviour, IDisposable
         CrossingConnections.ResetPreview();
     }
 
-    bool EscapeGizmo() => PointerOverPanel() && (Interaction.GizmoShown || Requests.Kind == RequestKind.Gizmo);
+    bool EscapeGizmo() => PointerOverPanel() && Interaction.GizmoShown;
 
     bool PointerOverPanel()
     {
@@ -3366,7 +3364,6 @@ internal sealed class PatcherBehaviour : MonoBehaviour, IDisposable
         string action,
         Action<MapEditorAttachment, Func<SceneObservation, InspectedTarget>> run,
         Action? refused = null,
-        bool retryOnHistoryChange = false,
         RequestKind kind = RequestKind.Other
     )
     {
@@ -3392,6 +3389,9 @@ internal sealed class PatcherBehaviour : MonoBehaviour, IDisposable
             Refuse(blocked);
             return;
         }
+        var startsGizmo = kind == RequestKind.Gizmo;
+        if (!startsGizmo)
+            PostponeGizmo();
         if (RequestQueue.ClearsConnectionsPreviewOnQueue(kind))
             CrossingConnections.ResetPreview();
         var inspectedNow = Selected;
@@ -3405,6 +3405,8 @@ internal sealed class PatcherBehaviour : MonoBehaviour, IDisposable
             action,
             () =>
             {
+                if (startsGizmo && (!ReferenceEquals(inspectedNow, Selected) || !CanShowGizmo()))
+                    return;
                 if (!ReferenceEquals(inspectedNow, Selected))
                 {
                     Refuse("you inspected another object before the action could run");
@@ -3413,7 +3415,7 @@ internal sealed class PatcherBehaviour : MonoBehaviour, IDisposable
                 if (ChangeStamp() != queuedKey)
                 {
                     inventory?.CancelFreshnessCheck();
-                    if (retryOnHistoryChange)
+                    if (startsGizmo)
                         return;
                     feedback.RefuseInterrupted(
                         place,
@@ -3491,7 +3493,7 @@ internal sealed class PatcherBehaviour : MonoBehaviour, IDisposable
         if (landing || landingPress)
             return;
         Requests.ShowBusyRefusals();
-        presentation?.SetEditBusy(Requests.Busy, Requests.WaitingForTerrain, Requests.Pending);
+        presentation?.SetEditBusy(Requests.Busy, Requests.WaitingForTerrain, Requests.EditPending);
     }
 
     void CancelRequest(string reason) => EndRequest(Requests.Cancel, reason);
@@ -3507,13 +3509,20 @@ internal sealed class PatcherBehaviour : MonoBehaviour, IDisposable
         presentation?.RequestRefresh();
     }
 
+    void PostponeGizmo()
+    {
+        if (Requests.WithdrawGizmo())
+            Interaction.RearmGizmo();
+    }
+
     void CancelGizmo()
     {
+        Requests.WithdrawGizmo();
         Interaction.CloseGizmo();
         PadBinding.Cancel();
     }
 
-    void BeginGizmo(global::UI.Gizmos.TransformGizmoMode mode)
+    void BeginGizmo()
     {
         if (!Interaction.GizmoHolding)
             Interaction.CloseGizmo();
@@ -3525,14 +3534,14 @@ internal sealed class PatcherBehaviour : MonoBehaviour, IDisposable
                 var standing = Interaction.Gizmo;
                 if (standing == null || !standing.Holding)
                 {
-                    StartGizmo(mode, attached, pin);
+                    StartGizmo(Inspector.GizmoMode, attached, pin);
                     return;
                 }
                 try
                 {
                     var held = Selected ?? throw new EditRefusalException(GizmoNeedsObject);
                     standing.Rebind(EditRefusalException.Check(() => pin(held)));
-                    standing.SetMode(mode);
+                    standing.SetMode(Inspector.GizmoMode);
                     feedback.ClearPlace(EditFeedback.GizmoStartPlace);
                 }
                 catch (Exception e)
@@ -3541,7 +3550,6 @@ internal sealed class PatcherBehaviour : MonoBehaviour, IDisposable
                     GizmoUnavailable(e);
                 }
             },
-            retryOnHistoryChange: true,
             kind: RequestKind.Gizmo
         );
     }
@@ -3667,6 +3675,7 @@ internal sealed class PatcherBehaviour : MonoBehaviour, IDisposable
         }
         NativeSceneObjects.Invalidate();
         Families.Crossings.CrossingDetectionTrack.Invalidate();
+        PostponeGizmo();
         afterSteppedRefresh = after;
         initialSteppedRefresh = initial;
         inventory.BeginSteppedRefresh();

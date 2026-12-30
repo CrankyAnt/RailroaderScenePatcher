@@ -41,6 +41,17 @@ internal sealed class InspectorLayout(
     Action<UIPanelBuilder> drawCompact
 )
 {
+    record struct WindowShape(
+        object? Selected,
+        string? CrossingNode,
+        bool Compact,
+        bool Locked,
+        bool Duplicate,
+        bool Milestones,
+        bool Managed,
+        bool MarkerIdRepair
+    );
+
     const string ChangesStateTip = "Whether this mod added the object or changed an existing object.";
     internal const string RemoveModification = "Remove modification";
     const float RefreshWidth = 75,
@@ -77,16 +88,7 @@ internal sealed class InspectorLayout(
         builtMilestones,
         builtNoEditableObjects;
     readonly List<UIPanel> liveSections = new();
-    (
-        object? Selected,
-        string? CrossingNode,
-        bool Compact,
-        bool Locked,
-        bool Duplicate,
-        bool Milestones,
-        bool Managed,
-        bool MarkerIdRepair
-    ) builtShape;
+    WindowShape builtShape;
     (string Stamp, int Modifications) rowsChange;
     string? rowsProblems;
     (InspectorSnapshot View, IReadOnlyList<SupportedEdits.Edit> Edits)? readEdits;
@@ -162,17 +164,8 @@ internal sealed class InspectorLayout(
         return true;
     }
 
-    (
-        object? Selected,
-        string? CrossingNode,
-        bool Compact,
-        bool Locked,
-        bool Duplicate,
-        bool Milestones,
-        bool Managed,
-        bool MarkerIdRepair
-    ) Shape() =>
-        (
+    WindowShape Shape() =>
+        new(
             Inspected.Selected?.Handle,
             outlinerPanel.CrossingNodeKey,
             ui.LivePresentation.Compact,
