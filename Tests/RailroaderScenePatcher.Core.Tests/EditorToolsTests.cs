@@ -245,6 +245,7 @@ static class EditorToolsTests
         AnOldCopyStaysACopy();
         AnOldCopyStaysACopyBeforeTheMapEditorOpens();
         EveryPlaceOverAnUnderlyingEditRemembersIt();
+        EnableOverAnUnderlyingEditStoresOnlyWhatTheEditDoesNotGive();
         APlaceFromBeforeTheUnderlyingEditRemembersItOnSave();
         AMalformedOverriddenEditIsRefused();
         Console.WriteLine("PASS: scene patches beside RR Editor Tools edits");
@@ -884,7 +885,6 @@ static class EditorToolsTests
             var (what, edit) in new (string, Func<PatchEditingSession, Outcome>)[]
             {
                 ("Enabled", session => session.Edit(Target, null, true)),
-                ("Clear activity", session => session.ClearActivity(Target)),
                 ("Follow", session => session.Follow(Target, FollowAnchor.Endpoint("N1"))),
                 ("Stop following", session => session.StopFollowing(Target)),
                 ("Recheck", session => session.Recheck(Target)),
@@ -1402,6 +1402,26 @@ static class EditorToolsTests
         above.Files[LayeredMap.Edited] = FakeEditorTools.Edits(copy);
         Opened(new LayeredMap(stacked, null, null, overriding: Patch(Over(30, 10)), editorTools: above), above);
         Assert(sign.X == 30, "An old copy in a map on top of the mod that took the object over: " + sign.X);
+    }
+
+    static void EnableOverAnUnderlyingEditStoresOnlyWhatTheEditDoesNotGive()
+    {
+        foreach (var (shown, stored) in new (bool, bool?)[] { (true, null), (false, true) })
+        {
+            var (scene, box) = UnderlyingModTests.BoxScene();
+            var tools = new FakeEditorTools(LayeredMap.Edited) { Kind = EditorToolsKind.LightPole };
+            tools.Finds("sign", box);
+            tools.Files[LayeredMap.Underlying] = FakeEditorTools.Edits(FakeEditorTools.At("sign", 10, shown));
+            var map = new LayeredMap(scene, null, Patch(Fixed(30) + ",\"active\":false"), editorTools: tools);
+            Opened(map, tools);
+            Assert(!box.Active && map.Session.Edit(Target, null, true).Applied, shown + ": Enable applies");
+            Assert(
+                box.Active && (bool?)map.Entry(Target)?["active"] == stored,
+                shown + ": the file's activity: " + map.Entry(Target)
+            );
+            Acts(map, tools);
+            Assert(box.Active, shown + ": RR Editor Tools keeps it on");
+        }
     }
 
     static void EveryPlaceOverAnUnderlyingEditRemembersIt()

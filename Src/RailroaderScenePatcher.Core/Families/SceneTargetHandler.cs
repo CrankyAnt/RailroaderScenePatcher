@@ -136,6 +136,8 @@ public abstract class SceneTargetHandler
 
     internal virtual Refusal? ActivityRefusal(object target) => null;
 
+    internal virtual bool FollowsTrackGroup(object target) => false;
+
     internal virtual Placement RecordForController(object controller, Placement placement) =>
         throw new InvalidOperationException(ModObjects.Unavailable);
 

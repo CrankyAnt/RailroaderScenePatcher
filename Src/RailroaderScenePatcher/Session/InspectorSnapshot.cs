@@ -222,7 +222,6 @@ internal sealed class InspectorSnapshot(
         Deferred<Refusal?> activityRefusal;
         Deferred<IReadOnlyList<CrossingBellOption>> bellOptions;
         Deferred<bool> hasPadLength,
-            hasActivityValue,
             holdsInactive,
             hasStarterTrack,
             hasConstructionSegments,
@@ -310,8 +309,6 @@ internal sealed class InspectorSnapshot(
             );
         internal bool HasPadLength =>
             hasPadLength.Get(this, static s => s.Has(static (current, id) => current.Session.HasPadLength(id)));
-        internal bool HasActivityValue =>
-            hasActivityValue.Get(this, static s => s.Has(static (current, id) => current.Session.HasActivityValue(id)));
         internal bool HoldsInactive =>
             holdsInactive.Get(this, static s => s.Has(static (current, id) => current.Session.HoldsInactive(id)));
         internal bool HasStarterTrack =>

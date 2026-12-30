@@ -463,7 +463,7 @@ static class BindingTests
                 && whistle.Active
                 && Entry(world, whistle) == "S377|a|7.511661"
                 && whistle.Position[0] == 45
-                && !session.ClearActivity(sign).Applied,
+                && session.Edit(sign, null, true).Unchanged,
             "whistle enable reverts active"
         );
         Assert(

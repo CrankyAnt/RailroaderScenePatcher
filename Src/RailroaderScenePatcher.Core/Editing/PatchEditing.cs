@@ -1702,6 +1702,13 @@ public sealed class PatchEditingSession : IPlacementEditor, IModificationReadout
                 var required = scene.MinimumPatcherVersion(target);
                 if (required != null)
                     minimum = Max(minimum, required);
+                if (
+                    item["active"] is { Type: JTokenType.Boolean } active
+                    && (bool)active
+                    && engine.ResolveOrNull(target) is { } resolved
+                    && scene.FollowsTrackGroup(resolved)
+                )
+                    minimum = Max(minimum, TrackMarkerScene.EnabledFollowerVersion);
             }
             return minimum;
         }
@@ -3825,17 +3832,6 @@ public sealed class PatchEditingSession : IPlacementEditor, IModificationReadout
             prefix: "bell-"
         );
 
-    public Outcome ClearActivity(TargetIdentity target, InspectedTarget? inspected = null) =>
-        Change("Clear activity", target, inspected, existing =>
-        {
-            if (existing?["active"] == null)
-                throw new InvalidOperationException("This mod doesn't set activity for this object");
-            PatchEngine.Parse(existing);
-            var rest = (JObject)existing.DeepClone();
-            rest.Remove("active");
-            return Empty(rest) ? null : rest;
-        });
-
     static bool Empty(JObject value) =>
         value["placement"] == null
         && value["active"] == null
@@ -3989,8 +3985,6 @@ public sealed class PatchEditingSession : IPlacementEditor, IModificationReadout
         catch (Exception e)
         {
             Fail(outcome, e);
-            if (Editing.Refusal.CodeOf(e) == RefusalCode.GroupEnable && KeptInactiveBy(target) is { } keeper)
-                outcome.Error = ObjectOperations.KeptInactive(keeper.DisplayName);
         }
         return outcome;
     }
@@ -4086,7 +4080,7 @@ public sealed class PatchEditingSession : IPlacementEditor, IModificationReadout
         var under = engine.UnderlyingInGame(resolved);
         if (under?.Placement?.Frame != null && scene.MarkerGroup(resolved) != null)
             under = under.At(scene.Recorded(resolved, under.Placement));
-        var normal = Normalised(existing, value, under, engine.UnderlyingSettings(resolved), overridden);
+        var normal = Normalised(existing, value, under, engine.UnderlyingSettings(resolved), overridden, takingOver);
         outcome.Reverted =
             !ReferenceEquals(normal, value)
             || (value != null && normal != null && !PreservingJson.SameModification(normal, value));
@@ -4378,12 +4372,16 @@ public sealed class PatchEditingSession : IPlacementEditor, IModificationReadout
         return outcome;
     }
 
+    static bool StoresActivity(bool active, bool? withoutThisMod, bool overridesEdit, bool takingOver) =>
+        withoutThisMod != active || overridesEdit && (takingOver || !active);
+
     static JObject? Normalised(
         JObject? existing,
         JObject? value,
         ObjectState? under,
         ObjectState? underlyingMods,
-        EditorToolsEdit? overridden = null
+        EditorToolsEdit? overridden = null,
+        bool takingOver = false
     )
     {
         if (value == null || under == null)
@@ -4400,10 +4398,9 @@ public sealed class PatchEditingSession : IPlacementEditor, IModificationReadout
         var result = (JObject)value.DeepClone();
         bool Changed(JToken? was, JToken? now) => now != null && !PreservingJson.SameValue(was, now);
         if (
-            overridden?.Active == null
-            && Changed(existing?["active"], value["active"])
-            && state.Active.HasValue
-            && under.Active == state.Active
+            Changed(existing?["active"], value["active"])
+            && state.Active is { } active
+            && !StoresActivity(active, under.Active, overridden?.Active != null, takingOver)
         )
             result.Remove("active");
         if (

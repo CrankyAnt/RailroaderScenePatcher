@@ -20,11 +20,16 @@ internal static class LiveSceneReads
     internal static StarterSetups Starters => NativeSceneObjects.Starters;
     internal static int? NativeSpawnCount => SpawnPointFamily.NativeSpawnCount();
 
-    internal static string? HoldWarning(SceneObservation? observation, bool followsGroup) =>
-        GroupWorld.HoldWarning(observation?.Handle as GameObject, followsGroup);
+    internal static string? HoldWarning(SceneObservation? observation) =>
+        GroupWorld.HoldWarning(observation?.Handle as GameObject);
 
-    internal static bool SwitchedOffByProgression(SceneObservation observation) =>
-        observation.Handle is GameObject shown && GroupWorld.OffThroughProgression(shown);
+    internal static bool SwitchedOffByGame(SceneObservation observation) =>
+        observation.Handle is GameObject shown
+        && shown != null
+        && (GroupWorld.OffThroughGame(shown) || FollowerEnabled(observation, shown) == true && !shown.activeSelf);
+
+    static bool? FollowerEnabled(SceneObservation observation, GameObject target) =>
+        observation.FollowsTrackGroup ? TrackMarkerFamily.FollowerEnabled(target) : null;
 
     internal static Refusal? ActivityProblem(SceneObservation observation) =>
         GroupWorld.ActivityProblemRefusal(observation.Handle as GameObject);
@@ -38,7 +43,7 @@ internal static class LiveSceneReads
         && (
             SceneObjectRules.InFamilies(observation.FamilyId) || observation.FamilyId == FamilyId.CrossingMast
                 ? observation.Enabled
-                : GroupWorld.ProgressionEnabled(target) ?? target.activeSelf
+                : FollowerEnabled(observation, target) ?? GroupWorld.ProgressionEnabled(target) ?? target.activeSelf
         );
 
     internal static bool BelongsTo(SceneObservation equipment, SceneObservation crossing) =>

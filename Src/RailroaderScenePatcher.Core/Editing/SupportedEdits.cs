@@ -172,8 +172,7 @@ internal static class SupportedEdits
                         : null
                     )
                     ?? ForEnable(live?.ActivitySwitched, enabled)
-                    ?? (enabled ? live?.DisableProblem : null)
-                    ?? ObjectOperations.ActivityRefusal(!enabled, FollowsGroup(entry)),
+                    ?? (enabled ? live?.DisableProblem : null),
                 enabled ? "Disable" : "Enable"
             )
         );
@@ -292,7 +291,6 @@ internal static class ObjectOperations
     internal const string PadOperations =
         "Change the pad's track location to move it. You can also enable or disable it.";
 
-    internal const string GroupEnableReason = "Clear activity restores track group control";
     internal const string NoTrackBinding = "Only markers, mileposts and pads use bindings";
     internal const string ControllerNoActivity =
         "Disabling it would stop bridge parts from following construction state";
@@ -391,17 +389,14 @@ internal static class ObjectOperations
     internal static bool EditsCoverage(TargetIdentity? identity) =>
         identity?.Structure == CrossingCoverageScene.Structure;
 
-    internal static Refusal? ActivityRefusal(bool enable, bool followsGroup) =>
-        enable && followsGroup ? new Refusal(RefusalCode.GroupEnable, GroupEnableReason) : null;
-
-    internal static string KeptInactive(string mod) =>
-        mod + " disables this object, so you can't enable it here. Its activity follows a track group.";
-
-    internal static string TrackGroup(bool heldInactive, bool canDisable, bool canClear, string? keeper = null) =>
-        (
-            heldInactive || keeper != null
-                ? (heldInactive ? "This mod" : keeper) + " keeps the object inactive."
-                : "Activity follows the track group."
-                    + (canDisable ? " Click Disable to keep the object inactive." : "")
-        ) + (canClear ? " Click Clear activity to return control to the track group." : "");
+    internal static string TrackGroup(bool heldInactive, bool canToggle, string? keeper = null) =>
+        heldInactive || keeper != null
+            ? (heldInactive ? "This mod" : keeper)
+                + " keeps the object inactive."
+                + (
+                    canToggle
+                        ? " Click Enable to let the track group control it again, so it's active only while that group is enabled."
+                        : ""
+                )
+            : "Activity follows the track group." + (canToggle ? " Click Disable to keep the object inactive." : "");
 }

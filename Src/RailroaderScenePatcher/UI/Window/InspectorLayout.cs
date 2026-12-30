@@ -44,8 +44,7 @@ internal sealed class InspectorLayout(
     internal const string ChangesStateTip = "Whether this mod added the object or changed an existing object.";
     internal const string RemoveModification = "Remove modification";
     const string RepairBinding = "Repair track binding";
-    const string ClearActivity = "Clear activity",
-        DiscardPrepared = "Discard",
+    const string DiscardPrepared = "Discard",
         ClearBinding = "Clear binding",
         ClearLocation = "Clear location";
     static readonly FeedbackPlace TeleportNamePlace = new("Teleport name");
@@ -800,7 +799,7 @@ internal sealed class InspectorLayout(
 
     string SelectionProblemMarkup =>
         World.SelectionProblem is { } problem ? ScenePatcherUi.ToneMarkup(problem.Text, problem.Tone) : "";
-    string? HoldWarning => LiveSceneReads.HoldWarning(Inspected.Selected, FollowsGroup);
+    string? HoldWarning => LiveSceneReads.HoldWarning(Inspected.Selected);
     bool FollowsGroup => SupportedEdits.FollowsGroup(Inspected.Selected);
 
     internal void DrawOrigin(UIPanelBuilder builder, bool withCategory = false)
@@ -1027,14 +1026,13 @@ internal sealed class InspectorLayout(
         ScenePatcherUi.Field(builder, "Enabled", EnabledText(selected)).Tooltip("Enabled", EnabledTip);
         if (FollowsGroup)
         {
-            var (enabled, toggleBlock, clearBlock) = ActivityActs(selected);
+            var (enabled, toggleBlock) = ActivityAct(selected);
             ScenePatcherUi.Field(
                 builder,
                 "Track group",
                 ObjectOperations.TrackGroup(
                     Inspected.HoldsInactive && !enabled,
-                    enabled && toggleBlock == null,
-                    clearBlock == null,
+                    toggleBlock == null,
                     enabled ? null : Inspected.KeptInactiveBy?.DisplayName
                 )
             );
@@ -1218,7 +1216,7 @@ internal sealed class InspectorLayout(
     internal static string EnabledText(SceneObservation selected)
     {
         var own = LiveSceneReads.OwnActivity(selected);
-        var switchedOff = LiveSceneReads.SwitchedOffByProgression(selected);
+        var switchedOff = LiveSceneReads.SwitchedOffByGame(selected);
         return own
             ? (
                 switchedOff ? GameSwitchActivity.SwitchedOffByGame
@@ -2752,12 +2750,14 @@ internal sealed class InspectorLayout(
             }
             default:
             {
-                var (enabled, toggleBlock, clearBlock) = ActivityActs(selected);
+                var (enabled, toggleBlock) = ActivityAct(selected);
                 var acts = new[]
                 {
                     ScenePatcherUi.Slot(
                         enabled ? "Disable" : "Enable",
-                        enabled ? "Disable this object." : "Enable this object.",
+                        enabled
+                            ? "Disable this object."
+                            : "Enable this object, or remove this mod's disable setting so the map and game decide again. The game can still keep it switched off.",
                         toggleBlock,
                         () =>
                         {
@@ -2770,18 +2770,6 @@ internal sealed class InspectorLayout(
                             );
                         },
                         other: enabled ? "Enable" : "Disable"
-                    ),
-                    ScenePatcherUi.Slot(
-                        ClearActivity,
-                        "Clear this mod's activity setting and restore the state the object would have without it.",
-                        clearBlock,
-                        () =>
-                            EditTarget(
-                                identity,
-                                PatcherBehaviour.ActivityPlace,
-                                "Clearing the activity's mod value",
-                                SessionEdits.ClearActivity
-                            )
                     ),
                     duplicatePanel.DuplicateAct(),
                 };
@@ -2985,28 +2973,11 @@ internal sealed class InspectorLayout(
         );
     }
 
-    (bool Enabled, string? ToggleBlock, string? ClearBlock) ActivityActs(SceneObservation? selected)
-    {
-        var block = selected == null ? "Inspect an object first." : Save.EditBlock;
-        return (
+    (bool Enabled, string? Block) ActivityAct(SceneObservation? selected) =>
+        (
             LiveSceneReads.OwnActivity(selected),
-            (selected == null ? null : KeptInactive(selected) ?? Unavailable(EditKind.Activity)) ?? block,
-            block ?? ControllerClearActivity ?? EditReasons.ClearActivityReason(Inspected.HasActivityValue)
+            selected == null ? "Inspect an object first." : Unavailable(EditKind.Activity) ?? Save.EditBlock
         );
-    }
-
-    string? KeptInactive(SceneObservation selected) =>
-        SupportedEdits.FollowsGroup(selected)
-        && !LiveSceneReads.OwnActivity(selected)
-        && Inspected.KeptInactiveBy is { } keeper
-            ? ObjectOperations.KeptInactive(keeper.DisplayName)
-            : null;
-
-    string? ControllerClearActivity =>
-        Inspected.Selected?.Identity.Structure == ConstructionSceneryScene.Structure
-            ? EditReasons.ControllerNoClearActivity
-        : ObjectOperations.EditsCoverage(Inspected.Selected?.Identity) ? EditReasons.CrossingNoClearActivity
-        : null;
 
     static double[] EnteredRotation(double x, double y, double z)
     {

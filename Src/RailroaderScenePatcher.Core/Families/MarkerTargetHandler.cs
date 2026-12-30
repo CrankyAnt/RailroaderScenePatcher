@@ -214,14 +214,6 @@ internal sealed class MarkerStateEditor
         CheckMarkerId(target, state, priorRenames);
         if (state.Active == false && world.DisableRefusal(target) is { } refusal)
             throw new RefusalException(refusal);
-        var group = world.GroupActivity(target);
-        if (group != null && state.Active == true)
-            throw new InvalidPatchDefinitionException(
-                "The game enables or disables this object with the track group "
-                    + (String.IsNullOrEmpty(group.LocationGroup) ? "of its bound segment" : group.LocationGroup)
-                    + ". You can disable the object. Omit active to let the track group control it.",
-                refusalCode: RefusalCode.GroupEnable
-            );
         var location = state.Marker?.Location;
         if (location == null)
             return;
@@ -315,19 +307,15 @@ internal sealed class MarkerStateEditor
             MarkerBinding.Of(world.Location(target))
         ).WithMarkerId(MarkerId(target));
 
-    bool? ReadActive(object target)
-    {
-        var group = world.GroupActivity(target);
-        return group == null || group.Held ? world.Active(target) : (bool?)null;
-    }
+    internal bool FollowsTrackGroup(object target) => world.GroupActivity(target) != null;
+
+    bool ReadActive(object target) => world.GroupActivity(target) is { Held: false } || world.Active(target);
 
     internal void Apply(object target, ObjectState state, bool followUpdate = false)
     {
         var before = world.Location(target);
         var location = state.Marker == null ? before : state.Marker.Location;
-        var follower = world.GroupActivity(target) != null;
-        if (follower && state.Active == true)
-            CheckRelationships(target, state);
+        var follower = FollowsTrackGroup(target);
         var disabled =
             state.Active == false
             || (follower && state.Active == null && state.LeavesActivity && world.GroupActivity(target)?.Held == true);
@@ -676,6 +664,8 @@ public abstract class MarkerTargetHandler : SceneTargetHandler
     internal override void CheckMarkerId(object target, ObjectState state) => StateEditor.CheckMarkerId(target, state);
 
     internal override void StopWaiting(object target) => StateEditor.StopWaiting(target);
+
+    internal override bool FollowsTrackGroup(object target) => StateEditor.FollowsTrackGroup(target);
 
     public override void Release(object target) => StateEditor.StopWaiting(target);
 

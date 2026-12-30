@@ -82,7 +82,7 @@ static class GroupActivityTests
         RebindingMovesTheGroupSubscription();
         ExplicitDisableHoldsThroughGroupActivation();
         WithoutDisableGroupActivityContinues();
-        ExplicitEnableOfAFollowerIsRefused();
+        ExplicitEnableOfAFollowerLeavesItToTheGroup();
         RemovingTheDisableReturnsActivityToTheGroup();
         FailedApplicationRestoresSubscriptionAndHold();
         FollowingPlacementKeepsGroupActivity();
@@ -184,12 +184,11 @@ static class GroupActivityTests
         Assert(sign.Active && Registered(world, sign) == "S9sc", "group reactivates");
     }
 
-    static void ExplicitEnableOfAFollowerIsRefused()
+    static void ExplicitEnableOfAFollowerLeavesItToTheGroup()
     {
         var (world, sign, other, scene) = Setup();
         world.SetGroupEnabled("ela", false);
-        world.Mutations = 0;
-        var refused = new PatchEngine(scene)
+        var outcomes = new PatchEngine(scene)
             .Apply(
                 Doc(
                     Item("enable", Moved + ",\"active\":true")
@@ -199,15 +198,16 @@ static class GroupActivityTests
             )
             .Outcomes;
         Assert(
-            !refused["enable"].Applied
-                && refused["enable"].Failure == FailureKind.Refused
-                && refused["enable"].RefusalCode == RefusalCode.GroupEnable
+            outcomes["enable"].Applied
                 && !sign.Active
-                && sign.Position[0] == 20
-                && refused["independent"].Applied
+                && sign.Activations == 0
+                && sign.Position[0] == 30
+                && outcomes["independent"].Applied
                 && !other.Active,
-            "explicit enable of follower refused before mutation; independent applies"
+            "explicit enable of a follower never switches it on against its group: " + outcomes["enable"].Error
         );
+        world.SetGroupEnabled("ela", true);
+        Assert(sign.Active && Registered(world, sign) == "S9sc", "the group then activates it");
     }
 
     static (
@@ -237,8 +237,8 @@ static class GroupActivityTests
         var (world, sign, _, session, mapEditor, _) = Session();
         var enable = session.Edit(Sign, null, true);
         Assert(
-            !enable.Applied && enable.Failure == FailureKind.Refused && mapEditor.UndoGroups.Count == 0,
-            "editing refuses enable of follower: " + enable.Failure + " / " + enable.Error
+            enable.Unchanged && mapEditor.UndoGroups.Count == 0,
+            "Enable without a disable stores nothing: " + enable.Failure + " / " + enable.Error
         );
         Assert(
             session.Edit(Sign, null, false).Applied && !sign.Active && sign.Held && sign.Activations == 0,
@@ -256,7 +256,7 @@ static class GroupActivityTests
             session.HasActivityValue(Sign) && !session.HasActivityValue(Other),
             "activity value recorded only for disabled sign"
         );
-        var cleared = session.ClearActivity(Sign);
+        var cleared = session.Edit(Sign, null, true);
         Assert(
             !session.HasActivityValue(Sign)
                 && session.IsChanged(Sign)
@@ -266,7 +266,7 @@ static class GroupActivityTests
                 && Subscription(sign) == "extension|1"
                 && Only(session)["active"] == null
                 && Only(session)["relationships"] != null,
-            "ClearActivity returns activity to disabled group and keeps binding"
+            "Enable returns activity to disabled group and keeps binding"
         );
         world.SetGroupEnabled("extension", true);
         Assert(sign.Active && Registered(world, sign) == "Nnew", "group then activates");
@@ -274,7 +274,6 @@ static class GroupActivityTests
         world.SetGroupEnabled("extension", false);
         world.SetGroupEnabled("extension", true);
         Assert(!sign.Active && sign.Held, "Undo restores hold");
-        Assert(!session.ClearActivity(Other).Applied, "ClearActivity on absent value refused");
         Assert(
             session.Remove(Sign).Applied
                 && !sign.Held
@@ -311,7 +310,7 @@ static class GroupActivityTests
         Assert(session.Edit(Sign, null, false).Applied && s2.Held, "disabled");
         w2.FailHold = true;
         w2.SkipObserve = true;
-        var unverified = session.ClearActivity(Sign);
+        var unverified = session.Edit(Sign, null, true);
         Assert(
             !unverified.Applied
                 && unverified.Failure == FailureKind.IncompleteCleanup
@@ -325,7 +324,7 @@ static class GroupActivityTests
             session.Recheck(Sign).Applied
                 && s2.Held
                 && !s2.Active
-                && session.ClearActivity(Sign).Applied
+                && session.Edit(Sign, null, true).Applied
                 && !s2.Held
                 && s2.Active,
             "Recheck unblocks"
@@ -356,10 +355,10 @@ static class GroupActivityTests
         Assert(
             !sign.Active
                 && sign.Activations == 0
-                && session.ClearActivity(Sign).Applied
+                && session.Edit(Sign, null, true).Applied
                 && sign.Active
                 && Subscription(sign) == "ela|1",
-            "ClearActivity restores group activity"
+            "Enable restores group activity"
         );
         tracks.Poses["node:N1"] = new TrackPose(new[] { 1070.0, 1, 2 }, new[] { 0.0, 0, 0, 1 });
         world.SetGroupEnabled("ela", false);
@@ -533,7 +532,7 @@ static class GroupActivityTests
                 && Only(session)["placement"] != null,
             "Complete keeps disable"
         );
-        Assert(session.ClearActivity(Sign).Applied && !sign.Held && sign.Active, "ClearActivity releases hold");
+        Assert(session.Edit(Sign, null, true).Applied && !sign.Held && sign.Active, "Enable releases hold");
         var free = Begin();
         Assert(
             free.Preview(new Placement(new[] { 1045.0, 1, 2 }, new[] { 0.0, 0, 0, 1 })).Applied

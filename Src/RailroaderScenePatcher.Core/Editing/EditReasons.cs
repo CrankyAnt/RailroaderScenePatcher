@@ -124,8 +124,6 @@ internal static class EditReasons
                 return ObjectOperations.PadFollowsTrack;
             case RefusalCode.ControllerNoActivity:
                 return ObjectOperations.ControllerNoActivity;
-            case RefusalCode.GroupEnable:
-                return ObjectOperations.GroupEnableReason;
             case RefusalCode.SharedPath:
                 return ObjectOperations.SharedPathBlock;
             case RefusalCode.NoTrackBinding:
@@ -185,10 +183,6 @@ internal static class EditReasons
     internal const string InspectFirst = "Inspect an object first.";
     internal const string NothingToSelect =
         "The loaded map has no objects that the patcher can edit, so there is nothing to select in the world.";
-    internal const string ControllerNoClearActivity =
-            "This mod can't change a construction controller's activity, so there's nothing to clear.",
-        CrossingNoClearActivity =
-            "This mod can't change a crossing controller's activity, so there's nothing to clear.";
 
     internal static string? SelectInWorld(bool available, bool pending) =>
         !available ? "World selection is unavailable."
@@ -218,6 +212,4 @@ internal static class EditReasons
 
     internal static string? ClearLocationReason(bool hasValue) =>
         NothingToClear(hasValue, "track location for this marker");
-
-    internal static string? ClearActivityReason(bool hasValue) => NothingToClear(hasValue, "activity for this object");
 }

@@ -281,7 +281,6 @@ static class UnderlyingModTests
             SetUnderlying = s => s.Edit(BoxTarget, null, false),
             SetUnpatched = s => s.Edit(BoxTarget, null, true),
             SetOther = s => s.Edit(BoxTarget, At(30), null),
-            Clear = s => s.ClearActivity(BoxTarget),
         };
     }
 

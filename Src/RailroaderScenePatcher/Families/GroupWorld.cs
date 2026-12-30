@@ -256,11 +256,10 @@ internal sealed class GroupWorld : IGroupWorld, IConstructionSegmentWorld, IDisp
             switches?.HoldFollower(go, hold);
     }
 
-    internal static bool OffThroughProgression(GameObject go) =>
-        ProgressionEnabled(go) == true && !EnabledApartFromCulling(go);
+    internal static bool OffThroughGame(GameObject go) => SharedEnabled(go) == true && !EnabledApartFromCulling(go);
 
-    internal static string? HoldWarning(GameObject? go, bool clearOnly = false) =>
-        go == null || switches == null ? null : GameSwitchActivity.HoldWarning(switches.HeldAgainst(go), clearOnly);
+    internal static string? HoldWarning(GameObject? go) =>
+        go == null || switches == null ? null : GameSwitchActivity.HoldWarning(switches.HeldAgainst(go));
 
     public Refusal? DisableRefusal(object target) => DisableProblemRefusal(target as GameObject);
 

@@ -60,9 +60,6 @@ internal static class SessionEdits
     internal static SessionEdit Edit(TargetIdentity target, Placement? placement, bool? active) =>
         (session, inspection) => session.Edit(target, placement, active, inspection);
 
-    internal static SessionEdit ClearActivity(TargetIdentity target) =>
-        (session, inspection) => session.ClearActivity(target, inspection);
-
     internal static SessionEdit Bind(TargetIdentity target, MarkerBinding? binding) =>
         (session, inspection) => session.Bind(target, binding, inspection);
 

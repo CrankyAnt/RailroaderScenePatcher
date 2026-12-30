@@ -845,7 +845,7 @@ internal sealed class NativeInventory : IInspectionScene
                     MarkerNote = markerNote,
                     SetupReaders = setupReaders,
                     RuntimeState = runtime.Distinct().OrderBy(x => x, StringComparer.Ordinal),
-                    Enabled = enabled,
+                    Enabled = followsTrackGroup ? TrackMarkerFamily.FollowerEnabled(go) ?? enabled : enabled,
                     Notes = notes,
                     InspectionOnly = edit.InspectionOnly?.Detail,
                     InspectionOnlyLabel = edit.InspectionOnly?.Label ?? ReasonLabel.None,

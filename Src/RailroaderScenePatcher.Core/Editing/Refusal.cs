@@ -46,7 +46,6 @@ public enum RefusalCode
     CrossingNoActivity,
     PadFollowsTrack,
     ControllerNoActivity,
-    GroupEnable,
     SharedPath,
     NoTrackBinding,
     CrossingObjectActivity,

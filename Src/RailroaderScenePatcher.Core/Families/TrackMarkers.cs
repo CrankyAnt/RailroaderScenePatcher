@@ -10,7 +10,8 @@ namespace RailroaderScenePatcher.Core.Families;
 public sealed class TrackMarkerScene : MarkerTargetHandler
 {
     public const string Structure = "track-marker-v1",
-        RequiredVersion = "0.5.0";
+        RequiredVersion = "0.5.0",
+        EnabledFollowerVersion = "1.2.0";
     static readonly Placement Origin = new Placement(new double[3], new double[] { 0, 0, 0, 1 });
 
     sealed class Grouping

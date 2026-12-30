@@ -688,8 +688,7 @@ static class RecoveryTests
             var (name, attempt) in new (string, Func<Outcome>)[]
             {
                 ("Remove", () => w.Session.Remove(P)),
-                ("Clear activity", () => w.Session.ClearActivity(P)),
-                ("underlying edit", () => w.Session.Edit(P, null, true)),
+                ("Enable", () => w.Session.Edit(P, null, true)),
             }
         )
         {

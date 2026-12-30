@@ -149,6 +149,9 @@ public sealed class SceneCapabilities : SceneTargetHandler, IInspectionScene, ID
     internal override Refusal? ActivityRefusal(object target) =>
         TryOwner(target, out var owner) ? owner.ActivityRefusal(target) : null;
 
+    internal override bool FollowsTrackGroup(object target) =>
+        TryOwner(target, out var owner) && owner.FollowsTrackGroup(target);
+
     public override bool Unsettled(object target) => TryOwner(target, out var owner) && owner.Unsettled(target);
 
     public override bool StillIdentifies(object target, TargetIdentity identity) =>
