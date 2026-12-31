@@ -5,7 +5,7 @@ Repository-specific C# and Unity rules for `RailroaderScenePatcher`. Follow thes
 ## Module shape and coupling
 
 - **No God-locators.** Never pass `PatcherBehaviour` or `PatchEditingSession` outside their composition roots (`PatcherLifecycle.cs`, `MapEditorAttachment.cs`), and never replace them with an interface that mirrors them (such as `IHost`) or a `new Helper(this)` split. Pass a narrow interface or a data snapshot.
-- **No decisions on display text.** Never branch on a label or message; use an `enum`, `struct`, or `record`.
+- **Typed C# models over display strings.** Represent domain state, bindings, control flow, and UI tone with C# `enum`, `struct`, or `record` types rather than display strings or message constants.
 
 ## Layer seams
 
