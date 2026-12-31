@@ -1213,7 +1213,7 @@ internal sealed class InspectorLayout(
 
     void DrawFollowSection(UIPanelBuilder builder, SceneObservation selected, string? block)
     {
-        var unavailable = FollowBlock(block);
+        var unavailable = Unavailable(EditKind.Follow) ?? FollowBlock(block);
         ui.ActionRow(
             builder,
             new[]

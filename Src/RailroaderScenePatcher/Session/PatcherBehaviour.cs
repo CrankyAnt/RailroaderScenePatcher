@@ -559,7 +559,7 @@ internal sealed class PatcherBehaviour : MonoBehaviour, IDisposable
             transform,
             (
                 ConnectionsOpen: () => Inspector.ActiveTab == InspectorTab.Connections,
-                EditBlock: EditBlock,
+                EditBlock: () => EditBlock() ?? SupportedEdits.DuplicateMarkerId(Selected)?.ShortText,
                 Busy: () => Requests.Busy,
                 Refreshing: () => refreshFrame != 0 || replayFrame != 0,
                 ChangeStamp: ChangeStamp,

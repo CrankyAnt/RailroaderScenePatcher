@@ -58,6 +58,7 @@ public enum RefusalCode
     NoBindingToClear,
     AddedPadBinding,
     AddedMarkerBinding,
+    DuplicateMarkerId,
 }
 
 internal enum ReasonLabel

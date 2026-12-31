@@ -19,6 +19,7 @@ internal static class EditReasons
         Setups = "The new-game setups can't be read",
         CurrentId = "Its current ID can't be read",
         UniqueId = "No other object uses its marker ID",
+        DuplicateMarkerId = "Repair the duplicate marker ID first",
         Camera = "The game switches it on or off based on the distance to the camera",
         ParentInactive = "Its parent object must be active",
         AttachedOutOfDate = "The attached object has changed",
@@ -70,6 +71,8 @@ internal static class EditReasons
                 return CurrentId;
             case RefusalCode.UniqueId:
                 return UniqueId;
+            case RefusalCode.DuplicateMarkerId:
+                return DuplicateMarkerId;
             case RefusalCode.Camera:
                 return Camera;
             case RefusalCode.ParentInactive:

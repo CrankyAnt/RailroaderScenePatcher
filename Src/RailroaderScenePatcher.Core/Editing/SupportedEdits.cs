@@ -105,6 +105,7 @@ internal static class SupportedEdits
         RefusalCode.ParentInactive,
         RefusalCode.AttachedOutOfDate,
         RefusalCode.ControllerDisabled,
+        RefusalCode.DuplicateMarkerId,
     };
 
     internal sealed class Live
@@ -242,6 +243,11 @@ internal static class SupportedEdits
     static Refusal? ObjectRefusal(SceneObservation entry, Live? live) =>
         LastingObjectRefusal(entry, live) ?? (live?.Present == false ? new Refusal(RefusalCode.Scene) : null);
 
+    internal static Refusal? DuplicateMarkerId(SceneObservation? entry) =>
+        entry is { DuplicateMarkerId: true } && ObjectOperations.TakesMarkerId(entry.Identity)
+            ? new Refusal(RefusalCode.DuplicateMarkerId)
+            : null;
+
     internal static IReadOnlyList<Edit> Of(SceneObservation? entry, Live? live = null)
     {
         if (entry == null)
@@ -255,11 +261,12 @@ internal static class SupportedEdits
         var lastingOwn = LastingObjectRefusal(entry, live);
         var own = ObjectRefusal(entry, live);
         var move = PlacementRefusal(entry, live);
+        var duplicateId = DuplicateMarkerId(entry);
         var edits = new List<Edit>
         {
             new Edit(EditKind.Move, move),
             new Edit(EditKind.Rotate, move),
-            new Edit(EditKind.Follow, move),
+            new Edit(EditKind.Follow, move ?? duplicateId),
             new Edit(EditKind.MilestoneLink, move),
         };
         var enabled = live?.Enabled ?? entry.Enabled;
@@ -275,13 +282,14 @@ internal static class SupportedEdits
                 )
                     ?? own
                     ?? ForEnable(live?.ActivitySwitched, enabled)
-                    ?? (enabled ? live?.DisableProblem : null),
+                    ?? (enabled ? live?.DisableProblem : null)
+                    ?? duplicateId,
                 enabled ? "Disable" : "Enable"
             )
         );
         if (starter)
         {
-            edits.Add(new Edit(EditKind.TrackLocation, lastingOwn));
+            edits.Add(new Edit(EditKind.TrackLocation, lastingOwn ?? duplicateId));
             edits.Add(new Edit(EditKind.MarkerId, lastingOwn ?? live?.MarkerIdReason));
             edits.Add(
                 new Edit(
@@ -306,7 +314,7 @@ internal static class SupportedEdits
                 new Edit(
                     EditKind.Binding,
                     EditsBinding(structure)
-                        ? lastingOwn
+                        ? lastingOwn ?? duplicateId
                         : own ?? entry.Refusal ?? new Refusal(RefusalCode.Structure, entry.Operations)
                 )
             );
