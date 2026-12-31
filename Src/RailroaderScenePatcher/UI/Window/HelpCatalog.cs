@@ -272,7 +272,7 @@ internal static class HelpCatalog
                 new[]
                 {
                     "Changes & terrain",
-                    "This tab is read-only. Underlying mods appears when a mod supplying a map layer changes the object, and Terrain appears for location signs and objects with a ground mask.",
+                    "This tab is read-only. The Underlying mods section appears only when a mod that supplies a map layer adds or changes the object. The Terrain section appears only for location signs and objects with a ground mask.",
                 },
                 new[]
                 {
@@ -282,7 +282,7 @@ internal static class HelpCatalog
                 new[]
                 {
                     "Copy ID",
-                    "When the RR Editor Tools mod edited the selected object, the window hides the tabs and shows a short view that names RR Editor Tools. Copy ID appears there beside Let Scene Patcher take over and works the same way.",
+                    "Click Copy ID to copy the object's ID, placement, and the map ID to the clipboard. Use these values to write a scene patch file by hand or report a problem. When the RR Editor Tools mod edited the object, a short view replaces the tabs, and the same Copy ID button appears beside Let Scene Patcher take over.",
                 },
                 new[]
                 {

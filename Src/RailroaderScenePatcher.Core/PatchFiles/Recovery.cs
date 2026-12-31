@@ -197,14 +197,10 @@ public static class RecoveryGuidance
                 return "Nothing changed. " + WindowGuidance.UseSpecificTarget;
             case RefusalKind.MissingTarget:
                 return "Nothing changed. " + WindowGuidance.RefreshAndInspect;
-            case RefusalKind.OutdatedTarget:
-            case RefusalKind.ProtectedFile:
-            case RefusalKind.InvalidId:
-                return "Nothing changed.";
             case RefusalKind.ReloadRequired:
                 return "";
             default:
-                return "Nothing changed. Correct the problem and try again.";
+                return "Nothing changed.";
         }
     }
 }
