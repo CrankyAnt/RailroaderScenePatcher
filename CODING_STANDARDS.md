@@ -19,6 +19,10 @@ Repository-specific C# and Unity rules for `RailroaderScenePatcher`. Follow thes
 - `Src/` has no code, hooks, or widened visibility solely for `Tools/` or `Tests/`; dependencies run only from `Tools/` and `Tests/` into `Src/`.
 - The one exception is the `SCENE_PATCHER_FAULTS` fault-injection hooks: compiled only when `-p:SceneFaults=true` (fault tests and `SceneFaultSwitch`), never into normal Release builds, so `Damage` recovery paths stay testable.
 
+## Window controls
+
+- **Unavailable controls keep their place.** Leave out a control that can never work for the selected object. One that can't be used now stays, unavailable, with the reason in its tooltip. Only a button beside a single value that does nothing but take that value back (`Stop`, `Clear length`) is hidden while the value isn't set; in a row of buttons (`Detach`) it stays.
+
 ## Compiler, nullable, analyzers, and Unity safety
 
 - `Directory.Build.props` enforces nullable reference types, `latest-recommended` .NET analyzers, code style, and warnings as errors; use file-scoped namespaces (`namespace X;`, `IDE0161`) aligned with folder paths.
