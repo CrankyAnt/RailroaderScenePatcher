@@ -535,7 +535,9 @@ internal sealed class InspectorLayout(
         var pending = World.Pending != null;
         return outlinerPanel.ShowsMilestones
             ? (EditReasons.Clear(milestonesPanel.HasSelection, pending), ClearMilestoneSelection)
-            : (EditReasons.Clear(Inspected.Selected != null, pending), act.ClearInspection);
+            : (EditReasons.Clear(Inspected.Selected != null, pending), () =>
+                crossingPanel.LeaveCircuitEditor(act.ClearInspection)
+            );
     }
 
     internal void Deselect(Action endWorldChoice)
@@ -549,7 +551,7 @@ internal sealed class InspectorLayout(
         void EndSelection()
         {
             endWorldChoice();
-            if (filePanel.Locked)
+            if (filePanel.Locked || !window.IsOpen && crossingPanel.DraftDirty)
                 return;
             outlinerPanel.ClearCrossingNode();
             var (refusal, clearSelection) = ClearCommand();
@@ -1578,9 +1580,11 @@ internal sealed class InspectorLayout(
             selected
                 .ConnectionReferences.Where(reference => reference.Circuit == null)
                 .Except(selected.DependencyReferences),
-            selected
-                .MarkerBindings.Where(binding => binding.Caption == ObservedBinding.MarkerNoteCaption)
-                .Concat(selected.OtherBindings),
+            selected.MarkerNote == null
+                ? selected.OtherBindings
+                : selected.OtherBindings.Prepend(
+                    ObservedBinding.Sentence(selected.MarkerNote, ObservedBinding.MarkerNoteCaption)
+                ),
             selected.Interactive
         );
     }

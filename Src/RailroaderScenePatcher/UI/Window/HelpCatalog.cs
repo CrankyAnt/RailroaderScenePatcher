@@ -325,10 +325,7 @@ internal static class HelpCatalog
                             .Tooltip("Session details", "Open or close the session details window.");
                     if (!presentation.TitleCompact)
                         ui.Button(row, "Compact window", () => presentation.ToggleCompact())
-                            .Tooltip(
-                                "Compact window",
-                                "Switch to a narrower, much shorter window with the same tabs and controls. Its outliner is hidden at first and after Reset layout, until you click Show outliner in the compact window."
-                            );
+                            .Tooltip("Compact window", CompactWindowController.SwitchTip);
                 });
         }
         builder.AddLabel(help.Intro);

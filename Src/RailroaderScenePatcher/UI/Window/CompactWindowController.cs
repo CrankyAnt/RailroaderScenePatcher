@@ -20,7 +20,13 @@ internal delegate RectTransform? TitleIconFactory(
     out Image? glyphImage
 );
 
+internal sealed class CompactWindowSession
+{
+    internal bool OutlinerShown;
+}
+
 internal sealed class CompactWindowController(
+    CompactWindowSession gameSession,
     Func<bool> isDisposed,
     Func<bool> isOpen,
     Func<bool> repairMode,
@@ -41,12 +47,14 @@ internal sealed class CompactWindowController(
 )
 {
     internal bool Compact { get; private set; }
-    internal static bool OutlinerShown { get; private set; }
+    internal bool OutlinerShown => gameSession.OutlinerShown;
     internal int OutlinerRows { get; private set; } = CompactWindowLayout.OutlinerRows;
     internal float OutlinerHeight => OutlinerRows * CompactWindowLayout.OutlinerRow;
     internal RectTransform? TitleIcon { get; private set; }
     internal Action<string>? Switched;
 
+    internal const string SwitchTip =
+        "Switch to a narrower, much shorter window with the same tabs and controls. Its outliner is hidden at first and after Reset layout, until you click Show outliner in the compact window.";
     const string PlacementKey = "window." + ScenePatchWindow.WindowIdentifier + ".compact";
 
     readonly CompactWindowPlacement compactPlacement = new CompactWindowPlacement();
@@ -81,12 +89,7 @@ internal sealed class CompactWindowController(
             () =>
                 new TooltipInfo(
                     Compact ? "Full window" : "Compact window",
-                    EditReasons.Tooltip(
-                        Compact
-                            ? "Show the full window again."
-                            : "Switch to a narrower, much shorter window with the same tabs and controls. Its outliner is hidden at first and after Reset layout, until you click Show outliner in the compact window.",
-                        lockReason()
-                    )
+                    EditReasons.Tooltip(Compact ? "Show the full window again." : SwitchTip, lockReason())
                 ),
             out compactGlyph
         );
@@ -155,7 +158,7 @@ internal sealed class CompactWindowController(
         if (isDisposed() || !Compact || !isOpen())
             return;
         NoticeDrag();
-        OutlinerShown = !OutlinerShown;
+        gameSession.OutlinerShown = !OutlinerShown;
         if (resizer != null)
         {
             try
@@ -281,7 +284,7 @@ internal sealed class CompactWindowController(
     internal void ForgetLayout()
     {
         compactPlacement.Forget();
-        OutlinerShown = false;
+        gameSession.OutlinerShown = false;
         try
         {
             Game.GlobalPreferences.DeleteKey(PlacementKey);

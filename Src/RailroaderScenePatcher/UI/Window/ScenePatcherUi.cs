@@ -84,6 +84,7 @@ internal sealed class ScenePatcherUi
     internal const float InspectorMinimumWidth = 350,
         TabBodyMinimumHeight = 100,
         RowHeight = 24,
+        ValueRowHeight = 30,
         ChoiceHeight = 26,
         ChoiceCaptionWidth = 74,
         LineHeight = 20,
@@ -658,19 +659,19 @@ internal sealed class ScenePatcherUi
                 EnteredEditValues.RunningLine(labels, values.Skip(first).Take(labels.Length).ToArray(), unit)
             );
             if (valueActions == null)
-                return Line(builder, running, caption, EditReasons.BlockedValueTip(block), 30)
+                return Line(builder, running, caption, EditReasons.BlockedValueTip(block), ValueRowHeight)
                     .GetComponentInChildren<TMP_Text>(true);
             RectTransform? shown = null;
             HRow(
                 builder,
                 row =>
                 {
-                    shown = Line(row, running, caption, EditReasons.BlockedValueTip(block), 30);
+                    shown = Line(row, running, caption, EditReasons.BlockedValueTip(block), ValueRowHeight);
                     shown.EqualFlexibleWidth(0);
                     foreach (var act in valueActions)
                         FitButton(ActButton(row, act), act.Label, act.Other);
                 },
-                30
+                ValueRowHeight
             );
             return shown == null ? null : shown.GetComponentInChildren<TMP_Text>(true);
         }
@@ -707,7 +708,7 @@ internal sealed class ScenePatcherUi
                     FitButton(ActButton(row, act), act.Label, act.Other);
         });
         if (valueActions != null)
-            fields.Height(30);
+            fields.Height(ValueRowHeight);
         return null;
     }
 

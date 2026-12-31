@@ -1647,13 +1647,15 @@ internal sealed class PatcherBehaviour : MonoBehaviour, IDisposable
             FollowSelectKey(null);
     }
 
+    bool WorldFree => !Duplicate.Open && !Interaction.GizmoActive && !PadBinding.Dragging;
+
+    bool CanStartSelecting(NativePresentation? openWindow) =>
+        WorldFree && openWindow is { RepairMode: false, FieldFocused: false };
+
     void FollowSelectKey(NativePresentation? openWindow)
     {
         bool Allowed() =>
-            openWindow is { RepairMode: false, FieldFocused: false }
-            && !Duplicate.Placing
-            && !Interaction.GizmoActive
-            && !PadBinding.Dragging
+            CanStartSelecting(openWindow)
             && !Requests.Busy
             && inventory is { Entries.Count: > 0 }
             && !MapEditorAccess.IgnoresKeys();
@@ -2061,30 +2063,17 @@ internal sealed class PatcherBehaviour : MonoBehaviour, IDisposable
             if (choose != null)
                 ChooseInWorld(choose);
         }
-        if (Interaction.Selection is { Choice: null } idle)
-        {
-            var allowed =
-                openWindow is { RepairMode: false, FieldFocused: false }
-                && !Duplicate.Placing
-                && !Interaction.GizmoActive
-                && !PadBinding.Dragging
-                && !Requests.EditPending;
-            if (
-                idle.UnfoldsSelected(
-                    router == null ? null : router.UnclaimedPress,
-                    openWindow?.WorldUiBounds() ?? Array.Empty<Rect>(),
-                    allowed
-                )
-            )
-                StartSelecting(idle);
-        }
-        FollowSelectKey(openWindow);
         if (
-            presentation != null
-            && !Interaction.GizmoActive
-            && !PadBinding.Dragging
-            && MapEditorAccess.DeselectPressed()
+            Interaction.Selection is { Choice: null } idle
+            && idle.UnfoldsSelected(
+                router == null ? null : router.UnclaimedPress,
+                openWindow?.WorldUiBounds() ?? Array.Empty<Rect>(),
+                CanStartSelecting(openWindow) && !Requests.EditPending
+            )
         )
+            StartSelecting(idle);
+        FollowSelectKey(openWindow);
+        if (presentation != null && WorldFree && MapEditorAccess.DeselectPressed())
             Inspector.Deselect(EndWorldChoice);
         if (inMapEditor && open && inventory != null)
         {
@@ -3169,6 +3158,11 @@ internal sealed class PatcherBehaviour : MonoBehaviour, IDisposable
         Interaction.StopSelecting();
         if (Selected != null && SupportedEdits.ShownObjectMode(Placement(Selected), mode) != mode)
             return;
+        if (SupportedEdits.UsesGizmo(mode) && !Interaction.GizmoShown)
+        {
+            Interaction.RearmGizmo();
+            WorldInputHooks.PlacementAction();
+        }
         if (Inspector.ObjectMode == mode)
             return;
         CancelPick();

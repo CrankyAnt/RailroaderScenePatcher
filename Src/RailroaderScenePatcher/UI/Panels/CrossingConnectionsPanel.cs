@@ -119,7 +119,7 @@ internal sealed class CrossingConnectionsPanel(
     ShownPreview? CurrentPreview =>
         editorOpen && shown is { } preview && preview.Circuit.Shows(form, Surroundings) ? preview : null;
     bool DetachPrepared => form.Intent == CircuitIntent.Detach && CurrentPreview is { Applies: true };
-    bool DraftDirty => editorOpen && form.Changed;
+    internal bool DraftDirty => editorOpen && form.Changed;
 
     internal void ResetPreview()
     {

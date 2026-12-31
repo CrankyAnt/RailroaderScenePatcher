@@ -119,6 +119,7 @@ internal sealed class NativePresentation : IDisposable
         TitleGlyphFont = 18;
     static readonly Color TitleGlyph = new Color32(0xC0, 0xAE, 0x89, 0xFF),
         TitleGlyphOpen = new Color32(0xFF, 0xF2, 0xD6, 0xFF);
+    static readonly CompactWindowSession compactSession = new CompactWindowSession();
 
     readonly ScenePatchWindow window;
     readonly CompactWindowController compact;
@@ -201,6 +202,7 @@ internal sealed class NativePresentation : IDisposable
     internal bool TitleDetails => titleDetails != null;
     internal bool TitleCompact => compact.TitleIcon != null;
     internal bool Compact => compact.Compact;
+    internal bool CompactOutlinerShown => compact.OutlinerShown;
     internal float CompactOutlinerHeight => compact.OutlinerHeight;
     internal Action<string>? CompactSwitched
     {
@@ -874,6 +876,7 @@ internal sealed class NativePresentation : IDisposable
         closed = onClosed;
         access = nativeUi;
         compact = new CompactWindowController(
+            compactSession,
             isDisposed: () => disposed,
             isOpen: () => IsOpen,
             repairMode: () => RepairMode,

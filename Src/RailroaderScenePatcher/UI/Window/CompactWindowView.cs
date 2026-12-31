@@ -58,7 +58,7 @@ internal sealed class CompactWindowView(
                 + String.Join(", ", filterParts)
                 + ". Switch to the full window to change or reset the filter."
             : "Inactive loaded objects are included.";
-        var open = CompactWindowController.OutlinerShown;
+        var open = ui.LivePresentation.CompactOutlinerShown;
         var initial = open ? "" : countMarkup(outliner.Summary(outliner.BuildTree(out _)));
         TMP_Text? countLine = null;
         ScenePatcherUi.HRow(builder, row =>
