@@ -288,6 +288,7 @@ internal sealed class SpatialSelection
     readonly SpatialSelectionScene scene;
     readonly Func<IReadOnlyList<SceneObservation>?>? entries;
     IReadOnlyList<SceneObservation>? selectable;
+    (IReadOnlyList<SceneObservation> From, SpatialCandidate[] Candidates)? listed;
     readonly SelectionSession session;
     readonly UnfoldedComplex unfolded = new();
     IReadOnlyList<PickedComplex> pickedComplexes = Array.Empty<PickedComplex>();
@@ -393,15 +394,24 @@ internal sealed class SpatialSelection
             .Where(c => c.Points.Length != 0 && limitedTo?.Contains(c.Choice.Identity.Identifier ?? "") != false)
             .ToArray();
 
+    SpatialCandidate[] OfferedObjects()
+    {
+        if (entries?.Invoke() is not { Count: > 0 } current)
+            return Offered(SelectionKind.SceneObject);
+        if (listed is not { } kept || !ReferenceEquals(kept.From, current))
+            listed = kept = (current, Offered(SelectionKind.SceneObject));
+        return kept.Candidates;
+    }
+
     HashSet<string>? limitedTo;
     Action<PickedTrack>? usePick;
 
-    SpatialCandidate[] Startable(SelectionKind kind, HashSet<string>? limitedTo = null)
+    static SpatialCandidate[] Startable(Func<SpatialCandidate[]> offered)
     {
         if (Camera.main == null)
             throw new InvalidOperationException("The Map Editor camera is unavailable. " + PatcherLog.ReportToAuthor);
         SceneCoordinates.Offset();
-        var current = Offered(kind, limitedTo);
+        var current = offered();
         if (current.Length == 0)
             throw new InvalidOperationException(
                 "Nothing in the loaded map matches this selection. Check the outliner for scene objects or the Map Editor for tracks."
@@ -411,7 +421,7 @@ internal sealed class SpatialSelection
 
     internal void StartSelecting()
     {
-        var current = Startable(SelectionKind.SceneObject);
+        var current = Startable(OfferedObjects);
         session.StartSelecting();
         overlay.ClearInteraction();
         candidates = current;
@@ -471,7 +481,7 @@ internal sealed class SpatialSelection
         Action<PickedTrack> use
     )
     {
-        var offered = Startable(kind, limitedTo);
+        var offered = Startable(() => Offered(kind, limitedTo));
         var newSource = origin == null ? null : SpatialSelectionScene.Observe(origin);
         session.Begin(kind, purpose, newSource?.Choice, current);
         overlay.ClearInteraction();
@@ -657,6 +667,7 @@ internal sealed class SpatialSelection
 
     internal void ClearSurface()
     {
+        listed = null;
         overlay.ClearSurface();
     }
 
@@ -669,6 +680,7 @@ internal sealed class SpatialSelection
     {
         Cancel();
         StopSelecting();
+        listed = null;
         overlay.Release();
     }
 
@@ -707,7 +719,7 @@ internal sealed class SpatialSelection
         if (ReferenceEquals(current, selectable))
             return;
         selectable = current;
-        candidates = Offered(SelectionKind.SceneObject);
+        candidates = OfferedObjects();
     }
 
     internal void Draw(

@@ -42,7 +42,8 @@ static class IdPrefixTests
     sealed class Setting
     {
         internal string Name = "",
-            Key = "";
+            Key = "",
+            SetJson = "true";
         internal Action<SettingsFile, SettingsSession> LoadIn = (_, _) => { };
         internal Action<SettingsFile> Load => file => LoadIn(file, new SettingsSession());
         internal Func<bool> SaveFailed = () => false;
@@ -57,6 +58,8 @@ static class IdPrefixTests
     static Setting[] Settings()
     {
         DebugOption? debug = null;
+        SelectKeyOption? selectKey = null;
+        const string otherKey = "<Keyboard>/k";
         return new[]
         {
             new Setting
@@ -76,6 +79,7 @@ static class IdPrefixTests
             {
                 Name = "ID prefix",
                 Key = IdPrefix.Key,
+                SetJson = "\"CA\"",
                 LoadIn = (file, session) => IdPrefix.Install(new ModSettings(file, session)),
                 SaveFailed = () => IdPrefix.SaveFailed,
                 Set = on => IdPrefix.Remember(on ? "CA" : IdPrefix.Default),
@@ -89,6 +93,27 @@ static class IdPrefixTests
                     "{\"idPrefix\":\"C-A\"}",
                     "{\"idPrefix\":\"\"}",
                     "{\"idPrefix\":\"\u00C9\"}",
+                },
+            },
+            new Setting
+            {
+                Name = "key for Select in world",
+                Key = SelectKeyOption.Key,
+                SetJson = "\"" + otherKey + "\"",
+                LoadIn = (file, session) =>
+                    selectKey = new SelectKeyOption(new ModSettings(file, session), path => path == otherKey),
+                SaveFailed = () => selectKey?.SaveFailed == true,
+                Set = on => selectKey?.Set(on ? otherKey : SelectKeyOption.Default),
+                IsSet = () => selectKey?.Path == otherKey,
+                IsDefault = () => selectKey?.Path == "<Keyboard>/leftAlt",
+                StoredDefault = text => JObject.Parse(text)[SelectKeyOption.Key] == null,
+                StoredSet = text => (string?)JObject.Parse(text)[SelectKeyOption.Key] == otherKey,
+                InvalidValues = new[]
+                {
+                    "{\"selectInWorldKey\":3}",
+                    "{\"selectInWorldKey\":null}",
+                    "{\"selectInWorldKey\":\"\"}",
+                    "{\"selectInWorldKey\":\"<Keyboard>/unknown\"}",
                 },
             },
         };
@@ -307,8 +332,7 @@ static class IdPrefixTests
                 file.Writes == 1 && setting.StoredDefault(NotNull(file.Text)) && !setting.SaveFailed(),
                 name + ": a later successful save ends the session-only value"
             );
-            file.Text =
-                "{\"someoneElse\":3,\"" + setting.Key + "\":" + (setting.Key == IdPrefix.Key ? "\"CA\"" : "true") + "}";
+            file.Text = "{\"someoneElse\":3,\"" + setting.Key + "\":" + setting.SetJson + "}";
             setting.LoadIn(file, session);
             Assert(setting.IsSet() && !setting.SaveFailed(), name + ": after a successful save the file decides again");
         }

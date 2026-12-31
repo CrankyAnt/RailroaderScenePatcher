@@ -491,11 +491,8 @@ internal sealed class InspectorLayout(
                             focus
                         )
                     );
-                var clear = EditReasons.Clear(
-                    outlinerPanel.ShowsMilestones ? milestonesPanel.HasSelection : selected != null,
-                    pending
-                );
-                ui.Button(row, "Clear", outlinerPanel.ShowsMilestones ? ClearMilestoneSelection : act.ClearInspection)
+                var (clear, clearSelection) = ClearCommand();
+                ui.Button(row, "Clear", clearSelection)
                     .Inactive(clear != null)
                     .Tooltip(
                         "Clear",
@@ -531,6 +528,26 @@ internal sealed class InspectorLayout(
         var sprite = selecting ? UIBuilderAssets.Shared.segmentSelected.single : button.Idle;
         if (button.Background.sprite != sprite)
             button.Background.sprite = sprite;
+    }
+
+    (string? Refusal, Action Run) ClearCommand()
+    {
+        var pending = World.Pending != null;
+        return outlinerPanel.ShowsMilestones
+            ? (EditReasons.Clear(milestonesPanel.HasSelection, pending), ClearMilestoneSelection)
+            : (EditReasons.Clear(Inspected.Selected != null, pending), act.ClearInspection);
+    }
+
+    internal void Deselect(Action stopSelecting)
+    {
+        var (refusal, clearSelection) = ClearCommand();
+        if (filePanel.Locked || refusal != null)
+            return;
+        ui.LivePresentation.Action(() =>
+        {
+            stopSelecting();
+            clearSelection();
+        })();
     }
 
     void ClearMilestoneSelection()

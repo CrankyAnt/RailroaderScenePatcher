@@ -1638,6 +1638,26 @@ internal sealed class PatcherBehaviour : MonoBehaviour, IDisposable
         applicationFocused = focused;
         if (focused)
             fileCheckAfterFocus = true;
+        else if (collaborators != null)
+            FollowSelectKey(null);
+    }
+
+    void FollowSelectKey(NativePresentation? openWindow)
+    {
+        bool Allowed() =>
+            openWindow is { RepairMode: false, FieldFocused: false }
+            && !Duplicate.Placing
+            && !Interaction.GizmoActive
+            && !PadBinding.Dragging
+            && !Requests.Busy
+            && inventory is { Entries.Count: > 0 }
+            && !MapEditorAccess.IgnoresKeys();
+        if (
+            Interaction.FollowSelectKey(SelectInWorldKey.Held, applicationFocused, Allowed, selection =>
+                TryStartSelecting(selection)
+            )
+        )
+            DropSelectionProblem();
     }
 
     bool RequestReady(double budget)
@@ -2053,6 +2073,9 @@ internal sealed class PatcherBehaviour : MonoBehaviour, IDisposable
             )
                 StartSelecting(idle);
         }
+        FollowSelectKey(openWindow);
+        if (open && !Interaction.GizmoActive && !PadBinding.Dragging && MapEditorAccess.DeselectPressed())
+            Inspector.Deselect(Interaction.StopSelecting);
         if (inMapEditor && open && inventory != null)
         {
             if (HistoryMovedSinceLastUpdate())
@@ -2857,6 +2880,8 @@ internal sealed class PatcherBehaviour : MonoBehaviour, IDisposable
             return;
         if (selection.Selecting != null)
         {
+            if (Interaction.KeepSelectingAfterKey())
+                return;
             selectionProblem = null;
             Interaction.StopSelecting();
             return;
@@ -2869,16 +2894,23 @@ internal sealed class PatcherBehaviour : MonoBehaviour, IDisposable
         selectionProblem = null;
         CompleteSteppedRefresh();
         CrossingConnections.ResetPreview();
+        if (TryStartSelecting(selection))
+            feedback.ChoiceStarted();
+    }
+
+    bool TryStartSelecting(SpatialSelection selection)
+    {
         try
         {
             selection.StartSelecting();
-            feedback.ChoiceStarted();
+            return true;
         }
         catch (Exception e)
         {
             selectionProblem = InventoryPresentationState.FoundNoEditableObjects(inventory)
                 ? (EditReasons.NothingToSelect, StatusTone.Plain, false)
                 : SelectionNotStarted(e);
+            return false;
         }
     }
 

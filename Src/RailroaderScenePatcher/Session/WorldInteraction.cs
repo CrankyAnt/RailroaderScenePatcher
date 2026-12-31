@@ -19,6 +19,10 @@ internal sealed class WorldInteraction(
     string? gizmoArmKey,
         gizmoHeldKey;
     object? gizmoHandle;
+    PendingSelection? selectingByKey;
+    bool selectKeyHeld,
+        selectKeySeen;
+    float clickEndsAt;
 
     internal SpatialSelection? Selection { get; private set; }
     internal SnapController? Snap { get; private set; }
@@ -68,6 +72,37 @@ internal sealed class WorldInteraction(
     }
 
     internal void StopSelecting() => Selection?.StopSelecting();
+
+    internal bool FollowSelectKey(bool pressed, bool focused, Func<bool> allowed, Action<SpatialSelection> start)
+    {
+        selectKeyHeld = pressed && focused;
+        var newPress = selectKeyHeld && !selectKeySeen;
+        selectKeySeen = pressed || !focused;
+        if (Selection is not { } selection)
+            return false;
+        if (!ReferenceEquals(selection.Selecting, selectingByKey))
+            selectingByKey = null;
+        if (newPress && selection.Choice == null && allowed())
+        {
+            start(selection);
+            selectingByKey = selection.Selecting;
+        }
+        if (selection.WorldInput.Captured)
+            clickEndsAt = Time.unscaledTime + 2 * Time.fixedDeltaTime;
+        if (selectKeyHeld || selectingByKey is not { ListOpen: false } || Time.unscaledTime < clickEndsAt)
+            return false;
+        selectingByKey = null;
+        selection.StopSelecting();
+        return true;
+    }
+
+    internal bool KeepSelectingAfterKey()
+    {
+        if (!selectKeyHeld || selectingByKey == null || !ReferenceEquals(Selection?.Selecting, selectingByKey))
+            return false;
+        selectingByKey = null;
+        return true;
+    }
 
     internal void Attach(SnapController snap) => Snap = snap;
 

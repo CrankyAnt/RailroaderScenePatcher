@@ -29,6 +29,8 @@ internal static class PreferencesModsTab
     internal const string UpdatesLabel = "Check for updates";
     internal const string UpdatesTooltip =
         "When the game starts, looks up the latest Scene Patcher release on GitHub. If it's newer than your version, the main menu shows a message. Scene Patcher doesn't download or install updates.";
+    internal const string SelectKeyTooltip =
+        "Hold this key in the Map Editor to turn on Select in world. The mode turns off when you release the key.";
     internal static UpdateNotice? Updates { get; set; }
 
     internal static ModSettings Install(string modDirectory)
@@ -166,6 +168,8 @@ internal static class PreferencesModsTab
                         failed.Add("the update setting");
                     if (IdPrefix.SaveFailed)
                         failed.Add("the ID prefix");
+                    if (SelectInWorldKey.SaveFailed)
+                        failed.Add("the key for Select in world");
                     return failed.Count switch
                     {
                         0 => "",
@@ -212,6 +216,13 @@ internal static class PreferencesModsTab
                         .Tooltip(label, tooltip);
                 AddSwitch(UpdatesLabel, UpdatesTooltip, () => updates.On, updates.Set);
                 AddSwitch(DebugLabel, DebugTooltip, () => debug.On, debug.Set);
+                content
+                    .HStack(row =>
+                    {
+                        row.Spacer(12f);
+                        row.VStack(own => SelectInWorldKey.AddControl(own, content.Rebuild)).FlexibleWidth();
+                    })
+                    .Tooltip(SelectInWorldKey.ActionName, SelectKeyTooltip);
                 content
                     .AddLabel(SaveNotice(), text => notice = text)
                     .TextWrap(TextOverflowModes.Overflow, TextWrappingModes.Normal);

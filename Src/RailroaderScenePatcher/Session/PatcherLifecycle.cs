@@ -38,6 +38,7 @@ internal sealed class PatcherLifecycle
         catch { }
         var settings = PreferencesModsTab.Install(context.ModDirectory);
         IdPrefix.Install(settings);
+        SelectInWorldKey.Install(settings);
         var updates = new UpdateNotice(settings, PatcherBehaviour.Version);
         PreferencesModsTab.Updates = updates;
         UpdateCheck.Install(context.ModDirectory, updates);
@@ -342,6 +343,7 @@ internal sealed class PatcherLifecycle
         ClickedTooltips.Remove();
         UpdateCheck.Remove();
         PreferencesModsTab.Remove();
+        SelectInWorldKey.Remove();
         IdPrefix.Remove();
         PatcherLog.DebugEnabled = false;
         PatcherLog.Output = null;
