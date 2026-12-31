@@ -13,10 +13,9 @@ internal static class CompactWindowLayout
         TabStrip = 30,
         Spacing = 4,
         Rule = 14;
-    internal const float MessageHeight = 112,
+    internal const float MessageHeight = 90,
         TabBodyMinimum = 100,
-        TabBody = 250,
-        ExpandedTabBody = 210,
+        TabBody = 350,
         GripClearance = 12;
     const float ChromeContent = 7 * Row + TabStrip + MessageHeight + 2 * Rule + GripClearance + 13 * Spacing;
     internal const float CollapsedLeastContent = ChromeContent + TabBodyMinimum;
@@ -24,7 +23,7 @@ internal static class CompactWindowLayout
     internal const float OutlinerRow = 26;
     internal const int OutlinerRows = 6;
     internal const float ExpandedLeastContent = CollapsedLeastContent + OutlinerRows * OutlinerRow + Spacing;
-    internal const float ExpandedContent = ChromeContent + ExpandedTabBody + OutlinerRows * OutlinerRow + Spacing;
+    internal const float ExpandedContent = CollapsedContent + OutlinerRows * OutlinerRow + Spacing;
 
     internal static float WholeRows(float available, float row = OutlinerRow) =>
         Math.Max(row, (float)Math.Floor((available + 0.5f) / row) * row);

@@ -88,11 +88,8 @@ internal sealed class ScenePatcherUi
         ChoiceCaptionWidth = 74,
         LineHeight = 20,
         TabStripHeight = 30,
-        InspectorMessageHeight = 124,
-        FilePanelMessageHeight = 84,
         LampRaise = 4,
         LampDot = 10;
-    internal const float MessageAreaMaximumScale = 2f;
     internal const string Red = "#FF8080",
         Amber = "#E8A33D",
         Green = "#7FB86B",
@@ -603,70 +600,21 @@ internal sealed class ScenePatcherUi
         UIPanelBuilder builder,
         IEnumerable<ObservedReference> references,
         IEnumerable<ObservedBinding> lines,
-        bool showNoneIfEmpty = false,
-        Action? beforeReferences = null,
-        InteractiveBindings? interactive = null
+        InteractiveBindings interactive
     )
     {
         var refs = references.ToArray();
         var items = lines.ToArray();
-        var fields = (interactive ?? InteractiveBindings.None).Fields.ToArray();
-        var empty = refs.Length == 0 && items.Length == 0 && fields.Length == 0 && beforeReferences == null;
-        if (!showNoneIfEmpty && empty)
+        var fields = interactive.Fields.ToArray();
+        if (refs.Length == 0 && items.Length == 0 && fields.Length == 0)
             return;
         Section(builder, "Observed bindings");
-        if (showNoneIfEmpty && empty)
-            Line(builder, "None observed", null, null);
-        beforeReferences?.Invoke();
         foreach (var reference in refs)
             ReferenceField(builder, reference);
         foreach (var line in items)
             BindingFields(builder, line);
         foreach (var field in fields)
             Field(builder, field.Key, Breakable(field.Value));
-    }
-
-    string StoredBindingReadout()
-    {
-        var selected = selectedRow();
-        var at = selected?.MarkerLocation;
-        if (selected == null || at == null)
-            return "Unknown";
-        if (String.IsNullOrWhiteSpace(at.Segment))
-            return "Detached";
-        return ReferenceReadout.Location(at, ReferenceReadout.Current(selected.MarkerLocationStatus, inventoryStale()));
-    }
-
-    ReferenceStatus MarkerIdReadoutStatus() =>
-        selectedRow() is { } selected
-            ? ReferenceReadout.Current(selected.MarkerIdStatus, inventoryStale())
-            : ReferenceStatus.Unverified;
-
-    internal void CurrentMarkerBinding(UIPanelBuilder builder, string? caption)
-    {
-        if (selectedRow() is not { } selected)
-            return;
-        var binding = Breakable(StoredBindingReadout());
-        if (caption == null)
-            builder.AddLabel(Literal(binding));
-        else
-            Field(builder, caption, binding);
-        Field(
-            builder,
-            "Marker ID",
-            Breakable(
-                ReferenceReadout.Id(
-                    ReferenceKind.Marker,
-                    selected.MarkerId,
-                    MarkerIdReadoutStatus(),
-                    captionNamesKind: true
-                )
-            )
-        );
-        if (selected.MarkerType != null)
-            Field(builder, "Marker type", selected.MarkerType);
-        if (selected.MarkerNote != null)
-            Field(builder, ObservedBinding.MarkerNoteCaption, Breakable(selected.MarkerNote));
     }
 
     internal TMP_Text? ValueRow(

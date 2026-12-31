@@ -56,36 +56,28 @@ internal sealed class MessageAreaView(
             padDragMessage.SetActive(padDragging);
     }
 
-    internal LayoutElement Draw(
+    internal void Draw(
         UIPanelBuilder builder,
-        float messageHeight,
         Func<(InspectorSnapshot View, bool Stale, bool HasTerrain, string? ModificationBlock)> read
     )
     {
         builder.AddHRule();
         var messageArea = ui.LivePresentation.Scroll(
             builder,
-            messageHeight,
+            CompactWindowLayout.MessageHeight,
             lines => section = lines.AddRebuildableSection(DrawLines),
             false
         );
         void DrawLines(UIPanelBuilder lines)
         {
+            lines.ConfigureLayout(CompactWindowLayout.Spacing);
             var (view, stale, hasTerrain, modificationBlock) = read();
             DrawMessages(lines, view, stale, hasTerrain, modificationBlock);
         }
-        var messageScroll = messageArea.GetComponent<ScrollRect>();
-        var content = messageScroll.content;
-        content.GetChild(content.childCount - 1).GetComponent<VerticalLayoutGroup>().spacing = content
-            .GetComponent<VerticalLayoutGroup>()
-            .spacing;
-        ScenePatcherUi.EnsureViewportMask(messageScroll.viewport);
+        ScenePatcherUi.EnsureViewportMask(messageArea.GetComponent<ScrollRect>().viewport);
         var area = messageArea.GetComponent<LayoutElement>();
-        area.preferredHeight = messageHeight;
+        area.preferredHeight = CompactWindowLayout.MessageHeight;
         area.flexibleHeight = 0;
-        var fit = messageArea.gameObject.AddComponent<MessageAreaFit>();
-        fit.Set(messageScroll, area, messageHeight, messageHeight * ScenePatcherUi.MessageAreaMaximumScale);
-        return area;
     }
 
     internal void Refresh() => section?.SetNeedsRebuild();

@@ -30,7 +30,7 @@ internal static class HelpCatalog
     }
 
     const string Started =
-            " Use When the milestone starts for the moment the player starts the milestone, before construction or deliveries.",
+            " Select \"When the milestone starts\" for the moment the player starts the milestone, before construction or deliveries.",
         LinkedTrack = " The track segment is highlighted in the world. To select a segment in the world, click Track.",
         BackAndNext =
             " Click Back or Next to see the map at each moment of the milestone. This changes nothing in your mod, and the map returns to its previous state afterward.";
@@ -161,7 +161,7 @@ internal static class HelpCatalog
                 new[]
                 {
                     "Placement modes",
-                    "Selecting an object activates Move, or Follow if it already follows a track or endpoint. Under Snap or Follow, selecting a track or node in the world applies the edit at once.",
+                    "Selecting an object activates Move, or Follow if it already follows a track or endpoint. Under Snap or Follow, selecting a track or node in the world applies the edit at once. If more than one track or node is where you click, a choice list opens first. Selecting a row applies the edit.",
                 },
                 new[]
                 {
@@ -186,7 +186,7 @@ internal static class HelpCatalog
                 new[]
                 {
                     "Track bindings & locations",
-                    "Selecting a track in the world with Track applies the edit at once. Entering a segment, end, and distance applies all three fields together when you press Enter or leave one. Only crossing pads move with their binding, while other markers stay in place.",
+                    "Selecting a track in the world with Track applies the edit at once. Where tracks cross or segments meet, a choice list opens first. Selecting a row applies the edit. Entering a segment, end, and distance applies all three fields together when you press Enter or leave one. Only crossing pads move with their binding, while other markers stay in place.",
                 },
                 new[]
                 {
@@ -196,7 +196,7 @@ internal static class HelpCatalog
                 new[]
                 {
                     "Construction segments",
-                    "Update a construction controller's or rail bridge's segments after you rebuild its track. Selecting a track segment in the world with Track adds it at once, or enter segment IDs in Segments.",
+                    "Update a construction controller's or rail bridge's segments after you rebuild its track. Enter segment IDs in Segments, or select a track segment in the world with Track to add it at once. If a choice list opens, selecting a row adds the segment.",
                 },
                 new[]
                 {
@@ -279,7 +279,11 @@ internal static class HelpCatalog
                     "Information & notes",
                     "Information and Inspection notes list findings that don't have a repair action. Repairable problems appear on the Object tab.",
                 },
-                new[] { "Copy ID", "Copy ID also appears in the managed object view, where the tabs aren't shown." },
+                new[]
+                {
+                    "Copy ID",
+                    "When the RR Editor Tools mod edited the selected object, the window hides the tabs and shows a short view that names RR Editor Tools. Copy ID appears there beside Let Scene Patcher take over and works the same way.",
+                },
                 new[]
                 {
                     "Recheck & Retry",

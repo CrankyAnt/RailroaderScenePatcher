@@ -325,10 +325,6 @@ internal sealed class CrossingConnectionsPanel(
         ScenePatcherUi.Section(builder, "Change this crossing");
         DrawLaunchers(builder, crossing, current, reason);
         inspector.DrawBell(builder);
-
-        var bindings = crossing.MarkerBindings.Concat(crossing.OtherBindings);
-        var references = crossing.ConnectionReferences.Where(r => r.Circuit == null);
-        ui.ObservedBindings(builder, references, bindings);
     }
 
     void DrawCircuitSummary(

@@ -258,6 +258,19 @@ public sealed class SceneObservation
             )
             .Select(reference => reference.Id)
             .OfType<string>();
+    internal IEnumerable<ObservedReference> DifferingRegistrations =>
+        DuplicateMarkerId
+            ? Enumerable.Empty<ObservedReference>()
+            : ConnectionReferences.Where(reference =>
+                reference.Role == ReferenceRole.RegisteredLocation
+                && reference.Location is { } registered
+                && !TrackLocation.Same(
+                    registered.Segment is { } segment
+                        ? new TrackLocation(segment, registered.End, registered.Distance)
+                        : null,
+                    MarkerLocation
+                )
+            );
     public IEnumerable<string> BoundSegmentIds =>
         new[] { MarkerLocation?.Segment }
             .Concat(

@@ -583,11 +583,6 @@ internal sealed class InspectorLayout(
 
     internal IReadOnlyList<InspectionProblem> ProblemsOf(SceneObservation entry) => Inspected.Problems(entry);
 
-    float MessageHeight =>
-        filePanel.Locked ? ScenePatcherUi.FilePanelMessageHeight
-        : builtCompact ? CompactWindowLayout.MessageHeight
-        : ScenePatcherUi.InspectorMessageHeight;
-
     internal void DrawInspector(UIPanelBuilder builder)
     {
         shownLink = default;
@@ -620,12 +615,12 @@ internal sealed class InspectorLayout(
         LiveSection(builder, 4f, DrawHeading);
         if (Managed is { } managed && !filePanel.Locked)
         {
-            DrawManaged(builder, managed, MessageHeight);
+            DrawManaged(builder, managed);
             return;
         }
         if (markerIdPanel.RepairOpen && Inspected.Selected is { } repairing && !filePanel.Locked)
         {
-            DrawDuplicateIdRepairView(builder, repairing, MessageHeight);
+            DrawDuplicateIdRepairView(builder, repairing);
             return;
         }
         if (filePanel.Locked)
@@ -690,18 +685,18 @@ internal sealed class InspectorLayout(
 
     ManagedObject? Managed => Inspected.Managed;
 
-    void DrawDuplicateIdRepairView(UIPanelBuilder builder, SceneObservation inspected, float messageHeight) =>
+    void DrawDuplicateIdRepairView(UIPanelBuilder builder, SceneObservation inspected) =>
         ObjectProblemsView.DrawDuplicateIdRepairView(
             ui,
             builder,
             markerIdPanel,
             inspected,
-            () => DrawMessages(builder, messageHeight),
+            () => DrawMessages(builder),
             World.Pending != null ? FooterActs() : null,
             Save.WindowLock.Reason
         );
 
-    void DrawManaged(UIPanelBuilder builder, ManagedObject managed, float messageHeight)
+    void DrawManaged(UIPanelBuilder builder, ManagedObject managed)
     {
         ui.ScrollBody(builder, ScenePatcherUi.TabBodyMinimumHeight, content =>
         {
@@ -723,7 +718,7 @@ internal sealed class InspectorLayout(
                 );
         });
         if (World.ReportedChoice != null || World.SelectionProblem != null || feedback.Messages.Count != 0)
-            DrawMessages(builder, messageHeight);
+            DrawMessages(builder);
         ui.ActionRow(
             builder,
             World.Pending != null ? FooterActs() : new[] { TakeOverAct(managed), CopyIdAct() },
@@ -1430,7 +1425,7 @@ internal sealed class InspectorLayout(
             );
         }
         if (selected.FamilyId == FamilyId.StarterPlacement)
-            ConnectionsTabView.DrawUsedBy(builder, selected);
+            DrawUsedBy(builder, selected);
         builder.AddHRule();
         ScenePatcherUi.HRow(
             builder,
@@ -1488,6 +1483,21 @@ internal sealed class InspectorLayout(
                     ObjectOperations.KeyPosition(selected.Identity.MapPosition)
                 )
                 .Tooltip(ObjectOperations.KeyPositionField, ObjectOperations.KeyPositionTooltip);
+        if (selected.MarkerType != null && selected.MarkerId != selected.Identity.MarkerId)
+            ScenePatcherUi.Field(
+                builder,
+                "Marker ID",
+                ScenePatcherUi.Breakable(
+                    ReferenceReadout.Id(
+                        ReferenceKind.Marker,
+                        selected.MarkerId,
+                        ReferenceReadout.Current(selected.MarkerIdStatus, Inspected.Inventory?.IsStale == true),
+                        captionNamesKind: true
+                    )
+                )
+            );
+        if (selected.MarkerType != null)
+            ScenePatcherUi.Field(builder, "Marker type", selected.MarkerType);
         ScenePatcherUi.Section(builder, "State");
         ScenePatcherUi.Field(builder, "Enabled", EnabledText(selected)).Tooltip("Enabled", EnabledTip);
         DrawTrackGroup(builder, selected);
@@ -1495,6 +1505,7 @@ internal sealed class InspectorLayout(
         foreach (var line in SupportedEdits.Lines(InspectedEdits()))
             ScenePatcherUi.PlainLabel(builder, line);
         DrawEquipmentGuide(builder, selected);
+        DrawObservedBindings(builder, selected);
         ui.DisclosureSection(builder, "Dependencies", dependenciesLong, () => dependenciesLong = !dependenciesLong);
         if (
             selected.Dependencies.Count == 0
@@ -1531,6 +1542,31 @@ internal sealed class InspectorLayout(
             )
         )
             ScenePatcherUi.PlainLabel(builder, ScenePatcherUi.Breakable(line));
+    }
+
+    void DrawObservedBindings(UIPanelBuilder builder, SceneObservation selected)
+    {
+        if (SupportedEdits.TabUnavailable(InspectorTab.Connections, selected, InspectedEdits()) != null)
+            return;
+        ui.ObservedBindings(
+            builder,
+            selected
+                .ConnectionReferences.Where(reference => reference.Circuit == null)
+                .Except(selected.DependencyReferences),
+            selected
+                .MarkerBindings.Where(binding => binding.Caption == ObservedBinding.MarkerNoteCaption)
+                .Concat(selected.OtherBindings),
+            selected.Interactive
+        );
+    }
+
+    static void DrawUsedBy(UIPanelBuilder builder, SceneObservation selected)
+    {
+        ScenePatcherUi.Section(builder, "Used by");
+        if (selected.SetupReaders.Count == 0)
+            ScenePatcherUi.Line(builder, "No active setup", null, null);
+        foreach (var reader in selected.SetupReaders)
+            ScenePatcherUi.PlainLabel(builder, reader.Description);
     }
 
     static OutlinerGrouping.CrossingHolder? CrossingOf(SceneInventory? inventory, SceneObservation? selected) =>
@@ -1749,7 +1785,7 @@ internal sealed class InspectorLayout(
 
     void DrawFooter(UIPanelBuilder builder)
     {
-        DrawMessages(builder, MessageHeight);
+        DrawMessages(builder);
         LiveSection(builder, 0f, DrawFooterActions);
     }
 
@@ -1764,8 +1800,8 @@ internal sealed class InspectorLayout(
         ui.ActionRow(builder, FooterActs(), Save.WindowLock.Reason);
     }
 
-    LayoutElement DrawMessages(UIPanelBuilder builder, float messageHeight) =>
-        messageArea.Draw(builder, messageHeight, () => (View, Stale, HasTerrain, ModificationBlock()));
+    void DrawMessages(UIPanelBuilder builder) =>
+        messageArea.Draw(builder, () => (View, Stale, HasTerrain, ModificationBlock()));
 
     internal void ShowMessages()
     {

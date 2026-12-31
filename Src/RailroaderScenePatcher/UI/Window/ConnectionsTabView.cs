@@ -67,7 +67,7 @@ internal sealed class ConnectionsTabView(
         }
         if (view.Inspected.HoldsConstructionSegments)
         {
-            DrawConstructionSegments(builder, selected, view, edits, choiceBlock);
+            DrawConstructionSegments(builder, view, edits, choiceBlock);
             return;
         }
         if (ObjectOperations.EditsCoverage(selected.Identity))
@@ -240,15 +240,6 @@ internal sealed class ConnectionsTabView(
         });
     }
 
-    internal static void DrawUsedBy(UIPanelBuilder builder, SceneObservation selected)
-    {
-        ScenePatcherUi.Section(builder, "Used by");
-        if (selected.SetupReaders.Count == 0)
-            ScenePatcherUi.Line(builder, "No active setup", null, null);
-        foreach (var reader in selected.SetupReaders)
-            ScenePatcherUi.PlainLabel(builder, reader.Description);
-    }
-
     void DrawBinding(
         UIPanelBuilder builder,
         SceneObservation selected,
@@ -296,17 +287,10 @@ internal sealed class ConnectionsTabView(
                 builder,
                 "<style=Footnote>" + ScenePatcherUi.Literal(PadBindingWindow.PadGizmoState(false)) + "</style>"
             );
-        ui.CurrentMarkerBinding(builder, pad ? "Track binding" : null);
+        DrawDifferingRegistrations(builder, selected);
         if (pad)
             DrawPadLength(builder, selected, view, edits);
         DrawMarkerId(builder, selected, edits);
-        ui.ObservedBindings(
-            builder,
-            selected.ConnectionReferences,
-            selected.OtherBindings,
-            showNoneIfEmpty: false,
-            interactive: selected.Interactive
-        );
     }
 
     void DrawPadLength(
@@ -356,7 +340,6 @@ internal sealed class ConnectionsTabView(
 
     void DrawConstructionSegments(
         UIPanelBuilder builder,
-        SceneObservation selected,
         InspectorSnapshot view,
         IReadOnlyList<SupportedEdits.Edit> edits,
         string? choiceBlock
@@ -375,13 +358,6 @@ internal sealed class ConnectionsTabView(
             block,
             "Enter segment IDs separated by commas. An empty field restores the old list; click Clear segments to remove this mod's list. The bridge stays in place.",
             column => false
-        );
-        ui.ObservedBindings(
-            builder,
-            selected.ConnectionReferences,
-            selected.MarkerBindings.Concat(selected.OtherBindings),
-            showNoneIfEmpty: false,
-            interactive: selected.Interactive
         );
     }
 
@@ -415,9 +391,7 @@ internal sealed class ConnectionsTabView(
             column => column == 2,
             accessory: trackAct is { } pick ? row => ui.ActButton(row, pick) : null
         );
-        ui.CurrentMarkerBinding(builder, "Current track location");
-        foreach (var reference in selected.ConnectionReferences)
-            ui.ReferenceField(builder, reference);
+        DrawDifferingRegistrations(builder, selected);
         DrawMarkerId(builder, selected, edits);
         var wreck = SupportedEdits.Find(edits, EditKind.Wreck);
         if (wreck is { Never: true })
@@ -440,7 +414,12 @@ internal sealed class ConnectionsTabView(
                     )
             );
         }
-        DrawUsedBy(builder, selected);
+    }
+
+    void DrawDifferingRegistrations(UIPanelBuilder builder, SceneObservation selected)
+    {
+        foreach (var registration in selected.DifferingRegistrations)
+            ui.ReferenceField(builder, registration);
     }
 
     void DrawMarkerId(UIPanelBuilder builder, SceneObservation selected, IReadOnlyList<SupportedEdits.Edit> edits)
