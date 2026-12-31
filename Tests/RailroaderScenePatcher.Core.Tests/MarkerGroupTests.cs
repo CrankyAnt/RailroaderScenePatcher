@@ -518,7 +518,7 @@ static class MarkerGroupTests
             var history = new NativeMapEditor();
             var loaded = new PatchEditingSession(g.Engine, history, loadedStore, LoadedMod.PatcherId, "author/pack");
             history.Session = loaded;
-            bool FileUnsaved() => loaded.Outstanding(false).Contains(PatchEditingSession.PatchData);
+            bool FileUnsaved() => loaded.Outstanding(false).Contains(SaveItem.PatchFile);
             Assert(
                 !FileUnsaved()
                     && (

@@ -33,8 +33,6 @@ public sealed class LogWindowMessages
         internal string? Load { get; }
     }
 
-    static string In(Row row) => row.Load == null ? "" : row.Load + ": ";
-
     readonly ILogWindowOutput output;
     readonly List<Row> pending = new List<Row>();
     readonly HashSet<string> seen = new HashSet<string>(StringComparer.Ordinal);
@@ -94,14 +92,15 @@ public sealed class LogWindowMessages
             }
             catch (Exception e)
             {
-                PatcherLog.Debug(() =>
-                    In(row)
-                    + "Couldn't show a message in the Log window. Row "
-                    + row.Key
-                    + " from "
-                    + row.Originator
-                    + ": "
-                    + e
+                PatcherLog.Debug(
+                    () =>
+                        "Couldn't show a message in the Log window. Row "
+                        + row.Key
+                        + " from "
+                        + row.Originator
+                        + ": "
+                        + e,
+                    row.Load
                 );
                 Abandon();
                 return;
@@ -117,8 +116,9 @@ public sealed class LogWindowMessages
         foreach (var row in rows)
         {
             PatcherLog.Warning(
-                In(row) + "Couldn't show a message in the Log window: " + row.Originator + ": " + row.Message.Embedded,
-                ReportTo.PatcherAuthor
+                "Couldn't show a message in the Log window: " + row.Originator + ": " + row.Message.Embedded,
+                ReportTo.PatcherAuthor,
+                heading: row.Load
             );
         }
     }

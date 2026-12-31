@@ -171,14 +171,14 @@ public static class EnteredEditValues
         return true;
     }
 
-    internal static string StarterAction(string? segment, string? end, double distance) =>
-        TrackAction("Track location to ", segment, end, distance);
+    internal static FeedbackText StarterAction(string? segment, string? end, double distance) =>
+        "Track location " + ToTrack(segment, end, distance);
 
-    internal static string BindingAction(string? segment, string? end, double distance) =>
-        TrackAction("Track binding to ", segment, end, distance);
+    internal static FeedbackText BindingAction(string? segment, string? end, double distance) =>
+        FeedbackText.PlaceName.Then(ToTrack(segment, end, distance));
 
-    static string TrackAction(string prefix, string? segment, string? end, double distance) =>
-        prefix + segment + " / " + (end ?? "").ToLowerInvariant() + " / " + DisplayText.Number(distance);
+    static string ToTrack(string? segment, string? end, double distance) =>
+        "to " + segment + " / " + (end ?? "").ToLowerInvariant() + " / " + DisplayText.Number(distance);
 
     internal static string PositionCaption(bool groupCenter) => groupCenter ? GroupCenterCaption : PlacementGroups[0];
 

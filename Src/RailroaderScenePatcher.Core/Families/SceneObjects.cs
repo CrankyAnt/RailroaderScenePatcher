@@ -769,12 +769,12 @@ public sealed class SceneObjects : SceneTargetHandler, IDisposable
                 .ToArray();
     }
 
-    public override string? PadMarkerRefusal(TargetIdentity identity)
+    public override PadMarkerProblem? PadMarkerRefusal(TargetIdentity identity)
     {
         if (identity.PadMarkerId == null)
             return null;
         if (identity.Component != ComponentType || (identity.Structure != null && identity.Structure != Structure))
-            return TargetIdentity.PadMarkerNotAccepted;
+            return PadMarkerProblem.NotAccepted;
         return SceneObjectRules.PadMarkerRefusal(world.CrossbucksAt(identity.Scene, identity.Path).Count);
     }
 

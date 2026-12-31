@@ -202,7 +202,7 @@ internal sealed class MessageAreaView(
             var message = messages[i];
             var older = i > 0;
             var tone = ScenePatcherUi.ToneColor(message.Tone);
-            var text = EditFeedback.WithoutSource(message.Source.Name, message.Text);
+            var text = message.BesideSource;
             var slot = ScenePatcherUi
                 .MessageSlot(
                     lines,

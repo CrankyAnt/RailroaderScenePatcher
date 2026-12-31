@@ -33,7 +33,7 @@ internal sealed class MilestonesPanel(
         Action CancelPick,
         Action BeginEdit,
         QueueRun Queue,
-        Action<SceneObservation, FeedbackPlace, string, SessionEdit, string, Action<bool>> EditEntry,
+        Action<SceneObservation, FeedbackPlace, FeedbackText, SessionEdit, string, Action<bool>> EditEntry,
         Action Edited,
         Action<SceneObservation> OpenInOutliner,
         Action RevealRow,

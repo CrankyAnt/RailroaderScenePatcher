@@ -94,6 +94,31 @@ internal sealed class FeedbackPlace(string name, bool general = false, bool file
     internal bool FileVersion => fileVersion;
 }
 
+internal readonly struct FeedbackText
+{
+    internal static readonly FeedbackText PlaceName = new("", true);
+
+    readonly string? text;
+    readonly bool afterPlaceName;
+
+    FeedbackText(string text, bool afterPlaceName)
+    {
+        this.text = text;
+        this.afterPlaceName = afterPlaceName;
+    }
+
+    internal string BesidePlaceName => text ?? "";
+
+    internal string Full(FeedbackPlace place) => afterPlaceName ? Joined(place.Name, BesidePlaceName) : BesidePlaceName;
+
+    internal FeedbackText Then(string words) => new(Joined(BesidePlaceName, words), afterPlaceName);
+
+    static string Joined(string first, string rest) =>
+        first.Length == 0 || rest.Length == 0 ? first + rest : first + " " + rest;
+
+    public static implicit operator FeedbackText(string text) => new(text, false);
+}
+
 internal sealed class EditFeedback
 {
     internal static readonly FeedbackPlace CopyIdPlace = new("Copy ID", general: true),
@@ -102,16 +127,22 @@ internal sealed class EditFeedback
         GizmoStartPlace = new("Gizmo");
     internal const string UnchangedResult = "The object already has this value.";
 
-    internal static string EditResult(string action, bool unchanged, bool reverted, string? completed) =>
+    internal static FeedbackText EditResult(
+        FeedbackText action,
+        bool unchanged,
+        bool reverted,
+        FeedbackText? completed
+    ) =>
         unchanged ? UnchangedResult
         : reverted
-            ? action
-                + " completed. Scene Patcher cleared the mod value because the new value matches the one the object has without this mod."
-        : completed ?? action + " completed.";
+            ? action.Then(
+                "completed. Scene Patcher cleared the mod value because the new value matches the one the object has without this mod."
+            )
+        : completed ?? action.Then("completed.");
 
-    internal static (string Text, StatusTone Tone) GizmoResult(Outcome? outcome) =>
+    internal static (FeedbackText Text, StatusTone Tone) GizmoResult(Outcome? outcome) =>
         outcome is not { Applied: true }
-            ? ("Gizmo placement refused: " + outcome?.Error, StatusTone.Bad)
+            ? (FeedbackText.PlaceName.Then("placement refused: " + outcome?.Error), StatusTone.Bad)
             : ("Placement completed.", StatusTone.Good);
 
     internal static bool RecoveryWarning(FailureKind kind) => kind == FailureKind.AwaitingOutput;
@@ -120,11 +151,6 @@ internal sealed class EditFeedback
         (String.IsNullOrEmpty(place) ? "" : "[" + place + "] ")
         + (String.IsNullOrEmpty(objectPath) ? "" : objectPath + ": ")
         + message;
-
-    internal static string WithoutSource(string? source, string text) =>
-        source != null && text.StartsWith(source + " ", StringComparison.OrdinalIgnoreCase)
-            ? text.Substring(source.Length + 1)
-            : text;
 
     internal enum PrimaryMessage
     {
@@ -152,7 +178,7 @@ internal sealed class EditFeedback
 
     internal sealed class Message(
         FeedbackPlace source,
-        string text,
+        FeedbackText text,
         StatusTone tone,
         long order,
         bool followUp,
@@ -162,7 +188,8 @@ internal sealed class EditFeedback
     )
     {
         internal FeedbackPlace Source => source;
-        internal string Text => text;
+        internal string Text => text.Full(source);
+        internal string BesideSource => text.BesidePlaceName;
         internal StatusTone Tone => tone;
         internal long Order => order;
         internal bool FollowUp => followUp;
@@ -176,13 +203,13 @@ internal sealed class EditFeedback
 
     Message New(
         FeedbackPlace place,
-        string message,
+        FeedbackText message,
         StatusTone tone,
         bool followUp,
         FeedbackKind kind = FeedbackKind.Normal,
         RefusalCode refusalCode = RefusalCode.None,
         MessageAction actions = MessageAction.None
-    ) => new Message(place, message ?? "", tone, ++messageOrder, followUp, kind, refusalCode, actions);
+    ) => new Message(place, message, tone, ++messageOrder, followUp, kind, refusalCode, actions);
 
     readonly List<Message> messages = new List<Message>();
     Message? interrupted;
@@ -308,7 +335,7 @@ internal sealed class EditFeedback
 
     internal Message Report(
         FeedbackPlace place,
-        string message,
+        FeedbackText message,
         StatusTone tone,
         FeedbackKind kind = FeedbackKind.Normal,
         RefusalCode refusalCode = RefusalCode.None
@@ -326,13 +353,13 @@ internal sealed class EditFeedback
 
     internal void Report(
         FeedbackPlace place,
-        (string Text, StatusTone Tone) message,
+        (FeedbackText Text, StatusTone Tone) message,
         FeedbackKind kind = FeedbackKind.Normal
     ) => Report(place, message.Text, message.Tone, kind);
 
     internal void Follow(
         FeedbackPlace place,
-        string message,
+        FeedbackText message,
         StatusTone tone,
         MessageAction actions = MessageAction.None
     )
@@ -342,7 +369,7 @@ internal sealed class EditFeedback
         Log();
     }
 
-    internal void AddNotice(FeedbackPlace place, string message, StatusTone tone)
+    internal void AddNotice(FeedbackPlace place, FeedbackText message, StatusTone tone)
     {
         messages.Insert(0, New(place, message, tone, false));
         Log();
@@ -387,22 +414,31 @@ internal sealed class EditFeedback
         messages.Remove(message);
     }
 
-    internal void Refuse(FeedbackPlace place, string action, Refusal? refusal, FeedbackKind kind = FeedbackKind.Normal)
+    internal void Refuse(
+        FeedbackPlace place,
+        FeedbackText action,
+        Refusal? refusal,
+        FeedbackKind kind = FeedbackKind.Normal
+    )
     {
         var code = refusal?.Code ?? RefusalCode.None;
         Report(
             place,
-            action + " refused. " + EditReasons.Sentence(EditReasons.Message(code, refusal?.Detail)),
+            action.Then("refused. " + EditReasons.Sentence(EditReasons.Message(code, refusal?.Detail))),
             StatusTone.Bad,
             kind,
             code
         );
     }
 
-    internal void Refuse(FeedbackPlace place, string action, string? reason, FeedbackKind kind = FeedbackKind.Normal) =>
-        Report(place, action + " refused. " + EditReasons.Sentence(reason), StatusTone.Bad, kind);
+    internal void Refuse(
+        FeedbackPlace place,
+        FeedbackText action,
+        string? reason,
+        FeedbackKind kind = FeedbackKind.Normal
+    ) => Report(place, action.Then("refused. " + EditReasons.Sentence(reason)), StatusTone.Bad, kind);
 
-    internal void RefuseInterrupted(FeedbackPlace place, string action, string reason)
+    internal void RefuseInterrupted(FeedbackPlace place, FeedbackText action, string reason)
     {
         Refuse(place, action, reason);
         interrupted = messages[0];
@@ -410,7 +446,7 @@ internal sealed class EditFeedback
 
     internal void Refuse(
         FeedbackPlace place,
-        string action,
+        FeedbackText action,
         Exception exception,
         bool useBaseException = false,
         FeedbackKind kind = FeedbackKind.Normal
@@ -422,24 +458,24 @@ internal sealed class EditFeedback
             kind
         );
 
-    internal void RefuseWithGuidance(FeedbackPlace place, string action, Exception exception, string guidance)
+    internal void RefuseWithGuidance(FeedbackPlace place, FeedbackText action, Exception exception, string guidance)
     {
-        PatcherLog.Debug(() => action + ": " + PatcherLog.Reason(exception, useBaseException: true));
+        PatcherLog.Debug(() => action.Full(place) + ": " + PatcherLog.Reason(exception, useBaseException: true));
         var code = Refusal.CodeOf(exception);
         if (code == RefusalCode.StaleInventory)
             guidance = SceneInventory.StaleRefusal + ". " + WindowGuidance.RefreshAndInspect;
-        Report(place, action + " refused. " + guidance, StatusTone.Bad, refusalCode: code);
+        Report(place, action.Then("refused. " + guidance), StatusTone.Bad, refusalCode: code);
     }
 
     internal bool Run(
         FeedbackPlace place,
-        string action,
+        FeedbackText action,
         string? blocked,
         SceneInventory? inventory,
         SceneObservation? selected,
         Func<InspectedTarget, Outcome?> change,
         Func<SceneObservation, InspectedTarget>? pin = null,
-        string? completed = null,
+        FeedbackText? completed = null,
         Func<Outcome?>? guard = null,
         StatusTone completedTone = StatusTone.Good
     )
@@ -501,14 +537,14 @@ internal sealed class EditFeedback
         return true;
     }
 
-    void ReportFailure(FeedbackPlace place, string action, Exception exception)
+    void ReportFailure(FeedbackPlace place, FeedbackText action, Exception exception)
     {
         var outcome = new Outcome { RefusalCode = Refusal.CodeOf(exception) };
         PatchEditingSession.Fail(outcome, exception);
         ReportFailure(place, action, outcome);
     }
 
-    internal void ReportFailure(FeedbackPlace place, string action, Outcome outcome, string? guidance = null)
+    internal void ReportFailure(FeedbackPlace place, FeedbackText action, Outcome outcome, string? guidance = null)
     {
         if (RecoveryGuidance.For(outcome) is not { } recovery)
             return;
@@ -516,7 +552,7 @@ internal sealed class EditFeedback
         var reason = isRefusal ? EditReasons.Message(outcome.RefusalCode, outcome.Error) : null;
         Report(
             place,
-            recovery.Line(action, guidance ?? reason),
+            action.Then(recovery.Line(guidance ?? reason)),
             RecoveryWarning(recovery.Kind) ? StatusTone.Warning : StatusTone.Bad,
             refusalCode: isRefusal ? outcome.RefusalCode : RefusalCode.None
         );

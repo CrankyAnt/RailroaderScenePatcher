@@ -1291,8 +1291,8 @@ static class ReplacementMarkerIdTests
     static void ScenePatchEditingAppliesUndoesRemovesAndSaves()
     {
         var w = new FakeMarkerIdWorld(new Store { Info = Store.UnlistedInfo });
-        var all = new[] { PatchEditingSession.NativeData, PatchEditingSession.PatchData, PatchEditingSession.Metadata };
-        void Persistence(bool dirty, string[] outstanding, string step) =>
+        var all = new[] { SaveItem.MapData, SaveItem.PatchFile, SaveItem.PatcherDependency };
+        void Persistence(bool dirty, SaveItem[] outstanding, string step) =>
             Assert(
                 w.MapEditor.IsDirty == dirty
                     && w.Session.Outstanding(w.MapEditor.NativeDirty).SequenceEqual(outstanding),
@@ -1324,7 +1324,7 @@ static class ReplacementMarkerIdTests
         w.MapEditor.Undo();
         w.MapEditor.Undo();
         Assert(w.Registrations() == before, "Undo restores original state");
-        Persistence(false, Array.Empty<string>(), "After Undo");
+        Persistence(false, Array.Empty<SaveItem>(), "After Undo");
         w.MapEditor.Redo();
         w.MapEditor.Redo();
         w.MapEditor.Redo();
@@ -1356,7 +1356,7 @@ static class ReplacementMarkerIdTests
                 && (string?)yardItem["markerId"] == "Mg6m-yard",
             "Canonical property order kept"
         );
-        Persistence(false, Array.Empty<string>(), "After Save");
+        Persistence(false, Array.Empty<SaveItem>(), "After Save");
         var fresh = new FakeMarkerIdWorld();
         Assert(
             fresh.Engine.Apply(NotNull(w.Store.Patch)).Outcomes.Values.All(o => o.Applied)

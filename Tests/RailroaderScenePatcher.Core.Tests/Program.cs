@@ -721,8 +721,8 @@ static class CoreEngineTests
         });
         var traces = traced
             .At(LogLevel.Debug)
-            .Where(l => l.StartsWith(PatchEngine.AttemptTrace, StringComparison.Ordinal))
-            .Select(l => Newtonsoft.Json.Linq.JObject.Parse(l.Substring(PatchEngine.AttemptTrace.Length)))
+            .Where(l => l.StartsWith(PatchEngine.AttemptTrace + ": ", StringComparison.Ordinal))
+            .Select(l => Newtonsoft.Json.Linq.JObject.Parse(l.Substring(PatchEngine.AttemptTrace.Length + 2)))
             .ToList();
         Assert(
             traces.Count(t => (string?)t["stage"] == "resolve" && (string?)t["id"] == "missing-target") == 1,

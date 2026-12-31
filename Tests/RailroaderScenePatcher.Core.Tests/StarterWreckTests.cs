@@ -315,7 +315,7 @@ static class StarterWreckTests
                 && item["relationships"] == null
                 && session.Changes(Hopper).Count == 1
                 && mapEditor.IsDirty
-                && session.Outstanding(mapEditor.NativeDirty).Contains(PatchEditingSession.PatchData)
+                && session.Outstanding(mapEditor.NativeDirty).Contains(SaveItem.PatchFile)
                 && Entry(world, hopper) == "S2|a|90",
             "Wreck edit writes canonical entry without moving marker"
         );
@@ -339,7 +339,7 @@ static class StarterWreckTests
         Check(
             world.WreckOf(hopper)
                 && mapEditor.IsDirty
-                && session.Outstanding(mapEditor.NativeDirty).Contains(PatchEditingSession.PatchData),
+                && session.Outstanding(mapEditor.NativeDirty).Contains(SaveItem.PatchFile),
             "Redo reapplies wreck"
         );
         Check(
@@ -350,7 +350,7 @@ static class StarterWreckTests
         Check(
             !world.WreckOf(hopper)
                 && mapEditor.IsDirty
-                && session.Outstanding(mapEditor.NativeDirty).Contains(PatchEditingSession.PatchData),
+                && session.Outstanding(mapEditor.NativeDirty).Contains(SaveItem.PatchFile),
             "Undo after Save is dirty"
         );
         mapEditor.Redo();
@@ -486,7 +486,7 @@ static class StarterWreckTests
         }
 
         public bool NativeDirty => tracker.Observe(History.ChangeCount, false);
-        public IReadOnlyList<string> Outstanding => Session.Outstanding(NativeDirty);
+        public IReadOnlyList<SaveItem> Outstanding => Session.Outstanding(NativeDirty);
         public bool Clean => !NativeDirty && Outstanding.Count == 0 && !Session.IsDirty(NativeDirty);
 
         public string? Save()
@@ -505,7 +505,7 @@ static class StarterWreckTests
             e.Clean
                 && e.Session.SetStarterWreck(Hopper, true).Applied
                 && !e.Clean
-                && e.Outstanding.Contains(PatchEditingSession.PatchData),
+                && e.Outstanding.Contains(SaveItem.PatchFile),
             "Tick leaves patch outstanding"
         );
         var back = e.Session.SetStarterWreck(Hopper, false);
@@ -528,7 +528,7 @@ static class StarterWreckTests
         e.History.NativeEdit(5);
         e.Session.SetStarterWreck(Hopper, false);
         Check(
-            e.Outstanding.SequenceEqual(new[] { PatchEditingSession.NativeData }) && e.Save() == null && e.Clean,
+            e.Outstanding.SequenceEqual(new[] { SaveItem.MapData }) && e.Save() == null && e.Clean,
             "Interleaved native edit remains outstanding until Save"
         );
         Check(
@@ -612,7 +612,7 @@ static class StarterWreckTests
             + "\",\"scene\":\"level4\"}}},\"sourceMap\":{\"mapId\":\"map\"},\"formatVersion\":1}";
         var (_, _, s2, m2, st2) = Session(reordered);
         Check(
-            !s2.Outstanding(m2.NativeDirty).Contains(PatchEditingSession.PatchData)
+            !s2.Outstanding(m2.NativeDirty).Contains(SaveItem.PatchFile)
                 && s2.PlaceStarter(Hopper, new TrackLocation("S2", "a", 85)).Applied
                 && m2.Save() == null,
             "Reordered file loads clean and saves"

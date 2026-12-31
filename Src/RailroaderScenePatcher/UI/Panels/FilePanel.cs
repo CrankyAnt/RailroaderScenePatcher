@@ -248,7 +248,7 @@ internal sealed class FilePanel(
         var result = current.OpenImport();
         feedback.ObserveFileVersion(current.FileVersionSnapshot);
         if (!result.Applied)
-            feedback.Refuse(ImportPlace, "Import", result.Error);
+            feedback.Refuse(ImportPlace, FeedbackText.PlaceName, result.Error);
         else
             feedback.ClearPlace(ImportPlace);
         session.VersionChanged();
@@ -277,7 +277,11 @@ internal sealed class FilePanel(
         var result = session.TrackTerrain(current.ApplyImport);
         feedback.ObserveFileVersion(current.FileVersionSnapshot);
         if (!result.Applied)
-            feedback.Report(ImportPlace, "Import failed. " + EditReasons.Sentence(result.Error), StatusTone.Bad);
+            feedback.Report(
+                ImportPlace,
+                FeedbackText.PlaceName.Then("failed. " + EditReasons.Sentence(result.Error)),
+                StatusTone.Bad
+            );
         else
         {
             editor.Fault.Clear();
@@ -286,10 +290,7 @@ internal sealed class FilePanel(
             if (current.LastImport is { } imported)
                 feedback.Report(
                     ImportPlace,
-                    FilePanelState.Completed(
-                        imported,
-                        current.Outstanding(false).Contains(PatchEditingSession.PatchData)
-                    )
+                    FilePanelState.Completed(imported, current.Outstanding(false).Contains(SaveItem.PatchFile))
                 );
             session.RestoreDrafts(drafts);
         }
@@ -301,7 +302,7 @@ internal sealed class FilePanel(
         editor.Session.CancelImport();
         feedback.Report(
             ImportPlace,
-            "Import canceled. Nothing changed. Choose a version to continue.",
+            FeedbackText.PlaceName.Then("canceled. Nothing changed. Choose a version to continue."),
             StatusTone.Plain
         );
         session.VersionChanged();

@@ -114,10 +114,10 @@ public sealed class CrossingObjectScene : SceneTargetHandler
                 .ToArray();
     }
 
-    public override string? PadMarkerRefusal(TargetIdentity identity) =>
+    public override PadMarkerProblem? PadMarkerRefusal(TargetIdentity identity) =>
         identity.PadMarkerId == null || (identity.Component == ComponentType && identity.Structure == Structure)
             ? null
-            : TargetIdentity.PadMarkerNotAccepted;
+            : PadMarkerProblem.NotAccepted;
 
     public override FamilyId FamilyId => FamilyId.CrossingObject;
 

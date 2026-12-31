@@ -120,7 +120,7 @@ public sealed class Recovery
         }
     }
 
-    public string Line(string action, string? problem = null)
+    public string Line(string? problem = null)
     {
         var detail =
             Kind == FailureKind.Blocked
@@ -132,9 +132,7 @@ public sealed class Recovery
                             : null
                     )
                     ?? Problem;
-        return action
-            + " "
-            + Heading
+        return Heading
             + "."
             + (String.IsNullOrEmpty(detail) ? "" : " " + Sentence(detail))
             + (

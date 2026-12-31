@@ -1266,7 +1266,7 @@ internal sealed class PatcherBehaviour : MonoBehaviour, IDisposable
             attachment.VersionChanged = VersionChanged;
             attachment.SaveRefused = check =>
             {
-                feedback.Refuse(SavePlace, "Save", check.Reason);
+                feedback.Refuse(SavePlace, FeedbackText.PlaceName, check.Reason);
                 var alert = FilePanelState.SaveRefusalAlert(
                     presentation != null && presentation.IsOpen,
                     check.Reason,
@@ -1734,7 +1734,7 @@ internal sealed class PatcherBehaviour : MonoBehaviour, IDisposable
     bool LandEntered(
         SceneObservation target,
         FeedbackPlace place,
-        string action,
+        FeedbackText action,
         SessionEdit change,
         string[] submitted,
         PlacementEffect effect
@@ -2357,9 +2357,9 @@ internal sealed class PatcherBehaviour : MonoBehaviour, IDisposable
                     + "|"
                     + session.LastSave?.Error
                     + "|"
-                    + (session.LastSave == null ? "" : String.Join(", ", session.LastSave.Completed))
+                    + (session.LastSave == null ? "" : SaveItem.Names(session.LastSave.Completed))
                     + "|"
-                    + (session.LastSave == null ? "" : String.Join(", ", session.LastSave.Outstanding))
+                    + (session.LastSave == null ? "" : SaveItem.Names(session.LastSave.Outstanding))
                     + "|"
                     + session.IncompleteOperation
                     + "|"
@@ -2436,7 +2436,7 @@ internal sealed class PatcherBehaviour : MonoBehaviour, IDisposable
             || Time.unscaledTime >= outstandingUntil
         )
         {
-            outstandingText = String.Join(", ", session.Outstanding(attached.NativeDirty));
+            outstandingText = SaveItem.Names(session.Outstanding(attached.NativeDirty));
             outstandingOwner = attached;
             outstandingKey = key;
             outstandingUntil = Time.unscaledTime + 1f;
@@ -3345,7 +3345,7 @@ internal sealed class PatcherBehaviour : MonoBehaviour, IDisposable
 
     void QueueRun(
         FeedbackPlace place,
-        string action,
+        FeedbackText action,
         Action<Func<SceneObservation, InspectedTarget>> run,
         Action? refused,
         RequestKind kind
@@ -3353,7 +3353,7 @@ internal sealed class PatcherBehaviour : MonoBehaviour, IDisposable
 
     void SubmitEdit(
         FeedbackPlace place,
-        string action,
+        FeedbackText action,
         SessionEdit change,
         bool guarded,
         string[]? submitted,
@@ -3364,7 +3364,7 @@ internal sealed class PatcherBehaviour : MonoBehaviour, IDisposable
 
     void Edit(
         FeedbackPlace place,
-        string action,
+        FeedbackText action,
         SessionEdit change,
         Action<bool>? completed = null,
         bool guarded = true,
@@ -3417,7 +3417,7 @@ internal sealed class PatcherBehaviour : MonoBehaviour, IDisposable
 
     void Queue(
         FeedbackPlace place,
-        string action,
+        FeedbackText action,
         Action<MapEditorAttachment, Func<SceneObservation, InspectedTarget>> run,
         Action? refused = null,
         RequestKind kind = RequestKind.Other
@@ -3588,7 +3588,7 @@ internal sealed class PatcherBehaviour : MonoBehaviour, IDisposable
     {
         Queue(
             EditFeedback.GizmoStartPlace,
-            "Gizmo",
+            FeedbackText.PlaceName,
             (attached, pin) =>
             {
                 var standing = Interaction.Gizmo;
@@ -3687,8 +3687,9 @@ internal sealed class PatcherBehaviour : MonoBehaviour, IDisposable
             attachment?.Fault.Fail(EditingFailure.GizmoUnavailable, cause, Selected?.Identity.Path);
         feedback.Report(
             EditFeedback.GizmoStartPlace,
-            "Gizmo unavailable: "
-                + (guidance == null ? cause.Shown : EditReasons.FullStop(cause.Shown) + " " + guidance),
+            FeedbackText.PlaceName.Then(
+                "unavailable: " + (guidance == null ? cause.Shown : EditReasons.FullStop(cause.Shown) + " " + guidance)
+            ),
             StatusTone.Bad,
             FeedbackKind.Gizmo,
             Refusal.CodeOf(e)
@@ -3709,14 +3710,15 @@ internal sealed class PatcherBehaviour : MonoBehaviour, IDisposable
                 (scene, path) => OutlinerGrouping.IsDissolvedPath(entries, scene, path)
             );
             foreach (var line in SceneObjectChecks.Summary(report))
-                PatcherLog.Debug(LoadAttempt.Label + ": " + line);
+                PatcherLog.Debug(() => line, LoadAttempt.Label);
         }
         catch (Exception e)
         {
             PatcherLog.Debug(
+                () =>
+                    "The patcher couldn't report the scene object checks: "
+                    + PatcherLog.Reason(e, useBaseException: true),
                 LoadAttempt.Label
-                    + ": The patcher couldn't report the scene object checks: "
-                    + PatcherLog.Reason(e, useBaseException: true)
             );
         }
     }
@@ -3884,7 +3886,7 @@ internal sealed class PatcherBehaviour : MonoBehaviour, IDisposable
             {
                 feedback.Refuse(
                     FocusPlace,
-                    "Focus",
+                    FeedbackText.PlaceName,
                     "The inspected object no longer exists. " + WindowGuidance.RefreshAndInspect
                 );
                 return;
@@ -3901,7 +3903,7 @@ internal sealed class PatcherBehaviour : MonoBehaviour, IDisposable
             {
                 feedback.Refuse(
                     FocusPlace,
-                    "Focus",
+                    FeedbackText.PlaceName,
                     EditReasons.Sentence(refusal) + " " + WindowGuidance.RefreshAndInspect
                 );
                 return;
@@ -3910,7 +3912,7 @@ internal sealed class PatcherBehaviour : MonoBehaviour, IDisposable
         }
         catch (Exception e)
         {
-            feedback.RefuseWithGuidance(FocusPlace, "Focus", e, WindowGuidance.FocusFailed);
+            feedback.RefuseWithGuidance(FocusPlace, FeedbackText.PlaceName, e, WindowGuidance.FocusFailed);
         }
     }
 
@@ -3923,7 +3925,7 @@ internal sealed class PatcherBehaviour : MonoBehaviour, IDisposable
         }
         catch (Exception e)
         {
-            feedback.RefuseWithGuidance(FocusPlace, "Focus", e, WindowGuidance.FocusFailed);
+            feedback.RefuseWithGuidance(FocusPlace, FeedbackText.PlaceName, e, WindowGuidance.FocusFailed);
         }
     }
 

@@ -680,8 +680,7 @@ static class PatchEditingTests
             !w.MapEditor.NativeDirty
                 && w.MapEditor.IsDirty
                 && !w.MapEditor.CanRedo
-                && w.Session.Outstanding(w.MapEditor.NativeDirty)
-                    .SequenceEqual(new[] { PatchEditingSession.NativeData }),
+                && w.Session.Outstanding(w.MapEditor.NativeDirty).SequenceEqual(new[] { SaveItem.MapData }),
             "Branched native stays dirty"
         );
         w.MapEditor.Undo();
@@ -689,7 +688,7 @@ static class PatchEditingTests
         Assert(
             !w.MapEditor.NativeDirty
                 && w.MapEditor.IsDirty
-                && w.Session.Outstanding(false).Contains(PatchEditingSession.PatchData)
+                && w.Session.Outstanding(false).Contains(SaveItem.PatchFile)
                 && w.MapEditor.Save() == null
                 && !w.MapEditor.IsDirty
                 && PositionX(FirstModification(w.Saved)) == 150,
@@ -746,14 +745,7 @@ static class PatchEditingTests
         w.Session.Edit(P, PlacementAt(112), null);
         Assert(
             w.Session.Outstanding(w.MapEditor.NativeDirty)
-                .SequenceEqual(
-                    new[]
-                    {
-                        PatchEditingSession.NativeData,
-                        PatchEditingSession.PatchData,
-                        PatchEditingSession.Metadata,
-                    }
-                )
+                .SequenceEqual(new[] { SaveItem.MapData, SaveItem.PatchFile, SaveItem.PatcherDependency })
                 && w.MapEditor.Save() == null
                 && w.MapEditor.NativeWrites == 1
                 && w.Store.PatchWrites == 1
@@ -804,7 +796,7 @@ static class PatchEditingTests
         Assert(
             w.MapEditor.Save() != null
                 && w.MapEditor.IsDirty
-                && NotNull(w.Session.LastSave).Completed.SequenceEqual(new[] { PatchEditingSession.Metadata })
+                && NotNull(w.Session.LastSave).Completed.SequenceEqual(new[] { SaveItem.PatcherDependency })
                 && w.Store.InfoWrites == 1,
             "Patch failure reports metadata"
         );
@@ -812,7 +804,7 @@ static class PatchEditingTests
         w.MapEditor.FailNative = true;
         Assert(
             w.MapEditor.Save() != null
-                && NotNull(w.Session.LastSave).Completed.SequenceEqual(new[] { PatchEditingSession.PatchData })
+                && NotNull(w.Session.LastSave).Completed.SequenceEqual(new[] { SaveItem.PatchFile })
                 && w.MapEditor.IsDirty
                 && w.Store.PatchWrites == 1
                 && w.Box.X == 12,
@@ -1020,16 +1012,16 @@ static class PatchEditingTests
         foreach (
             var (name, patch, fault, replace) in new[]
             {
-                (PatchEditingSession.PatchData, saved, "scene-patches.json", false),
-                (PatchEditingSession.PatchData, saved, "scene-patches.json", true),
-                (PatchEditingSession.PatchData, (string?)null, "scene-patches.json", false),
-                (PatchEditingSession.PatchData, (string?)null, "scene-patches.json", true),
-                (PatchEditingSession.Metadata, saved, "Info.json", false),
-                (PatchEditingSession.Metadata, saved, "Info.json", true),
+                (SaveItem.PatchFile, saved, "scene-patches.json", false),
+                (SaveItem.PatchFile, saved, "scene-patches.json", true),
+                (SaveItem.PatchFile, (string?)null, "scene-patches.json", false),
+                (SaveItem.PatchFile, (string?)null, "scene-patches.json", true),
+                (SaveItem.PatcherDependency, saved, "Info.json", false),
+                (SaveItem.PatcherDependency, saved, "Info.json", true),
             }
         )
         {
-            var metadata = name == PatchEditingSession.Metadata;
+            var metadata = name == SaveItem.PatcherDependency;
             var info = Info(metadata ? "0.0.1" : "0.5.0");
             WithFolder(patch, info, root =>
             {
@@ -1154,7 +1146,7 @@ static class PatchEditingTests
                 var infoBytes = File.ReadAllBytes(storage.InfoPath);
                 w.Session.Edit(P, PlacementAt(130), null);
                 var message = w.MapEditor.Save();
-                var participant = target == "Info.json" ? PatchEditingSession.Metadata : PatchEditingSession.PatchData;
+                var participant = target == "Info.json" ? SaveItem.PatcherDependency : SaveItem.PatchFile;
                 var held = Pauses(files.Log, target, out var tries);
                 Assert(
                     message != null
@@ -1231,7 +1223,7 @@ static class PatchEditingTests
         w.Session.Edit(P, null, false);
         Assert(
             w.Session.MinimumPatcherVersion == "0.2.0"
-                && !w.Session.Outstanding(false).Contains(PatchEditingSession.Metadata)
+                && !w.Session.Outstanding(false).Contains(SaveItem.PatcherDependency)
                 && w.MapEditor.Save() == null
                 && Required(w).SequenceEqual(new[] { "crankyant/scene-patcher >=0.5.0" })
                 && w.Store.Info.Contains("0.10"),
@@ -1336,8 +1328,8 @@ static class PatchEditingTests
                 && error.MapEditor.NativeWrites == writes + 1
                 && !error.MapEditor.NativeDirty
                 && error.MapEditor.IsDirty
-                && error.Session.Outstanding(false).SequenceEqual(new[] { PatchEditingSession.NativeData })
-                && NotNull(error.Session.LastSave).Outstanding.SequenceEqual(new[] { PatchEditingSession.NativeData }),
+                && error.Session.Outstanding(false).SequenceEqual(new[] { SaveItem.MapData })
+                && NotNull(error.Session.LastSave).Outstanding.SequenceEqual(new[] { SaveItem.MapData }),
             "Unrecovered native history remains dirty after Save"
         );
         var count = error.MapEditor.ChangeCount;

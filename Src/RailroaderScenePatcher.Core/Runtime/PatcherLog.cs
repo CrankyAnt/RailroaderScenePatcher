@@ -13,7 +13,6 @@ namespace RailroaderScenePatcher.Core.Runtime;
 
 public static class LoadAttempt
 {
-    public const string Prefix = "load attempt ";
     static readonly object gate = new();
     static int number;
     static string? map;
@@ -79,17 +78,6 @@ public static class LoadAttempt
 
     static string FormatLocked() =>
         LoadedScenePatchFile.AttemptLabel(number, map == null ? Array.Empty<string>() : new[] { map });
-
-    internal static string Prefixed(string text)
-    {
-        var current = Current;
-        return
-            current == null
-            || text.StartsWith(Prefix, StringComparison.Ordinal)
-            || text.StartsWith(PatchEngine.AttemptTrace, StringComparison.Ordinal)
-            ? text
-            : current + ": " + text;
-    }
 }
 
 public enum LogLevel
@@ -138,8 +126,8 @@ public static class PatcherLog
     public static void Warning(string? text, Exception? failure = null) =>
         WriteFailure(LogLevel.Warning, text, ReportTo.Nobody, failure);
 
-    public static void Warning(string text, ReportTo reportTo, Exception? failure = null) =>
-        WriteFailure(LogLevel.Warning, text, reportTo, failure);
+    public static void Warning(string text, ReportTo reportTo, Exception? failure = null, string? heading = null) =>
+        WriteFailure(LogLevel.Warning, text, reportTo, failure, heading);
 
     public static void Error(string? text, Exception? failure = null) =>
         WriteFailure(LogLevel.Error, text, ReportTo.Nobody, failure);
@@ -159,10 +147,10 @@ public static class PatcherLog
             WriteFailure(LogLevel.Debug, text, ReportTo.Nobody, failure);
     }
 
-    public static void Debug(Func<string?>? text)
+    public static void Debug(Func<string?>? text, string? heading = null)
     {
         if (DebugEnabled && TryBuild(text) is string built)
-            Write(LogLevel.Debug, built);
+            Write(LogLevel.Debug, built, heading);
     }
 
     internal static string? TryBuild(Func<string?>? text)
@@ -179,14 +167,20 @@ public static class PatcherLog
         }
     }
 
-    static void WriteFailure(LogLevel level, string? text, ReportTo reportTo, Exception? failure)
+    static void WriteFailure(
+        LogLevel level,
+        string? text,
+        ReportTo reportTo,
+        Exception? failure,
+        string? heading = null
+    )
     {
         if (failure == null)
         {
-            Write(level, text == null ? null : new ReportableText(text, reportTo).Shown);
+            Write(level, text == null ? null : new ReportableText(text, reportTo).Shown, heading);
             return;
         }
-        Write(level, WithReason(text, reportTo, failure));
+        Write(level, WithReason(text, reportTo, failure), heading);
         Debug(() => ExceptionDetail + failure);
     }
 
@@ -278,14 +272,15 @@ public static class PatcherLog
         }
     }
 
-    static void Write(LogLevel level, string? text)
+    static void Write(LogLevel level, string? text, string? heading = null)
     {
         var output = Output;
         if (output == null || text == null)
             return;
+        heading ??= LoadAttempt.Current;
         try
         {
-            output.Write(level, OneLine(WithoutAbsolutePaths(LoadAttempt.Prefixed(text))));
+            output.Write(level, OneLine(WithoutAbsolutePaths(heading == null ? text : heading + ": " + text)));
         }
         catch { }
     }

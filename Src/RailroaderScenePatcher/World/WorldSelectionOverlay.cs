@@ -1786,7 +1786,7 @@ internal sealed class WorldSelectionOverlay(
                 shape,
                 Tone(hovered ? WorldMark.RelationHover : WorldMark.Relation),
                 Emphasis.Detailed,
-                !quietLabel || hovered ? new MarkLabel(ObjectLabel(relation, label)) : null
+                !quietLabel || hovered ? new MarkLabel(label + relation.Choice.Label) : null
             )
         );
     }
@@ -2012,7 +2012,7 @@ internal sealed class WorldSelectionOverlay(
                             candidate,
                             shape,
                             color,
-                            ObjectLabel(candidate, listOpen.Number(candidate.Choice) + "  ", offers)
+                            ObjectLabel(candidate, listOpen.Number(candidate.Choice) + "  ", listOpen.Offers)
                         )
                     );
                     if (shape != null)
@@ -2037,7 +2037,7 @@ internal sealed class WorldSelectionOverlay(
                             standIn,
                             groupShape,
                             Tone(WorldMark.Marker),
-                            ObjectLabel(standIn, listOpen.Number(offer) + "  ", offers)
+                            ObjectLabel(standIn, listOpen.Number(offer) + "  ", listOpen.Offers)
                         )
                     );
                 marks.Drawn.Add(
@@ -2082,7 +2082,8 @@ internal sealed class WorldSelectionOverlay(
                     marks,
                     trackPoint,
                     Project(trackPoint, pass, origin),
-                    (cut ? "Front of the car cut: " : "Track point: ") + Short(trackPoint.Choice.Label),
+                    (cut ? "Front of the car cut: " : "Track point: ")
+                        + ReferenceReadout.SceneObjectName(trackPoint.Choice.Identity.Target, ReferenceStatus.Observed),
                     cut
                 );
             }
@@ -2757,24 +2758,9 @@ internal sealed class WorldSelectionOverlay(
         }
     }
 
-    static string Short(string? label)
-    {
-        var text = label ?? "";
-        var colon = text.IndexOf(": ", StringComparison.Ordinal);
-        if (colon >= 0)
-            text = text.Substring(colon + 2);
-        var slash = text.LastIndexOf('/');
-        return slash >= 0 ? text.Substring(slash + 1) : text;
-    }
-
-    static string ObjectLabel(SpatialCandidate candidate, string prefix, IEnumerable<SelectionCandidate>? offers = null)
-    {
-        var observation = candidate.Observation;
-        if (offers != null)
-            return prefix
-                + SelectionOffers.ChoiceLabel(candidate.Choice, offers, length: null, observation: observation);
-        return prefix + Short(observation?.DisplayName ?? candidate.Choice.Label);
-    }
+    static string ObjectLabel(SpatialCandidate candidate, string prefix, IEnumerable<SelectionCandidate> offers) =>
+        prefix
+        + SelectionOffers.ChoiceLabel(candidate.Choice, offers, length: null, observation: candidate.Observation);
 
     static Vector3 ScreenPoint(Camera camera, Vector3 point, Vector3 origin)
     {

@@ -1223,7 +1223,7 @@ internal sealed class InspectorLayout(
         act.BeginPick(kind, TrackPickPurpose.Follow, picked =>
             act.Edit(
                 PatcherBehaviour.FollowPlace,
-                "Follow",
+                FeedbackText.PlaceName,
                 SessionEdits.Follow(selected.Identity, () => act.AnchorFor(picked, selected)),
                 effect: PlacementEffect.Follows
             )

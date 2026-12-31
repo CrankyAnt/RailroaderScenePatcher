@@ -54,45 +54,86 @@ public sealed class CoveragePreview
     public bool Unchanged { get; }
 }
 
+public readonly record struct SaveItem
+{
+    enum Part
+    {
+        MapData,
+        PatchFile,
+        PatcherDependency,
+        ModDependencies,
+        Terrain,
+    }
+
+    public static readonly SaveItem MapData = new(Part.MapData),
+        PatchFile = new(Part.PatchFile),
+        PatcherDependency = new(Part.PatcherDependency),
+        ModDependencies = new(Part.ModDependencies),
+        Terrain = new(Part.Terrain);
+
+    readonly Part part;
+    readonly int? tiles;
+
+    SaveItem(Part part, int? tiles = null)
+    {
+        this.part = part;
+        this.tiles = tiles;
+    }
+
+    public static SaveItem TerrainTiles(int count) => new(Part.Terrain, count);
+
+    public string Name =>
+        part switch
+        {
+            Part.MapData => "map data",
+            Part.PatchFile => "scene patch file",
+            Part.PatcherDependency => "patcher dependency",
+            Part.ModDependencies => "mod dependencies",
+            Part.Terrain when tiles is { } count => count.ToString(CultureInfo.InvariantCulture)
+                + (count == 1 ? " terrain tile" : " terrain tiles"),
+            Part.Terrain => "terrain data",
+            _ => throw new ArgumentOutOfRangeException(nameof(part)),
+        };
+
+    public static string Names(IEnumerable<SaveItem> items) => String.Join(", ", items.Select(item => item.Name));
+
+    public static string Sentence(IEnumerable<SaveItem> items) => DisplayText.List(items.Select(item => item.Name));
+}
+
 public sealed class SaveReport
 {
     internal SaveReport(
-        IEnumerable<string> completed,
-        IEnumerable<string> outstanding,
+        IEnumerable<SaveItem> completed,
+        IEnumerable<SaveItem> outstanding,
         string? error,
-        IEnumerable<string>? uncertain = null,
+        IEnumerable<SaveItem>? uncertain = null,
         bool correctable = false
     )
     {
         Correctable = correctable;
         Completed = completed.ToArray();
         Outstanding = outstanding.ToArray();
-        Uncertain = uncertain?.ToArray() ?? Array.Empty<string>();
+        Uncertain = uncertain?.ToArray() ?? Array.Empty<SaveItem>();
         Error = error;
     }
 
-    public IReadOnlyList<string> Completed { get; }
-    public IReadOnlyList<string> Outstanding { get; }
-    public IReadOnlyList<string> Uncertain { get; }
+    public IReadOnlyList<SaveItem> Completed { get; }
+    public IReadOnlyList<SaveItem> Outstanding { get; }
+    public IReadOnlyList<SaveItem> Uncertain { get; }
     public string? Error { get; }
     public bool Correctable { get; }
     public string WriteStatus =>
         (
-            Completed.Count != 0
-                ? "Completed writes: " + String.Join(", ", Completed.Select(PatchEditingSession.DisplayItem)) + ". "
+            Completed.Count != 0 ? "Completed writes: " + SaveItem.Names(Completed) + ". "
             : Uncertain.Count == 0 ? "Completed writes: none. "
             : ""
         )
-        + (
-            Outstanding.Count == 0
-                ? ""
-                : "Still to save: " + String.Join(", ", Outstanding.Select(PatchEditingSession.DisplayItem)) + ". "
-        )
+        + (Outstanding.Count == 0 ? "" : "Still to save: " + SaveItem.Names(Outstanding) + ". ")
         + (
             Uncertain.Count == 0
                 ? ""
                 : "The patcher couldn't verify whether the "
-                    + PatchEditingSession.OutstandingWriteList(Uncertain)
+                    + SaveItem.Sentence(Uncertain)
                     + " was saved. Some of it may already be on disk. "
         )
         + "Edits remain in memory.";
@@ -395,11 +436,6 @@ internal static class DependencyMetadata
 
 public sealed class PatchEditingSession : IPlacementEditor, IModificationReadout
 {
-    public const string NativeData = "native map data",
-        PatchData = "scene patch file",
-        Metadata = "dependency metadata",
-        ModDependencies = "mod dependencies",
-        TerrainData = "terrain data";
     public const string ImportSaveRefusal = "An import is open in Scene Patcher. Click Import or Cancel first.";
     public const string FollowingPlacementVersion = "0.5.0";
     public const string DetectionIdCodeLetter = "P";
@@ -407,17 +443,6 @@ public sealed class PatchEditingSession : IPlacementEditor, IModificationReadout
         "This scene patch file has more than one modification for this object. Combine them into one modification in the file.";
     const string RemoveAllName = "Remove all modifications",
         DiscardedStep = "This Undo or Redo step has no effect because you discarded the edit.";
-
-    public static string TerrainTiles(int count) =>
-        count.ToString(CultureInfo.InvariantCulture) + (count == 1 ? " terrain tile" : " terrain tiles");
-
-    public static string DisplayItem(string item) =>
-        item == NativeData ? "map data"
-        : item == Metadata ? "patcher dependency"
-        : item;
-
-    public static string OutstandingWriteList(IReadOnlyList<string> outstanding) =>
-        DisplayText.List(outstanding.Select(DisplayItem));
 
     readonly PatchEngine engine;
     readonly SceneTargetHandler scene;
@@ -436,7 +461,7 @@ public sealed class PatchEditingSession : IPlacementEditor, IModificationReadout
         new ConditionalWeakTable<Action, Action<StepEffect>>();
     long savedNativeIdentity;
     ScenePatchFile? scenePatchFile;
-    readonly List<string> written = new List<string>();
+    readonly List<SaveItem> written = new List<SaveItem>();
     string? diskText;
     JToken? saved;
     (ScenePatchFile File, int Version)? compared;
@@ -1424,9 +1449,9 @@ public sealed class PatchEditingSession : IPlacementEditor, IModificationReadout
             return new ReloadStop(SaveRefusal, correctable: true);
         if (unrecovered != null)
             return new ReloadStop(unrecovered + " " + ReloadAdvisor.SaveThenDiscard, correctable: true);
-        var completed = new List<string>();
-        var outstanding = new List<string>();
-        var unknown = new List<string>();
+        var completed = new List<SaveItem>();
+        var outstanding = new List<SaveItem>();
+        var unknown = new List<SaveItem>();
         ReloadStop Stopped(string? problem, bool correctable) =>
             new ReloadStop(
                 new SaveReport(completed, outstanding.Concat(Outstanding(nativeDirty())), problem, unknown, correctable)
@@ -1437,7 +1462,7 @@ public sealed class PatchEditingSession : IPlacementEditor, IModificationReadout
             if (edited != 0)
             {
                 terrain.Save();
-                completed.Add(TerrainData);
+                completed.Add(SaveItem.Terrain);
             }
         }
         catch (Exception e)
@@ -1450,12 +1475,12 @@ public sealed class PatchEditingSession : IPlacementEditor, IModificationReadout
             catch { }
             if (left is { } unwritten && unwritten < edited)
             {
-                completed.Add(TerrainTiles(edited - unwritten));
+                completed.Add(SaveItem.TerrainTiles(edited - unwritten));
                 if (unwritten > 0)
-                    outstanding.Add(TerrainTiles(unwritten));
+                    outstanding.Add(SaveItem.TerrainTiles(unwritten));
             }
             else
-                unknown.Add(TerrainData);
+                unknown.Add(SaveItem.Terrain);
             return Stopped(PatcherLog.Reason(e, useBaseException: true), SaveFailures.Correctable(e));
         }
         var earlier = LastSave;
@@ -5511,9 +5536,9 @@ public sealed class PatchEditingSession : IPlacementEditor, IModificationReadout
         }
     }
 
-    public IReadOnlyList<string> Outstanding(bool nativeDirty)
+    public IReadOnlyList<SaveItem> Outstanding(bool nativeDirty)
     {
-        var result = new List<string>();
+        var result = new List<SaveItem>();
         if (
             nativeDirty
             || uncertain
@@ -5524,11 +5549,11 @@ public sealed class PatchEditingSession : IPlacementEditor, IModificationReadout
                     : nativeIdentity.Current != savedNativeIdentity
             )
         )
-            result.Add(NativeData);
+            result.Add(SaveItem.MapData);
         if (PatchOutstanding)
-            result.Add(PatchData);
+            result.Add(SaveItem.PatchFile);
         if (MetadataOutstanding)
-            result.Add(Metadata);
+            result.Add(SaveItem.PatcherDependency);
         return result;
     }
 
@@ -5540,7 +5565,7 @@ public sealed class PatchEditingSession : IPlacementEditor, IModificationReadout
         if (outstanding.Count == 0)
             return null;
         return "Changes to the "
-            + OutstandingWriteList(outstanding)
+            + SaveItem.Sentence(outstanding)
             + " are still unsaved."
             + (IncompleteOperation == null ? "" : " " + IncompleteOperation);
     }
@@ -5615,14 +5640,14 @@ public sealed class PatchEditingSession : IPlacementEditor, IModificationReadout
         if (cleanup.RestoreDeletedFile(ContentCount) && cleanup.RemovedDependency is { } removed)
         {
             if (cleanup.RestoreDependency(removed))
-                written.Add(Metadata);
+                written.Add(SaveItem.PatcherDependency);
         }
         if (ContentCount != 0)
         {
             try
             {
                 if (dependency.Raise(MinimumPatcherVersion))
-                    written.Add(Metadata);
+                    written.Add(SaveItem.PatcherDependency);
             }
             catch (Exception e)
             {
@@ -5646,7 +5671,7 @@ public sealed class PatchEditingSession : IPlacementEditor, IModificationReadout
             storage.WriteScenePatchFile(text);
             AdoptSavedText(text);
             versionRecovery.ClearAfterSave();
-            written.Add(PatchData);
+            written.Add(SaveItem.PatchFile);
             cleanup.ResetAfterSave();
         }
         catch (Exception e)
@@ -5676,7 +5701,7 @@ public sealed class PatchEditingSession : IPlacementEditor, IModificationReadout
                 );
             }
         if (raised)
-            written.Add(ModDependencies);
+            written.Add(SaveItem.ModDependencies);
     }
 
     void StoreLastPlaces(HashSet<string>? keys = null)
@@ -5756,11 +5781,11 @@ public sealed class PatchEditingSession : IPlacementEditor, IModificationReadout
             );
         }
         var hasDiskFile = diskText != null;
-        cleanup.RemoveFileAndDependency(hasDiskFile, () => written.Add(Metadata));
+        cleanup.RemoveFileAndDependency(hasDiskFile, () => written.Add(SaveItem.PatcherDependency));
         AdoptSavedText(null);
         if (!hasDiskFile)
             return;
-        written.Add(PatchData);
+        written.Add(SaveItem.PatchFile);
         CheckFileVersion();
     }
 
@@ -5771,7 +5796,7 @@ public sealed class PatchEditingSession : IPlacementEditor, IModificationReadout
             savedNativeIdentity = nativeIdentity.Current;
         uncertain = false;
         IncompleteOperation = unrecovered;
-        written.Add(NativeData);
+        written.Add(SaveItem.MapData);
         LastSave = new SaveReport(written, Outstanding(false), null);
     }
 

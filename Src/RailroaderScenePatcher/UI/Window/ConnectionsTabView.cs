@@ -531,7 +531,7 @@ internal sealed class ConnectionsTabView(
     void SetSegments(TargetIdentity identity, IReadOnlyList<string> ids) =>
         act.Edit(
             PatcherBehaviour.SegmentsPlace,
-            "Construction segments",
+            FeedbackText.PlaceName,
             SessionEdits.SetConstructionSegments(identity, ids),
             submitted: entered.Segments
         );
@@ -545,7 +545,7 @@ internal sealed class ConnectionsTabView(
     void EditTarget(
         TargetIdentity? identity,
         FeedbackPlace place,
-        string action,
+        FeedbackText action,
         Func<TargetIdentity, SessionEdit> change,
         string[]? submitted = null
     )

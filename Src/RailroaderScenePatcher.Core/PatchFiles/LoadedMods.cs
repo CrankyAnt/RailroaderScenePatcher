@@ -152,7 +152,8 @@ public sealed class LoadedScenePatchFile
         var warning = Warning(mapIds);
         if (warning != null)
             PatcherLog.Warning(warning.Value.Shown);
-        PatcherLog.Debug(() => DebugLine(attempt, mapIds));
+        var maps = mapIds ?? Array.Empty<string>();
+        PatcherLog.Debug(() => DebugLine(maps), AttemptHeading(attempt, maps));
     }
 
     bool ForOtherMap(IReadOnlyList<string> maps)
@@ -221,19 +222,13 @@ public sealed class LoadedScenePatchFile
     public static string AttemptLabel(int attempt, IReadOnlyList<string>? mapIds) =>
         "load attempt " + attempt + ", map " + (mapIds == null || mapIds.Count == 0 ? "unknown" : mapIds[0]);
 
-    public string DebugLine(int attempt, IReadOnlyList<string>? mapIds)
+    static string AttemptHeading(int attempt, IReadOnlyList<string> maps) =>
+        AttemptLabel(attempt, maps) + " (layers " + (maps.Count < 2 ? "none" : String.Join(", ", maps.Skip(1))) + ")";
+
+    string DebugLine(IReadOnlyList<string> maps)
     {
-        var maps = mapIds ?? Array.Empty<string>();
         var source = Mod.Source;
-        var start =
-            AttemptLabel(attempt, maps)
-            + " (layers "
-            + (maps.Count < 2 ? "none" : String.Join(", ", maps.Skip(1)))
-            + "): "
-            + (source.Name ?? source.Identifier)
-            + " ["
-            + source.Identifier
-            + "] scene patch file";
+        var start = (source.Name ?? source.Identifier) + " [" + source.Identifier + "] scene patch file";
         var map = MapId;
         var named = start + (map == null ? "" : " for " + map);
         if (Result == null)

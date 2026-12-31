@@ -68,15 +68,28 @@ internal enum SceneTargetMapStatus
     MapPatch,
 }
 
+public enum PadMarkerProblem
+{
+    NotAccepted,
+    Unshared,
+}
+
 public sealed class TargetIdentity
 {
     public const string PadMarkerMember = "padMarkerId",
         MarkerIdMember = "markerId",
         MapPositionMember = "mapPosition";
     public const double MapPositionTolerance = 0.05;
-    public const string PadMarkerNotAccepted =
-        "Use padMarkerId only for a crossbuck at an unprotected crossing when more than one crossbuck shares its path. "
-        + WindowGuidance.RemovePadMarkerId;
+
+    public static string PadMarkerText(PadMarkerProblem problem) =>
+        problem switch
+        {
+            PadMarkerProblem.NotAccepted =>
+                "Use padMarkerId only for a crossbuck at an unprotected crossing when more than one crossbuck shares its path. ",
+            PadMarkerProblem.Unshared =>
+                "This crossbuck's path identifies it uniquely, so its target doesn't accept padMarkerId. ",
+            _ => throw new ArgumentOutOfRangeException(nameof(problem)),
+        } + WindowGuidance.RemovePadMarkerId;
 
     public TargetIdentity(
         string scene,
@@ -637,7 +650,7 @@ public sealed class PatchEngine
         internal MarkerBinding? LastBinding;
     }
 
-    public const string AttemptTrace = "Attempt trace: ",
+    public const string AttemptTrace = "Attempt trace",
         FollowingPlacementMode = "following",
         TrackAnchorType = "track";
     public const string TargetMissing = "This target doesn't match any object in the loaded map.";
@@ -703,17 +716,18 @@ public sealed class PatchEngine
         );
 
     void Observe(string stage, string scenePatchFile, string? id = null, string? path = null, string? error = null) =>
-        PatcherLog.Debug(() =>
+        PatcherLog.Debug(
+            () =>
+                new JObject
+                {
+                    ["stage"] = stage,
+                    ["document"] = scenePatchFile,
+                    ["id"] = id,
+                    ["path"] = path,
+                    ["error"] = error,
+                    ["engineRuntimeId"] = RuntimeHelpers.GetHashCode(this),
+                }.ToString(Newtonsoft.Json.Formatting.None),
             AttemptTrace
-            + new JObject
-            {
-                ["stage"] = stage,
-                ["document"] = scenePatchFile,
-                ["id"] = id,
-                ["path"] = path,
-                ["error"] = error,
-                ["engineRuntimeId"] = RuntimeHelpers.GetHashCode(this),
-            }.ToString(Newtonsoft.Json.Formatting.None)
         );
 
     void Track(TargetIdentity identity, object? target)
@@ -2355,8 +2369,8 @@ public sealed class PatchEngine
     IReadOnlyList<object> Matches(TargetIdentity identity)
     {
         identity = Standing(identity);
-        if (identity.PadMarkerId != null && scene.PadMarkerRefusal(identity) is string refusal)
-            throw new InvalidOperationException(refusal);
+        if (identity.PadMarkerId != null && scene.PadMarkerRefusal(identity) is { } problem)
+            throw new InvalidOperationException(TargetIdentity.PadMarkerText(problem));
         return scene.Matching(identity);
     }
 

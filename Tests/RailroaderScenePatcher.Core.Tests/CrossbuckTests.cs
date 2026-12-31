@@ -83,7 +83,7 @@ static class CrossbuckTests
         );
         Check(
             fixture.Scene.Resolve(unsharedTarget).Count == 0
-                && fixture.Scene.PadMarkerRefusal(unsharedTarget) == SceneObjectRules.PadMarkerUnshared,
+                && fixture.Scene.PadMarkerRefusal(unsharedTarget) == PadMarkerProblem.Unshared,
             "Unshared path rejects padMarkerId"
         );
         var reload = new Fixture();
@@ -435,9 +435,11 @@ static class CrossbuckTests
         );
         Check(
             !result.Outcomes["own"].Applied
-                && NotNull(result.Outcomes["own"].Error).Contains(SceneObjectRules.PadMarkerUnshared)
+                && NotNull(result.Outcomes["own"].Error)
+                    .Contains(TargetIdentity.PadMarkerText(PadMarkerProblem.Unshared))
                 && !result.Outcomes["station"].Applied
-                && NotNull(result.Outcomes["station"].Error).Contains(TargetIdentity.PadMarkerNotAccepted),
+                && NotNull(result.Outcomes["station"].Error)
+                    .Contains(TargetIdentity.PadMarkerText(PadMarkerProblem.NotAccepted)),
             "Unshared path and non-crossbuck refuse padMarkerId"
         );
         var childDoc = Doc(
@@ -454,9 +456,9 @@ static class CrossbuckTests
             .Outcomes["group"];
         Check(
             !parts.Applied
-                && NotNull(parts.Error).Contains(TargetIdentity.PadMarkerNotAccepted)
+                && NotNull(parts.Error).Contains(TargetIdentity.PadMarkerText(PadMarkerProblem.NotAccepted))
                 && !viaParts.Applied
-                && NotNull(viaParts.Error).Contains(TargetIdentity.PadMarkerNotAccepted)
+                && NotNull(viaParts.Error).Contains(TargetIdentity.PadMarkerText(PadMarkerProblem.NotAccepted))
                 && viaGroups.Applied
                 && fixture.Bucks[Key(OldRiver + "/Sign-Crossing0 (2)", "Mgdu")].Position[0] == 500
                 && fixture.World.Mutations == 1,
@@ -652,8 +654,8 @@ static class CrossbuckTests
                 && target.Properties().Select(p => p.Name).SequenceEqual(CanonicalTargetProperties),
             "File records crossbuck identity in canonical property order"
         );
-        var all = new[] { PatchEditingSession.NativeData, PatchEditingSession.PatchData, PatchEditingSession.Metadata };
-        void Persistence(bool dirty, string[] outstanding, string step) =>
+        var all = new[] { SaveItem.MapData, SaveItem.PatchFile, SaveItem.PatcherDependency };
+        void Persistence(bool dirty, SaveItem[] outstanding, string step) =>
             Check(
                 mapEditor.IsDirty == dirty && session.Outstanding(mapEditor.NativeDirty).SequenceEqual(outstanding),
                 step + ": dirty=" + mapEditor.IsDirty
@@ -664,7 +666,7 @@ static class CrossbuckTests
         Persistence(true, all, "After Undo disable");
         mapEditor.Undo();
         Check(buck.Position.SequenceEqual(position), "Undo restores placement");
-        Persistence(false, Array.Empty<string>(), "After Undo all");
+        Persistence(false, Array.Empty<SaveItem>(), "After Undo all");
         mapEditor.Redo();
         Check(buck.Position[0] == 500, "Redo move");
         mapEditor.Redo();
@@ -677,7 +679,7 @@ static class CrossbuckTests
                 && (int)NotNull(JObject.Parse(NotNull(store.Patch))["formatVersion"]) == 1,
             "Save updates metadata and formatVersion 1"
         );
-        Persistence(false, Array.Empty<string>(), "After Save");
+        Persistence(false, Array.Empty<SaveItem>(), "After Save");
         var reloaded = new Fixture();
         var replay = new PatchEngine(reloaded.Scene).Apply(NotNull(store.Patch));
         var again = reloaded.Bucks[IdentityKey];

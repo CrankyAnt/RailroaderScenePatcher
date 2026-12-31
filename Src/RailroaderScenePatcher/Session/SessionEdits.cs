@@ -17,7 +17,7 @@ namespace RailroaderScenePatcher.Session;
 
 internal delegate void EditSubmit(
     FeedbackPlace place,
-    string action,
+    FeedbackText action,
     SessionEdit change,
     bool guarded = true,
     string[]? submitted = null,
@@ -35,7 +35,7 @@ internal enum PlacementEffect
 
 internal delegate void QueueRun(
     FeedbackPlace place,
-    string action,
+    FeedbackText action,
     Action<Func<SceneObservation, InspectedTarget>> run,
     Action? refused = null,
     RequestKind kind = RequestKind.Other

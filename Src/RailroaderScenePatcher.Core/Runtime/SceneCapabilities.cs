@@ -180,18 +180,17 @@ public sealed class SceneCapabilities : SceneTargetHandler, IInspectionScene, ID
         return found;
     }
 
-    public override string? PadMarkerRefusal(TargetIdentity identity)
+    public override PadMarkerProblem? PadMarkerRefusal(TargetIdentity identity)
     {
         if (identity?.PadMarkerId == null)
             return null;
         var accepting = capabilities.Where(c => c.AcceptsPadMarkerId).ToArray();
         if (accepting.Length == 0)
-            return TargetIdentity.PadMarkerNotAccepted;
+            return PadMarkerProblem.NotAccepted;
         var refusals = accepting.Select(c => c.PadMarkerRefusal(identity)).ToArray();
-        return refusals.Any(r => r == null)
-            ? null
-            : refusals.FirstOrDefault(r => r != TargetIdentity.PadMarkerNotAccepted)
-                ?? TargetIdentity.PadMarkerNotAccepted;
+        return refusals.Contains(null) ? null
+            : refusals.Contains(PadMarkerProblem.Unshared) ? PadMarkerProblem.Unshared
+            : PadMarkerProblem.NotAccepted;
     }
 
     public override void Release(object target)

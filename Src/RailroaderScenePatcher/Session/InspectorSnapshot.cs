@@ -142,7 +142,7 @@ internal sealed class InspectorSnapshot(
         }
 
         static string SaveNotice(
-            IReadOnlyList<string> outstanding,
+            IReadOnlyList<SaveItem> outstanding,
             FileVersionState version,
             bool fileMissing,
             DependencyProblem dependency
@@ -160,11 +160,11 @@ internal sealed class InspectorSnapshot(
                 return reason ?? "No changes to save.";
             return reason == null
                 ? SaveWrites(outstanding)
-                : "Unsaved " + PatchEditingSession.OutstandingWriteList(outstanding) + ". " + reason;
+                : "Unsaved " + SaveItem.Sentence(outstanding) + ". " + reason;
         }
 
-        static string SaveWrites(IReadOnlyList<string> outstanding) =>
-            "Click Save to write " + PatchEditingSession.OutstandingWriteList(outstanding) + ".";
+        static string SaveWrites(IReadOnlyList<SaveItem> outstanding) =>
+            "Click Save to write " + SaveItem.Sentence(outstanding) + ".";
 
         static string? SaveFailure(SaveReport? save) =>
             save?.Error == null

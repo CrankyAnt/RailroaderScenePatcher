@@ -36,7 +36,7 @@ public sealed class GizmoController : SceneGizmoBase
             TrackPlacedObjects trackPlaced,
             Func<bool> inputBlocked,
             (Action Begin, Action Moved) edit,
-            Action<Outcome?, (string Text, StatusTone Tone)?> finished,
+            Action<Outcome?, (FeedbackText Text, StatusTone Tone)?> finished,
             DragFault dragFault
         )
         {
@@ -56,7 +56,7 @@ public sealed class GizmoController : SceneGizmoBase
         internal TrackPlacedObjects TrackPlaced { get; }
         internal Func<bool> InputBlocked { get; }
         internal (Action Begin, Action Moved) Edit { get; }
-        internal Action<Outcome?, (string Text, StatusTone Tone)?> Finished { get; }
+        internal Action<Outcome?, (FeedbackText Text, StatusTone Tone)?> Finished { get; }
         internal DragFault DragFault { get; }
     }
 
@@ -195,7 +195,7 @@ public sealed class GizmoController : SceneGizmoBase
         TrackPlacedObjects trackPlaced,
         Func<bool> inputBlocked,
         (Action Begin, Action Moved) edit,
-        Action<Outcome?, (string Text, StatusTone Tone)?> finished
+        Action<Outcome?, (FeedbackText Text, StatusTone Tone)?> finished
     )
     {
         this.attachment = attachment;
@@ -355,7 +355,10 @@ public sealed class GizmoController : SceneGizmoBase
         Stop(false);
         binding?.Finished(
             null,
-            ("Gizmo refused: " + message + (result?.Error == null ? "" : "; " + result.Error), StatusTone.Bad)
+            (
+                FeedbackText.PlaceName.Then("refused: " + message + (result?.Error == null ? "" : "; " + result.Error)),
+                StatusTone.Bad
+            )
         );
     }
 

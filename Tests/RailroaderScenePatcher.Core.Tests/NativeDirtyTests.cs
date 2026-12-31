@@ -37,7 +37,7 @@ static class NativeDirtyTests
         var (history, _, session, dirty) = Setup();
         history.ChangeCount++;
         Assert(
-            session.Outstanding(dirty.Observe(history.ChangeCount, false)).Contains(PatchEditingSession.NativeData),
+            session.Outstanding(dirty.Observe(history.ChangeCount, false)).Contains(SaveItem.MapData),
             "Ungrouped native edit outstanding"
         );
         history.ChangeCount--;
@@ -88,15 +88,9 @@ static class NativeDirtyTests
         history.NativeEdit(1);
         session.AlignNativeCleanHistory();
         session.EndHistoryExecution(null);
-        Assert(
-            !session.Outstanding(false).Contains(PatchEditingSession.NativeData),
-            "Deferred alignment uses settled history"
-        );
+        Assert(!session.Outstanding(false).Contains(SaveItem.MapData), "Deferred alignment uses settled history");
         history.NativeEdit(2);
-        Assert(
-            session.Outstanding(false).Contains(PatchEditingSession.NativeData),
-            "Divergence after alignment is outstanding"
-        );
+        Assert(session.Outstanding(false).Contains(SaveItem.MapData), "Divergence after alignment is outstanding");
     }
 
     static void FailedHistoryKeepsNativeWorkOutstanding()
@@ -107,7 +101,7 @@ static class NativeDirtyTests
         session.AlignNativeCleanHistory();
         session.EndHistoryExecution(new InjectedFailureException("history failure"));
         Assert(
-            session.Outstanding(false).Contains(PatchEditingSession.NativeData) && session.IncompleteOperation != null,
+            session.Outstanding(false).Contains(SaveItem.MapData) && session.IncompleteOperation != null,
             "Failed history stays unrecovered"
         );
     }
@@ -123,20 +117,14 @@ static class NativeDirtyTests
                 session.AlignNativeCleanHistory();
             return r;
         }
-        Assert(
-            session.Outstanding(Observe()).Contains(PatchEditingSession.NativeData),
-            "Pre-existing edit outstanding"
-        );
+        Assert(session.Outstanding(Observe()).Contains(SaveItem.MapData), "Pre-existing edit outstanding");
         history.Undo();
         Assert(
-            !session.Outstanding(Observe()).Contains(PatchEditingSession.NativeData),
+            !session.Outstanding(Observe()).Contains(SaveItem.MapData),
             "Undo to clean count clears pre-existing work"
         );
         history.Redo();
-        Assert(
-            session.Outstanding(Observe()).Contains(PatchEditingSession.NativeData),
-            "Redo keeps pre-existing work outstanding"
-        );
+        Assert(session.Outstanding(Observe()).Contains(SaveItem.MapData), "Redo keeps pre-existing work outstanding");
     }
 
     static void InitiallyDirtyDoesNotClearUnexplainedChange()
@@ -165,7 +153,7 @@ static class NativeDirtyTests
         Assert(!dirty.Observe(history.ChangeCount, false), "Redo of patch edit does not dirty native");
         history.ChangeCount++;
         Assert(
-            session.Outstanding(dirty.Observe(history.ChangeCount, false)).Contains(PatchEditingSession.NativeData),
+            session.Outstanding(dirty.Observe(history.ChangeCount, false)).Contains(SaveItem.MapData),
             "Ungrouped native edit outstanding"
         );
         history.Undo();
@@ -196,12 +184,12 @@ static class NativeDirtyTests
         var (history, _, session, dirty) = Setup();
         history.NativeEdit(1);
         Assert(
-            session.Outstanding(dirty.Observe(history.ChangeCount, false)).Contains(PatchEditingSession.NativeData),
+            session.Outstanding(dirty.Observe(history.ChangeCount, false)).Contains(SaveItem.MapData),
             "Grouped edit outstanding"
         );
         history.Undo();
         Assert(
-            !session.Outstanding(dirty.Observe(history.ChangeCount, false)).Contains(PatchEditingSession.NativeData),
+            !session.Outstanding(dirty.Observe(history.ChangeCount, false)).Contains(SaveItem.MapData),
             "Undo returns to saved state"
         );
     }

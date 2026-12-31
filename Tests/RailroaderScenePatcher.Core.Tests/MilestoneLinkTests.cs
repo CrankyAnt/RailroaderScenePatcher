@@ -857,7 +857,30 @@ static class MilestoneLinkTests
             );
         }
         recovering.FailPropMods = false;
-        Assert(map.Save() == null && files.Info.Contains("author/bridge >=1.0.0"), "The next Save records it");
+        SaveReport Saved() => NotNull(edited.LastSave);
+        Assert(
+            map.Save() == null
+                && files.Info.Contains("author/bridge >=1.0.0")
+                && Saved().Completed.SequenceEqual(new[] { SaveItem.ModDependencies, SaveItem.MapData }),
+            "The next Save records it and reports it"
+        );
+        files.Info = Info("");
+        files.FailPatch = true;
+        Assert(edited.Milestones.SetNativeLink("n", Link("ties")).Applied, "Fixture edit before a failed write");
+        Assert(
+            map.Save() != null
+                && files.Info.Contains("author/bridge >=1.0.0")
+                && Saved().Completed.SequenceEqual(new[] { SaveItem.ModDependencies })
+                && Saved().Outstanding.SequenceEqual(new[] { SaveItem.MapData, SaveItem.PatchFile }),
+            "A failed scene patch file write reports the recorded mod as completed"
+        );
+        files.FailPatch = false;
+        Assert(
+            map.Save() == null
+                && Saved().Completed.SequenceEqual(new[] { SaveItem.PatchFile, SaveItem.MapData })
+                && Saved().Outstanding.Count == 0,
+            "The Save after it writes only the rest"
+        );
         var recorded = files.Info;
         Assert(edited.Milestones.ClearNativeLink("n").Applied && map.Save() == null, "The link is cleared");
         Assert(files.Info == recorded, "Clearing the link keeps the dependency");

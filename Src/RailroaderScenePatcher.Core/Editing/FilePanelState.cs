@@ -110,8 +110,9 @@ internal static class FilePanelState
         : snapshot.BackupPreview == null ? "The backup path is unavailable."
         : "Writes a backup to " + snapshot.BackupPreview + ". " + KeepEditorEffect;
 
-    internal const string ImportOutdated =
-        "Import closed because the file changed again. Review the updated version choice.";
+    internal static readonly FeedbackText ImportOutdated = FeedbackText.PlaceName.Then(
+        "closed because the file changed again. Review the updated version choice."
+    );
     internal const string ImportIntro =
         "Import applies the changes below in one step, using your choices to resolve conflicts. You can't undo the import. Click Save in the Map Editor to write the scene patch file.";
 
@@ -122,13 +123,13 @@ internal static class FilePanelState
 
     internal static string ChoiceLabel(bool useFile) => useFile ? "File version" : "Editor version";
 
-    internal static (string Text, StatusTone Tone) FileVersionApplied(ScenePatchFileResult? result) =>
+    internal static (FeedbackText Text, StatusTone Tone) FileVersionApplied(ScenePatchFileResult? result) =>
         FileApplied("Scene Patcher now uses the file version. ", result);
 
-    internal static (string Text, StatusTone Tone) RereadCompleted(ScenePatchFileResult? result) =>
+    internal static (FeedbackText Text, StatusTone Tone) RereadCompleted(ScenePatchFileResult? result) =>
         FileApplied("The patcher read the file again. ", result);
 
-    static (string Text, StatusTone Tone) FileApplied(string read, ScenePatchFileResult? result)
+    static (FeedbackText Text, StatusTone Tone) FileApplied(string read, ScenePatchFileResult? result)
     {
         if (result?.Error != null)
             return (read + "The modifications weren't applied. " + EditReasons.Sentence(result.Error), StatusTone.Bad);
@@ -159,7 +160,7 @@ internal static class FilePanelState
                 )
                 + ".";
 
-    internal static (string Text, StatusTone Tone) Completed(ImportResult result, bool unsaved)
+    internal static (FeedbackText Text, StatusTone Tone) Completed(ImportResult result, bool unsaved)
     {
         var applied = result.Changes + result.FileChoices;
         var parts = new[]
@@ -170,15 +171,17 @@ internal static class FilePanelState
             : result.EditorChoices + " conflicts resolved with the editor version",
         }.Where(p => p != null).ToArray();
         return (
-            "Import completed. "
-                + String.Join(", ", parts)
-                + "."
-                + NotAppliedList(result.NotApplied)
-                + (
-                    unsaved
-                        ? " Click Save in the Map Editor to write the scene patch file."
-                        : " Your scene patch edits match the file on disk."
-                ),
+            FeedbackText.PlaceName.Then(
+                "completed. "
+                    + String.Join(", ", parts)
+                    + "."
+                    + NotAppliedList(result.NotApplied)
+                    + (
+                        unsaved
+                            ? " Click Save in the Map Editor to write the scene patch file."
+                            : " Your scene patch edits match the file on disk."
+                    )
+            ),
             result.NotApplied.Count == 0 ? StatusTone.Good : StatusTone.Bad
         );
     }

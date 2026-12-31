@@ -23,7 +23,7 @@ static class FileImportTests
     static bool Clean(PatchEditingSession session)
     {
         var o = session.Outstanding(false);
-        return !o.Contains(PatchEditingSession.NativeData) && !o.Contains(PatchEditingSession.PatchData);
+        return !o.Contains(SaveItem.MapData) && !o.Contains(SaveItem.PatchFile);
     }
 
     static readonly double[] Identity = { 0.0, 0.0, 0.0, 1.0 };
@@ -287,7 +287,7 @@ static class FileImportTests
                 && w.Store.PatchWrites == 0
                 && s.VersionState == FileVersionState.None
                 && s.Import == null
-                && s.Outstanding(false).Contains(PatchEditingSession.PatchData)
+                && s.Outstanding(false).Contains(SaveItem.PatchFile)
                 && w.History.UndoGroups.Count == undoBefore,
             "Import applies without write or history step"
         );
@@ -299,7 +299,7 @@ static class FileImportTests
         Assert(
             NotNull(w.Store.Patch).Contains("\"b\"")
                 && NotNull(w.Store.Patch).Contains("place-q")
-                && !s.Outstanding(false).Contains(PatchEditingSession.PatchData),
+                && !s.Outstanding(false).Contains(SaveItem.PatchFile),
             "Save writes imported and session work"
         );
     }
@@ -374,10 +374,7 @@ static class FileImportTests
             }
             else if (expectedCase == ImportConflictCase.EditedInBoth)
             {
-                Assert(
-                    s.Outstanding(false).Contains(PatchEditingSession.PatchData),
-                    "Editor choice keeps unsaved status"
-                );
+                Assert(s.Outstanding(false).Contains(SaveItem.PatchFile), "Editor choice keeps unsaved status");
                 w.Outside(Doc(Item("a", "p", 121)));
                 Assert(
                     s.OpenImport().Applied
@@ -612,7 +609,7 @@ static class FileImportTests
         var w = new World(Doc(Item("a", "p", 110)), "p");
         Assert(w.Session.Edit(Target("p"), At(125), null).Applied, "Fixture edit");
         w.History.Save();
-        Assert(!w.Session.Outstanding(false).Contains(PatchEditingSession.PatchData), "Session edit is saved");
+        Assert(!w.Session.Outstanding(false).Contains(SaveItem.PatchFile), "Session edit is saved");
         w.Outside(Doc(Item("a", "p", 126)));
         Assert(
             w.Session.OpenImport().Applied

@@ -15,7 +15,7 @@ namespace RailroaderScenePatcher.Session;
 internal delegate bool LandEdit(
     SceneObservation target,
     FeedbackPlace place,
-    string action,
+    FeedbackText action,
     SessionEdit change,
     string[] submitted,
     PlacementEffect effect = PlacementEffect.None
@@ -25,8 +25,7 @@ internal sealed class EnteredEdits
 {
     internal static readonly FeedbackPlace PadLengthPlace = new("Pad length"),
         TeleportNamePlace = new("Teleport name");
-    const string PlacementAction = "Placement",
-        TeleportNameAction = "Set teleport name";
+    const string TeleportNameAction = "Set teleport name";
 
     readonly EditFeedback feedback;
     readonly Func<SceneObservation?, WorldPoint?> groupCenter;
@@ -94,14 +93,14 @@ internal sealed class EnteredEdits
         var entered = EnteredEditValues.Placement(texts, PlacementValues(target), target.Rotation, EnteredRotation);
         if (entered == null)
         {
-            feedback.Refuse(PatcherBehaviour.PlacementPlace, PlacementAction, WindowGuidance.EnterPlacement);
+            feedback.Refuse(PatcherBehaviour.PlacementPlace, FeedbackText.PlaceName, WindowGuidance.EnterPlacement);
             return false;
         }
         var placement = groupCenter(target) is { } middle ? GizmoDrag.AtRoot(entered, middle) : entered;
         return land(
             target,
             PatcherBehaviour.PlacementPlace,
-            PlacementAction,
+            FeedbackText.PlaceName,
             SessionEdits.Edit(target.Identity, placement, null),
             Placement,
             PlacementEffect.Fixes
@@ -113,7 +112,7 @@ internal sealed class EnteredEdits
             ? new[] { at.Segment ?? "", at.End, DisplayText.Number(at.Distance) }
             : new[] { "", "a", "" };
 
-    internal (string Action, SessionEdit Change) AtTrackLocation(SceneObservation target, TrackLocation location)
+    internal (FeedbackText Action, SessionEdit Change) AtTrackLocation(SceneObservation target, TrackLocation location)
     {
         if (target.Identity.Structure == StarterPlacementScene.Structure)
             return (
@@ -133,7 +132,9 @@ internal sealed class EnteredEdits
         {
             feedback.Refuse(
                 PatcherBehaviour.BindingPlace,
-                target.Identity.Structure == StarterPlacementScene.Structure ? "Track location" : "Track binding",
+                target.Identity.Structure == StarterPlacementScene.Structure
+                    ? "Track location"
+                    : FeedbackText.PlaceName,
                 "one or more track location values are missing or invalid. " + WindowGuidance.EnterTrackLocation
             );
             return false;
@@ -149,7 +150,7 @@ internal sealed class EnteredEdits
         land(
             target,
             PatcherBehaviour.SegmentsPlace,
-            "Construction segments",
+            FeedbackText.PlaceName,
             SessionEdits.SetConstructionSegments(target.Identity, ConstructionSegmentEditing.SegmentIds(texts[0])),
             Segments
         );

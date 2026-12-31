@@ -59,7 +59,7 @@ internal sealed class MapEditorAttachment : IDisposable, IMapEditorEvents
     internal string Outstanding()
     {
         var list = Session.Outstanding(NativeDirty);
-        return list.Count == 0 ? "none" : String.Join(", ", list.Select(PatchEditingSession.DisplayItem));
+        return list.Count == 0 ? "none" : SaveItem.Names(list);
     }
 
     readonly Action handler;
@@ -198,10 +198,7 @@ internal sealed class MapEditorAttachment : IDisposable, IMapEditorEvents
             "Save completed for "
             + FileLabel
             + ": "
-            + String.Join(
-                ", ",
-                Session.LastSave?.Completed.Select(PatchEditingSession.DisplayItem) ?? Enumerable.Empty<string>()
-            )
+            + SaveItem.Names(Session.LastSave?.Completed ?? Array.Empty<SaveItem>())
             + "; still to save: "
             + Outstanding()
         );

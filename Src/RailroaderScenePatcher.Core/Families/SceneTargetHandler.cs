@@ -87,8 +87,8 @@ public abstract class SceneTargetHandler
 
     public virtual bool AcceptsPadMarkerId => false;
 
-    public virtual string? PadMarkerRefusal(TargetIdentity identity) =>
-        identity?.PadMarkerId == null ? null : TargetIdentity.PadMarkerNotAccepted;
+    public virtual PadMarkerProblem? PadMarkerRefusal(TargetIdentity identity) =>
+        identity?.PadMarkerId == null ? null : PadMarkerProblem.NotAccepted;
 
     public virtual bool SupportsPadLength => false;
 

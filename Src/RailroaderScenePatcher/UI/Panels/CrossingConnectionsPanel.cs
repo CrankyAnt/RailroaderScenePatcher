@@ -1250,7 +1250,7 @@ internal sealed class CrossingConnectionsPanel(
         var deleting = key.IsAddition && preview.Value == null;
         session.Edit(
             CoveragePlace,
-            key.IsAddition ? RecoveryGuidance.DetectionAddition : "Crossing coverage",
+            key.IsAddition ? RecoveryGuidance.DetectionAddition : FeedbackText.PlaceName,
             (edit, inspection) => edit.ApplyCircuit(preview, form, Surroundings, inspection),
             completed: applied =>
             {

@@ -236,7 +236,7 @@ internal sealed class PadBindingController(
         padGizmoKey = null;
         world.MarkGizmoEnded();
         if (problem != null)
-            feedback.Refuse(PatcherBehaviour.BindingPlace, "Track binding", problem.Message);
+            feedback.Refuse(PatcherBehaviour.BindingPlace, FeedbackText.PlaceName, problem.Message);
         acts.RequestRefresh();
     }
 

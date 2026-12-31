@@ -83,7 +83,7 @@ static class ReleasedFileTests
         public override bool SupportsConstructionSegments => true;
         public override bool SupportsCrossingBellChoice => true;
 
-        public override string? PadMarkerRefusal(TargetIdentity identity) => null;
+        public override PadMarkerProblem? PadMarkerRefusal(TargetIdentity identity) => null;
 
         public override MarkerIdProblem? MarkerIdRefusal(object target, string id) => null;
 

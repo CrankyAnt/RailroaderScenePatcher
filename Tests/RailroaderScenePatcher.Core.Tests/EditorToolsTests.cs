@@ -1142,10 +1142,7 @@ static class EditorToolsTests
             Assert(entry["placement"]?["rrEditorToolsEdit"] == null, what + "no underlying edit to remember");
             Assert(
                 map.MapEditor.UndoGroups.Count == 1
-                    && session
-                        .Outstanding(false)
-                        .Take(2)
-                        .SequenceEqual(new[] { PatchEditingSession.NativeData, PatchEditingSession.PatchData }),
+                    && session.Outstanding(false).Take(2).SequenceEqual(new[] { SaveItem.MapData, SaveItem.PatchFile }),
                 what + "one step changes both stores: " + String.Join(", ", session.Outstanding(false))
             );
             map.MapEditor.Undo();
@@ -1204,7 +1201,7 @@ static class EditorToolsTests
                     && (bool?)entry["active"] == (own ?? shown),
                 "The place is stored although it equals the underlying state: " + entry
             );
-            Assert(!session.Outstanding(false).Contains(PatchEditingSession.NativeData), "The map data hasn't changed");
+            Assert(!session.Outstanding(false).Contains(SaveItem.MapData), "The map data hasn't changed");
             map.MapEditor.Undo();
             world.Stands(10, visible, true, stores, "Undo");
             map.MapEditor.Redo();
@@ -1265,10 +1262,7 @@ static class EditorToolsTests
                 "The file holds the place: " + map.Entry(Target)
             );
             Assert(
-                session
-                    .Outstanding(false)
-                    .Take(2)
-                    .SequenceEqual(new[] { PatchEditingSession.NativeData, PatchEditingSession.PatchData }),
+                session.Outstanding(false).Take(2).SequenceEqual(new[] { SaveItem.MapData, SaveItem.PatchFile }),
                 "Both stores are unsaved: " + String.Join(", ", session.Outstanding(false))
             );
             Assert(map.MapEditor.UndoGroups.Count == 0, "There is no step to undo");

@@ -790,9 +790,9 @@ static class GroundMaskTests
     {
         var f = new Stop(flattens: flattens);
         var (store, mapEditor, session) = Session(f, new Store { Info = Store.UnlistedInfo });
-        var all = new[] { PatchEditingSession.NativeData, PatchEditingSession.PatchData, PatchEditingSession.Metadata };
-        var none = Array.Empty<string>();
-        void Persistence(bool dirty, string[] outstanding, string step) =>
+        var all = new[] { SaveItem.MapData, SaveItem.PatchFile, SaveItem.PatcherDependency };
+        var none = Array.Empty<SaveItem>();
+        void Persistence(bool dirty, SaveItem[] outstanding, string step) =>
             Assert(
                 mapEditor.IsDirty == dirty && session.Outstanding(mapEditor.NativeDirty).SequenceEqual(outstanding),
                 step
