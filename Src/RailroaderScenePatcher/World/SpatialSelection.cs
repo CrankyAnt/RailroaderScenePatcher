@@ -420,6 +420,7 @@ internal sealed class SpatialSelection
 
     internal void StopSelecting()
     {
+        unfolded.ForgetClicks();
         if (Selecting == null)
             return;
         session.StopSelecting();
@@ -443,6 +444,23 @@ internal sealed class SpatialSelection
     internal float MarkerDistance(Vector2 pointer) => overlay.MarkerDistance(pointer);
 
     internal bool TakesComplexMarkerClick(Vector2 pointer) => Selecting != null && overlay.OnComplexMarker(pointer);
+
+    internal bool UnfoldsSelected(Vector2? pressed, IReadOnlyList<Rect> covered, bool allowed)
+    {
+        var mouse = Input.mousePosition;
+        unfolded.Hold(new ScreenPoint(mouse.x, Screen.height - mouse.y));
+        var ended = pressed != null || !Input.GetMouseButton(0) && !Input.GetMouseButtonUp(0);
+        if (ended && !allowed)
+            unfolded.ForgetClicks();
+        var unfolds = ended && unfolded.Release();
+        if (pressed is { } at)
+            unfolded.Press(
+                covered.Any(rect => rect.Contains(at)) ? null : overlay.SelectedComplexAt(at),
+                Time.unscaledTime,
+                new ScreenPoint(at.x, at.y)
+            );
+        return unfolds;
+    }
 
     internal void Begin(
         SelectionKind kind,
@@ -513,7 +531,7 @@ internal sealed class SpatialSelection
             return onlyUnfolds ? default : (false, () => pending.Offer(Array.Empty<SelectionCandidate>()));
         var pick = ResolvePick(pending, camera, pointer, covered);
         var complex = pick is { Hits.Length: 1, Complexes.Count: 1 } ? pick.Complexes[0].Key : null;
-        if (unfolded.Click(complex, Time.unscaledTime, new ScreenPoint(pointer.x, pointer.y)))
+        if (unfolded.Click(complex, Time.unscaledTime, new ScreenPoint(pointer.x, pointer.y), partsShown: true))
             return (true, null);
         return onlyUnfolds ? default : (pick.Hits.Length != 0, () => AcceptPick(pending, camera, pointer, pick));
     }

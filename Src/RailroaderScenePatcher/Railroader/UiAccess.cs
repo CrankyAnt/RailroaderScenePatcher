@@ -4,6 +4,7 @@ using System;
 using System.Collections;
 using System.Collections.Generic;
 using System.Diagnostics.CodeAnalysis;
+using System.Linq;
 using System.Reflection;
 using System.Runtime.CompilerServices;
 using HarmonyLib;
@@ -26,6 +27,10 @@ internal static class UiAccess
     static readonly bool hasMapIcons = MemberCheck.Field<MapBuilder>("_mapIcons", typeof(IEnumerable));
     static readonly bool hasWindowWiring =
         MemberCheck.Field<Window>("draggablePanel") && MemberCheck.Field<Window>("resizer");
+    static readonly bool hasEscapeHandlers = MemberCheck.Field<EscapeHandler>(
+        "_handlers",
+        typeof(Dictionary<EscapeHandler.Priority, Stack<Func<bool>>>)
+    );
     static readonly FieldInfo? windowDidPositionField = MemberCheck.EventField<Window>("OnDidPosition");
     static readonly bool hasTooltipCallout = MemberCheck.Field<UITooltipController>(
         "_calloutCanvasGroup",
@@ -56,9 +61,24 @@ internal static class UiAccess
     internal static void RegisterTransientEscapeHandler(Func<bool> handler) =>
         GameInput.RegisterEscapeHandler(GameInput.EscapeHandler.Transient, handler);
 
+    internal static void UnregisterTransientEscapeHandler(Func<bool> handler)
+    {
+        if (hasEscapeHandlers)
+            RemoveTransientEscapeHandler(handler);
+        else
+            GameInput.UnregisterEscapeHandler(GameInput.EscapeHandler.Transient);
+    }
+
     [MethodImpl(MethodImplOptions.NoInlining)]
-    internal static void UnregisterTransientEscapeHandler() =>
-        GameInput.UnregisterEscapeHandler(GameInput.EscapeHandler.Transient);
+    static void RemoveTransientEscapeHandler(Func<bool> handler)
+    {
+        if (!EscapeHandler._handlers.TryGetValue(EscapeHandler.Priority.Transient, out var stack))
+            return;
+        var others = stack.Where(registered => registered != handler).Reverse().ToArray();
+        stack.Clear();
+        foreach (var other in others)
+            stack.Push(other);
+    }
 
     internal static bool HasWindowPrefabWiring(Window? template) =>
         template != null

@@ -1965,32 +1965,29 @@ internal sealed class PatcherBehaviour : MonoBehaviour, IDisposable
                 initial: true
             );
         }
-        var fieldFocused = presentation != null && presentation.FieldFocused;
         var escapable =
             Requests.Busy
-            || !fieldFocused
-                && (
-                    Interaction.Selection?.Choice != null
-                    || Interaction.GizmoActive
-                    || PadBinding.Dragging
-                    || Interaction.GizmoJustEnded
-                    || EscapeGizmo()
-                    || Duplicate.Open
-                );
+            || presentation is { FieldFocused: true }
+            || Interaction.Selection?.Choice != null
+            || Interaction.GizmoActive
+            || PadBinding.Dragging
+            || Interaction.GizmoJustEnded
+            || EscapeGizmo()
+            || Duplicate.Open;
         if (escapable != escapeHeld)
             try
             {
                 if (escapable)
                     UiAccess.RegisterTransientEscapeHandler(HandleEscape);
                 else
-                    UiAccess.UnregisterTransientEscapeHandler();
+                    UiAccess.UnregisterTransientEscapeHandler(HandleEscape);
                 escapeHeld = escapable;
             }
             catch (Exception e)
             {
                 escapeHeld = escapable;
                 PatcherLog.Debug(
-                    "Escape handling for the world choice and the gizmo is unavailable: "
+                    "Escape handling for fields, the world choice, and the gizmo is unavailable: "
                         + PatcherLog.Reason(e, useBaseException: true)
                 );
             }
@@ -2038,6 +2035,23 @@ internal sealed class PatcherBehaviour : MonoBehaviour, IDisposable
                 : null;
             if (choose != null)
                 ChooseInWorld(choose);
+        }
+        if (Interaction.Selection is { Choice: null } idle)
+        {
+            var allowed =
+                openWindow is { RepairMode: false, FieldFocused: false }
+                && !Duplicate.Placing
+                && !Interaction.GizmoActive
+                && !PadBinding.Dragging
+                && !Requests.EditPending;
+            if (
+                idle.UnfoldsSelected(
+                    router == null ? null : router.UnclaimedPress,
+                    openWindow?.WorldUiBounds() ?? Array.Empty<Rect>(),
+                    allowed
+                )
+            )
+                StartSelecting(idle);
         }
         if (inMapEditor && open && inventory != null)
         {
@@ -2586,7 +2600,7 @@ internal sealed class PatcherBehaviour : MonoBehaviour, IDisposable
         {
             try
             {
-                UiAccess.UnregisterTransientEscapeHandler();
+                UiAccess.UnregisterTransientEscapeHandler(HandleEscape);
             }
             catch { }
             escapeHeld = false;
@@ -2596,6 +2610,18 @@ internal sealed class PatcherBehaviour : MonoBehaviour, IDisposable
 
     bool HandleEscape()
     {
+        var escape = WindowInput.Escape(
+            presentation is { FieldFocused: true },
+            Interaction.Selection?.Choice?.ListOpen == true,
+            Interaction.Selection?.Choice != null,
+            Interaction.GizmoActive || PadBinding.Dragging,
+            EscapeGizmo()
+        );
+        if (escape == WindowInput.EscapeStep.LeaveField)
+        {
+            presentation?.LeaveField();
+            return true;
+        }
         if (Requests.Busy)
         {
             CancelRequest("you canceled before the edit ran");
@@ -2606,13 +2632,6 @@ internal sealed class PatcherBehaviour : MonoBehaviour, IDisposable
             presentation?.RequestRefresh();
             return true;
         }
-        var escape = WindowInput.Escape(
-            presentation != null && presentation.FieldFocused,
-            Interaction.Selection?.Choice?.ListOpen == true,
-            Interaction.Selection?.Choice != null,
-            Interaction.GizmoActive || PadBinding.Dragging,
-            EscapeGizmo()
-        );
         if (WindowInput.HandleEscapeChoice(escape, () => Interaction.Selection?.Choice?.CloseList(), EndWorldChoice))
         {
             selectionProblem = null;
@@ -2836,12 +2855,18 @@ internal sealed class PatcherBehaviour : MonoBehaviour, IDisposable
     {
         if (Interaction.Selection is not { Pending: null } selection)
             return;
-        selectionProblem = null;
         if (selection.Selecting != null)
         {
+            selectionProblem = null;
             Interaction.StopSelecting();
             return;
         }
+        StartSelecting(selection);
+    }
+
+    void StartSelecting(SpatialSelection selection)
+    {
+        selectionProblem = null;
         CompleteSteppedRefresh();
         CrossingConnections.ResetPreview();
         try

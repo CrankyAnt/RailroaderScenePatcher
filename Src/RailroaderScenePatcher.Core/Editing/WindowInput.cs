@@ -9,6 +9,7 @@ internal static class WindowInput
     internal enum EscapeStep
     {
         None,
+        LeaveField,
         CloseList,
         CancelDrag,
         CancelChoice,
@@ -50,7 +51,7 @@ internal static class WindowInput
         lastFocused >= 0 && frame - lastFocused <= FocusFrames;
 
     internal static EscapeStep Escape(bool fieldFocused, bool listOpen, bool pending, bool dragging, bool gizmo) =>
-        fieldFocused ? EscapeStep.None
+        fieldFocused ? EscapeStep.LeaveField
         : listOpen ? EscapeStep.CloseList
         : dragging ? EscapeStep.CancelDrag
         : pending ? EscapeStep.CancelChoice

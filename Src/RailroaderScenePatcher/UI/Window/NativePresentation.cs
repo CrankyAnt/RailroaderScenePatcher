@@ -1654,6 +1654,14 @@ internal sealed class NativePresentation : IDisposable
             events.SetSelectedGameObject(null);
     }
 
+    internal void LeaveField()
+    {
+        var field = enteredField;
+        if (field != null && field.isFocused)
+            field.OnCancel(new BaseEventData(EventSystem.current));
+        ClearFocus();
+    }
+
     internal bool Owns(GameObject target) =>
         target != null
         && (

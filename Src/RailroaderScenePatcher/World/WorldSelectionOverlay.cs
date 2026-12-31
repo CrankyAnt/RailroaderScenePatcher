@@ -799,8 +799,21 @@ internal sealed class WorldSelectionOverlay(
     internal bool OnComplexMarker(Vector2 pointer) =>
         Time.frameCount - drawnFrame <= 1 && complexMarkers.Any(marker => marker.Contains(pointer));
 
-    bool IsWhole(SpatialCandidate candidate) =>
-        inventoryGroups.Any(group => group.Whole >= 0 && Same(group.Members[group.Whole].Candidate, candidate.Choice));
+    (object Key, Rect Marker)? selectedComplex;
+
+    internal object? SelectedComplexAt(Vector2 pointer) =>
+        Time.frameCount - drawnFrame <= 1 && selectedComplex is { } selected && selected.Marker.Contains(pointer)
+            ? selected.Key
+            : null;
+
+    object? ComplexOf(SpatialCandidate candidate) =>
+        inventoryGroups
+            .FirstOrDefault(group =>
+                group.Whole >= 0 && Same(group.Members[group.Whole].Candidate, candidate.Choice)
+                || candidate.Parts?.Any(part => group.Members.Any(member => ReferenceEquals(member.Row.Handle, part)))
+                    == true
+            )
+            ?.Key;
 
     readonly struct MarkedView(
         SpatialCandidate[] candidates,
@@ -1947,6 +1960,7 @@ internal sealed class WorldSelectionOverlay(
             if (labelHit != null && !overChoice && OnShownMarker(view, camera, origin, pointer))
                 labelHit = null;
             complexMarkers.Clear();
+            selectedComplex = null;
             foreach (var group in groups.Shown)
                 if (group.Shape is { } shape)
                     complexMarkers.Add(shape.Marker);
@@ -2052,8 +2066,11 @@ internal sealed class WorldSelectionOverlay(
                 foreach (var moved in groups.Beside)
                     if (Same(candidates[moved.Key], source.Choice))
                         shape = shape?.MovedTo(moved.Value);
-                if (shape != null && IsWhole(source))
+                if (shape != null && ComplexOf(source) is { } complex)
+                {
                     complexMarkers.Add(shape.Marker);
+                    selectedComplex = (complex, shape.Marker);
+                }
                 if (!listedSource && shape != null)
                     marks.Drawn.Add(new CandidateMark(source, shape, Gold, Emphasis.Detailed, null));
             }

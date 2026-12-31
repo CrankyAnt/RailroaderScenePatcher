@@ -58,6 +58,7 @@ public sealed class PointerInputRouter : MonoBehaviour
     internal Action<float>? ScrollChoiceList { get; set; }
     internal Action? InspectionClick { get; private set; }
     internal Vector2? WorldClick { get; private set; }
+    internal Vector2? UnclaimedPress { get; private set; }
     Vector2? pressedAt;
     internal string? WorldInputProblem { get; private set; }
     internal bool Available
@@ -271,6 +272,7 @@ public sealed class PointerInputRouter : MonoBehaviour
     {
         WorldClick = pressedAt;
         pressedAt = null;
+        UnclaimedPress = null;
         var shield = inspectShield;
         InspectionClick = shield?.TakeClick();
         var parts = regions;
@@ -323,7 +325,8 @@ public sealed class PointerInputRouter : MonoBehaviour
                         || TakesComplexMarkerClick?.Invoke(point) == true
                         || !WorldInputHooks.PlacementHandleTakesPress()
                     );
-                if (needsWorldShield || inspectClick)
+                var unclaimed = primaryPressed && !navigating && !WorldPicking && !WorldInspecting;
+                if (needsWorldShield || inspectClick || unclaimed)
                 {
                     parts.DragImage.raycastTarget = false;
                     bool overUi =
@@ -337,6 +340,8 @@ public sealed class PointerInputRouter : MonoBehaviour
                         worldHoverShield = needsWorldShield;
                         if (inspectClick)
                             shield.Press(() => ResolveInspectionClick?.Invoke(point) ?? default);
+                        else if (unclaimed)
+                            UnclaimedPress = point;
                         else if (needsWorldShield && primaryPressed)
                         {
                             worldCaptured = true;
@@ -381,7 +386,7 @@ public sealed class PointerInputRouter : MonoBehaviour
             WorldInputHooks.OverlayShielded = false;
             WorldInputHooks.PointerOnChoiceList = false;
         }
-        WorldClick = pressedAt = null;
+        WorldClick = UnclaimedPress = pressedAt = null;
         InspectionClick = null;
         SetNativeWindow(false, panel);
         var root = canvasRoot;
@@ -412,7 +417,7 @@ public sealed class PointerInputRouter : MonoBehaviour
             worldHooks = false;
             WorldInputHooks.Release();
         }
-        WorldClick = pressedAt = null;
+        WorldClick = UnclaimedPress = pressedAt = null;
         InspectionClick = null;
         var window = nativeWindow;
         if (window != null)

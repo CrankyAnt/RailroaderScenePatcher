@@ -10,13 +10,14 @@ public sealed class UnfoldedComplex
 {
     const double DoubleClickSeconds = .5,
         DoubleClickPixels = 8;
-    (object Complex, double At, ScreenPoint Point)? lastClick;
+    (object Complex, double At, ScreenPoint Point)? lastClick,
+        press;
 
     public object? Key { get; private set; }
 
     public bool Is(object complex) => complex.Equals(Key);
 
-    public bool Click(object? complex, double at, ScreenPoint point)
+    public bool Click(object? complex, double at, ScreenPoint point, bool partsShown)
     {
         var first = lastClick;
         lastClick = null;
@@ -26,9 +27,8 @@ public sealed class UnfoldedComplex
             first is { } click
             && click.Complex.Equals(complex)
             && at - click.At <= DoubleClickSeconds
-            && Math.Abs(point.X - click.Point.X) <= DoubleClickPixels
-            && Math.Abs(point.Y - click.Point.Y) <= DoubleClickPixels
-            && !Is(complex)
+            && Near(point, click.Point)
+            && !(partsShown && Is(complex))
         )
         {
             Key = complex;
@@ -37,6 +37,33 @@ public sealed class UnfoldedComplex
         lastClick = (complex, at, point);
         return false;
     }
+
+    public void Press(object? complex, double at, ScreenPoint point)
+    {
+        if (complex == null)
+            ForgetClicks();
+        else
+            press = (complex, at, point);
+    }
+
+    public void Hold(ScreenPoint point)
+    {
+        if (press is { } held && !Near(point, held.Point))
+            ForgetClicks();
+    }
+
+    public bool Release()
+    {
+        if (press is not { } click)
+            return false;
+        press = null;
+        return Click(click.Complex, click.At, click.Point, partsShown: false);
+    }
+
+    public void ForgetClicks() => lastClick = press = null;
+
+    static bool Near(ScreenPoint a, ScreenPoint b) =>
+        Math.Abs(a.X - b.X) <= DoubleClickPixels && Math.Abs(a.Y - b.Y) <= DoubleClickPixels;
 
     public void Fold() => Key = null;
 }
