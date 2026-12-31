@@ -40,7 +40,7 @@ internal static class InspectorTabs
 
     internal static void DrawTab(ScenePatcherUi ui, UIPanelBuilder builder, TabSpec spec)
     {
-        var view = ui.ScrollBody(builder, ScenePatcherUi.TabBodyMinimumHeight, content =>
+        var view = ui.ScrollBody(builder, ui.TabBodyMinimum, content =>
         {
             if (spec.DrawBody == null)
                 content.AddExpandingVerticalSpacer();
@@ -62,6 +62,7 @@ internal static class InspectorTabs
     }
 
     internal static void ConfigureTabStrip(
+        ScenePatcherUi ui,
         global::UI.TabView.TabView tabView,
         IReadOnlyList<TabSpec> tabs,
         RectTransform helpButton
@@ -69,7 +70,7 @@ internal static class InspectorTabs
     {
         var tabsLayout = tabView.Ensure<LayoutElement>();
         tabsLayout.minHeight = tabsLayout.preferredHeight =
-            ScenePatcherUi.TabStripHeight + ScenePatcherUi.TabBodyMinimumHeight + ScenePatcherUi.RowHeight;
+            ScenePatcherUi.TabStripHeight + ui.TabBodyMinimum + ScenePatcherUi.RowHeight;
         tabsLayout.flexibleHeight = 10000;
         RectTransform? strip = null;
         var toggles = new List<Toggle>();

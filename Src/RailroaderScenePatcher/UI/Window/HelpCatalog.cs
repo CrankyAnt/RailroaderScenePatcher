@@ -51,7 +51,7 @@ internal static class HelpCatalog
                 new[]
                 {
                     "Compact window",
-                    "The compact window has the same tabs and controls as the full window, and you can hide its outliner. Search, filters, the By category and By place views, and the Milestones list are only in the full window. Any active search or filter from the full window still applies.",
+                    "The compact window has the same tabs and controls as the full window, with its outliner hidden until you click Show outliner. Its tabs and message area are shorter, so a long tab or message scrolls. It keeps the position and height you set, even after a restart. Search, filters, the By category and By place views, and the Milestones list are only in the full window, though any active search or filter still applies.",
                 },
                 new[]
                 {
@@ -316,7 +316,10 @@ internal static class HelpCatalog
                 {
                     if (!presentation.TitleReset)
                         ui.Button(row, "Reset layout", resetLayout)
-                            .Tooltip("Reset layout", "Restore the default window position and outliner width.");
+                            .Tooltip(
+                                "Reset layout",
+                                "Restore the default window position and outliner width. Return to the full window, reset the compact window's position and height, and hide its outliner."
+                            );
                     if (!presentation.TitleDetails)
                         ui.Button(row, "Session details", () => presentation.ToggleDetails())
                             .Tooltip("Session details", "Open or close the session details window.");
@@ -324,7 +327,7 @@ internal static class HelpCatalog
                         ui.Button(row, "Compact window", () => presentation.ToggleCompact())
                             .Tooltip(
                                 "Compact window",
-                                "Switch to the narrower compact window, with the outliner below the same tabs and controls."
+                                "Switch to a narrower, much shorter window with the same tabs and controls. Its outliner is hidden at first and after Reset layout, until you click Show outliner in the compact window."
                             );
                 });
         }

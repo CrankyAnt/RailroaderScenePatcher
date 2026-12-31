@@ -25,6 +25,8 @@ internal sealed class MessageAreaView(
     PadBindingController padBinding
 )
 {
+    const float FullWindowHeight = 90;
+
     GameObject? gizmoDragMessage,
         padDragMessage;
     UIPanel? section;
@@ -62,9 +64,10 @@ internal sealed class MessageAreaView(
     )
     {
         builder.AddHRule();
+        var height = ui.LivePresentation.Compact ? CompactWindowLayout.MessageHeight : FullWindowHeight;
         var messageArea = ui.LivePresentation.Scroll(
             builder,
-            CompactWindowLayout.MessageHeight,
+            height,
             lines => section = lines.AddRebuildableSection(DrawLines),
             false
         );
@@ -76,7 +79,7 @@ internal sealed class MessageAreaView(
         }
         ScenePatcherUi.EnsureViewportMask(messageArea.GetComponent<ScrollRect>().viewport);
         var area = messageArea.GetComponent<LayoutElement>();
-        area.preferredHeight = CompactWindowLayout.MessageHeight;
+        area.preferredHeight = height;
         area.flexibleHeight = 0;
     }
 

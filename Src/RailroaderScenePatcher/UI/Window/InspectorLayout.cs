@@ -680,7 +680,7 @@ internal sealed class InspectorLayout(
             return (region, HelpCatalog.Regions[region].Title);
         });
         var tabView = tabHelp.parent.GetChild(tabHelp.GetSiblingIndex() - 1).GetComponent<global::UI.TabView.TabView>();
-        InspectorTabs.ConfigureTabStrip(tabView, specs, tabHelp);
+        InspectorTabs.ConfigureTabStrip(ui, tabView, specs, tabHelp);
     }
 
     ManagedObject? Managed => Inspected.Managed;

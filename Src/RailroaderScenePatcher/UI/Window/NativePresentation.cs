@@ -201,7 +201,6 @@ internal sealed class NativePresentation : IDisposable
     internal bool TitleDetails => titleDetails != null;
     internal bool TitleCompact => compact.TitleIcon != null;
     internal bool Compact => compact.Compact;
-    internal bool CompactOutlinerShown => compact.OutlinerShown;
     internal float CompactOutlinerHeight => compact.OutlinerHeight;
     internal Action<string>? CompactSwitched
     {
@@ -498,7 +497,7 @@ internal sealed class NativePresentation : IDisposable
                 new TooltipInfo(
                     "Reset layout",
                     EditReasons.Tooltip(
-                        "Restore the default window position and outliner width. Return to the full window and move the help and session details windows back beside it.",
+                        "Restore the default window position and outliner width, and move the help and session details windows back beside it. Return to the full window, reset the compact window's position and height, and hide its outliner.",
                         LockReason
                     )
                 ),

@@ -149,6 +149,9 @@ internal sealed class ScenePatcherUi
     internal NativePresentation LivePresentation =>
         presentation() ?? throw new InvalidOperationException("The patcher window has no presentation.");
 
+    internal float TabBodyMinimum =>
+        LivePresentation.Compact ? CompactWindowLayout.TabBodyMinimum : TabBodyMinimumHeight;
+
     internal void ClearTyped() => typed.Clear();
 
     internal void AddTyped(Action update) => typed.Add(update);
