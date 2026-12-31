@@ -96,9 +96,12 @@ internal sealed class WorldInteraction(
         return true;
     }
 
+    internal bool KeyHoldsSelecting =>
+        selectKeyHeld && selectingByKey != null && ReferenceEquals(Selection?.Selecting, selectingByKey);
+
     internal bool KeepSelectingAfterKey()
     {
-        if (!selectKeyHeld || selectingByKey == null || !ReferenceEquals(Selection?.Selecting, selectingByKey))
+        if (!KeyHoldsSelecting)
             return false;
         selectingByKey = null;
         return true;

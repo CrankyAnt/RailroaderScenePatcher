@@ -308,7 +308,6 @@ internal sealed class ConnectionsTabView(
         }
         var identity = selected.Identity;
         var block = padLength?.Reason ?? view.Save.EditBlock;
-        var canClear = block == null && view.Inspected.HasPadLength;
         ui.ValueRow(
             builder,
             EnteredEdits.PadLengthPlace.Name,
@@ -320,21 +319,23 @@ internal sealed class ConnectionsTabView(
             "The total length of the pad along the track. Changing it rebuilds the pad at its track location.",
             _ => true,
             fieldWidth: 88,
-            valueActions: new[]
-            {
-                ScenePatcherUi.Slot(
-                    "Clear length",
-                    "Restore the pad's length without this mod's setting.",
-                    block ?? (canClear ? null : "This mod doesn't set a length for this pad."),
-                    () =>
-                        act.Edit(
-                            EnteredEdits.PadLengthPlace,
-                            "Clear pad length",
-                            SessionEdits.SetPadLength(identity, null),
-                            submitted: entered.PadLength
-                        )
-                ),
-            }
+            valueActions: view.Inspected.HasPadLength
+                ? new[]
+                {
+                    ScenePatcherUi.Slot(
+                        "Clear length",
+                        "Restore the pad's length without this mod's setting.",
+                        block,
+                        () =>
+                            act.Edit(
+                                EnteredEdits.PadLengthPlace,
+                                "Clear pad length",
+                                SessionEdits.SetPadLength(identity, null),
+                                submitted: entered.PadLength
+                            )
+                    ),
+                }
+                : Array.Empty<UiAct>()
         );
     }
 

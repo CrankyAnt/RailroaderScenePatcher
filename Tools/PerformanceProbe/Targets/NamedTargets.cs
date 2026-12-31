@@ -833,6 +833,7 @@ internal static class NamedTargets
                 "System.ValueTuple`2<System.Boolean, System.Action>",
                 $"{UnityType}Vector2",
                 $"System.Collections.Generic.IReadOnlyList`1<{UnityType}Rect>",
+                "System.Boolean",
                 "System.Boolean"
             )
         ),

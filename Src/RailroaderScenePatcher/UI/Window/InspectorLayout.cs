@@ -538,16 +538,24 @@ internal sealed class InspectorLayout(
             : (EditReasons.Clear(Inspected.Selected != null, pending), act.ClearInspection);
     }
 
-    internal void Deselect(Action stopSelecting)
+    internal void Deselect(Action endWorldChoice)
     {
-        var (refusal, clearSelection) = ClearCommand();
-        if (filePanel.Locked || refusal != null)
-            return;
-        ui.LivePresentation.Action(() =>
+        var window = ui.LivePresentation;
+        if (window.IsOpen)
+            window.Action(EndSelection)();
+        else
+            EndSelection();
+
+        void EndSelection()
         {
-            stopSelecting();
-            clearSelection();
-        })();
+            endWorldChoice();
+            if (filePanel.Locked)
+                return;
+            outlinerPanel.ClearCrossingNode();
+            var (refusal, clearSelection) = ClearCommand();
+            if (refusal == null)
+                clearSelection();
+        }
     }
 
     void ClearMilestoneSelection()
@@ -1262,13 +1270,12 @@ internal sealed class InspectorLayout(
 
     FollowingPlacement? DrawFollowingSummary(UIPanelBuilder builder, SceneObservation selected, string? block)
     {
-        var unavailable = FollowBlock(block);
         var following = World.FollowsTracks ? Inspected.Following : null;
         var identity = selected.Identity;
         var stopAct = ScenePatcherUi.Slot(
             "Stop",
             "Stop following and keep the current placement.",
-            ChoiceBlock ?? unavailable ?? (following == null ? "This object does not follow a track." : null),
+            ChoiceBlock ?? block,
             () =>
                 act.Edit(
                     PatcherBehaviour.FollowPlace,
@@ -1296,7 +1303,8 @@ internal sealed class InspectorLayout(
                         ScenePatcherUi.RowHeight
                     )
                     .EqualFlexibleWidth(0);
-                ui.ActButton(row, stopAct);
+                if (following != null)
+                    ui.ActButton(row, stopAct);
             },
             ScenePatcherUi.RowHeight
         );

@@ -822,7 +822,12 @@ internal sealed class PatcherBehaviour : MonoBehaviour, IDisposable
                     inputRouter.RefreshRegions = SyncInputRegions;
                     inputRouter.ResolveInspectionClick = point =>
                         presentation?.IsOpen == true
-                            ? selection.ResolveInspectionClick(point, presentation.WorldUiBounds(), Requests.Busy)
+                            ? selection.ResolveInspectionClick(
+                                point,
+                                presentation.WorldUiBounds(),
+                                Requests.Busy,
+                                reportsMiss: !Interaction.KeyHoldsSelecting
+                            )
                             : default;
                     inputRouter.TakesComplexMarkerClick = selection.TakesComplexMarkerClick;
                     inputRouter.ScrollChoiceList = selection.ScrollChoiceList;
@@ -2074,8 +2079,13 @@ internal sealed class PatcherBehaviour : MonoBehaviour, IDisposable
                 StartSelecting(idle);
         }
         FollowSelectKey(openWindow);
-        if (open && !Interaction.GizmoActive && !PadBinding.Dragging && MapEditorAccess.DeselectPressed())
-            Inspector.Deselect(Interaction.StopSelecting);
+        if (
+            presentation != null
+            && !Interaction.GizmoActive
+            && !PadBinding.Dragging
+            && MapEditorAccess.DeselectPressed()
+        )
+            Inspector.Deselect(EndWorldChoice);
         if (inMapEditor && open && inventory != null)
         {
             if (HistoryMovedSinceLastUpdate())

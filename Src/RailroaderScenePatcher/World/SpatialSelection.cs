@@ -525,7 +525,8 @@ internal sealed class SpatialSelection
     internal (bool Hit, Action? Apply) ResolveInspectionClick(
         Vector2 pointer,
         IReadOnlyList<Rect> covered,
-        bool onlyUnfolds
+        bool onlyUnfolds,
+        bool reportsMiss
     )
     {
         var pending = Selecting;
@@ -543,7 +544,11 @@ internal sealed class SpatialSelection
         var complex = pick is { Hits.Length: 1, Complexes.Count: 1 } ? pick.Complexes[0].Key : null;
         if (unfolded.Click(complex, Time.unscaledTime, new ScreenPoint(pointer.x, pointer.y), partsShown: true))
             return (true, null);
-        return onlyUnfolds ? default : (pick.Hits.Length != 0, () => AcceptPick(pending, camera, pointer, pick));
+        if (onlyUnfolds)
+            return default;
+        if (pick.Hits.Length == 0 && !reportsMiss)
+            return (false, pending.ClearOffers);
+        return (pick.Hits.Length != 0, () => AcceptPick(pending, camera, pointer, pick));
     }
 
     readonly struct PickResult

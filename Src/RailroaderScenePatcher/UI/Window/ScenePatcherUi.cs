@@ -674,7 +674,7 @@ internal sealed class ScenePatcherUi
             );
             return shown == null ? null : shown.GetComponentInChildren<TMP_Text>(true);
         }
-        builder.HStack(row =>
+        var fields = builder.HStack(row =>
         {
             row.ConfigureLayout(4f);
             for (var column = 0; column < labels.Length; column++)
@@ -706,6 +706,8 @@ internal sealed class ScenePatcherUi
                 foreach (var act in valueActions)
                     FitButton(ActButton(row, act), act.Label, act.Other);
         });
+        if (valueActions != null)
+            fields.Height(30);
         return null;
     }
 
