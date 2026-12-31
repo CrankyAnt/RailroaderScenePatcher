@@ -457,7 +457,7 @@ internal sealed class InspectorLayout(
                     .Tooltip(
                         "Select in world",
                         EditReasons.Tooltip(
-                            "Click a marker, frame, or label in the world to select an object or group. Double-click a group marker to show its parts. Select in world stays on; click again to turn it off. You can also hold left Alt to turn it on until you release the key.",
+                            "Click a marker, frame, or label in the world to select an object or group. Double-click a group marker to show its parts. Select in world stays on; click again to turn it off. Hold the Select in world key, left Alt by default, to turn it on until you release the key.",
                             select
                         )
                     );
