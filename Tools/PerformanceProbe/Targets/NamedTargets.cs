@@ -270,7 +270,8 @@ internal static class NamedTargets
                 "System.Boolean",
                 $"{CoreType}Scene.SceneObservation",
                 "System.Boolean",
-                $"out {CoreType}Scene.ObjectMarkingGroupPiece"
+                $"out {CoreType}Scene.ObjectMarkingGroupPiece",
+                "out System.Boolean"
             )
         ),
         NamedTarget.Mod(

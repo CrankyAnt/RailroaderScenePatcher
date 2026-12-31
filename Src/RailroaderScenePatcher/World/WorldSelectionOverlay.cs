@@ -413,7 +413,10 @@ internal sealed class WorldSelectionOverlay(
 
     IReadOnlyList<ObjectMarkingBox> Colliders(GameObject go)
     {
-        if (!colliders.TryGetValue(go, out var kept) || Time.frameCount >= kept.Until)
+        if (
+            !colliders.TryGetValue(go, out var kept)
+            || Time.frameCount >= kept.Until && !(passBudgeted && BudgetExhausted)
+        )
         {
             var all = go.GetComponentsInChildren<Collider>(true);
             var facts = all.Select(collider =>
@@ -1012,9 +1015,15 @@ internal sealed class WorldSelectionOverlay(
         reuse.Forget();
     }
 
-    bool TryGroupPieceOf(SceneObservation? observation, bool budgeted, out ObjectMarkingGroupPiece? piece)
+    bool TryGroupPieceOf(
+        SceneObservation? observation,
+        bool budgeted,
+        out ObjectMarkingGroupPiece? piece,
+        out bool waits
+    )
     {
         piece = null;
+        waits = false;
         if (observation == null || !GroupMarkingGeometry.Supports(observation.Identity))
             return true;
         var live = GizmoController.GroupPieceFor(observation);
@@ -1036,7 +1045,10 @@ internal sealed class WorldSelectionOverlay(
                 return true;
         }
         if (budgeted && BudgetExhausted)
-            return false;
+        {
+            passIncomplete = waits = true;
+            return kept != null;
+        }
         GroupMarkingGeometry.KeptPiece Read() =>
             new GroupMarkingGeometry.KeptPiece(observation.Handle as GameObject, () =>
                 groupMarkingPiece?.Invoke(observation)
@@ -1230,29 +1242,8 @@ internal sealed class WorldSelectionOverlay(
             || go == null
         )
             return null;
-        var key = KeyOf(candidate, go, observation.FamilyId);
-        if (!geometry.TryGet(key, out var kept) || !kept.Holds(go, origin, candidate.Position))
-        {
-            if (!measure && (passAt - SceneCoordinates.ToScene(candidate.Position, origin)).sqrMagnitude > 500f * 500f)
-                return null;
-            if (budgeted && BudgetExhausted)
-            {
-                passIncomplete = true;
-                return null;
-            }
-            Dictionary<Renderer, KeyValuePair<LODGroup, int>>? lods = null;
-            kept = Measure(candidate, observation, go, origin, null, out _, ref lods);
-            if (!kept.Waits && !kept.Moves)
-                geometry.Keep(key, kept);
-            else
-                geometry.Remove(key);
-        }
-        if (kept.Waits)
-        {
-            passIncomplete = true;
-            return null;
-        }
-        var boxes = kept.Piece.Boxes;
+        var near = (passAt - SceneCoordinates.ToScene(candidate.Position, origin)).sqrMagnitude <= 500f * 500f;
+        var boxes = GeometryOf(candidate, observation, go, origin, measure || near, budgeted, out _)?.Piece.Boxes;
         return boxes == null || boxes.Count == 0 ? null : boxes;
     }
 
@@ -1418,15 +1409,11 @@ internal sealed class WorldSelectionOverlay(
             ObjectMarkingGroupPiece? fixedPiece = null;
             if (crossing == null && groups[g].PlacementTarget is { } target && root != null)
             {
-                if (!TryGroupPieceOf(target, passBudgeted, out fixedPiece))
-                {
-                    passIncomplete = true;
-                    if (passBudgeted)
-                    {
-                        waitingGroupPieces.Add(target);
-                        continue;
-                    }
-                }
+                var usable = TryGroupPieceOf(target, passBudgeted, out fixedPiece, out var waits);
+                if (waits)
+                    waitingGroupPieces.Add(target);
+                if (!usable)
+                    continue;
             }
             ObjectMarkingGroupPiece piece;
             if (crossing != null)
@@ -1516,7 +1503,7 @@ internal sealed class WorldSelectionOverlay(
             shapes[i] = Project(candidates[i], pass, origin, ObjectMarkingGeometry.FrameDistance, out measured[i]);
             if (lastMoves)
                 moving?.Add(i);
-            if (lastWaits)
+            else if (lastWaits)
                 waiting?.Add(i);
         }
         return shapes;
@@ -1931,7 +1918,8 @@ internal sealed class WorldSelectionOverlay(
                     {
                         if (BudgetExhausted)
                             break;
-                        if (TryGroupPieceOf(waitingGroupPieces[w], true, out _))
+                        TryGroupPieceOf(waitingGroupPieces[w], true, out _, out var waits);
+                        if (!waits)
                             waitingGroupPieces.RemoveAt(w);
                     }
                 }
@@ -2250,17 +2238,18 @@ internal sealed class WorldSelectionOverlay(
         internal readonly ObjectMarkingPiece Piece = piece;
         internal readonly bool Waits = waits,
             Moves = moves;
-        internal readonly int Unseen = unseen,
-            Until = until;
+        internal readonly int Unseen = unseen;
         readonly Vector3 Position = at.position,
             Scale = at.lossyScale,
             Origin = origin,
             Anchor = anchor;
         readonly Quaternion Rotation = at.rotation;
 
-        internal bool Holds(GameObject go, Vector3 origin, Vector3 anchor)
+        internal bool Old => Moves || Time.frameCount >= until;
+
+        internal bool Fits(GameObject go, Vector3 origin, Vector3 anchor)
         {
-            if (Time.frameCount >= Until || origin != Origin || anchor != Anchor)
+            if (origin != Origin || anchor != Anchor)
                 return false;
             var t = go.transform;
             return t.position == Position && t.rotation == Rotation && t.lossyScale == Scale;
@@ -2276,6 +2265,41 @@ internal sealed class WorldSelectionOverlay(
     bool lastMoves;
     bool lastWaits;
     bool passIncomplete;
+
+    Geometry? GeometryOf(
+        SpatialCandidate candidate,
+        SceneObservation observation,
+        GameObject go,
+        Vector3 origin,
+        bool measure,
+        bool budgeted,
+        out bool waits,
+        bool fresh = false,
+        FrameDecisions? decisions = null
+    )
+    {
+        waits = false;
+        var key = KeyOf(candidate, go, observation.FamilyId);
+        var usable = geometry.TryGet(key, out var kept) && kept.Fits(go, origin, candidate.Position) ? kept : null;
+        if (!measure || !fresh && decisions == null && usable is { Old: false })
+            return usable;
+        if (!(budgeted && BudgetExhausted))
+        {
+            Dictionary<Renderer, KeyValuePair<LODGroup, int>>? lods = null;
+            var read = Measure(candidate, observation, go, origin, decisions, out var renderers, ref lods);
+            if (decisions != null)
+                decisions.Renderers = renderers;
+            if (!read.Waits)
+            {
+                if (!fresh)
+                    geometry.Keep(key, read);
+                return read;
+            }
+            usable ??= read;
+        }
+        passIncomplete = waits = true;
+        return usable;
+    }
 
     bool TryReadKind(
         Renderer renderer,
@@ -2299,6 +2323,7 @@ internal sealed class WorldSelectionOverlay(
         readonly List<(int Renderer, string Text)> measured = new List<(int Renderer, string Text)>(),
             skipped = new List<(int Renderer, string Text)>();
         readonly Dictionary<ObjectMarkingBox, int> boxes = new Dictionary<ObjectMarkingBox, int>();
+        internal Renderer[] Renderers = Array.Empty<Renderer>();
         internal readonly List<BoxDecision> Framed = new List<BoxDecision>();
 
         internal void Measured(int renderer, string text) => measured.Add((renderer, text));
@@ -2463,7 +2488,7 @@ internal sealed class WorldSelectionOverlay(
             || go == null
         )
             return null;
-        if (!TryGroupPieceOf(observation, false, out var groupPiece))
+        if (!TryGroupPieceOf(observation, false, out var groupPiece, out _))
             return null;
         if (groupPiece != null)
         {
@@ -2529,12 +2554,8 @@ internal sealed class WorldSelectionOverlay(
         }
         if (candidate.Choice.Handle is GameObject root && root != null)
         {
-            if (!TryGroupPieceOf(candidate.Observation, allowBudget, out var groupPiece))
-            {
-                passIncomplete = true;
-                lastWaits = true;
+            if (!TryGroupPieceOf(candidate.Observation, allowBudget, out var groupPiece, out lastWaits))
                 return InFront(camera, anchor) ? ObjectAt(anchor) : null;
-            }
             if (groupPiece != null)
             {
                 if (far && !InFront(camera, anchor))
@@ -2565,40 +2586,27 @@ internal sealed class WorldSelectionOverlay(
                     return null;
                 if (!OnScreen(MarkerAt(anchor), null, null))
                     return null;
-                var farKey = KeyOf(candidate, go, observation.FamilyId);
-                if (!geometry.TryGet(farKey, out var farKept) || !farKept.Holds(go, origin, candidate.Position))
-                    return ObjectAt(anchor, icon: HelperIcons.ForFamily(observation.FamilyId));
             }
             var decisions = observing ? new FrameDecisions() : null;
-            Renderer[]? renderers = null;
-            Dictionary<Renderer, KeyValuePair<LODGroup, int>>? lods = null;
-            var key = KeyOf(candidate, go, observation.FamilyId);
-            if (
-                fresh
-                || observing
-                || !geometry.TryGet(key, out var kept)
-                || !kept.Holds(go, origin, candidate.Position)
-            )
+            var kept = GeometryOf(
+                candidate,
+                observation,
+                go,
+                origin,
+                measure: !far,
+                allowBudget,
+                out var waits,
+                fresh,
+                decisions
+            );
+            lastWaits |= waits;
+            if (kept == null)
             {
-                if (allowBudget && BudgetExhausted)
-                {
-                    passIncomplete = true;
-                    lastWaits = true;
-                    return InFront(camera, anchor) ? ObjectAt(anchor) : null;
-                }
-                kept = Measure(candidate, observation, go, origin, decisions, out renderers, ref lods);
-                if (!fresh)
-                {
-                    if (!kept.Waits && !kept.Moves)
-                        geometry.Keep(key, kept);
-                    else
-                        geometry.Remove(key);
-                }
+                if (far)
+                    return ObjectAt(anchor, icon: HelperIcons.ForFamily(observation.FamilyId));
+                return InFront(camera, anchor) ? ObjectAt(anchor) : null;
             }
-            if (kept.Waits)
-                passIncomplete = true;
-            lastWaits = kept.Waits;
-            lastMoves = kept.Moves;
+            lastMoves = kept.Moves && !far;
             var view = camera.pixelRect;
             var result = ObjectMarkingGeometry.Frame(
                 kept.Piece,
@@ -2670,11 +2678,11 @@ internal sealed class WorldSelectionOverlay(
             {
                 frame = MarkerFrame(anchor);
             }
-            if (decisions != null && renderers != null && !(result.Distance > ObservationRange))
+            if (decisions != null && !(result.Distance > ObservationRange))
                 Observe(
                     candidate,
-                    renderers,
-                    lods ?? LodsOf(go),
+                    decisions.Renderers,
+                    LodsOf(go),
                     decisions,
                     result,
                     view,
