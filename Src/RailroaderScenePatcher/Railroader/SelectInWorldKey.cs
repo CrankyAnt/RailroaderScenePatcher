@@ -8,8 +8,10 @@ using HarmonyLib;
 using RailroaderScenePatcher.Core.Runtime;
 using UI;
 using UI.Builder;
+using UI.Common;
 using UI.InputRebind;
 using UI.PreferencesWindow;
+using UI.Windows;
 using UnityEngine;
 using UnityEngine.InputSystem;
 
@@ -27,6 +29,7 @@ internal static class SelectInWorldKey
         typeof(bool),
         typeof(Action)
     );
+    static readonly bool hasOverlay = MemberCheck.Field<UIPanelBuilder>("_rebindOverlay", typeof(GameObject));
     static SelectKeyOption? option;
     static InputActionAsset? asset;
     static InputAction? action;
@@ -187,7 +190,7 @@ internal static class SelectInWorldKey
     {
         if (action == null)
             return;
-        if (hasControl && (hooks != null || GameInputReady()))
+        if (hasControl && (hooks != null || GameInputReady()) && OverlayReady())
             DrawControl(builder, action, changed);
         else
             builder.AddLabel(ActionName + ": " + action.GetBindingDisplayString(0));
@@ -195,6 +198,28 @@ internal static class SelectInWorldKey
 
     [MethodImpl(MethodImplOptions.NoInlining)]
     static bool GameInputReady() => GameInput.Shared != null;
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    static bool OverlayReady() => WindowManager.Shared != null || hasOverlay && PlaceOverlayInMainMenu();
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    static bool PlaceOverlayInMainMenu()
+    {
+        if (UIPanelBuilder._rebindOverlay != null)
+            return true;
+        var menu = UnityEngine.Object.FindAnyObjectByType<NavigationController>();
+        var canvas = menu == null ? null : menu.GetComponentInParent<Canvas>();
+        if (canvas == null)
+            return false;
+        var overlay = UnityEngine.Object.Instantiate(
+            UIBuilderAssets.Shared.rebindOverlay,
+            canvas.rootCanvas.transform,
+            worldPositionStays: false
+        );
+        overlay.SetActive(false);
+        UIPanelBuilder._rebindOverlay = overlay;
+        return true;
+    }
 
     [MethodImpl(MethodImplOptions.NoInlining)]
     static void DrawControl(UIPanelBuilder builder, InputAction own, Action changed) =>

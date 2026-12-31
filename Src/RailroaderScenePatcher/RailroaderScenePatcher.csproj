@@ -155,6 +155,7 @@
     <Publicize Include="Map.Runtime:Map.Runtime.RectangleMaskDescriptor.EndpointA" />
     <Publicize Include="Map.Runtime:Map.Runtime.RectangleMaskDescriptor.EndpointB" />
     <Publicize Include="Railroader:UI.Diagnostics.MessageLogWindow._autoShowPending" />
+    <Publicize Include="Railroader:UI.Builder.UIPanelBuilder._rebindOverlay" />
     <Publicize Include="Railroader:UI.Windows.Window.draggablePanel" />
     <Publicize Include="Railroader:UI.Windows.Window.resizer" />
     <Publicize Include="Railroader:UI.Tooltips.UITooltipController._calloutCanvasGroup" />

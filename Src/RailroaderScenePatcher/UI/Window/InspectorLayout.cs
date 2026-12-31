@@ -1861,11 +1861,14 @@ internal sealed class InspectorLayout(
         : Inspected.Selected == null ? EditReasons.InspectFirst
         : Save.ModificationBlock;
 
+    internal static UiAct RemoveModificationSlot(string tip, string? reason, Action run) =>
+        ScenePatcherUi.Slot(RemoveModification, tip, reason, run, shorter: "Remove");
+
     UiAct RemoveModificationAct()
     {
         const string UnderlyingTip = "Remove this mod's modification. The object returns to its underlying state.";
         if (Inspected.Selected is not { } inspected)
-            return ScenePatcherUi.Slot(RemoveModification, UnderlyingTip, ModificationBlock(), () => { });
+            return RemoveModificationSlot(UnderlyingTip, ModificationBlock(), () => { });
         var identity = inspected.Identity;
         var targets = Inspected.Inventory?.RemovalTargets(inspected) ?? new[] { identity };
         var unchanged = ModificationBlock()
@@ -1886,10 +1889,8 @@ internal sealed class InspectorLayout(
             : identity.Structure != CrossingCoverageScene.Structure ? UnderlyingTip
             : "Remove this mod's modification. Each circuit returns to the coverage it would have without this modification. This mod's detection additions are deleted.";
         if (targets.Count > 1)
-            return ScenePatcherUi.Slot(RemoveModification, removeTip, unchanged, () =>
-                RemoveWithDissolvedGroup(inspected, targets)
-            );
-        return ScenePatcherUi.Slot(RemoveModification, removeTip, unchanged, () =>
+            return RemoveModificationSlot(removeTip, unchanged, () => RemoveWithDissolvedGroup(inspected, targets));
+        return RemoveModificationSlot(removeTip, unchanged, () =>
             Remove(inspected, new[] { identity }, choice => SessionEdits.RemoveModification(identity, choice))
         );
     }

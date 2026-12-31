@@ -184,6 +184,7 @@ internal sealed class NativePresentation : IDisposable
         CancelEdit,
         FieldEntered;
     TMP_InputField? enteredField;
+    readonly List<TMP_Dropdown> dropdowns = new List<TMP_Dropdown>();
     internal EnteredFields? ValueFields;
     internal Func<bool>? PartialRefresh;
     internal Action? RefreshAroundField;
@@ -217,6 +218,9 @@ internal sealed class NativePresentation : IDisposable
     SessionDetailsWindow? ShownDetails => !disposed && details != null && details.NativeWindow.IsShown ? details : null;
     internal Rect PanelBounds => IsOpen ? WindowGeometry.Bounds((RectTransform)window.transform) : Rect.zero;
     internal bool FieldFocused => IsOpen && WindowInput.FieldHasFocus(Time.frameCount, fieldFocusFrame);
+
+    internal bool DropdownOpen => OpenDropdown != null;
+    TMP_Dropdown? OpenDropdown => IsOpen ? dropdowns.Find(dropdown => dropdown != null && dropdown.IsExpanded) : null;
 
     internal bool FieldEdited => IsOpen && WindowInput.FieldHasFocus(Time.frameCount, fieldEditFrame);
 
@@ -1655,6 +1659,21 @@ internal sealed class NativePresentation : IDisposable
         var events = EventSystem.current;
         if (events != null && !events.alreadySelecting && Owns(events.currentSelectedGameObject))
             events.SetSelectedGameObject(null);
+    }
+
+    internal void TrackDropdown(TMP_Dropdown dropdown)
+    {
+        dropdowns.RemoveAll(drawn => drawn == null);
+        dropdowns.Add(dropdown);
+    }
+
+    internal bool CloseDropdown()
+    {
+        var open = OpenDropdown;
+        if (open == null)
+            return false;
+        open.Hide();
+        return true;
     }
 
     internal void LeaveField()

@@ -52,7 +52,8 @@ internal sealed class ListHeadingRows : MonoBehaviour
 internal struct UiAct
 {
     internal string Label;
-    internal string? Tip,
+    internal string? Shorter,
+        Tip,
         Reason,
         Title,
         Other;
@@ -112,14 +113,6 @@ internal sealed class ScenePatcherUi
         widths.Aggregate(0f, (total, width) => total + width) + Math.Max(0, widths.Count - 1) * ActionRowSpacing
         <= ActionRowBudget;
 
-    internal static string ShortLabel(string label) =>
-        label switch
-        {
-            InspectorLayout.RemoveModification => "Remove",
-            FilePanelState.Copy => "Copy",
-            _ => label,
-        };
-
     static readonly Regex AxisValue = new Regex(@"\b[XYZ] [^\s<>]+(?: \((?:m|deg)\))?");
     static readonly Regex PathToken = new Regex(@"(?<!<)[^\s<>""']*[\\/][^\s<>""']+");
     static Sprite? lampSprite;
@@ -175,7 +168,8 @@ internal sealed class ScenePatcherUi
         string? reason,
         Action run,
         string? title = null,
-        string? other = null
+        string? other = null,
+        string? shorter = null
     ) =>
         new UiAct
         {
@@ -185,6 +179,7 @@ internal sealed class ScenePatcherUi
             Run = run,
             Title = title,
             Other = other,
+            Shorter = shorter,
         };
 
     internal static UiAct Typed(UiAct act, Func<string?> live)
@@ -276,6 +271,7 @@ internal sealed class ScenePatcherUi
                 LivePresentation.Action(() => choose(index))();
         });
         var dropdown = picker.GetComponent<TMP_Dropdown>();
+        LivePresentation.TrackDropdown(dropdown);
         picker.Tooltip(() =>
             dropdown.IsExpanded ? TooltipInfo.Empty : new TooltipInfo(title, EditReasons.Tooltip(tip, block))
         );
@@ -889,8 +885,7 @@ internal sealed class ScenePatcherUi
             if (widths.Count != 0 && widths.All(width => width > 0) && !RowFits(widths))
                 for (var i = 0; i < shown.Length; i++)
                 {
-                    var shorter = ShortLabel(shown[i].Label);
-                    if (shorter == shown[i].Label)
+                    if (shown[i].Shorter is not { } shorter)
                         continue;
                     foreach (var text in buttons[i].RectTransform.GetComponentsInChildren<TMP_Text>(true))
                         text.text = shorter;

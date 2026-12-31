@@ -1650,8 +1650,10 @@ internal sealed class PatcherBehaviour : MonoBehaviour, IDisposable
 
     bool WorldFree => !Duplicate.Open && !Interaction.GizmoActive && !PadBinding.Dragging;
 
-    bool CanStartSelecting(NativePresentation? openWindow) =>
-        WorldFree && openWindow is { RepairMode: false, FieldFocused: false };
+    bool CanUnfoldSelected(NativePresentation? openWindow) =>
+        !Duplicate.Open && !PadBinding.Dragging && openWindow is { RepairMode: false, FieldFocused: false };
+
+    bool CanStartSelecting(NativePresentation? openWindow) => CanUnfoldSelected(openWindow) && !Interaction.GizmoActive;
 
     void FollowSelectKey(NativePresentation? openWindow)
     {
@@ -1995,7 +1997,7 @@ internal sealed class PatcherBehaviour : MonoBehaviour, IDisposable
         }
         var escapable =
             Requests.Busy
-            || presentation is { FieldFocused: true }
+            || presentation is { FieldFocused: true } or { DropdownOpen: true }
             || Interaction.Selection?.Choice != null
             || Interaction.GizmoActive
             || PadBinding.Dragging
@@ -2069,7 +2071,7 @@ internal sealed class PatcherBehaviour : MonoBehaviour, IDisposable
             && idle.UnfoldsSelected(
                 router == null ? null : router.UnclaimedPress,
                 openWindow?.WorldUiBounds() ?? Array.Empty<Rect>(),
-                CanStartSelecting(openWindow) && !Requests.EditPending
+                CanUnfoldSelected(openWindow) && !Requests.EditPending
             )
         )
             StartSelecting(idle);
@@ -2626,6 +2628,8 @@ internal sealed class PatcherBehaviour : MonoBehaviour, IDisposable
 
     bool HandleEscape()
     {
+        if (presentation?.CloseDropdown() == true)
+            return true;
         var escape = WindowInput.Escape(
             presentation is { FieldFocused: true },
             Interaction.Selection?.Choice?.ListOpen == true,

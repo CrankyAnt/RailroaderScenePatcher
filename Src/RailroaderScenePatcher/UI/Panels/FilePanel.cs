@@ -182,19 +182,25 @@ internal sealed class FilePanel(
                         null,
                         () => ui.LivePresentation.ToggleDetails()
                     ),
-                    ScenePatcherUi.Slot(FilePanelState.Copy, "Copy the full diagnosis.", null, () =>
-                    {
-                        GUIUtility.systemCopyBuffer = ScenePatchFileRecoveryPanel.Diagnosis(
-                            current.ScenePatchFileDiagnostics,
-                            current.VersionMessage,
-                            includeTechnicalDetail: true
-                        );
-                        feedback.Report(
-                            ScenePatchFileRecoveryPanel.RecoveryPlace,
-                            "Diagnosis copied to the clipboard.",
-                            StatusTone.Good
-                        );
-                    }),
+                    ScenePatcherUi.Slot(
+                        FilePanelState.Copy,
+                        "Copy the full diagnosis.",
+                        null,
+                        () =>
+                        {
+                            GUIUtility.systemCopyBuffer = ScenePatchFileRecoveryPanel.Diagnosis(
+                                current.ScenePatchFileDiagnostics,
+                                current.VersionMessage,
+                                includeTechnicalDetail: true
+                            );
+                            feedback.Report(
+                                ScenePatchFileRecoveryPanel.RecoveryPlace,
+                                "Diagnosis copied to the clipboard.",
+                                StatusTone.Good
+                            );
+                        },
+                        shorter: "Copy"
+                    ),
                 };
             case FilePanelState.Kind.Import:
                 return new[]

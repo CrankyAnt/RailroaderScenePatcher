@@ -222,7 +222,7 @@ internal sealed class DuplicatePanel(
             new[]
             {
                 DuplicateAct(),
-                ScenePatcherUi.Slot(InspectorLayout.RemoveModification, DuplicateState.RemoveTip, remove, () =>
+                InspectorLayout.RemoveModificationSlot(DuplicateState.RemoveTip, remove, () =>
                     cleanup.RemoveWithCleanup(
                         identity,
                         DuplicatePlace,
