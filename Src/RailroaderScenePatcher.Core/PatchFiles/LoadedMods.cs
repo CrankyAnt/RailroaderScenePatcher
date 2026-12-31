@@ -129,7 +129,7 @@ public sealed class LoadedScenePatchFile
     public LoadedMod Mod { get; }
     public ScenePatchFileResult? Result { get; internal set; }
     public string? Skipped { get; internal set; }
-    public string? PresentationError { get; internal set; }
+    public ReportableText? PresentationError { get; internal set; }
     public string? MapId
     {
         get
@@ -151,7 +151,7 @@ public sealed class LoadedScenePatchFile
     {
         var warning = Warning(mapIds);
         if (warning != null)
-            PatcherLog.Warning(warning);
+            PatcherLog.Warning(warning.Value.Shown);
         PatcherLog.Debug(() => DebugLine(attempt, mapIds));
     }
 
@@ -161,28 +161,32 @@ public sealed class LoadedScenePatchFile
         return map != null && maps.Count != 0 && !maps.Contains(map, StringComparer.Ordinal);
     }
 
-    public string? Warning(IReadOnlyList<string>? mapIds)
+    public ReportableText? Warning(IReadOnlyList<string>? mapIds)
     {
         var maps = mapIds ?? Array.Empty<string>();
         var name = (Mod.Source.Name ?? Mod.Source.Identifier) + " [" + Mod.Source.Identifier + "]";
-        var advice = " " + (Mod.Source.Underlying ? PatchSource.UnderlyingFailure : PatcherLog.ReportToModAuthor);
+        ReportableText WithAdvice(string text) =>
+            Mod.Source.Underlying
+                ? text + " " + PatchSource.UnderlyingFailure
+                : new ReportableText(text, ReportTo.ModAuthor);
         if (Result == null)
         {
             if (Mod.Error != null)
-                return name + ": Data/scene-patches.json wasn't applied: " + Sentence(Mod.Error) + advice;
+                return WithAdvice(name + ": Data/scene-patches.json wasn't applied: " + Sentence(Mod.Error));
             if (!Mod.Applicable)
-                return name
-                    + ": Data/scene-patches.json wasn't applied because Info.json doesn't list "
-                    + LoadedMod.PatcherId
-                    + " under dependencies.required."
-                    + advice;
+                return WithAdvice(
+                    name
+                        + ": Data/scene-patches.json wasn't applied because Info.json doesn't list "
+                        + LoadedMod.PatcherId
+                        + " under dependencies.required."
+                );
             return null;
         }
         if (Result.Error != null)
         {
             if (!Result.MapEditorOnly || Result.NotApplicable != null || ForOtherMap(maps))
                 return null;
-            return name + ": Data/scene-patches.json wasn't applied: " + Sentence(Result.Error) + advice;
+            return WithAdvice(name + ": Data/scene-patches.json wasn't applied: " + Sentence(Result.Error));
         }
         var unsupported = (Result.Outcomes ?? new Dictionary<string, Outcome>())
             .Where(o => !o.Value.Applied && o.Value.MapEditorOnly)
@@ -190,20 +194,22 @@ public sealed class LoadedScenePatchFile
         if (unsupported.Length == 0)
             return null;
         string Reason(Outcome outcome) => ScenePatchFile.WithoutFinalPeriod(outcome.Error);
-        return name
-            + ": "
-            + (
-                unsupported.Length == 1
-                    ? "Data/scene-patches.json modification "
-                        + unsupported[0].Key
-                        + " wasn't applied: "
-                        + Reason(unsupported[0].Value)
-                    : unsupported.Length
-                        + " modifications in Data/scene-patches.json weren't applied: "
-                        + String.Join("; ", unsupported.Select(o => o.Key + " (" + Reason(o.Value) + ")"))
-            )
-            + ". "
-            + PatcherLog.ReportToAuthor;
+        return new ReportableText(
+            name
+                + ": "
+                + (
+                    unsupported.Length == 1
+                        ? "Data/scene-patches.json modification "
+                            + unsupported[0].Key
+                            + " wasn't applied: "
+                            + Reason(unsupported[0].Value)
+                        : unsupported.Length
+                            + " modifications in Data/scene-patches.json weren't applied: "
+                            + String.Join("; ", unsupported.Select(o => o.Key + " (" + Reason(o.Value) + ")"))
+                )
+                + ".",
+            ReportTo.PatcherAuthor
+        );
     }
 
     static string Sentence(string text)

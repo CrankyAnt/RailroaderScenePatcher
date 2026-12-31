@@ -844,8 +844,8 @@ internal sealed class PatcherBehaviour : MonoBehaviour, IDisposable
                         "inspection-input",
                         "The patcher couldn't set up world selection: "
                             + PatcherLog.Reason(e, useBaseException: true)
-                            + ". "
-                            + PatcherLog.ReportToAuthor
+                            + ".",
+                        ReportTo.PatcherAuthor
                     );
                 }
                 try
@@ -858,8 +858,8 @@ internal sealed class PatcherBehaviour : MonoBehaviour, IDisposable
                         "world-overlay",
                         "The patcher couldn't set up world markers and frames: "
                             + PatcherLog.Reason(e, useBaseException: true)
-                            + ". "
-                            + PatcherLog.ReportToAuthor
+                            + ".",
+                        ReportTo.PatcherAuthor
                     );
                 }
             }
@@ -905,7 +905,7 @@ internal sealed class PatcherBehaviour : MonoBehaviour, IDisposable
         {
             status =
                 "The patcher couldn't prepare to change scene objects: " + PatcherLog.Reason(e, useBaseException: true);
-            Report("capability", status + ". " + PatcherLog.ReportToAuthor);
+            Report("capability", status + ".", ReportTo.PatcherAuthor);
         }
     }
 
@@ -1000,9 +1000,10 @@ internal sealed class PatcherBehaviour : MonoBehaviour, IDisposable
                 PatcherLog.Warning(
                     Describe(
                         mod,
-                        "The patcher couldn't place spawn points before the new game started: "
-                            + PatcherLog.Reason(e, useBaseException: true),
-                        toMaintainer: true
+                        PatcherLog
+                            .Cause(e, useBaseException: true)
+                            .After("The patcher couldn't place spawn points before the new game started: "),
+                        ReportTo.PatcherAuthor
                     )
                 );
             }
@@ -1029,9 +1030,8 @@ internal sealed class PatcherBehaviour : MonoBehaviour, IDisposable
                     "The patcher couldn't reconnect location signs to the loaded terrain: "
                         + PatcherLog.Reason(e, useBaseException: true)
                         + ". "
-                        + WindowGuidance.ReloadMap
-                        + " "
-                        + PatcherLog.ReportToAuthor
+                        + WindowGuidance.ReloadMap,
+                    ReportTo.PatcherAuthor
                 );
             }
         }
@@ -1057,9 +1057,8 @@ internal sealed class PatcherBehaviour : MonoBehaviour, IDisposable
                 "The patcher couldn't finish reading or applying the loaded mods' scene patch files: "
                     + PatcherLog.Reason(e, useBaseException: true).TrimEnd('.')
                     + ". "
-                    + WindowGuidance.ReloadMap
-                    + " "
-                    + PatcherLog.ReportToAuthor
+                    + WindowGuidance.ReloadMap,
+                ReportTo.PatcherAuthor
             );
             return;
         }
@@ -1079,8 +1078,8 @@ internal sealed class PatcherBehaviour : MonoBehaviour, IDisposable
             catch { }
             try
             {
-                if (scenePatchFile.PresentationError != null)
-                    PatcherLog.Warning(Describe(mod, scenePatchFile.PresentationError, toMaintainer: true));
+                if (scenePatchFile.PresentationError is { } unshown)
+                    PatcherLog.Warning(Describe(mod, unshown, ReportTo.PatcherAuthor));
                 if (scenePatchFile.Result == null)
                 {
                     if (mod.Error != null)
@@ -1088,10 +1087,10 @@ internal sealed class PatcherBehaviour : MonoBehaviour, IDisposable
                     continue;
                 }
                 var result = scenePatchFile.Result;
-                if (result.Error != null)
+                if (result.Problem is { } problem)
                 {
                     if (result.MapEditorOnly)
-                        EditedScenePatchFileDiagnostic(mod, Describe(mod, result.Error));
+                        EditedScenePatchFileDiagnostic(mod, Describe(mod, problem));
                     continue;
                 }
                 foreach (var item in result.Outcomes)
@@ -1099,7 +1098,7 @@ internal sealed class PatcherBehaviour : MonoBehaviour, IDisposable
                     if (!item.Value.Applied && item.Value.MapEditorOnly)
                         EditedScenePatchFileDiagnostic(
                             mod,
-                            Describe(mod, item.Key + ": " + item.Value.Error),
+                            Describe(mod, (item.Value.Problem ?? default).After(item.Key + ": ")),
                             result.EntryOf(item.Key)
                         );
                 }
@@ -1109,9 +1108,10 @@ internal sealed class PatcherBehaviour : MonoBehaviour, IDisposable
                 PatcherLog.Warning(
                     Describe(
                         mod,
-                        "The patcher couldn't finish reporting the problems in this scene patch file: "
-                            + PatcherLog.Reason(e, useBaseException: true),
-                        toMaintainer: true
+                        PatcherLog
+                            .Cause(e, useBaseException: true)
+                            .After("The patcher couldn't finish reporting the problems in this scene patch file: "),
+                        ReportTo.PatcherAuthor
                     )
                 );
             }
@@ -1156,10 +1156,10 @@ internal sealed class PatcherBehaviour : MonoBehaviour, IDisposable
         feedback.HistoryMoved();
     }
 
-    static string Describe(LoadedMod loaded, string message, bool toMaintainer = false) =>
-        ScenePatchFileReport.Line(loaded.Source, message, Version, toMaintainer);
+    static string Describe(LoadedMod loaded, ReportableText message, ReportTo reportTo = ReportTo.Nobody) =>
+        ScenePatchFileReport.Line(loaded.Source, message, Version, reportTo).Shown;
 
-    internal void ReportWorld(string message) => Report("world", message);
+    internal void ReportWorld(string text, ReportTo reportTo) => Report("world", text, reportTo);
 
     sealed class SessionDiagnostic(string text, bool ofEditedMod = false, ModificationEntry? modification = null)
     {
@@ -1218,12 +1218,14 @@ internal sealed class PatcherBehaviour : MonoBehaviour, IDisposable
             AddMapEditorDiagnostic(message, ofEditedMod: true, modification);
     }
 
-    void Report(string key, string message, string originator = LoadedMod.PatcherId)
+    void Report(string key, string text, ReportTo reportTo) => Report(key, new ReportableText(text, reportTo));
+
+    void Report(string key, ReportableText message, string originator = LoadedMod.PatcherId)
     {
         if (!reported.Add(key))
             return;
-        diagnostics.Add(new SessionDiagnostic(message));
-        status = message;
+        status = message.Shown;
+        diagnostics.Add(new SessionDiagnostic(status));
         LogWindow.Warning(key, originator, message);
     }
 
@@ -1306,8 +1308,8 @@ internal sealed class PatcherBehaviour : MonoBehaviour, IDisposable
                 "inspection-input-renew",
                 "The patcher couldn't set up world selection after the Map Editor reloaded: "
                     + inputRouter.RenewProblem
-                    + ". "
-                    + PatcherLog.ReportToAuthor
+                    + ".",
+                ReportTo.PatcherAuthor
             );
         if (presentation != null || !inputRouter.Available || presentationFailed)
             return;
@@ -1373,9 +1375,8 @@ internal sealed class PatcherBehaviour : MonoBehaviour, IDisposable
                 "The Scene Patcher window couldn't open: "
                     + PatcherLog.Reason(e, useBaseException: true).TrimEnd('.')
                     + ". "
-                    + WindowGuidance.ReloadMapEditor
-                    + " "
-                    + PatcherLog.ReportToAuthor
+                    + WindowGuidance.ReloadMapEditor,
+                ReportTo.PatcherAuthor
             );
             PatcherLog.Debug(() => PatcherLog.ExceptionDetail + e);
         }
@@ -1844,7 +1845,7 @@ internal sealed class PatcherBehaviour : MonoBehaviour, IDisposable
         {
             attachment.Fault.Fail(
                 EditingFailure.FileCheck,
-                PatcherLog.Reason(e, useBaseException: true),
+                PatcherLog.Cause(e, useBaseException: true),
                 attachment.FileLabel
             );
         }
@@ -2150,9 +2151,8 @@ internal sealed class PatcherBehaviour : MonoBehaviour, IDisposable
                             + ". Outstanding: "
                             + JoinItems(failure.Value.Outstanding)
                             + ". "
-                            + WindowGuidance.PlacementKeptUntilReload
-                            + " "
-                            + PatcherLog.ReportToAuthor
+                            + WindowGuidance.PlacementKeptUntilReload,
+                        ReportTo.PatcherAuthor
                     );
             }
             catch (Exception e)
@@ -2163,9 +2163,8 @@ internal sealed class PatcherBehaviour : MonoBehaviour, IDisposable
                     "The patcher couldn't check the terrain affected by the changes. "
                         + WindowGuidance.ReloadMapBeforeRetrying
                         + " "
-                        + EditReasons.Sentence(PatcherLog.Reason(e, useBaseException: true))
-                        + " "
-                        + PatcherLog.ReportToAuthor
+                        + EditReasons.Sentence(PatcherLog.Reason(e, useBaseException: true)),
+                    ReportTo.PatcherAuthor
                 );
             }
         if (groundMasks != null)
@@ -2189,9 +2188,8 @@ internal sealed class PatcherBehaviour : MonoBehaviour, IDisposable
                             + ". Outstanding: "
                             + JoinItems(failure.Value.Outstanding)
                             + ". "
-                            + WindowGuidance.PlacementKeptUntilReload
-                            + " "
-                            + PatcherLog.ReportToAuthor
+                            + WindowGuidance.PlacementKeptUntilReload,
+                        ReportTo.PatcherAuthor
                     );
                 }
             }
@@ -2203,9 +2201,8 @@ internal sealed class PatcherBehaviour : MonoBehaviour, IDisposable
                     "The patcher couldn't check the terrain affected by a ground mask. "
                         + WindowGuidance.ReloadMapBeforeRetrying
                         + " "
-                        + EditReasons.Sentence(PatcherLog.Reason(e, useBaseException: true))
-                        + " "
-                        + PatcherLog.ReportToAuthor
+                        + EditReasons.Sentence(PatcherLog.Reason(e, useBaseException: true)),
+                    ReportTo.PatcherAuthor
                 );
             }
         if (Requests.WaitingForTerrain)
@@ -2328,10 +2325,8 @@ internal sealed class PatcherBehaviour : MonoBehaviour, IDisposable
         {
             if (reported.Add("follow/" + PatcherLog.Reason(e)))
                 PatcherLog.Warning(
-                    "The patcher couldn't update objects that follow or bind to track: "
-                        + PatcherLog.Reason(e)
-                        + ". "
-                        + PatcherLog.ReportToAuthor
+                    "The patcher couldn't update objects that follow or bind to track: " + PatcherLog.Reason(e) + ".",
+                    ReportTo.PatcherAuthor
                 );
         }
     }
@@ -2589,9 +2584,8 @@ internal sealed class PatcherBehaviour : MonoBehaviour, IDisposable
                 "reentry/" + failure,
                 "The patcher couldn't undo its changes from the previous load of this map: "
                     + failure
-                    + ". Reload the map to retry cleanup."
-                    + " "
-                    + PatcherLog.ReportToAuthor
+                    + ". Reload the map to retry cleanup.",
+                ReportTo.PatcherAuthor
             );
     }
 
@@ -3688,12 +3682,13 @@ internal sealed class PatcherBehaviour : MonoBehaviour, IDisposable
 
     internal void GizmoUnavailable(Exception e, string? guidance = null)
     {
-        var reason = e is EditRefusalException ? e.Message : PatcherLog.Reason(e, useBaseException: true);
+        var cause = e is EditRefusalException ? e.Message : PatcherLog.Cause(e, useBaseException: true);
         if (!(e is EditRefusalException))
-            attachment?.Fault.Fail(EditingFailure.GizmoUnavailable, reason, Selected?.Identity.Path);
+            attachment?.Fault.Fail(EditingFailure.GizmoUnavailable, cause, Selected?.Identity.Path);
         feedback.Report(
             EditFeedback.GizmoStartPlace,
-            "Gizmo unavailable: " + (guidance == null ? reason : EditReasons.FullStop(reason) + " " + guidance),
+            "Gizmo unavailable: "
+                + (guidance == null ? cause.Shown : EditReasons.FullStop(cause.Shown) + " " + guidance),
             StatusTone.Bad,
             FeedbackKind.Gizmo,
             Refusal.CodeOf(e)

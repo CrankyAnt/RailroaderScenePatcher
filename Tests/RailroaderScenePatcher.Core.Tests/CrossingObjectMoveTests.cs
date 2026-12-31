@@ -863,7 +863,7 @@ static class CrossingObjectMoveTests
         var f = new Fixture();
         var tools = new FakeEditorTools(LayeredMap.Edited);
         f.Engine.EditorTools = new EditorToolsEdits(tools, (_, message) =>
-            throw new InvalidOperationException(message)
+            throw new InvalidOperationException(message.Shown)
         );
         foreach (var (id, sign) in new[] { ("nw", f.NwSign), ("se", f.SeSign) })
             tools.Finds(

@@ -27,8 +27,8 @@ public sealed class SelectKeyOption
                     + Key
                     + " in "
                     + ModSettings.FileName
-                    + " because the value isn't a known key. The key for Select in world is left Alt. "
-                    + PatcherLog.ReportToAuthor
+                    + " because the value isn't a known key. The key for Select in world is left Alt.",
+                ReportTo.PatcherAuthor
             );
     }
 
@@ -49,8 +49,8 @@ public sealed class SelectKeyOption
             PatcherLog.Error(
                 "The patcher couldn't save "
                     + ModSettings.FileName
-                    + ". The new key for Select in world works for this session only. "
-                    + PatcherLog.ReportToAuthor,
+                    + ". The new key for Select in world works for this session only.",
+                ReportTo.PatcherAuthor,
                 e
             );
         }

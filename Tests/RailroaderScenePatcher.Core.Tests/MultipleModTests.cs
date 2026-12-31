@@ -86,7 +86,7 @@ static class MultipleModTests
         var skip = messages.Rows.Single();
         Check(
             skip.ModIdentifier == "c/other-map"
-                && skip.ReportTo == null
+                && skip.Report.ReportTo == ReportTo.Nobody
                 && skip.Cause == FailureCause.NotApplicable
                 && skip.Message.Contains("elsewhere"),
             "Other-map skip emits NotApplicable without blame"

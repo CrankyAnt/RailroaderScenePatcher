@@ -559,7 +559,7 @@ internal sealed class NativeInventory : IInspectionScene
                         "The patcher couldn't read the scene's marker IDs: "
                             + PatcherLog.Reason(e, useBaseException: true)
                     );
-                    PatcherLog.Warning(failure.Message + ". " + PatcherLog.ReportToAuthor);
+                    PatcherLog.Warning(failure.Message + ".", ReportTo.PatcherAuthor);
                 }
             }
             throw failure;

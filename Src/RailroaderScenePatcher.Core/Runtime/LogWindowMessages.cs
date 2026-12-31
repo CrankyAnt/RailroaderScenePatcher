@@ -17,7 +17,7 @@ public sealed class LogWindowMessages
 {
     sealed class Row
     {
-        internal Row(string key, string originator, string message, bool notice, string? load)
+        internal Row(string key, string originator, ReportableText message, bool notice, string? load)
         {
             Key = key;
             Originator = originator;
@@ -28,7 +28,7 @@ public sealed class LogWindowMessages
 
         internal string Key { get; }
         internal string Originator { get; set; }
-        internal string Message { get; set; }
+        internal ReportableText Message { get; set; }
         internal bool Notice { get; }
         internal string? Load { get; }
     }
@@ -44,7 +44,7 @@ public sealed class LogWindowMessages
         this.output = output ?? throw new ArgumentNullException(nameof(output));
     }
 
-    public void Warning(string key, string originator, string message) => Add(key, originator, message, false);
+    public void Warning(string key, string originator, ReportableText message) => Add(key, originator, message, false);
 
     public void Notice(string key, string originator, string message)
     {
@@ -59,7 +59,7 @@ public sealed class LogWindowMessages
         Add(key, originator, message, true, true);
     }
 
-    void Add(string key, string originator, string message, bool notice, bool replace = false)
+    void Add(string key, string originator, ReportableText message, bool notice, bool replace = false)
     {
         if (!replace && !seen.Add("w/" + key))
             return;
@@ -88,9 +88,9 @@ public sealed class LogWindowMessages
             try
             {
                 if (row.Notice)
-                    output.Notice(row.Originator, row.Message, row.Key);
+                    output.Notice(row.Originator, row.Message.Shown, row.Key);
                 else
-                    output.Warning(row.Originator, row.Message, row.Key);
+                    output.Warning(row.Originator, row.Message.Shown, row.Key);
             }
             catch (Exception e)
             {
@@ -116,11 +116,9 @@ public sealed class LogWindowMessages
         pending.Clear();
         foreach (var row in rows)
         {
-            var warning = In(row) + "Couldn't show a message in the Log window: " + row.Originator + ": " + row.Message;
             PatcherLog.Warning(
-                warning.EndsWith(PatcherLog.ReportToAuthor, StringComparison.Ordinal)
-                    ? warning
-                    : warning + " " + PatcherLog.ReportToAuthor
+                In(row) + "Couldn't show a message in the Log window: " + row.Originator + ": " + row.Message.Embedded,
+                ReportTo.PatcherAuthor
             );
         }
     }

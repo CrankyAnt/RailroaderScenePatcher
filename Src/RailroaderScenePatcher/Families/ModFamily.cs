@@ -91,7 +91,7 @@ internal sealed class FamilyRegistrationContext
     internal List<SceneTargetHandler>? MaskHandlers { get; set; }
     internal Func<ReferenceScan?>? KnownReferrers { get; set; }
     internal TrackPlacedObjects TrackPlaced { get; }
-    internal Action<string, string>? Report { get; set; }
+    internal Action<string, ReportableText>? Report { get; set; }
     internal Action<string>? SetStatus { get; set; }
     internal LocationSigns? LocationSigns { get; set; }
     internal TrackMarkerScene? MarkerScene { get; set; }

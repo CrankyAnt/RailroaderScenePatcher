@@ -122,13 +122,13 @@ internal sealed class GroupWorld : IGroupWorld, IConstructionSegmentWorld, IDisp
             stands.Unload();
             trestles.Clear();
         };
-        own.Fault = PatcherLog.Warning;
+        own.Fault = (text, reportTo) => PatcherLog.Warning(text, reportTo);
         own.GroupName = group =>
             group is GameObject root && root != null
                 ? root.scene.name + "/" + SceneHierarchy.PathOf(root.transform)
                 : null;
         if (!SceneryAccess.HasProgressionLists)
-            PatcherLog.Warning(ProgressionListsUnreadable);
+            PatcherLog.Warning(ProgressionListsUnreadable, ReportTo.PatcherAuthor);
     }
 
     readonly PartCullingController own;
@@ -155,7 +155,8 @@ internal sealed class GroupWorld : IGroupWorld, IConstructionSegmentWorld, IDisp
             catch (Exception e)
             {
                 PatcherLog.Warning(
-                    "The patcher couldn't restore the activity of a scene object group. " + PatcherLog.ReportToAuthor,
+                    "The patcher couldn't restore the activity of a scene object group.",
+                    ReportTo.PatcherAuthor,
                     e
                 );
             }
@@ -170,7 +171,8 @@ internal sealed class GroupWorld : IGroupWorld, IConstructionSegmentWorld, IDisp
         catch (Exception e)
         {
             PatcherLog.Warning(
-                "The patcher couldn't restore visibility checks for moved parts. " + PatcherLog.ReportToAuthor,
+                "The patcher couldn't restore visibility checks for moved parts.",
+                ReportTo.PatcherAuthor,
                 e
             );
         }
@@ -181,8 +183,8 @@ internal sealed class GroupWorld : IGroupWorld, IConstructionSegmentWorld, IDisp
         catch (Exception e)
         {
             PatcherLog.Warning(
-                "The patcher couldn't restore control of these objects to progression, map features and track construction. The objects may stop turning on or off as the game progresses. "
-                    + PatcherLog.ReportToAuthor,
+                "The patcher couldn't restore control of these objects to progression, map features and track construction. The objects may stop turning on or off as the game progresses.",
+                ReportTo.PatcherAuthor,
                 e
             );
         }
@@ -207,7 +209,12 @@ internal sealed class GroupWorld : IGroupWorld, IConstructionSegmentWorld, IDisp
         }
         catch (Exception e)
         {
-            tickFailures.Warning(e.GetBaseException().Message, SceneObjectRules.CullingUpdateFailure(null), e);
+            tickFailures.Warning(
+                e.GetBaseException().Message,
+                SceneObjectRules.CullingUpdateFailure(null),
+                ReportTo.PatcherAuthor,
+                e
+            );
         }
     }
 
@@ -495,8 +502,7 @@ internal sealed class GroupWorld : IGroupWorld, IConstructionSegmentWorld, IDisp
         && NativeSceneObjects.VerdictOf(go) is { Disposition: GroupDisposition.Group, Bridge: BridgeKind.Rail };
 
     const string ProgressionListsUnreadable =
-        "The patcher can't read which objects the game's progression controllers switch on or off. "
-        + PatcherLog.ReportToAuthor;
+        "The patcher can't read which objects the game's progression controllers switch on or off.";
     static readonly Dictionary<Type, Component[]> loadedSwitches = new();
 
     internal static (int Handle, bool Loaded)[] LoadedScenes()
@@ -1597,8 +1603,8 @@ internal sealed class SwitchStandIn : MonoBehaviour
             (Path ?? "A scene object")
                 + " may not turn on or off in response to progression, a map feature, or track construction. The patcher couldn't pass on the change: "
                 + message
-                + ". "
-                + PatcherLog.ReportToAuthor
+                + ".",
+            ReportTo.PatcherAuthor
         );
     }
 }

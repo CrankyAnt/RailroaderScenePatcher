@@ -152,8 +152,8 @@ internal static class WorldInputHooks
                                 ? "StrategyCameraController.UpdateInput"
                                 : "StrategyCameraController._distanceScrollInput"
                         )
-                        + "). "
-                        + PatcherLog.ReportToAuthor
+                        + ").",
+                    ReportTo.PatcherAuthor
                 );
         });
         owners = 1;

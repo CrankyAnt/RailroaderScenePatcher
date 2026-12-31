@@ -507,7 +507,7 @@ internal sealed class OutlinerPanel(
         }
         catch (Exception e) when (!(e is OutOfMemoryException))
         {
-            PatcherLog.Error("The patcher couldn't build the scene object outliner. " + PatcherLog.ReportToAuthor, e);
+            PatcherLog.Error("The patcher couldn't build the scene object outliner.", ReportTo.PatcherAuthor, e);
             return null;
         }
     }

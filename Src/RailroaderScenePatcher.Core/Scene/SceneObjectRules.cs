@@ -1352,8 +1352,7 @@ public static class SceneObjectRules
     public static string CullingUpdateFailure(string? group) =>
         "The patcher couldn't update visibility for "
         + (String.IsNullOrEmpty(group) ? "moved parts" : "moved parts of " + group)
-        + ". "
-        + PatcherLog.ReportToAuthor;
+        + ".";
 
     public static string LeftoverWrapper(string culler) =>
         "Released visibility rules for game culler "

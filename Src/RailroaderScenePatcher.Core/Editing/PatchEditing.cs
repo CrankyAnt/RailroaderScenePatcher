@@ -1508,7 +1508,7 @@ public sealed class PatchEditingSession : IPlacementEditor, IModificationReadout
         }
         catch (Exception e)
         {
-            return new ReloadStop(PatcherLog.Reason(e), SaveFailures.Correctable(e));
+            return new ReloadStop(PatcherLog.Cause(e), SaveFailures.Correctable(e));
         }
     }
 
@@ -2762,8 +2762,8 @@ public sealed class PatchEditingSession : IPlacementEditor, IModificationReadout
             PatcherLog.Warning(
                 "The patcher couldn't check the objects that RR Editor Tools placed: "
                     + (PatcherLog.Reason(e, useBaseException: true) ?? "").TrimEnd('.')
-                    + ". "
-                    + PatcherLog.ReportToAuthor
+                    + ".",
+                ReportTo.PatcherAuthor
             );
         }
     }
@@ -4402,7 +4402,7 @@ public sealed class PatchEditingSession : IPlacementEditor, IModificationReadout
 #if SCENE_PATCHER_FAULTS
         FaultInjection.EndAttempt();
 #endif
-        outcome.Error = PatcherLog.Reason(e) ?? "";
+        outcome.Problem = PatcherLog.Cause(e);
         var attempt = e as AttemptFailure;
         outcome.Failure = attempt?.Kind ?? FailureKind.Refused;
         outcome.RefusalKind = RefusalKindException.Of(e);

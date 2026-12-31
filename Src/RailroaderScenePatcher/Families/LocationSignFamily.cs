@@ -58,7 +58,7 @@ internal sealed class LocationSignFamily : UnityTargetWorld<BoardObservation>
     {
         var message = "The patcher couldn't prepare to change location signs: " + reason;
         context.SetStatus?.Invoke(message);
-        context.Report?.Invoke("capability", message + ". " + PatcherLog.ReportToAuthor);
+        context.Report?.Invoke("capability", new(message + ".", ReportTo.PatcherAuthor));
         context.Capabilities.AddUnavailable(LocationSigns.Structure, message);
     }
 

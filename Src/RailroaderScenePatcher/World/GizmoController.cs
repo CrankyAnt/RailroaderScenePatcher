@@ -322,7 +322,7 @@ public sealed class GizmoController : SceneGizmoBase
         {
             Bound.DragFault.Fail(
                 EditingFailure.GizmoPreview,
-                PatcherLog.Reason(e, useBaseException: true) ?? "",
+                PatcherLog.Cause(e, useBaseException: true),
                 identity?.Path ?? ""
             );
             Fail(e.Message);

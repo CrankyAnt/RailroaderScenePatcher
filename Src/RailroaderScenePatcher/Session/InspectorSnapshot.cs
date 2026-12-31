@@ -383,8 +383,8 @@ internal sealed class InspectorSnapshot(
                     reason,
                     "The patcher couldn't check an object for problems with its modifications: "
                         + reason.TrimEnd('.')
-                        + ". "
-                        + PatcherLog.ReportToAuthor
+                        + ".",
+                    ReportTo.PatcherAuthor
                 );
                 return entry.ProblemDetails;
             }

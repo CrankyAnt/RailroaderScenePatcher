@@ -52,8 +52,7 @@ internal static class NativeSaveClick
             Installation = HookInstall.Failed(
                 "The patcher couldn't add scene patch file checks to the Map Editor Save button. Reason: "
                     + (PatcherLog.Reason(e, useBaseException: true) ?? "").TrimEnd('.')
-                    + ". "
-                    + PatcherLog.ReportToAuthor
+                    + "."
             );
         }
     }

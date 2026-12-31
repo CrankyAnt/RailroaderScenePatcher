@@ -38,7 +38,8 @@ internal sealed class MilestoneViewer(MilestoneSteps steps, Func<MilestoneOrder?
         {
             failures.Warning(
                 PatcherLog.Reason(e, useBaseException: true),
-                "The patcher couldn't show the milestones at the moments you set. " + PatcherLog.ReportToAuthor,
+                "The patcher couldn't show the milestones at the moments you set.",
+                ReportTo.PatcherAuthor,
                 e
             );
         }

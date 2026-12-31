@@ -95,7 +95,7 @@ internal sealed class MapEditorAttachment : IDisposable, IMapEditorEvents
             }
             catch (Exception e)
             {
-                Fault.Fail(EditingFailure.HistoryTracking, PatcherLog.Reason(e, useBaseException: true) ?? "");
+                Fault.Fail(EditingFailure.HistoryTracking, PatcherLog.Cause(e, useBaseException: true));
             }
         };
         Manager.DidChange += handler;
@@ -130,7 +130,7 @@ internal sealed class MapEditorAttachment : IDisposable, IMapEditorEvents
         }
         catch (Exception e)
         {
-            Fault.Fail(EditingFailure.ChromeRefresh, PatcherLog.Reason(e, useBaseException: true) ?? "");
+            Fault.Fail(EditingFailure.ChromeRefresh, PatcherLog.Cause(e, useBaseException: true));
         }
     }
 
@@ -152,7 +152,8 @@ internal sealed class MapEditorAttachment : IDisposable, IMapEditorEvents
                     + PatcherLog.Reason(e, useBaseException: true)
             );
             PatcherLog.Error(
-                "Save refused for " + FileLabel + ": " + check.Reason.TrimEnd('.') + ". " + PatcherLog.ReportToAuthor,
+                "Save refused for " + FileLabel + ": " + check.Reason.TrimEnd('.') + ".",
+                ReportTo.PatcherAuthor,
                 e
             );
         }
@@ -219,7 +220,7 @@ internal sealed class MapEditorAttachment : IDisposable, IMapEditorEvents
             if (Session.LastSave?.Correctable == true)
                 PatcherLog.Warning(line, error);
             else
-                PatcherLog.Error(line + " " + PatcherLog.ReportToAuthor, error);
+                PatcherLog.Error(line, ReportTo.PatcherAuthor, error);
             return failure;
         }
         catch
@@ -238,11 +239,7 @@ internal sealed class MapEditorAttachment : IDisposable, IMapEditorEvents
         }
         catch (Exception e)
         {
-            Fault.Fail(
-                EditingFailure.OutstandingUnknown,
-                PatcherLog.Reason(e, useBaseException: true) ?? "",
-                FileLabel
-            );
+            Fault.Fail(EditingFailure.OutstandingUnknown, PatcherLog.Cause(e, useBaseException: true), FileLabel);
             return true;
         }
     }
@@ -266,7 +263,7 @@ internal sealed class MapEditorAttachment : IDisposable, IMapEditorEvents
         }
         catch (Exception e)
         {
-            Fault.Fail(EditingFailure.HistoryCheck, PatcherLog.Reason(e, useBaseException: true) ?? "", FileLabel);
+            Fault.Fail(EditingFailure.HistoryCheck, PatcherLog.Cause(e, useBaseException: true), FileLabel);
             return false;
         }
     }
@@ -283,7 +280,7 @@ internal sealed class MapEditorAttachment : IDisposable, IMapEditorEvents
         }
         RefreshChrome();
         if (error != null)
-            Fault.Fail(EditingFailure.HistoryError, PatcherLog.Reason(error, useBaseException: true) ?? "", FileLabel);
+            Fault.Fail(EditingFailure.HistoryError, PatcherLog.Cause(error, useBaseException: true), FileLabel);
         try
         {
             PatcherLog.Debug(() =>
@@ -297,7 +294,7 @@ internal sealed class MapEditorAttachment : IDisposable, IMapEditorEvents
         }
         catch (Exception e)
         {
-            Fault.Fail(EditingFailure.HistoryCheck, PatcherLog.Reason(e, useBaseException: true) ?? "");
+            Fault.Fail(EditingFailure.HistoryCheck, PatcherLog.Cause(e, useBaseException: true));
         }
     }
 
@@ -322,7 +319,7 @@ internal sealed class MapEditorAttachment : IDisposable, IMapEditorEvents
         catch (Exception e)
         {
             WithdrawExit();
-            Fault.Fail(EditingFailure.ExitCancelled, PatcherLog.Reason(e, useBaseException: true) ?? "");
+            Fault.Fail(EditingFailure.ExitCancelled, PatcherLog.Cause(e, useBaseException: true));
             return false;
         }
 
@@ -342,7 +339,7 @@ internal sealed class MapEditorAttachment : IDisposable, IMapEditorEvents
         }
         catch (Exception e)
         {
-            PatcherLog.Error("The game couldn't leave the Map Editor. " + PatcherLog.ReportToAuthor, e);
+            PatcherLog.Error("The game couldn't leave the Map Editor.", ReportTo.PatcherAuthor, e);
         }
     }
 

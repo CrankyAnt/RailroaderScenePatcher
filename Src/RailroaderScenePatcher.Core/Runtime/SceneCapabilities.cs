@@ -78,17 +78,16 @@ public sealed class SceneCapabilities : SceneTargetHandler, IInspectionScene, ID
     SceneTargetHandler Owner(object? target)
     {
         if (target is Unavailable missing)
-            throw new InvalidOperationException(
-                "The patcher can't edit this object in this game build. Details: "
-                    + missing.Reason?.TrimEnd('.')
-                    + ". "
-                    + PatcherLog.ReportToAuthor
+            throw new ReportedException(
+                "The patcher can't edit this object in this game build. Details: " + missing.Reason?.TrimEnd('.') + ".",
+                ReportTo.PatcherAuthor
             );
         if (!TryOwner(target, out var owner))
             throw new InvalidOperationException("The patcher couldn't find this object");
         if (owner.Capability == Capability.Incompatible)
-            throw new InvalidOperationException(
-                "The patcher can't edit this object in this game build. " + PatcherLog.ReportToAuthor
+            throw new ReportedException(
+                "The patcher can't edit this object in this game build.",
+                ReportTo.PatcherAuthor
             );
         return owner;
     }

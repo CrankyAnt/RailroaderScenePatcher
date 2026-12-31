@@ -27,7 +27,7 @@ public sealed class ModSettings
         catch (Exception e)
         {
             initial = new JObject();
-            Warn(FileName, "The patcher couldn't read " + FileName + ". " + PatcherLog.ReportToAuthor, e);
+            Warn(FileName, "The patcher couldn't read " + FileName + ".", ReportTo.PatcherAuthor, e);
         }
     }
 
@@ -53,8 +53,8 @@ public sealed class ModSettings
                 + FileName
                 + " because the value isn't true or false. "
                 + name
-                + " is off. "
-                + PatcherLog.ReportToAuthor
+                + " is off.",
+            ReportTo.PatcherAuthor
         );
         return false;
     }
@@ -74,17 +74,17 @@ public sealed class ModSettings
                     + name
                     + " is "
                     + (on ? "on" : "off")
-                    + " for this session only. "
-                    + PatcherLog.ReportToAuthor,
+                    + " for this session only.",
+                ReportTo.PatcherAuthor,
                 e
             );
         }
     }
 
-    internal void Warn(string key, string message, Exception? error = null)
+    internal void Warn(string key, string message, ReportTo reportTo, Exception? error = null)
     {
         if (session.Warned.Add(key))
-            PatcherLog.Warning(message, error);
+            PatcherLog.Warning(message, reportTo, error);
     }
 
     internal void Save(string key, JToken? value)

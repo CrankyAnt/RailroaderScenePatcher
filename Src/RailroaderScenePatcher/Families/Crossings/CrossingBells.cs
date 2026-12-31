@@ -432,10 +432,9 @@ internal sealed class CrossingBells
             + selection.Identifier
             + " at "
             + SceneHierarchy.PathOf(selection.transform)
-            + ". "
-            + PatcherLog.ReportToModAuthor;
+            + ".";
         Retire(selection);
-        PatcherLog.Warning(message, error);
+        PatcherLog.Warning(message, ReportTo.ModAuthor, error);
     }
 
     static IntegerLoopingPlayer? NativeBell(GameObject controller) =>

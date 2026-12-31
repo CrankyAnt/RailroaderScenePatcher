@@ -20,11 +20,11 @@ public sealed class NotAppliedModification
     public string Reason { get; }
 }
 
-internal sealed class AttemptFailure : InvalidOperationException
+internal sealed class AttemptFailure : ReportedException
 {
     internal AttemptFailure(
         FailureKind kind,
-        string message,
+        ReportableText message,
         IReadOnlyList<string>? remaining = null,
         bool wasGuarded = false
     )
@@ -36,7 +36,7 @@ internal sealed class AttemptFailure : InvalidOperationException
     }
 
     internal AttemptFailure(FailureKind kind, string prefix, Exception cause, IReadOnlyList<string>? remaining = null)
-        : this(kind, prefix + PatcherLog.Reason(cause), remaining)
+        : this(kind, PatcherLog.Cause(cause).After(prefix), remaining)
     {
         Reason = PatcherLog.Reason(cause);
     }

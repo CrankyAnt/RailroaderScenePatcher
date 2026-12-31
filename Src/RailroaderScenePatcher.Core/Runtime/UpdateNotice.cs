@@ -70,8 +70,8 @@ public sealed class UpdateNotice
                     + ModSettings.FileName
                     + ". The message about version "
                     + version
-                    + " appears again the next time the game starts. "
-                    + PatcherLog.ReportToAuthor,
+                    + " appears again the next time the game starts.",
+                ReportTo.PatcherAuthor,
                 e
             );
         }

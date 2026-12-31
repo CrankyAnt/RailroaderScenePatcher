@@ -1227,7 +1227,8 @@ internal sealed class WorldSelectionOverlay(
         catch (Exception e)
         {
             PatcherLog.Warning(
-                "The patcher couldn't read the groups used to select scene objects. " + PatcherLog.ReportToAuthor,
+                "The patcher couldn't read the groups used to select scene objects.",
+                ReportTo.PatcherAuthor,
                 e
             );
         }
@@ -2748,8 +2749,9 @@ internal sealed class WorldSelectionOverlay(
                 return trackRadius;
             var radius = MapEditorAccess.TrackClickSnapRadius();
             if (Single.IsNaN(radius) || Single.IsInfinity(radius) || radius <= 0)
-                throw new InvalidOperationException(
-                    "The game returned an invalid track selection radius. Report this to the Scene Patcher author and include the game's Player.log file."
+                throw new ReportedException(
+                    "The game returned an invalid track selection radius.",
+                    ReportTo.PatcherAuthorWithPlayerLog
                 );
             return trackRadius = radius;
         }

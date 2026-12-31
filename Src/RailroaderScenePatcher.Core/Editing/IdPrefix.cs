@@ -38,8 +38,8 @@ public static class IdPrefix
                     + ". Generated IDs start with "
                     + Default
                     + Separator
-                    + ". "
-                    + PatcherLog.ReportToAuthor
+                    + ".",
+                ReportTo.PatcherAuthor
             );
     }
 
@@ -124,8 +124,8 @@ public static class IdPrefix
                     + "; generated IDs start with "
                     + prefix
                     + Separator
-                    + " for this session only. "
-                    + PatcherLog.ReportToAuthor,
+                    + " for this session only.",
+                ReportTo.PatcherAuthor,
                 e
             );
             return "Scene Patcher couldn't save the ID prefix, so generated IDs start with "

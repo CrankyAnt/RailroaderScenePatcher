@@ -152,8 +152,9 @@ internal sealed class SpatialSelectionScene : ISelectionScene
             : kind == SelectionKind.TrackSegment ? (IEnumerable)graph.AllSegments
             : graph.Nodes;
         if (members == null)
-            throw new InvalidOperationException(
-                "The patcher can't read the track collection for the loaded map. " + PatcherLog.ReportToAuthor
+            throw new ReportedException(
+                "The patcher can't read the track collection for the loaded map.",
+                ReportTo.PatcherAuthor
             );
         foreach (var member in members)
         {
@@ -409,7 +410,7 @@ internal sealed class SpatialSelection
     static SpatialCandidate[] Startable(Func<SpatialCandidate[]> offered)
     {
         if (Camera.main == null)
-            throw new InvalidOperationException("The Map Editor camera is unavailable. " + PatcherLog.ReportToAuthor);
+            throw new ReportedException("The Map Editor camera is unavailable.", ReportTo.PatcherAuthor);
         SceneCoordinates.Offset();
         var current = offered();
         if (current.Length == 0)

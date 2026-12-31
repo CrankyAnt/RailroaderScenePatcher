@@ -33,7 +33,8 @@ internal static class OutlinerGrouping
     static void WarnOnce(string kind, string message) =>
         warnings.Warning(
             kind,
-            "The scene object outliner is missing information: " + message + ". " + PatcherLog.ReportToAuthor
+            "The scene object outliner is missing information: " + message + ".",
+            ReportTo.PatcherAuthor
         );
 
     internal readonly struct ScenePath : IEquatable<ScenePath>

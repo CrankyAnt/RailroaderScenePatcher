@@ -214,7 +214,7 @@ public sealed class PadDistanceGizmo : SceneGizmoBase
         }
         catch (Exception e)
         {
-            RequiredAttachment.Fault.Fail(EditingFailure.GizmoRestore, e.Message, RequiredIdentity.Path);
+            RequiredAttachment.Fault.Fail(EditingFailure.GizmoRestore, ReportableText.Of(e), RequiredIdentity.Path);
             problem = e;
         }
         finally

@@ -217,12 +217,12 @@ public sealed class EditorToolsEdits
     static readonly EditorToolsKind[] Kinds = (EditorToolsKind[])Enum.GetValues(typeof(EditorToolsKind));
 
     readonly IEditorTools source;
-    readonly Action<string, string> warn;
+    readonly Action<string, ReportableText> warn;
     readonly HashSet<string> warned = new(StringComparer.Ordinal);
     readonly HashSet<EditorToolsKind> placed = new();
     Dictionary<EditorToolsKind, Dictionary<string, EditorToolsEdit>> edits = new();
 
-    public EditorToolsEdits(IEditorTools source, Action<string, string> warn)
+    public EditorToolsEdits(IEditorTools source, Action<string, ReportableText> warn)
     {
         this.source = source ?? throw new ArgumentNullException(nameof(source));
         this.warn = warn ?? throw new ArgumentNullException(nameof(warn));
@@ -331,8 +331,8 @@ public sealed class EditorToolsEdits
                 "editor-tools",
                 "The patcher couldn't read which objects RR Editor Tools places, so it leaves them out of account: "
                     + (PatcherLog.Reason(e, useBaseException: true) ?? "").TrimEnd('.')
-                    + ". "
-                    + PatcherLog.ReportToAuthor
+                    + ".",
+                ReportTo.PatcherAuthor
             );
         }
     }
@@ -377,10 +377,10 @@ public sealed class EditorToolsEdits
                     : new EditorToolsEdit(kind, entry, layer, data, known);
     }
 
-    void WarnOnce(string key, string message)
+    void WarnOnce(string key, string message, ReportTo reportTo = ReportTo.Nobody)
     {
         if (warned.Add(key))
-            warn(key, message);
+            warn(key, new(message, reportTo));
     }
 
     static string Plural(EditorToolsKind kind) =>

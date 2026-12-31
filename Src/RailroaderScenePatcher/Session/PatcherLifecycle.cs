@@ -54,42 +54,39 @@ internal sealed class PatcherLifecycle
         MissingObjectWarnings.Install(name => world?.State?.AccountsForMissing(name) == true);
         ClickedTooltips.Install();
         if (NativeSaveClick.Installation.HasFailed)
-            PatcherLog.Warning(NativeSaveClick.Installation.Reason);
+            PatcherLog.Warning(NativeSaveClick.Installation.Reason, ReportTo.PatcherAuthor);
         if (ObjectRenameHook.Installation.HasFailed)
             PatcherLog.Warning(
-                ObjectRenameHook.Installation.Reason
-                    + ". A milestone link keeps the old name of a renamed object. "
-                    + PatcherLog.ReportToAuthor
+                ObjectRenameHook.Installation.Reason + ". A milestone link keeps the old name of a renamed object.",
+                ReportTo.PatcherAuthor
             );
         if (TrackMarkerRepairHooks.Installation.HasFailed)
             PatcherLog.Warning(
                 TrackMarkerRepairHooks.Installation.Reason
-                    + ". The game still checks track markers and shows warnings about them. "
-                    + PatcherLog.ReportToAuthor
+                    + ". The game still checks track markers and shows warnings about them.",
+                ReportTo.PatcherAuthor
             );
         if (DeferredRestores.Installation.HasFailed)
             PatcherLog.Warning(
                 DeferredRestores.Installation.Reason
-                    + ". The game finishes restoring objects before scene patch files are applied. "
-                    + PatcherLog.ReportToAuthor
+                    + ". The game finishes restoring objects before scene patch files are applied.",
+                ReportTo.PatcherAuthor
             );
         if (NewGameStartHook.Installation.HasFailed)
             PatcherLog.Warning(
                 NewGameStartHook.Installation.Reason
-                    + ". A new game starts at the spawn point's position in the map, without this mod's change. "
-                    + PatcherLog.ReportToAuthor
+                    + ". A new game starts at the spawn point's position in the map, without this mod's change.",
+                ReportTo.PatcherAuthor
             );
         if (MissingObjectWarnings.Installation.HasFailed)
             PatcherLog.Warning(
-                MissingObjectWarnings.Installation.Reason
-                    + ". The game still shows warnings about these objects. "
-                    + PatcherLog.ReportToAuthor
+                MissingObjectWarnings.Installation.Reason + ". The game still shows warnings about these objects.",
+                ReportTo.PatcherAuthor
             );
         if (ClickedTooltips.Installation.HasFailed)
             PatcherLog.Warning(
-                ClickedTooltips.Installation.Reason
-                    + ". A tooltip can appear right after a click. "
-                    + PatcherLog.ReportToAuthor
+                ClickedTooltips.Installation.Reason + ". A tooltip can appear right after a click.",
+                ReportTo.PatcherAuthor
             );
     }
 
@@ -160,9 +157,8 @@ internal sealed class PatcherLifecycle
                 "The patcher couldn't identify the loaded map and skipped all scene patch files: "
                     + (PatcherLog.Reason(e, useBaseException: true) ?? "").TrimEnd('.')
                     + ". "
-                    + WindowGuidance.ReloadMap
-                    + " "
-                    + PatcherLog.ReportToAuthor
+                    + WindowGuidance.ReloadMap,
+                ReportTo.PatcherAuthor
             );
             return;
         }
@@ -173,19 +169,15 @@ internal sealed class PatcherLifecycle
         if (state == null)
         {
             PatcherLog.Error(
-                "The patcher couldn't load scene patches for the current map: "
-                    + binding.Error
-                    + ". "
-                    + PatcherLog.ReportToAuthor
+                "The patcher couldn't load scene patches for the current map: " + binding.Error + ".",
+                ReportTo.PatcherAuthor
             );
             return;
         }
         if (binding.ReentryError != null)
             state.ReportWorld(
-                "Scene patch state couldn't be retained for the current map: "
-                    + binding.ReentryError
-                    + ". "
-                    + PatcherLog.ReportToAuthor
+                "Scene patch state couldn't be retained for the current map: " + binding.ReentryError + ".",
+                ReportTo.PatcherAuthor
             );
         if (!state.Initialized)
             state.Initialize();
@@ -229,7 +221,7 @@ internal sealed class PatcherLifecycle
         UnityEngine.Object.Destroy(behaviour.gameObject);
     }
 
-    void Unbound(string message)
+    void Unbound(string text, ReportTo reportTo)
     {
         var state = world?.State;
         if (state == null)
@@ -242,7 +234,7 @@ internal sealed class PatcherLifecycle
             }
             state = reporter.GetComponent<PatcherBehaviour>();
         }
-        state.ReportWorld(message);
+        state.ReportWorld(text, reportTo);
     }
 
     void RepairBeforeMarkerCheck(Track.TrackMarker marker)
@@ -277,8 +269,8 @@ internal sealed class PatcherLifecycle
                 PatcherLog.Warning(
                     "The patcher couldn't prepare spawn point changes before the new game started: "
                         + binding.Error
-                        + ". "
-                        + PatcherLog.ReportToAuthor
+                        + ".",
+                    ReportTo.PatcherAuthor
                 );
                 return;
             }
@@ -294,8 +286,8 @@ internal sealed class PatcherLifecycle
         catch (Exception e)
         {
             PatcherLog.Warning(
-                "The patcher couldn't prepare spawn point changes before the new game started. "
-                    + PatcherLog.ReportToAuthor,
+                "The patcher couldn't prepare spawn point changes before the new game started.",
+                ReportTo.PatcherAuthor,
                 e
             );
         }

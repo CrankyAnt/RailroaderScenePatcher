@@ -34,13 +34,13 @@ internal sealed class NativeCurrentWarnings : ICurrentWarnings
 
 internal sealed class NativePatchDiagnostics : IPatchDiagnostics
 {
-    readonly Action<string, string, string> report;
+    readonly Action<string, ReportableText, string> report;
 
-    internal NativePatchDiagnostics(Action<string, string, string> report)
+    internal NativePatchDiagnostics(Action<string, ReportableText, string> report)
     {
         this.report = report;
     }
 
     public void Warning(PatchFailure failure) =>
-        report(failure.DiagnosticKey, failure.Message, failure.ModIdentifier + ":Data/scene-patches.json");
+        report(failure.DiagnosticKey, failure.Report, failure.ModIdentifier + ":Data/scene-patches.json");
 }

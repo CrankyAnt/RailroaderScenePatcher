@@ -69,7 +69,7 @@ internal static class OutlinerViewIcons
         }
         catch (Exception e)
         {
-            PatcherLog.Warning("The patcher couldn't show the outliner view icons. " + PatcherLog.ReportToAuthor, e);
+            PatcherLog.Warning("The patcher couldn't show the outliner view icons.", ReportTo.PatcherAuthor, e);
             ui.Button(row, OutlinerGrouping.ByPlace ? "By category" : "By place", () =>
                 Switch(!OutlinerGrouping.ByPlace)
             );
@@ -94,7 +94,8 @@ internal static class OutlinerViewIcons
         catch (Exception e)
         {
             PatcherLog.Warning(
-                "The patcher couldn't show the outliner's Collapse all icon. " + PatcherLog.ReportToAuthor,
+                "The patcher couldn't show the outliner's Collapse all icon.",
+                ReportTo.PatcherAuthor,
                 e
             );
             var button = ui.Button(row, title, collapse);

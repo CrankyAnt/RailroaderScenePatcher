@@ -58,8 +58,8 @@ internal static class PreferencesModsTab
         {
             section = null;
             PatcherLog.Warning(
-                "The patcher couldn't add the Scene Patcher section to Preferences > Mods. "
-                    + PatcherLog.ReportToAuthor,
+                "The patcher couldn't add the Scene Patcher section to Preferences > Mods.",
+                ReportTo.PatcherAuthor,
                 e
             );
         }
@@ -111,7 +111,7 @@ internal static class PreferencesModsTab
         }
         catch (Exception e)
         {
-            PatcherLog.Warning("The patcher couldn't add the Mods tab to Preferences. " + PatcherLog.ReportToAuthor, e);
+            PatcherLog.Warning("The patcher couldn't add the Mods tab to Preferences.", ReportTo.PatcherAuthor, e);
         }
     }
 
@@ -134,12 +134,11 @@ internal static class PreferencesModsTab
                 }
                 catch (Exception e)
                 {
-                    var report = ReferenceEquals(draw, section)
-                        ? PatcherLog.ReportToAuthor
-                        : PatcherLog.ReportToModAuthor;
+                    var reportTo = ReferenceEquals(draw, section) ? ReportTo.PatcherAuthor : ReportTo.ModAuthor;
                     var owner = draw.Method.DeclaringType?.Assembly.GetName().Name;
                     PatcherLog.Warning(
-                        (owner ?? "A mod") + " couldn't display its settings in Preferences > Mods. " + report,
+                        (owner ?? "A mod") + " couldn't display its settings in Preferences > Mods.",
+                        reportTo,
                         e
                     );
                 }
@@ -197,10 +196,8 @@ internal static class PreferencesModsTab
                                 catch (Exception e)
                                 {
                                     PatcherLog.Error(
-                                        "The patcher couldn't change "
-                                            + label
-                                            + " in settings.json. "
-                                            + PatcherLog.ReportToAuthor,
+                                        "The patcher couldn't change " + label + " in settings.json.",
+                                        ReportTo.PatcherAuthor,
                                         e
                                     );
                                 }

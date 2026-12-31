@@ -45,7 +45,9 @@ sealed class LayeredMap
         {
             AdditionalMarkerClaimSources = () => Selected().Concat(others ?? Enumerable.Empty<LoadedMod>()),
             EditorTools =
-                editorTools == null ? null : new EditorToolsEdits(editorTools, (_, message) => Warnings.Add(message)),
+                editorTools == null
+                    ? null
+                    : new EditorToolsEdits(editorTools, (_, message) => Warnings.Add(message.Shown)),
         };
         Runtime = new PatchRuntime(Engine, Diagnostics, "0.6.0", "game");
         beforeLoad?.Invoke(Runtime);

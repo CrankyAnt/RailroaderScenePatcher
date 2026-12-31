@@ -249,7 +249,7 @@ internal sealed class DuplicatePanel(
                 refused = outcome.Error;
                 if (refused == null)
                 {
-                    refused = "The patcher doesn't know the cause. " + PatcherLog.ReportToAuthor;
+                    refused = new ReportableText("The patcher doesn't know the cause.", ReportTo.PatcherAuthor).Shown;
                     tone = StatusTone.Bad;
                 }
             }
