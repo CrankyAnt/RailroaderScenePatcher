@@ -204,7 +204,11 @@ internal sealed class ReplacementMarkerIdPanel(
                         )
                 )
             );
-        ui.ActionRow(builder, acts.ToArray(), null);
+        if (ui.LivePresentation.Compact)
+            foreach (var act in acts)
+                ui.ActionRow(builder, new[] { act }, null);
+        else
+            ui.ActionRow(builder, acts.ToArray(), null);
         if (reading.Underlying != null && reading.Sharers.Count != 0)
         {
             ScenePatcherUi.Field(

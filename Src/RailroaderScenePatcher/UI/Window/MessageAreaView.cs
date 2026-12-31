@@ -160,11 +160,6 @@ internal sealed class MessageAreaView(
             state = ScenePatcherUi.Tint(ScenePatcherUi.Red, stoppedTerrain);
             stateActions = MessageAction.Retry;
         }
-        else if (LiveSceneReads.HoldWarning(inspected.Selected) is string warning)
-        {
-            source = PatcherBehaviour.ActivityPlace.Name;
-            state = ScenePatcherUi.Tint(ScenePatcherUi.Amber, warning);
-        }
 
         UiAct Recheck() => RecheckAct(inspected, modificationBlock);
         UiAct Retry() => RetryTerrainAct(save, inspected, hasTerrain);
