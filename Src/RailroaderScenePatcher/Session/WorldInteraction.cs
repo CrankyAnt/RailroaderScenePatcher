@@ -40,14 +40,6 @@ internal sealed class WorldInteraction(
             return gizmo != null && gizmo.Shown;
         }
     }
-    internal bool GizmoHolding
-    {
-        get
-        {
-            var gizmo = Gizmo;
-            return gizmo != null && gizmo.Holding;
-        }
-    }
     internal string? GizmoState
     {
         get
@@ -114,14 +106,18 @@ internal sealed class WorldInteraction(
 
     internal GizmoController OpenGizmo(GameObject root) => Gizmo = root.AddComponent<GizmoController>();
 
-    internal void DropGizmo() => Gizmo = null;
-
     internal void CloseGizmo()
     {
-        var pending = Gizmo;
+        CloseGizmoUntilChange();
+        RearmGizmo();
+    }
+
+    internal void CloseGizmoUntilChange()
+    {
+        var standing = Gizmo;
         Gizmo = null;
-        if (pending != null)
-            pending.Close();
+        if (standing != null)
+            standing.Close();
     }
 
     internal void CancelGizmoDrag()
@@ -170,7 +166,7 @@ internal sealed class WorldInteraction(
     internal bool Arm()
     {
         if (Gizmo != null && Gizmo.Closed)
-            Gizmo = null;
+            CloseGizmo();
         var target = gizmoReads.Target();
         if (target == null)
         {
@@ -180,26 +176,21 @@ internal sealed class WorldInteraction(
             return false;
         }
         var armKey = gizmoReads.Key();
+        var asked = armKey == gizmoArmKey;
         if (Gizmo != null)
         {
-            if (Gizmo.Active)
+            if (Gizmo.Active || asked && (!Gizmo.Holding || gizmoReads.Pending()))
                 return false;
-            if (armKey == gizmoArmKey)
-            {
-                if (Gizmo.Holding && !gizmoReads.Pending())
-                    CloseGizmo();
-                return false;
-            }
             if (ReferenceEquals(gizmoHandle, target))
             {
                 if (!Gizmo.Holding || gizmoHeldKey != armKey)
                     Gizmo.Hold();
                 gizmoHeldKey = armKey;
             }
-            else
+            if (!ReferenceEquals(gizmoHandle, target) || !Gizmo.Holding)
                 CloseGizmo();
         }
-        else if (armKey == gizmoArmKey)
+        else if (asked)
             return false;
         if (gizmoReads.Busy())
             return false;

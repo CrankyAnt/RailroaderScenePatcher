@@ -358,11 +358,6 @@ internal static class NamedTargets
             MethodShape.Instance("System.Void")
         ),
         NamedTarget.Mod(
-            "RailroaderScenePatcher.World.PointerInputRouter",
-            "LateUpdate",
-            MethodShape.Instance("System.Void")
-        ),
-        NamedTarget.Mod(
             "RailroaderScenePatcher.UI.Window.NativePresentation",
             "Toggle",
             MethodShape.Instance("System.Void")

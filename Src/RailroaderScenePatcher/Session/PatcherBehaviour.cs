@@ -2629,7 +2629,8 @@ internal sealed class PatcherBehaviour : MonoBehaviour, IDisposable
                 presentation?.RequestRefresh();
                 return true;
             case WindowInput.EscapeStep.CancelGizmo:
-                CancelGizmo();
+                Requests.WithdrawGizmo();
+                Interaction.CloseGizmoUntilChange();
                 presentation?.RequestRefresh();
                 return true;
         }
@@ -3406,7 +3407,10 @@ internal sealed class PatcherBehaviour : MonoBehaviour, IDisposable
             () =>
             {
                 if (startsGizmo && (!ReferenceEquals(inspectedNow, Selected) || !CanShowGizmo()))
+                {
+                    Interaction.RearmGizmo();
                     return;
+                }
                 if (!ReferenceEquals(inspectedNow, Selected))
                 {
                     Refuse("you inspected another object before the action could run");
@@ -3416,7 +3420,10 @@ internal sealed class PatcherBehaviour : MonoBehaviour, IDisposable
                 {
                     inventory?.CancelFreshnessCheck();
                     if (startsGizmo)
+                    {
+                        Interaction.RearmGizmo();
                         return;
+                    }
                     feedback.RefuseInterrupted(
                         place,
                         action,
@@ -3524,8 +3531,6 @@ internal sealed class PatcherBehaviour : MonoBehaviour, IDisposable
 
     void BeginGizmo()
     {
-        if (!Interaction.GizmoHolding)
-            Interaction.CloseGizmo();
         Queue(
             EditFeedback.GizmoStartPlace,
             "Gizmo",
@@ -3546,7 +3551,7 @@ internal sealed class PatcherBehaviour : MonoBehaviour, IDisposable
                 }
                 catch (Exception e)
                 {
-                    Interaction.CloseGizmo();
+                    Interaction.CloseGizmoUntilChange();
                     GizmoUnavailable(e);
                 }
             },
@@ -3615,7 +3620,7 @@ internal sealed class PatcherBehaviour : MonoBehaviour, IDisposable
         }
         catch (Exception e)
         {
-            Interaction.DropGizmo();
+            Interaction.CloseGizmoUntilChange();
             GizmoUnavailable(e);
         }
     }
