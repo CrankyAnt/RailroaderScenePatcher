@@ -290,43 +290,40 @@ public sealed class GizmoController : SceneGizmoBase
             Fail("The gizmo can only move or rotate objects");
             return;
         }
-        if (delta.TotalTranslation != Vector3.zero || delta.TotalRotation != Quaternion.identity)
-            Bound.Edit.Moved();
-        try
-        {
-            var start = drag.Initial;
-            var placement =
-                delta.Kind == GizmoTransformKind.Move
-                    ? GizmoDrag.Moved(
-                        start,
-                        new double[] { delta.TotalTranslation.x, delta.TotalTranslation.y, delta.TotalTranslation.z }
-                    )
-                    : GizmoDrag.Turned(
-                        start,
-                        new double[]
-                        {
-                            delta.TotalRotation.x,
-                            delta.TotalRotation.y,
-                            delta.TotalRotation.z,
-                            delta.TotalRotation.w,
-                        },
-                        turnMiddle
-                    );
-            var result = drag.Preview(placement);
-            if (!result.Applied)
-                Fail(result.Error ?? "");
-            else
-                live = DisplayPlacement(placement);
-        }
-        catch (Exception e)
-        {
-            Bound.DragFault.Fail(
-                EditingFailure.GizmoPreview,
-                PatcherLog.Cause(e, useBaseException: true),
-                identity?.Path ?? ""
-            );
-            Fail(e.Message);
-        }
+        Bound.Edit.Moved();
+        var start = drag.Initial;
+        var placement =
+            delta.Kind == GizmoTransformKind.Move
+                ? GizmoDrag.Moved(
+                    start,
+                    new double[] { delta.TotalTranslation.x, delta.TotalTranslation.y, delta.TotalTranslation.z }
+                )
+                : GizmoDrag.Turned(
+                    start,
+                    new double[]
+                    {
+                        delta.TotalRotation.x,
+                        delta.TotalRotation.y,
+                        delta.TotalRotation.z,
+                        delta.TotalRotation.w,
+                    },
+                    turnMiddle
+                );
+        var result = drag.Preview(placement);
+        if (!result.Applied)
+            Fail(result.Error ?? "");
+        else
+            live = DisplayPlacement(placement);
+    }
+
+    protected override void PreviewFailed(Exception problem)
+    {
+        Bound.DragFault.Fail(
+            EditingFailure.GizmoPreview,
+            PatcherLog.Cause(problem, useBaseException: true),
+            identity?.Path ?? ""
+        );
+        Fail(problem.Message);
     }
 
     protected override void Complete()
@@ -408,7 +405,7 @@ public sealed class GizmoController : SceneGizmoBase
         }
     }
 
-    void Pose()
+    protected override void Pose()
     {
         var placement = shown ?? throw new InvalidOperationException("The gizmo has no placement");
         var shownVisual = visual;

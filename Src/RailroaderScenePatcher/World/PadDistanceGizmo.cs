@@ -145,37 +145,41 @@ public sealed class PadDistanceGizmo : SceneGizmoBase
         }
     }
 
+    protected override void Pose()
+    {
+        var pose = Pose(Start);
+        var shown = visual;
+        if (shown == null)
+            throw new InvalidOperationException("The pad distance gizmo is hidden");
+        shown.SetPose(pose.Key, pose.Value);
+    }
+
     protected override void Preview(TransformGizmoDelta delta)
     {
         if (!Active || delta.Kind != GizmoTransformKind.Move)
             return;
-        try
+        var bound = Bound;
+        var origin = dragStart ?? throw new InvalidOperationException("The pad distance drag has not started");
+        var dragged = anchor + delta.TotalTranslation;
+        var location =
+            delta.TotalTranslation.sqrMagnitude == 0
+                ? origin
+                : PadDistance.At(bound.Track, Start.Segment, new double[] { dragged.x, dragged.y, dragged.z });
+        var pose = Pose(location);
+        var shown = visual;
+        if (shown == null)
+            throw new InvalidOperationException("The pad distance gizmo is hidden");
+        shown.SetPose(pose.Key, pose.Value);
+        if (!PadDistance.Same(live ?? origin, location))
         {
-            var bound = Bound;
-            var origin = dragStart ?? throw new InvalidOperationException("The pad distance drag has not started");
-            var dragged = anchor + delta.TotalTranslation;
-            var location =
-                delta.TotalTranslation.sqrMagnitude == 0
-                    ? origin
-                    : PadDistance.At(bound.Track, Start.Segment, new double[] { dragged.x, dragged.y, dragged.z });
-            var pose = Pose(location);
-            var shown = visual;
-            if (shown == null)
-                throw new InvalidOperationException("The pad distance gizmo is hidden");
-            shown.SetPose(pose.Key, pose.Value);
-            if (!PadDistance.Same(live ?? origin, location))
-            {
-                live = location;
-                var drag = gesture ?? throw new InvalidOperationException("The pad distance drag has no gesture");
-                drag.Move(location);
-                bound.Moved(location);
-            }
-        }
-        catch (Exception e)
-        {
-            Finish(false, e);
+            live = location;
+            var drag = gesture ?? throw new InvalidOperationException("The pad distance drag has no gesture");
+            drag.Move(location);
+            bound.Moved(location);
         }
     }
+
+    protected override void PreviewFailed(Exception problem) => Finish(false, problem);
 
     void LateUpdate()
     {
