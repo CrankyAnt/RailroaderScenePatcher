@@ -25,26 +25,61 @@ using FitScope = (
 
 namespace RailroaderScenePatcher.UI.Outliner;
 
-internal sealed class OutlineSelectionAfterLayout : MonoBehaviour
+internal sealed class OutlineAfterRebuild : MonoBehaviour
 {
-    (UIOutlineViewController Outline, UIState<string?> Selection, string Key, Action? AfterReveal)? pending;
-    int restoreFrame;
+    internal record struct Rebuilt(
+        UIOutlineViewController Outline,
+        ScrollRect Scroll,
+        RectTransform WindowContent,
+        UIOutlineViewState State,
+        UIState<string?> Selection,
+        string? SelectedKey,
+        Action? AfterReveal
+    );
 
-    internal void Set(UIOutlineViewController view, UIState<string?> state, string selectedKey, Action? afterReveal)
+    Rebuilt? rebuilt;
+    int rebuiltFrame;
+    Vector2 drawnSize;
+
+    internal void Set(Rebuilt view) => rebuilt = view;
+
+    void OnEnable()
     {
-        pending = (view, state, selectedKey, afterReveal);
+        rebuiltFrame = Time.frameCount;
+        Canvas.preWillRenderCanvases += DrawRowsInSameFrame;
     }
 
-    void OnEnable() => restoreFrame = Time.frameCount + 1;
+    void OnDisable() => Canvas.preWillRenderCanvases -= DrawRowsInSameFrame;
+
+    void DrawRowsInSameFrame()
+    {
+        if (Time.frameCount != rebuiltFrame || rebuilt is not { } view)
+            return;
+        LayoutRebuilder.ForceRebuildLayoutImmediate(view.WindowContent);
+        var content = view.Scroll.content;
+        var size = ((RectTransform)view.Scroll.transform).rect.size;
+        if (size == drawnSize || content.rect.width <= 0)
+            return;
+        drawnSize = size;
+        content.anchoredPosition = new Vector2(
+            content.anchoredPosition.x,
+            Mathf.Clamp(view.State.ScrollOffset, 0, Mathf.Max(0, content.rect.height - size.y))
+        );
+        view.Outline.SetItems(view.Outline.Items);
+        if (view.SelectedKey == null || view.Selection.Value != null)
+            return;
+        view.Outline.SetSelected(view.SelectedKey);
+        view.Selection.Value = null;
+    }
 
     void LateUpdate()
     {
-        if (Time.frameCount < restoreFrame || pending is not { } set)
+        if (Time.frameCount <= rebuiltFrame || rebuilt is not { } view)
             return;
-        if (set.AfterReveal != null)
-            set.AfterReveal();
-        else if (set.Selection.Value == null)
-            set.Outline.SetSelected(set.Key);
+        if (view.AfterReveal != null)
+            view.AfterReveal();
+        else if (view.SelectedKey != null && view.Selection.Value == null)
+            view.Outline.SetSelected(view.SelectedKey);
         Destroy(this);
     }
 }
@@ -532,21 +567,28 @@ internal sealed class OutlinerPanel(
             });
             outline.ForceExpand = next.ForceExpand;
             var scrollRect = outline.GetComponent<ScrollRect>();
-            if (listing.SelectedKey is { } selectedKey)
-            {
-                Action? afterReveal = null;
-                if (next.ScrollToSelection)
-                    afterReveal = () =>
-                    {
-                        if (ui.LivePresentation.OutlinerView != scrollRect)
-                            return;
-                        list.State.ScrollOffset = scrollRect.content.anchoredPosition.y;
-                        list.Expansion.FinishScroll();
-                    };
-                outline
-                    .gameObject.AddComponent<OutlineSelectionAfterLayout>()
-                    .Set(outline, outlineSelection, selectedKey, afterReveal);
-            }
+            Action? afterReveal = null;
+            if (next.ScrollToSelection && listing.SelectedKey != null)
+                afterReveal = () =>
+                {
+                    if (ui.LivePresentation.OutlinerView != scrollRect)
+                        return;
+                    list.State.ScrollOffset = scrollRect.content.anchoredPosition.y;
+                    list.Expansion.FinishScroll();
+                };
+            outline
+                .gameObject.AddComponent<OutlineAfterRebuild>()
+                .Set(
+                    new OutlineAfterRebuild.Rebuilt(
+                        outline,
+                        scrollRect,
+                        ui.LivePresentation.MainWindow.NativeWindow.contentRectTransform,
+                        list.State,
+                        outlineSelection,
+                        listing.SelectedKey,
+                        afterReveal
+                    )
+                );
             var fileLock = session.FileLock();
             if (fileLock.Locked)
                 scrollRect.content.Ensure<OutlineRowLock>().Reason = fileLock.Reason;
