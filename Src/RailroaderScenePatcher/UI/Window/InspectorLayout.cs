@@ -457,7 +457,7 @@ internal sealed class InspectorLayout(
                     .Tooltip(
                         "Select in world",
                         EditReasons.Tooltip(
-                            "Click an object's marker, frame, or label in the world to select it. Click a group's marker or frame to select the whole group, or double-click the marker to show its parts. If a choice list opens, select a row. Select in world stays on; click again to turn it off.",
+                            "Click a marker, frame, or label in the world to select an object or group. Double-click a group marker to show its parts. Select in world stays on; click again to turn it off. You can also hold left Alt to turn it on until you release the key.",
                             select
                         )
                     );
@@ -498,8 +498,8 @@ internal sealed class InspectorLayout(
                         "Clear",
                         EditReasons.Tooltip(
                             outlinerPanel.ShowsMilestones
-                                ? "End the selection here and in the Map Editor, and cancel a pending world choice. Applied changes stay."
-                                : "End the inspection, close any open choice list, and cancel a gizmo or a track or node pick. Applied changes stay, and Select in world stays on.",
+                                ? "End the selection here and in the Map Editor, and cancel a pending world choice. Applied changes stay. The Map Editor's deselect key, O by default, also clears and turns Select in world off."
+                                : "End the inspection, close any choice list, and cancel a gizmo or pick. Applied changes stay; Select in world stays on. The Map Editor's deselect key, O by default, also clears and turns it off.",
                             clear
                         )
                     );
@@ -995,9 +995,9 @@ internal sealed class InspectorLayout(
             ObjectMode.Rotate =>
                 "Activate the Map Editor's Rotate gizmo in the world. This mode also shows the editable position and rotation fields.",
             ObjectMode.Snap =>
-                "Move the object once onto a chosen track or endpoint. This mode also shows what the object follows and the Stop button.",
+                "Move the object once onto a chosen track or endpoint. This mode also shows what the object follows.",
             ObjectMode.Follow =>
-                "Keep the object's placement relative to a chosen track or endpoint. This mode also shows what the object follows and the Stop button.",
+                "Keep the object's placement relative to a chosen track or endpoint. This mode also shows what the object follows.",
             _ => throw new ArgumentOutOfRangeException(nameof(mode)),
         };
 

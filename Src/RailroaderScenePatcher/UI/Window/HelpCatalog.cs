@@ -66,17 +66,17 @@ internal static class HelpCatalog
                 new[]
                 {
                     "Select in world",
-                    "Double-click a group marker to show markers for its parts. Crowded part markers thin out until you zoom in, and parts at the same spot share a marker that opens a choice list. Select in world stays on until you click it again, press Escape, or start an edit.",
+                    "Click Select in world to keep it on, or hold left Alt to turn it on until you release the key. Change that key in Preferences > Mods or the game's Bindings window. Double-click a group marker to show its parts. For the selected group, this also works when Select in world is off. Crowded markers thin out, and shared markers open a choice list. The button, Escape, an edit, or the Map Editor's deselect key, O by default, turns Select in world off. That key also clears the selection.",
                 },
                 new[]
                 {
                     "Escape",
-                    "If a choice list is open, Escape closes the list first. Otherwise it cancels an active drag or pick, or turns off Select in world. In Duplicate, Escape hides the preview at the pointer so Place is available again, or ends Duplicate if you aren't placing.",
+                    "In a field, the first press of Escape restores the previous text and leaves the field. Next, Escape closes an open choice list. Otherwise, it cancels an active drag or pick, or turns off Select in world. In Duplicate, Escape hides the preview at the pointer so Place is available again, or ends Duplicate if you aren't placing. When nothing is active, Escape opens the pause menu.",
                 },
                 new[]
                 {
                     "Map Editor clicks",
-                    "Clicks on or near Scene Patcher's gizmo or a marker don't reach the Map Editor, so you don't click through them by mistake. Track nodes, the Box tool, terrain tools, placement and anchor tools, and track span endpoints still work near the gizmo. While you're in a field, picking a track or node, placing with Duplicate, or dragging a handle, clicks don't reach the Map Editor and its gizmo is hidden.",
+                    "Clicks on or near Scene Patcher's gizmo or a marker don't reach the Map Editor, so you don't click through them by mistake. Track nodes, the Box tool, terrain tools, placement and anchor tools, and track span endpoints still work near the gizmo. The Map Editor's Alt+click and Alt+box still work outside the markers. While you're in a field, picking a track or node, placing with Duplicate, or dragging a handle, clicks don't reach the Map Editor and its gizmo is hidden.",
                 },
                 new[]
                 {
@@ -166,7 +166,7 @@ internal static class HelpCatalog
                 new[]
                 {
                     "Typing values",
-                    "A typed value applies as one Undo step when you press Enter or leave the field. Invalid text restores the previous value. If Scene Patcher refuses a value, it changes nothing, leaves your text in the field, and gives the reason in the message area. To reverse an applied value, use Undo in the Map Editor.",
+                    "A typed value applies as one Undo step when you press Enter or leave the field. Invalid text restores the previous value. If Scene Patcher refuses a value, nothing changes, your text stays in the field, and the message area gives the reason. Escape restores the previous value and leaves the field. To reverse an applied value, use Undo in the Map Editor.",
                 },
                 new[]
                 {

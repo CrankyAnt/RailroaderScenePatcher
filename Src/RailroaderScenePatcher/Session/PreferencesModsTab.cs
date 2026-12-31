@@ -30,7 +30,7 @@ internal static class PreferencesModsTab
     internal const string UpdatesTooltip =
         "When the game starts, looks up the latest Scene Patcher release on GitHub. If it's newer than your version, the main menu shows a message. Scene Patcher doesn't download or install updates.";
     internal const string SelectKeyTooltip =
-        "Hold this key in the Map Editor to turn on Select in world. The mode turns off when you release the key.";
+        "Hold this key in the Map Editor to turn on Select in world until you release the key. Use one key, not a combination. Changing this key doesn't change the game's own keys.";
     internal static UpdateNotice? Updates { get; set; }
 
     internal static ModSettings Install(string modDirectory)

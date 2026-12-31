@@ -47,7 +47,9 @@ internal static class SelectInWorldKey
         {
             Remove();
             PatcherLog.Warning(
-                "The patcher couldn't set up the key for Select in world. " + PatcherLog.ReportToAuthor,
+                "The patcher couldn't set up the key for Select in world. "
+                    + "You can still use the Select in world button. "
+                    + PatcherLog.ReportToAuthor,
                 e
             );
             return;
@@ -125,7 +127,7 @@ internal static class SelectInWorldKey
         rowFailed = true;
         PatcherLog.Warning(
             "The patcher couldn't add the key for Select in world to the game's Bindings window. "
-                + "You can still change it in Preferences > Mods. "
+                + "The key still works, and you can change it in Preferences > Mods. "
                 + PatcherLog.ReportToAuthor,
             e
         );
