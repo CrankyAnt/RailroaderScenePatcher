@@ -81,6 +81,8 @@ $run = Get-GameTestRun $RunsRoot
 $runDir = $run.runDirectory
 $probeDir = Get-GameTestFolder $run PerformanceProbe; $cameraDir = Get-GameTestFolder $run CameraHelper
 $isBaseline = [bool]$run.baseline.enabled
+Assert-GameTestIdle $probeDir Performance
+Assert-GameTestIdle $cameraDir Camera
 
 # 2. The camera goes to the start of the route; the scene around it gets time to load.
 $startLine = @(& (Join-Path $PSScriptRoot '../CameraHelper/Request-Camera.ps1') -Set -X $flight[0][1] -Y $flight[0][2] -Z $flight[0][3] -Yaw $flight[0][4] -Pitch $flight[0][5] -Distance $flight[0][6] -RunsRoot $run.runsRoot)[0]
@@ -100,7 +102,7 @@ if ($SettleSeconds -gt 0) { Start-Sleep -Milliseconds ([int]($SettleSeconds * 10
 $windowRequest = [ordered]@{ phase = $Phase; mode = $Mode; durationSeconds = $windowSeconds }
 if ($FrameLimit -ceq 'off') { $windowRequest.frameLimit = 'off' }
 if ($Counters.Count) { $windowRequest.counters = $Counters }
-$windowId = Send-GameTestRequest $probeDir Performance $windowRequest -Alone
+$windowId = Send-GameTestRequest $probeDir Performance $windowRequest
 $windowResultPath = Join-Path $probeDir "Performance-$windowId.result.json"
 Wait-GameTestPickup $probeDir Performance $windowId 30
 if (Test-Path -LiteralPath $windowResultPath) { $w = Read-GameTestJson $windowResultPath; throw "Probe window rejected: $($w.error) $(@($w.errors) -join ' | ')" }
@@ -108,7 +110,7 @@ $null = Invoke-GameTestRequest $cameraDir Camera ([ordered]@{ action = 'get' }) 
 if (Test-Path -LiteralPath $windowResultPath) { $w = Read-GameTestJson $windowResultPath; throw "Probe window ended before the flight: $($w.status) $($w.error) $(@($w.errors) -join ' | ')" }
 
 # 4. The route.
-$routeId = Send-GameTestRequest $cameraDir Camera ([ordered]@{ action = 'route'; drive = $Drive }) -Alone -Json "`"points`":$points"
+$routeId = Send-GameTestRequest $cameraDir Camera ([ordered]@{ action = 'route'; drive = $Drive }) -Json "`"points`":$points"
 $routeResultPath = Join-Path $cameraDir "Camera-$routeId.result.json"
 
 # 5. Results.

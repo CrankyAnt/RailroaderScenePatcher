@@ -224,6 +224,12 @@ public sealed class GamePilotBehaviour : MonoBehaviour
     }
 }
 
+static class Found
+{
+    internal static T OrThrow<T>(this T? found, string problem)
+        where T : UnityEngine.Object => found != null ? found : throw new InvalidOperationException(problem);
+}
+
 // Reads the values of a request. Names are the parameter names of Request-Game.ps1.
 static class Request
 {

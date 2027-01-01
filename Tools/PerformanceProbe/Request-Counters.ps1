@@ -18,4 +18,4 @@ $dir = Get-GameTestFolder (Get-GameTestRun $RunsRoot) PerformanceProbe
 $answer = Invoke-GameTestRequest $dir Counters ([ordered]@{}) $TimeoutSeconds -Alone
 $v = $answer.value; $result = $answer.path
 if ($v.status -cne 'complete') { throw "Counters request $($v.status): $($v.error) ($result)" }
-$v.counters | Where-Object { !$Unit -or $_.unit -ceq $Unit }
+$v.counters | Where-Object { !$Unit -or $_.unit -ceq $Unit } | ForEach-Object { [pscustomobject]$_ }

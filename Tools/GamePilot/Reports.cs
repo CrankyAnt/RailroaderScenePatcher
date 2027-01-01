@@ -257,8 +257,10 @@ static class Reports
                     ["type"] = m.GetType().Name,
                     ["title"] = m.Title,
                     ["prerequisites"] = Names(m.Prerequisites.Select(p => p.Identifier)),
-                    ["construct"] = Names((m as TrackConstructionMilestone)?.constructTrackGroups),
-                    ["activate"] = Names((m as TrackActivationMilestone)?.trackGroups),
+                    ["construct"] = Names(
+                        m is TrackConstructionMilestone construction ? construction.constructTrackGroups : null
+                    ),
+                    ["activate"] = Names(m is TrackActivationMilestone activation ? activation.trackGroups : null),
                     ["onStart"] = Feature(m.enableFeaturesOnStart),
                     ["onComplete"] = Feature(m.enableFeaturesOnComplete),
                 }

@@ -25,9 +25,7 @@ static class Milestones
         if (all == null)
             throw new InvalidOperationException("no milestones here (Company railroad only)");
         return all.FirstOrDefault(m => m.Identifier == id)
-            ?? throw new InvalidDataException(
-                $"no milestone {id}; have {string.Join(", ", all.Select(m => m.Identifier))}"
-            );
+            .OrThrow($"no milestone {id}; have {string.Join(", ", all.Select(m => m.Identifier))}");
     }
 
     static void Begin(Milestone milestone)

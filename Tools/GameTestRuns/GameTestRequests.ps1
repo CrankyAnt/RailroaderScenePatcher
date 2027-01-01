@@ -28,13 +28,17 @@ function Get-GameTestFolder($Run, [ValidateSet('PerformanceProbe', 'CameraHelper
     $folder
 }
 
+function Assert-GameTestIdle([string]$Folder, [string]$Kind) {
+    if (@(Get-ChildItem -LiteralPath $Folder -Filter "$Kind-*.request.json").Count) { throw "A $Kind request is already pending in $Folder" }
+}
+
 # Returns the id. -Alone refuses while another request of this kind waits. -Json adds members that are JSON text
 # already, such as '"points":[...]'. -Name stop, with the id of an earlier request, ends that one.
 function Send-GameTestRequest(
     [string]$Folder, [string]$Kind, [Collections.IDictionary]$Body, [switch]$Alone,
     [string]$Json, [string]$Id = [guid]::NewGuid().ToString('N'), [string]$Name = 'request'
 ) {
-    if ($Alone -and @(Get-ChildItem -LiteralPath $Folder -Filter "$Kind-*.request.json").Count) { throw "A $Kind request is already pending in $Folder" }
+    if ($Alone) { Assert-GameTestIdle $Folder $Kind }
     $whole = [ordered]@{ schemaVersion = 1; id = $Id; issuedUtc = [DateTime]::UtcNow.ToString('o') }
     foreach ($key in $Body.Keys) { $whole[$key] = $Body[$key] }
     $text = $whole | ConvertTo-Json -Compress -Depth 10
@@ -49,10 +53,13 @@ function Send-GameTestRequest(
 function Wait-GameTestPickup([string]$Folder, [string]$Kind, [string]$Id, [double]$Seconds) {
     $request = Join-Path $Folder "$Kind-$Id.request.json"
     $until = [DateTime]::UtcNow.AddSeconds($Seconds)
+    $game = Get-Process -Name Railroader -ErrorAction SilentlyContinue | Select-Object -First 1
     while (Test-Path -LiteralPath $request) {
-        if ([DateTime]::UtcNow -ge $until) {
+        $problem = if (!$game -or $game.HasExited) { 'The game is not running' }
+            elseif ([DateTime]::UtcNow -ge $until) { "The helper did not take the request within $Seconds s (world loaded? see the Player log)" }
+        if ($problem) {
             Remove-Item -LiteralPath $request -ErrorAction SilentlyContinue
-            throw "The helper did not take the request within $Seconds s (world loaded? see the Player log): $request"
+            throw "${problem}: $request"
         }
         Start-Sleep -Milliseconds 50
     }

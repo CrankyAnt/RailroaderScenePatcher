@@ -107,7 +107,7 @@ static class Railroad
         var started = Time.realtimeSinceStartup;
         foreach (var wait in Until(() => ReadyMenu() != null, "the main menu is not ready"))
             yield return wait;
-        var menu = ReadyMenu() ?? throw new InvalidOperationException("the main menu closed");
+        var menu = ReadyMenu().OrThrow("the main menu closed");
         menu.OnMainMenuAction(MainMenu.MainMenuAction.Editor);
         foreach (
             var wait in Until(
@@ -181,7 +181,7 @@ static class Railroad
             "ewh-steam",
             AssetPackManager.Shared.GetLoadedModConfig()
         );
-        var manager = GameManager() ?? throw new InvalidOperationException("the main menu closed");
+        var manager = GameManager().OrThrow("the main menu closed");
         manager.Launch(
             GlobalGameManager.GameSceneMode.Standard,
             new GameSetup(path, setup),
@@ -202,10 +202,8 @@ static class Railroad
         if (book == null || !book.IsShown)
             return;
         book.OnPlayerClosed?.Invoke();
-        (
-            (UI.Windows.Window?)typeof(InteractiveBookWindow).GetField("_window", Private)?.GetValue(book)
-            ?? throw new MissingFieldException("InteractiveBookWindow._window")
-        ).CloseWindow();
+        var window = typeof(InteractiveBookWindow).GetField("_window", Private)?.GetValue(book) as UI.Windows.Window;
+        window.OrThrow("InteractiveBookWindow._window is missing").CloseWindow();
     }
 
     internal static JObject Save(JObject q)
@@ -240,12 +238,14 @@ static class Railroad
         foreach (
             var wait in Until(
                 () =>
-                    !Busy
-                    && (
-                        StateManager.Shared != null
-                            ? StateManager.Shared.TryLoadSave(path, slug)
-                            : GameManager()?.TryLoadSave(path, slug)
-                    ) == GlobalGameManager.LoadSaveRefusal.None,
+                {
+                    if (Busy)
+                        return false;
+                    if (StateManager.Shared != null)
+                        return StateManager.Shared.TryLoadSave(path, slug) == GlobalGameManager.LoadSaveRefusal.None;
+                    var manager = GameManager();
+                    return manager != null && manager.TryLoadSave(path, slug) == GlobalGameManager.LoadSaveRefusal.None;
+                },
                 "the game refused to load the save"
             )
         )
@@ -298,8 +298,7 @@ static class Railroad
         PropertyInfo? property = null;
         for (var type = log.GetType(); type != null && property == null; type = type.BaseType)
             property = type.GetProperty("Window", Private | BindingFlags.DeclaredOnly);
-        var window =
-            property?.GetValue(log) as UI.Windows.Window ?? throw new MissingMemberException("MessageLogWindow.Window");
+        var window = (property?.GetValue(log) as UI.Windows.Window).OrThrow("MessageLogWindow.Window is missing");
         return (window.IsShown, () => window.CloseWindow());
     }
 }

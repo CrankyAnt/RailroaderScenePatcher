@@ -43,6 +43,8 @@ $run = Get-GameTestRun $RunsRoot
 $runDir = $run.runDirectory
 $probeDir = Get-GameTestFolder $run PerformanceProbe; $cameraDir = Get-GameTestFolder $run CameraHelper
 $isBaseline = [bool]$run.baseline.enabled
+Assert-GameTestIdle $probeDir Performance
+Assert-GameTestIdle $cameraDir Camera
 
 # The window opens before the path and closes after it: 1 s lead (the probe and the helper poll 4 times a second) and 1 s tail.
 . (Join-Path $PSScriptRoot 'WindowSecondsLimit.ps1')
@@ -54,14 +56,14 @@ $probeCamera = & (Join-Path $PSScriptRoot '../CameraHelper/Request-Camera.ps1') 
 $startLine = @($probeCamera)[0]
 
 # 2. Frames window; wait until the probe has taken the request (recording) or answered it (rejected).
-$windowId = Send-GameTestRequest $probeDir Performance ([ordered]@{ phase = $Phase; mode = 'frames'; durationSeconds = $windowSeconds }) -Alone
+$windowId = Send-GameTestRequest $probeDir Performance ([ordered]@{ phase = $Phase; mode = 'frames'; durationSeconds = $windowSeconds })
 $windowResultPath = Join-Path $probeDir "Performance-$windowId.result.json"
 Wait-GameTestPickup $probeDir Performance $windowId 5
 if (Test-Path -LiteralPath $windowResultPath) { $w = Read-GameTestJson $windowResultPath; throw "Probe window rejected: $($w.error)" }
 Start-Sleep -Milliseconds 750
 
 # 3. Camera path, and the screenshot burst alongside it.
-$pathId = Send-GameTestRequest $cameraDir Camera ([ordered]@{ action = 'path'; rotateDegrees = $Degrees; rotateSteps = $Steps; zoomFactor = $ZoomFactor; zoomSteps = $ZoomSteps; stepSeconds = $StepSeconds }) -Alone
+$pathId = Send-GameTestRequest $cameraDir Camera ([ordered]@{ action = 'path'; rotateDegrees = $Degrees; rotateSteps = $Steps; zoomFactor = $ZoomFactor; zoomSteps = $ZoomSteps; stepSeconds = $StepSeconds })
 $pathResultPath = Join-Path $cameraDir "Camera-$pathId.result.json"
 $burstFolder = 'lag-' + $Phase + '-' + (Get-Date).ToString('HHmmss')
 if ($burstFolder.Length -gt 64) { $burstFolder = $burstFolder.Substring(0, 64).TrimEnd('-') }

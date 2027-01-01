@@ -27,8 +27,18 @@ namespace GamePilot;
 // Places and drives trains, through the same game calls as the Placer and the AutoEngineer controls.
 static class Trains
 {
-    // Trains placed here, by locomotive id.
-    static readonly Dictionary<string, List<Car>> placed = new Dictionary<string, List<Car>>();
+    // The car ids of each train placed here, locomotive first. Ids stay the same when a save is loaded; the cars are new.
+    static readonly List<List<string>> placed = new List<List<string>>();
+
+    static List<List<Car>> Placed() =>
+        placed
+            .Select(ids => ids.Select(Find).OfType<Car>().Where(c => c != null).ToList())
+            .Where(train => train.Count > 0)
+            .ToList();
+
+    internal static Car? Find(string id) => TrainController.Shared.Cars.FirstOrDefault(c => c != null && c.id == id);
+
+    static List<Car> TrainOf(Car loco) => Placed().FirstOrDefault(t => t[0] == loco) ?? new List<Car> { loco };
 
     // Track positions as Scene Patcher shows them: segment, end (a|b), distance from that end in metres.
     static TrackSegment Segment(string id) =>
@@ -93,7 +103,7 @@ static class Trains
         foreach (var car in cars)
             car.ResetAtRest();
         var loco = cars[0];
-        placed[loco.id] = cars;
+        placed.Add(cars.Select(c => c.id).ToList());
         var result = Train(cars);
         result["line"] =
             $"placed {cars.Count} cars toward end {toward}, locomotive {loco.id} facing end {(Faces(cars, TrackSegment.End.A) ? "a" : "b")}, front at {(string?)result["front"]?["text"]}, rear at {(string?)result["rear"]?["text"]}";
@@ -157,7 +167,7 @@ static class Trains
             default:
                 throw new InvalidDataException("DriveTrain takes waypoint, yard, road, stop or off");
         }
-        var train = placed.TryGetValue(loco.id, out var cars) ? cars : new List<Car> { loco };
+        var train = TrainOf(loco);
         if (Request.On(q, "wait"))
         {
             // Arrived: it has moved (a stopping train may stand already) and then stood still for 3 s.
@@ -198,14 +208,11 @@ static class Trains
     static Car Locomotive(JObject q)
     {
         var id = (string?)q["locomotive"];
-        if (string.IsNullOrEmpty(id))
-        {
-            if (placed.Count == 0)
-                throw new InvalidDataException("no locomotive given and none placed");
-            id = placed.Keys.Last();
-        }
-        var car = TrainController.Shared.Cars.FirstOrDefault(c => c != null && c.id == id)
-            ?? throw new InvalidDataException("no car " + id);
+        if (id is not { Length: > 0 })
+            return (Placed().LastOrDefault(t => t[0] is BaseLocomotive) ?? new List<Car>())
+                .FirstOrDefault()
+                .OrThrow("no locomotive given and none placed");
+        var car = Find(id).OrThrow("no car " + id);
         if (!(car is BaseLocomotive))
             throw new InvalidDataException(id + " is not a locomotive");
         return car;
@@ -214,18 +221,10 @@ static class Trains
     // The trains placed here, or the train of the named locomotive.
     internal static JObject Show(JObject q)
     {
-        var trains = new JArray();
-        var ids = string.IsNullOrEmpty((string?)q["locomotive"])
-            ? placed.Keys.ToList()
-            : new List<string> { Locomotive(q).id };
-        foreach (var id in ids)
-        {
-            var cars = placed.TryGetValue(id, out var list)
-                ? list.Where(c => c != null).ToList()
-                : new List<Car> { Locomotive(q) };
-            if (cars.Count > 0)
-                trains.Add(Train(cars));
-        }
+        var shown = string.IsNullOrEmpty((string?)q["locomotive"])
+            ? Placed()
+            : new List<List<Car>> { TrainOf(Locomotive(q)) };
+        var trains = new JArray(shown.Select(Train));
         return new JObject
         {
             ["trains"] = trains,
@@ -278,21 +277,14 @@ static class Trains
     internal static JObject Remove(JObject q)
     {
         StateManager.AssertIsHost();
-        var ids = string.IsNullOrEmpty((string?)q["locomotive"])
-            ? placed.Keys.ToList()
-            : new List<string> { (string?)q["locomotive"] ?? "" };
-        var removed = 0;
-        foreach (var id in ids)
-        {
-            if (!placed.TryGetValue(id, out var cars))
-                throw new InvalidDataException(id + " was not placed");
-            var present = cars.Where(c => c != null && TrainController.Shared.Cars.Contains(c)).ToList();
-            if (present.Count > 0)
-                World.removeCars(present);
-            removed += present.Count;
-            placed.Remove(id);
-        }
-        return new JObject { ["removed"] = removed, ["line"] = $"removed {removed} cars" };
+        var id = (string?)q["locomotive"];
+        var cars = Placed().Where(t => string.IsNullOrEmpty(id) || t[0].id == id).SelectMany(t => t).ToList();
+        if (cars.Count == 0 && !string.IsNullOrEmpty(id))
+            throw new InvalidDataException(id + " was not placed");
+        if (cars.Count > 0)
+            World.removeCars(cars);
+        placed.RemoveAll(ids => string.IsNullOrEmpty(id) || ids[0] == id);
+        return new JObject { ["removed"] = cars.Count, ["line"] = $"removed {cars.Count} cars" };
     }
 }
 
@@ -308,8 +300,7 @@ static class Loads
         var name = Request.Text(q, "target");
         if (!MapObjectManager.Shared.TryGetInstance(name, out var instance) || instance == null)
             throw new InvalidDataException("no map object " + name);
-        var loader = instance.GetComponentInChildren<CarLoadTargetLoader>(true)
-            ?? throw new InvalidDataException(name + " has no car loader");
+        var loader = instance.GetComponentInChildren<CarLoadTargetLoader>(true).OrThrow(name + " has no car loader");
         var on = !Request.On(q, "off");
         // The handle's own key; a structure without a handle starts on the loader's key.
         var handle = instance.GetComponentInChildren<KeyValuePickableToggle>(true);
@@ -348,8 +339,7 @@ static class Loads
         {
             var parts = item.Split(Assign, 2);
             var id = parts[0];
-            var car = TrainController.Shared.Cars.FirstOrDefault(c => c.id == id)
-                ?? throw new InvalidDataException("no car " + id);
+            var car = Trains.Find(id).OrThrow("no car " + id);
             car.KeyValueObject["owned"] = Value.Bool(true);
             if (car.CarType.IsMaintenanceOfWay)
                 new KeyValueProperties(car.KeyValueObject, "mow")["enabled"] = Value.Bool(true);
