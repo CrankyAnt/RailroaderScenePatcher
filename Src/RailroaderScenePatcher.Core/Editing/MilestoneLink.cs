@@ -5,6 +5,7 @@ using System.Collections.Generic;
 using System.Linq;
 using System.Text.RegularExpressions;
 using Newtonsoft.Json.Linq;
+using RailroaderScenePatcher.Core.PatchFiles;
 using RailroaderScenePatcher.Core.Runtime;
 using RailroaderScenePatcher.Core.Scene;
 
@@ -160,6 +161,7 @@ public sealed class MilestoneObject(string? native, TargetIdentity? target, stri
     public UnlockedState? State { get; internal set; }
     public LinkedObject? Replacement { get; internal set; }
     public bool Marked { get; internal set; }
+    public IReadOnlyList<ModFeature> MarkModFeatures { get; internal set; } = Array.Empty<ModFeature>();
     public bool Unreadable { get; internal set; }
     public bool Disabled { get; internal set; }
     public IReadOnlyList<InspectionProblem> Problems { get; internal set; } = Array.Empty<InspectionProblem>();
@@ -177,6 +179,7 @@ public sealed class MilestoneGroup(string? id, string name, MilestoneKind? kind,
     public MilestoneKind? Kind { get; } = kind;
     public IReadOnlyList<MilestoneObject> Objects { get; } = objects;
     public bool Marked { get; internal set; }
+    public IReadOnlyList<ModFeature> MarkModFeatures { get; internal set; } = Array.Empty<ModFeature>();
     public bool MarkedByAnotherMod { get; internal set; }
     public bool Unreadable { get; internal set; }
     public IReadOnlyList<InspectionProblem> Problems { get; internal set; } = Array.Empty<InspectionProblem>();

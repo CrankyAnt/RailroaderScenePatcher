@@ -5,6 +5,7 @@ using System.Collections.Generic;
 using System.Globalization;
 using System.Linq;
 using RailroaderScenePatcher.Core.Editing;
+using RailroaderScenePatcher.Core.PatchFiles;
 using RailroaderScenePatcher.Core.Runtime;
 using RailroaderScenePatcher.Core.Scene;
 using RailroaderScenePatcher.Session;
@@ -50,9 +51,18 @@ internal sealed class MilestonesPanel(
             "Select a milestone or object in the list. In the Map Editor, select a Prop, a structure, or a milestone's track.",
         OrderUnavailable = "The order of milestones is unavailable.",
         StaysCompleted = "It stays completed in their save, even without the mod.",
+        StaysCompletedWithSettings =
+            "It stays completed in their save, even without the mod or after they switch off a mod feature that the mark goes with.",
         NotListed = "This object isn't in the outliner. " + WindowGuidance.ClickRefresh;
     static readonly FeedbackPlace Place = new(Title, general: true);
+    static readonly (string, string, string) MarkWords = (
+        "mark",
+        "mark",
+        "Doesn't apply, because this mark goes with mod features"
+    );
     static readonly LogOnce failures = new();
+
+    readonly ModFeatureRow modFeatures = new(ui);
 
     string? chosenGroup;
     MilestoneObject? chosen,
@@ -443,6 +453,7 @@ internal sealed class MilestonesPanel(
             builder.AddLabel(ScenePatcherUi.Tint(ScenePatcherUi.Red, problem.Text));
         var block = session.EditBlock();
         var completed = group.Marked || group.MarkedByAnotherMod;
+        var stays = attachment()?.ModFeatures == null ? StaysCompleted : StaysCompletedWithSettings;
         if (group.Unreadable)
             DrawRemoveEntry(builder, "this milestone", group.Name, editing => editing.ClearCompleted(milestone), block);
         else
@@ -451,7 +462,7 @@ internal sealed class MilestonesPanel(
                 "Mark as completed",
                 group.Marked
                     ? "Clear the completed mark. The milestone stays completed in saves where the patcher already completed it."
-                    : "Mark this milestone as completed so players don't pay for it or build it. " + StaysCompleted,
+                    : "Mark this milestone as completed so players don't pay for it or build it. " + stays,
                 completed && !group.Marked ? "Another mod marks this milestone as completed." : block,
                 () => completed,
                 on =>
@@ -476,8 +487,44 @@ internal sealed class MilestonesPanel(
                 builder,
                 (group.Marked ? "This mod" : "Another mod")
                     + " marks this milestone as completed. Players don't pay for it or build it. "
-                    + StaysCompleted
+                    + stays
             );
+        if (group.Marked)
+            DrawModFeatures(builder, MilestoneMark.Completed, milestone, group.MarkModFeatures, block);
+    }
+
+    void DrawModFeatures(
+        UIPanelBuilder builder,
+        MilestoneMark mark,
+        string name,
+        IReadOnlyList<ModFeature> named,
+        string? block
+    )
+    {
+        if (attachment()?.ModFeatures is not { } catalogue)
+            return;
+        modFeatures.Draw(
+            builder,
+            new ModFeatureSubject(
+                (mark, name),
+                catalogue,
+                named,
+                MarkWords,
+                feature =>
+                    Submit(
+                        ModFeatureRow.Add,
+                        editing => editing.AddModFeature(mark, name, feature),
+                        "Mod feature added: " + catalogue.NameOf(feature)
+                    ),
+                feature =>
+                    Submit(
+                        ModFeatureRow.Remove,
+                        editing => editing.RemoveModFeature(mark, name, feature),
+                        "Mod feature removed: " + catalogue.NameOf(feature)
+                    )
+            ),
+            block
+        );
     }
 
     void DrawOrder(UIPanelBuilder builder, IReadOnlyList<MilestoneGroup> groups, string milestone)
@@ -585,6 +632,7 @@ internal sealed class MilestonesPanel(
         if (item.Native is { } native && item.Unreadable)
             DrawRemoveEntry(builder, "this Map Editor object", name, editing => editing.ClearRemoved(native), block);
         else if (item.Native is { } removed && item.Marked)
+        {
             ui.ActionRow(
                 builder,
                 new[]
@@ -598,6 +646,8 @@ internal sealed class MilestonesPanel(
                 },
                 block
             );
+            DrawModFeatures(builder, MilestoneMark.Removed, removed, item.MarkModFeatures, block);
+        }
         var entry = EntryOf(item.Target);
         if (item.Target != null)
             ui.ActionRow(

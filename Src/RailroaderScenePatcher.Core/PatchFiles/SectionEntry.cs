@@ -56,7 +56,7 @@ internal sealed class SectionEntry(
     string name,
     JToken source,
     MilestoneLink? link = null,
-    bool marked = false,
+    IReadOnlyList<ModFeature>? mark = null,
     string? error = null
 )
 {
@@ -65,6 +65,7 @@ internal sealed class SectionEntry(
     internal string Key => Section.Key(Name);
     internal JToken Source { get; } = source;
     internal MilestoneLink? Link { get; } = link;
-    internal bool Marked { get; } = marked;
+    internal bool Marked => mark != null;
+    internal IReadOnlyList<ModFeature> MarkModFeatures { get; } = mark ?? Array.Empty<ModFeature>();
     internal string? Error { get; } = error;
 }

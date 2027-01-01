@@ -3624,15 +3624,12 @@ public sealed class PatchEngine
             if (entry.Value is not JObject { Count: > 0 } value)
                 throw Invalid("Set it to a JSON object with " + String.Join(" or ", section.Members) + ".");
             RequireSchema(value, section.Members, "Unsupported content");
-            var mark = value[section.Mark];
-            if (mark is not (null or JValue { Value: true }))
-                throw Invalid("Set " + section.Mark + " to true, or omit it.");
             return new SectionEntry(
                 section,
                 entry.Name,
                 entry,
                 value[MilestoneLink.Member] is { } link ? ParseLink(link) : null,
-                mark != null
+                ParseMark(section, value[section.Mark])
             );
         }
         catch (InvalidOperationException e)
@@ -3644,6 +3641,20 @@ public sealed class PatchEngine
                 error: "The entry for " + section.Subject + " " + entry.Name + " has no effect. " + e.Message
             );
         }
+    }
+
+    static IReadOnlyList<ModFeature>? ParseMark(EntrySection section, JToken? mark)
+    {
+        if (mark is null)
+            return null;
+        if (mark is JValue { Value: true })
+            return Array.Empty<ModFeature>();
+        if (mark is not JObject { Count: > 0 } value)
+            throw Invalid(
+                "Set " + section.Mark + " to true or to a JSON object with " + ModFeature.Member + ", or omit it."
+            );
+        RequireSchema(value, ScenePatchSchema.Mark, "Unsupported content");
+        return ModFeature.Of(value);
     }
 
     static MilestoneLink ParseLink(JToken token)

@@ -362,6 +362,11 @@ internal sealed class PreservingJson
             Member = name => name == "track" ? Location : Unknown,
         };
         static readonly Shape ModFeatures = new Shape { ArrayItem = new Shape { Known = ScenePatchSchema.ModFeature } };
+        static readonly Shape Mark = new Shape
+        {
+            Known = ScenePatchSchema.Mark,
+            Member = name => name == ModFeature.Member ? ModFeatures : Unknown,
+        };
         static readonly Shape Modification = new Shape
         {
             Known = ScenePatchSchema.Modification,
@@ -384,7 +389,10 @@ internal sealed class PreservingJson
                 var entry = new Shape
                 {
                     Known = section.Members,
-                    Member = name => name == Editing.MilestoneLink.Member ? MilestoneLink : Unknown,
+                    Member = name =>
+                        name == Editing.MilestoneLink.Member ? MilestoneLink
+                        : name == section.Mark ? Mark
+                        : Unknown,
                 };
                 return new Shape { Member = name => entry };
             }
@@ -883,6 +891,15 @@ public sealed class ScenePatchFile : ScenePatchFileReading
         else if (held.Parent == null)
             Root.Add(section.Name, held);
         Edited();
+    }
+
+    internal void ClearMark(SectionEntry entry)
+    {
+        if (Entry(entry.Section, entry.Name) is not JObject held)
+            return;
+        var kept = PreservingJson.Copy(held);
+        kept.Remove(entry.Section.Mark);
+        ReplaceEntry(entry.Section, entry.Name, kept.Count == 0 ? null : kept);
     }
 
     static void Put(JObject held, string key, JToken? value)

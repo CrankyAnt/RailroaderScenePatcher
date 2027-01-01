@@ -57,10 +57,13 @@ public sealed class LoadedMod
             return this;
         var on = modFeaturesOn();
         var left = on.LeftOut(file.Modifications);
-        if (left.Count == 0)
+        var marks = file.Entries.Where(entry => entry.Marked && !on.Applies(entry.MarkModFeatures)).ToArray();
+        if (left.Count == 0 && marks.Length == 0)
             return this;
         foreach (var key in left)
             file.Modifications.Remove(key);
+        foreach (var mark in marks)
+            file.ClearMark(mark);
         return new LoadedMod(Source, file.Serialize(), Dependencies, error: Error) { SettingsProblem = on.Problem };
     }
 

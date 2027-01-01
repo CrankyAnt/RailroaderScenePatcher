@@ -126,7 +126,7 @@ internal static class HelpCatalog
                 new[]
                 {
                     "Completed milestones",
-                    "Select a milestone, and then select the Mark as completed checkbox. Players don't pay for the milestone or build it. It stays completed in their save, even without the mod.",
+                    "Select a milestone, and then select the Mark as completed checkbox. Players don't pay for the milestone or build it. It stays completed in their save, even without the mod. In a mod with settings, you can choose the mod features that the mark goes with. The milestone then completes only while one of them is on, and it stays completed after they're switched off.",
                 },
                 new[]
                 {

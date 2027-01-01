@@ -1683,6 +1683,8 @@ public sealed class PatchEditingSession : IPlacementEditor, IModificationReadout
                 return minimum;
             if (ScenePatchFile.EntryCount(scenePatchFile.Root) != 0)
                 minimum = MilestoneLink.RequiredVersion;
+            if (scenePatchFile.Entries.Any(entry => entry.MarkModFeatures.Count != 0))
+                minimum = Max(minimum, ModFeature.RequiredVersion);
             foreach (var item in scenePatchFile.Items)
             {
                 var targetObj = item["target"] as JObject;

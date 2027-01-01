@@ -64,7 +64,7 @@ internal sealed class InspectorLayout(
 
     readonly UIState<string> inspectorTab = new UIState<string>(ScenePatcherUi.TabId(InspectorTab.Object));
     readonly MessageAreaView messageArea = new MessageAreaView(ui, act, feedback, filePanel, padBinding);
-    readonly ModFeatureRow modFeatures = new ModFeatureRow(ui, act);
+    readonly ModFeatureRow modFeatures = new ModFeatureRow(ui);
     readonly ConnectionsTabView connectionsTab = new ConnectionsTabView(
         ui,
         act,
@@ -667,6 +667,7 @@ internal sealed class InspectorLayout(
                 modFeatures.Draw(
                     section,
                     View,
+                    act,
                     ChoiceBlock ?? ModificationBlock() ?? Inspected.SeveralModificationsText
                 )
             );

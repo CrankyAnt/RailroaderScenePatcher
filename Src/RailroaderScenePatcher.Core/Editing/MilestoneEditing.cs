@@ -10,6 +10,12 @@ using RailroaderScenePatcher.Core.Scene;
 
 namespace RailroaderScenePatcher.Core.Editing;
 
+public enum MilestoneMark
+{
+    Removed,
+    Completed,
+}
+
 public sealed class MilestoneEditing
 {
     readonly PatchEngine engine;
@@ -184,6 +190,7 @@ public sealed class MilestoneEditing
             )
             {
                 Marked = entry?.Marked == true,
+                MarkModFeatures = entry?.MarkModFeatures ?? Array.Empty<ModFeature>(),
                 MarkedByAnotherMod = engine.MarkedByUnderlying(EntrySection.Milestones, id),
                 Unreadable = entry?.Error != null,
                 Problems = entry == null ? Array.Empty<InspectionProblem>() : ProblemsOf(entry, markable).ToArray(),
@@ -224,6 +231,7 @@ public sealed class MilestoneEditing
                 State = state,
                 Replacement = replacement,
                 Marked = entry?.Marked == true,
+                MarkModFeatures = entry?.MarkModFeatures ?? Array.Empty<ModFeature>(),
                 Unreadable = entry?.Error != null,
                 Disabled = native != null && engine.NativeObjects?.IsDisabled(native) == true,
                 Problems = problems,
@@ -376,6 +384,38 @@ public sealed class MilestoneEditing
 
     public Outcome ClearCompleted(string milestone) =>
         Mark("Clear completed mark", EntrySection.Milestones, milestone, null);
+
+    public Outcome AddModFeature(MilestoneMark mark, string name, ModFeature feature) =>
+        ChangeModFeatures("Add mod feature", mark, name, features => features.Append(feature).Distinct());
+
+    public Outcome RemoveModFeature(MilestoneMark mark, string name, ModFeature feature) =>
+        ChangeModFeatures("Remove mod feature", mark, name, features => features.Where(kept => !kept.Equals(feature)));
+
+    Outcome ChangeModFeatures(
+        string action,
+        MilestoneMark mark,
+        string name,
+        Func<IReadOnlyList<ModFeature>, IEnumerable<ModFeature>> next
+    )
+    {
+        var section = mark == MilestoneMark.Removed ? EntrySection.NativeObjects : EntrySection.Milestones;
+        var key = section.Key(name);
+        if (ownEntries().FirstOrDefault(entry => entry.Key == key) is not { Marked: true } marked)
+            return new Outcome
+            {
+                Error = "This mod doesn't mark " + name + " as " + section.Mark + ".",
+                Failure = FailureKind.Refused,
+            };
+        var features = next(marked.MarkModFeatures).Select(feature => feature.ToJson()).ToArray();
+        return Mark(
+            action,
+            section,
+            name,
+            features.Length == 0
+                ? true
+                : new JObject { [ModFeature.Member] = new JArray(features.Cast<object>().ToArray()) }
+        );
+    }
 
     Outcome Mark(string action, EntrySection section, string name, JToken? mark) =>
         change(action, section, name, section.Mark, mark);

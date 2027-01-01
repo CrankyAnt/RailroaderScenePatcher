@@ -109,7 +109,10 @@ static class MilestoneLinkTests
         public readonly Box Box,
             Native = new Box();
         public readonly Visibility Visibility = new Visibility();
+        readonly TestDiagnostics messages = new TestDiagnostics();
         readonly PatchRuntime runtime;
+
+        public int Messages { get; private set; }
 
         public Play(SegmentBuild? build, params string[] mods)
             : this(build, MilestoneProgress.NotStarted, mods) { }
@@ -120,17 +123,27 @@ static class MilestoneLinkTests
             Scene.Natives["n"] = Native;
             Set(build);
             Set(delivery);
-            runtime = new PatchRuntime(new PatchEngine(Scene), new TestDiagnostics(), "1.1.0", "game");
+            runtime = new PatchRuntime(new PatchEngine(Scene), messages, "1.1.0", "game");
             runtime.HideUntilLinked(Visibility);
             Load(mods);
         }
 
-        public void Load(params string[] mods)
+        public void Load(params string[] mods) => Load(ModFeaturesOn.Of(Array.Empty<ModFeature>()), mods);
+
+        public void Load(ModFeaturesOn on, params string[] mods)
         {
             var loaded = runtime.ApplyLoaded(
-                mods.Select((json, i) => RuntimeRuns.Mod(new PatchSource("mod/" + i, null, "1.0"), json)),
+                mods.Select(
+                    (json, i) => RuntimeRuns.Mod(new PatchSource("mod/" + i, null, "1.0"), json).Following(() => on)
+                ),
                 null
             );
+            var log = RecordingLog.Capture(true, () =>
+            {
+                foreach (var file in loaded)
+                    file.WriteLog(1, null);
+            });
+            Messages = messages.Rows.Count + log.PlayerLines.Count();
             Assert(
                 loaded.All(file => NotNull(file.Result).Outcomes.Values.All(outcome => outcome.Applied)),
                 "Every modification with a link applies"
@@ -208,6 +221,9 @@ static class MilestoneLinkTests
         ImportNeverDropsUnsavedEntries();
         OnlyAMilestoneThatCanStartCompletes();
         MarkedMilestonesCompleteInTheirOrder();
+        AMarkAppliesWhileOneOfItsModFeaturesIsOn();
+        ACompletedMilestoneStaysCompletedWithoutItsModFeature();
+        TheModFeaturesOfAMarkAreEditedUndoneAndSaved();
         LinksTakePartInImportAndFileChoice();
         AFileWithOnlyLinksOrMarksIsNotEmpty();
         UnreadableLinksAreRefused();
@@ -1527,6 +1543,145 @@ static class MilestoneLinkTests
             play.Completed == "broken, M1, M2, M3",
             "The chain completes after the player's milestone: " + play.Completed
         );
+    }
+
+    static readonly ModFeature Yard = new ModFeature("yard"),
+        LargeStation = new ModFeature("station", "large");
+    static readonly ModFeature[] YardAndLargeStation = { Yard, LargeStation };
+    const string YardMark = "{\"modFeatures\":[{\"setting\":\"yard\"}]}",
+        BothMark = "{\"modFeatures\":[{\"setting\":\"yard\"},{\"setting\":\"station\",\"equals\":\"large\"}]}";
+
+    static string Marks(string mark) =>
+        "\"nativeObjects\":{\"old\":{\"removed\":"
+        + mark
+        + "},\"n\":{\"milestoneLink\":"
+        + Delivered
+        + ",\"removed\":"
+        + mark
+        + "}},\"milestones\":{\"M1\":{\"completed\":"
+        + mark
+        + "}},";
+
+    static void AMarkAppliesWhileOneOfItsModFeaturesIsOn()
+    {
+        foreach (
+            var (what, mark, on, applies, messages) in new[]
+            {
+                ("none of its two", BothMark, ModFeaturesOn.Of(Array.Empty<ModFeature>()), false, 0),
+                ("the first of its two", BothMark, ModFeaturesOn.Of(new[] { Yard }), true, 0),
+                ("the second of its two", BothMark, ModFeaturesOn.Of(new[] { LargeStation }), true, 0),
+                ("both", BothMark, ModFeaturesOn.Of(YardAndLargeStation), true, 0),
+                ("another option", BothMark, ModFeaturesOn.Of(new[] { new ModFeature("station", "small") }), false, 0),
+                ("no mod feature named and none", "true", ModFeaturesOn.Of(Array.Empty<ModFeature>()), true, 0),
+                ("unreadable settings", BothMark, ModFeaturesOn.Unreadable("the module is gone"), false, 1),
+                ("no mod feature named and unreadable settings", "true", ModFeaturesOn.Unreadable("gone"), true, 0),
+            }
+        )
+        {
+            var play = new Play(Built, MilestoneProgress.Completed);
+            play.Scene.Progressions["M1"] = (MilestoneProgress.NotStarted, Array.Empty<string>());
+            play.Load(on, DocWith("", Marks(mark)));
+            play.CompleteMarked();
+            Assert(play.Completed == (applies ? "M1" : ""), "The completed mark with " + what + " on");
+            Assert(play.AccountsFor("old") == applies, "The removed mark with " + what + " on");
+            Assert(play.Messages == messages, "Messages with " + what + " on: " + play.Messages);
+            play.Reach(MilestoneProgress.NotStarted);
+            Assert(!play.Shown(play.Native), "The link beside a mark applies with " + what + " on");
+        }
+    }
+
+    static void ACompletedMilestoneStaysCompletedWithoutItsModFeature()
+    {
+        var file = DocWith("", Marks(YardMark));
+        var play = new Play(Built);
+        play.Scene.Progressions["M1"] = (MilestoneProgress.NotStarted, Array.Empty<string>());
+        play.Load(ModFeaturesOn.Of(new[] { Yard }), file);
+        play.CompleteMarked();
+        play.Load(ModFeaturesOn.Of(Array.Empty<ModFeature>()), file);
+        play.CompleteMarked();
+        Assert(
+            play.Completed == "M1" && play.Scene.Progressions["M1"].Progress == MilestoneProgress.Completed,
+            "The milestone stays completed after the mod feature is off"
+        );
+    }
+
+    static void TheModFeaturesOfAMarkAreEditedUndoneAndSaved()
+    {
+        foreach (
+            var (mark, name, section, member, other) in new[]
+            {
+                (MilestoneMark.Removed, "old", "nativeObjects", "removed", ",\"milestoneLink\":" + Delivered),
+                (MilestoneMark.Completed, "M1", "milestones", "completed", ""),
+            }
+        )
+        {
+            string File(string value) =>
+                DocWith("", "\"" + section + "\":{\"" + name + "\":{\"" + member + "\":" + value + other + "}},");
+            var map = InMapEditor(Built, null, File("true")).Map;
+            var steps = map.MapEditor.UndoGroups.Count;
+            MilestoneEditing Milestones() => map.Session.Milestones;
+            IReadOnlyList<ModFeature> Named() =>
+                mark == MilestoneMark.Completed
+                    ? Milestones().Groups().Single(group => group.Id == name).MarkModFeatures
+                    : Milestones()
+                        .Groups()
+                        .SelectMany(group => group.Objects)
+                        .First(item => item.Native == name)
+                        .MarkModFeatures;
+            void Holds(string value, string when, params ModFeature[] named)
+            {
+                Assert(
+                    SameSections(NotNull(map.Session.ScenePatchFileText), File(value)) && Named().SequenceEqual(named),
+                    mark + " mark " + when + ": " + map.Session.ScenePatchFileText
+                );
+                Assert(
+                    Milestones().Problems().All(problem => problem.Kind != InspectionProblemKind.Mark),
+                    "No problem " + when
+                );
+            }
+
+            Holds("true", "at the start");
+            Assert(map.Session.MinimumPatcherVersion == "1.1.0", "A mark without a mod feature needs no newer version");
+            Assert(Milestones().AddModFeature(mark, name, Yard).Applied, "The first is added");
+            Holds(YardMark, "with one", Yard);
+            Assert(Milestones().AddModFeature(mark, name, LargeStation).Applied, "The second is added");
+            Assert(Milestones().AddModFeature(mark, name, Yard).Unchanged, "Adding one again changes nothing");
+            Holds(BothMark, "with two", YardAndLargeStation);
+            Assert(map.Session.MinimumPatcherVersion == "1.3.0", "A mark with a mod feature needs the newer version");
+            Assert(Milestones().RemoveModFeature(mark, name, LargeStation).Applied, "One is removed");
+            Holds(YardMark, "with one left", Yard);
+            Assert(Milestones().RemoveModFeature(mark, name, Yard).Applied, "The last is removed");
+            Holds("true", "without mod features");
+            Assert(map.MapEditor.UndoGroups.Count == steps + 4, "Each action is one Undo step");
+            map.MapEditor.Undo();
+            Holds(YardMark, "after one Undo", Yard);
+            map.MapEditor.Undo();
+            Holds(BothMark, "after two Undo steps", YardAndLargeStation);
+            map.MapEditor.Undo();
+            map.MapEditor.Undo();
+            Holds("true", "after four Undo steps");
+            map.MapEditor.Redo();
+            map.MapEditor.Redo();
+            Holds(BothMark, "after Redo", YardAndLargeStation);
+            Assert(map.MapEditor.Save() == null, "Save succeeds");
+            map.Repeat();
+            Holds(BothMark, "after Save and reading", YardAndLargeStation);
+            Assert(
+                !Milestones().AddModFeature(mark, "unmarked", Yard).Applied,
+                "What this mod doesn't mark takes no mod feature"
+            );
+        }
+
+        foreach (
+            var mark in new[] { "{}", "{\"modFeatures\":[]}", "{\"modFeatures\":[{\"all\":[]}]}", "{\"later\":1}" }
+        )
+        {
+            var play = new Play(Built);
+            play.Scene.Progressions["M1"] = (MilestoneProgress.NotStarted, Array.Empty<string>());
+            play.Load(ModFeaturesOn.Of(new[] { Yard }), DocWith("", Marks(mark)));
+            play.CompleteMarked();
+            Assert(play.Completed == "" && !play.AccountsFor("old"), "An unsupported mark doesn't apply: " + mark);
+        }
     }
 
     static void LinksTakePartInImportAndFileChoice()

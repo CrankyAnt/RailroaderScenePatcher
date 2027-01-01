@@ -184,12 +184,13 @@ public sealed class ModFeaturesOn
         return left;
     }
 
+    internal bool Applies(IReadOnlyList<ModFeature> features) => features.Count == 0 || features.Any(on.Contains);
+
     bool Applies(JObject item)
     {
         try
         {
-            var features = ModFeature.Of(item);
-            return features.Count == 0 || features.Any(on.Contains);
+            return Applies(ModFeature.Of(item));
         }
         catch (InvalidPatchDefinitionException)
         {
