@@ -19,7 +19,6 @@ static class ModObjectCrossingTests
     const string AlarkaPath = "World/Large Scenery/Alarka Jct/Crossing Unprotected (1)",
         OldRiverPath = "World/Roads Bryson/Old River Rd/Crossing Unprotected";
     static readonly string[] PadNames = { "Crossing Pad", "Crossing Pad 2", "Crossing Pad 3" };
-    static readonly string[] SignNames = { "Whistle Sign E", "Whistle Sign W" };
     static readonly string[] FreePartIds = { "Mnew1", "Mnew2", "Mnew3" };
     static readonly string[] ReloadedRegistrations = { "Mnew1|S9sc|a|20" };
     static readonly string[] PadLengthMembers = { "target", "padLength", "dependsOn" };
@@ -113,14 +112,7 @@ static class ModObjectCrossingTests
 
         public override string? PartPath(object holder, object part) =>
             world.PadsOf.TryGetValue(holder, out var pads)
-                ? pads.Concat(
-                        world.SignsOf.TryGetValue(holder, out var signs)
-                            ? signs
-                            : new List<KeyValuePair<string, FakeMarker>>()
-                    )
-                    .Where(p => ReferenceEquals(p.Value, part))
-                    .Select(p => p.Key)
-                    .FirstOrDefault()
+                ? pads.Where(p => ReferenceEquals(p.Value, part)).Select(p => p.Key).FirstOrDefault()
                 : null;
 
         public override double[] PlacedPadPosition(object crossing, object pad, Placement placement)
@@ -141,20 +133,8 @@ static class ModObjectCrossingTests
             object source,
             Placement placement,
             IReadOnlyList<string> ids,
-            IReadOnlyList<TrackLocation>? locations,
-            IReadOnlyList<string> whistleSignIds
-        )
-        {
-            var made = Build(identity, source, placement, null, ids, locations);
-            if (whistleSignIds.Count != 0)
-                world.HoldSigns(made, identity.Path, whistleSignIds.Select(id => new FakeMarker { Id = id }).ToArray());
-            return made;
-        }
-
-        public override IReadOnlyList<object> WhistleSigns(object crossing) =>
-            world.SignsOf.TryGetValue(crossing, out var signs)
-                ? signs.Select(sign => (object)sign.Value).ToArray()
-                : Array.Empty<object>();
+            IReadOnlyList<TrackLocation> locations
+        ) => Build(identity, source, placement, null, ids, locations);
 
         public override object Build(TargetIdentity identity, object source, Placement placement, string? markerId) =>
             Build(identity, source, placement, markerId, null);
@@ -281,13 +261,6 @@ static class ModObjectCrossingTests
                 foreach (var pair in world.Pads.Objects.Where(p => p.Value.Contains(gone)).ToArray())
                     world.Pads.Objects.Remove(pair.Key);
             }
-            if (!(modObject is FakeMarker) && world.SignsOf.TryGetValue(modObject, out var signs))
-                foreach (var sign in signs.Select(s => s.Value))
-                {
-                    world.Signs.SetActive(sign, false);
-                    foreach (var pair in world.Signs.Objects.Where(p => p.Value.Contains(sign)).ToArray())
-                        world.Signs.Objects.Remove(pair.Key);
-                }
             foreach (var pair in world.Crossings.Objects.Where(p => p.Value.Contains(modObject)).ToArray())
                 world.Crossings.Objects.Remove(pair.Key);
             foreach (var pair in world.Unprotected.Objects.Where(p => p.Value.Contains(modObject)).ToArray())
@@ -295,82 +268,8 @@ static class ModObjectCrossingTests
         }
     }
 
-    sealed class SignWorld : FakeMarkerWorld
-    {
-        public override bool StillIdentifies(object target, TargetIdentity identity) =>
-            (identity.Structure == null || identity.Structure == TrackMarkerScene.Structure)
-            && Objects.TryGetValue(identity.Path, out var found)
-            && found.Contains(target);
-    }
-
-    sealed class SignFrames(World world) : FakeGroupWorld
-    {
-        public override object? MarkerGroup(object target) =>
-            world
-                .SignsOf.Where(pair =>
-                    world.Crossings.Made.Contains(pair.Key) && pair.Value.Any(s => ReferenceEquals(s.Value, target))
-                )
-                .Select(pair => pair.Key)
-                .FirstOrDefault();
-
-        public override Placement? MarkerParentPlacement(object target) =>
-            MarkerGroup(target) is { } crossing ? PlacementOf(crossing) : null;
-
-        public override object? ModObjectOf(object handle) => world.Crossings.Made.Contains(handle) ? handle : null;
-
-        public override Placement PlacementOf(object handle) =>
-            handle is FakeCrossing crossing
-                ? new Placement(crossing.Position, crossing.Rotation)
-                : new Placement(world.Signs.Position(handle), world.Signs.Rotation(handle));
-
-        public override bool Alive(object handle) => true;
-    }
-
     sealed class World
     {
-        public readonly SignWorld Signs = new SignWorld();
-        public readonly Dictionary<object, List<KeyValuePair<string, FakeMarker>>> SignsOf =
-            new Dictionary<object, List<KeyValuePair<string, FakeMarker>>>();
-
-        public void HoldSigns(object crossing, string path, params FakeMarker[] signs)
-        {
-            SignsOf[crossing] = SignNames
-                .Zip(signs, (name, sign) => new KeyValuePair<string, FakeMarker>(name, sign))
-                .ToList();
-            foreach (var (name, sign) in SignsOf[crossing])
-            {
-                Signs.Objects[path + "/" + name] = new List<object> { sign };
-                Signs.Load(sign);
-                Signs.Relative(sign);
-            }
-        }
-
-        public World WithSigns()
-        {
-            HoldSigns(
-                Source,
-                CrossingPath,
-                new FakeMarker
-                {
-                    Id = "Mwhe",
-                    Segment = "Sjdl",
-                    Distance = 5,
-                },
-                new FakeMarker
-                {
-                    Id = "Mwhw",
-                    Segment = "Sjdl",
-                    Distance = 70,
-                }
-            );
-            return this;
-        }
-
-        public FakeMarker? Sign(TargetIdentity made, int i) =>
-            Signs.Objects.TryGetValue(made.Path + "/" + SignNames[i], out var found)
-                ? (FakeMarker)found.Single()
-                : null;
-
         public readonly FakeCrossingWorld Crossings = new FakeCrossingWorld();
         public readonly FakePadWorld Pads = new FakePadWorld();
         public readonly FakeCrossing Source = new FakeCrossing { Position = new double[] { 4387, 12, 5379 } };
@@ -465,9 +364,6 @@ static class ModObjectCrossingTests
             scene.Add(new CrossingObjectScene(Unprotected, Capability.Unchecked));
             scene.Add(new CrossingCoverageScene(Crossings, Capability.Unchecked));
             scene.Add(new CrossingPadScene(Pads, Capability.Unchecked));
-            var markers = new TrackMarkerScene(Signs, Capability.Unchecked);
-            markers.UseGroups(new SignFrames(this), new PartHolds());
-            scene.Add(markers);
             Scene = scene;
             Engine = new PatchEngine(scene);
         }
@@ -513,30 +409,6 @@ static class ModObjectCrossingTests
     static TargetIdentity PadId(string path) =>
         new TargetIdentity(Scene, path, PadComponent, CrossingPadScene.Structure);
 
-    static TargetIdentity SignId(TargetIdentity crossing, int i) =>
-        new TargetIdentity(Scene, crossing.Path + "/" + SignNames[i], PadComponent, TrackMarkerScene.Structure);
-
-    static SceneObservation Observed(TargetIdentity crossing, object handle) =>
-        new SceneObservation(
-            handle,
-            crossing,
-            FamilyId.CrossingController,
-            true,
-            AtNewSiding,
-            Upright,
-            Array.Empty<ObservedBinding>(),
-            Array.Empty<string>(),
-            Array.Empty<string>(),
-            null
-        );
-
-    static string[] SignProblems(PatchEditingSession session, World world, TargetIdentity crossing) =>
-        session
-            .Problems(Observed(crossing, NotNull(world.Copy(crossing))))
-            .Where(problem => problem.Kind == InspectionProblemKind.WhistleSign)
-            .Select(problem => problem.Text)
-            .ToArray();
-
     static JObject Item(PatchEditingSession session, TargetIdentity made) =>
         NotNull((JObject?)JObject.Parse(NotNull(session.ScenePatchFileText))["modifications"])
             .Properties()
@@ -570,11 +442,6 @@ static class ModObjectCrossingTests
         AnEditOfTheOriginalLeavesTheDuplicate();
         EachPadOfTheDuplicateBindsOnPlace();
         EachPadOfTheDuplicateTakesAGeneratedIdWithTheSpPrefix();
-        WhistleSignsGoAlongWithTheDuplicate();
-        WhistleSignsAreTheSameAfterSaveAndReading();
-        ACrossingDuplicatedEarlierGetsNoWhistleSigns();
-        InvalidWhistleSignIdsRefuseTheCrossing();
-        AWhistleSignStillDependsOnItsCrossingWhenItGoesBackToItsPlace();
         ACrossingModObjectNeedsAMarkerIdForEachPad();
         ACrossingModObjectKeepsItsPlace();
         ASinglePadBindsOnPlace();
@@ -908,163 +775,6 @@ static class ModObjectCrossingTests
             "Reload applies duplicate and pad rebind"
         );
         CheckCopy(next, rebound: true);
-    }
-
-    static void WhistleSignsGoAlongWithTheDuplicate()
-    {
-        var world = new World().WithSigns();
-        world.Pads.Objects["World/Other Marker"] = new List<object> { new FakeMarker { Id = Draw(3) } };
-        var session = world.Session(out _, out var editor);
-        var placed = Place(world, session);
-        var made = NotNull(placed.Target);
-        var ids = new[] { Draw(4), Draw(5) };
-        Assert(
-            placed.Applied
-                && Item(session, made)[ModObjects.WhistleSignMarkerIdsMember] is JArray stored
-                && stored.Select(id => (string?)id).SequenceEqual(ids)
-                && ids.SequenceEqual(new[] { world.Sign(made, 0)?.Id, world.Sign(made, 1)?.Id }),
-            "Each whistle sign of the duplicate has an unused marker ID: " + placed.Error
-        );
-        var problems = SignProblems(session, world, made);
-        Assert(
-            problems.Length == 2 && SignNames.Zip(problems, (name, text) => text.Contains(name)).All(named => named),
-            "The crossing has a problem for each whistle sign"
-        );
-        Assert(
-            session.Bind(SignId(made, 0), MarkerBinding.At(new TrackLocation("S9sc", "b", 30))).Applied
-                && SignProblems(session, world, made).SequenceEqual(problems.Skip(1))
-                && world.Signs.Registrations(NotNull(world.Sign(made, 0))).Single().HoldsMarker
-                && world.Source.Circuits.Count == 2
-                && world.SignsOf[world.Source].All(sign => sign.Value.Segment == "Sjdl"),
-            "Setting a track location ends the problem of that whistle sign and leaves the original"
-        );
-        editor.Undo();
-        Assert(SignProblems(session, world, made).SequenceEqual(problems), "Undo of the track location restores it");
-        editor.Undo();
-        Assert(
-            world.Copy(made) == null && world.Sign(made, 0) == null && world.Sign(made, 1) == null,
-            "Undo of Duplicate takes the crossing and its whistle signs away in one step"
-        );
-        editor.Redo();
-        Assert(
-            ids.SequenceEqual(new[] { world.Sign(made, 0)?.Id, world.Sign(made, 1)?.Id }),
-            "Redo restores the whistle signs with their marker IDs"
-        );
-    }
-
-    static void WhistleSignsAreTheSameAfterSaveAndReading()
-    {
-        var world = new World().WithSigns();
-        var session = world.Session(out var store, out _);
-        var made = NotNull(Place(world, session).Target);
-        Assert(
-            session.Bind(SignId(made, 1), MarkerBinding.At(new TrackLocation("Nnew", "a", 12))).Applied
-                && session.AddDetection(made, "siding", NewTrack("Snew")).Applied
-                && Item(session, made)[ModObjects.WhistleSignMarkerIdsMember] is JArray { Count: 2 },
-            "An edit of the duplicate keeps its whistle signs"
-        );
-        session.BeginSave();
-        session.CompleteNativeSave();
-        Assert(
-            store.Info.Contains(LoadedMod.PatcherId + " >=" + ModObjects.WhistleSignsRequiredVersion),
-            "Save raises the required patcher version for the whistle signs"
-        );
-        var next = new World().WithSigns();
-        var result = next.Engine.Apply(NotNull(store.Patch), "author/pack");
-        Assert(
-            result.Outcomes.Count == 2
-                && result.Outcomes.Values.All(outcome => outcome.Applied)
-                && Enumerable
-                    .Range(0, 2)
-                    .All(i =>
-                        next.Sign(made, i) is { } read
-                        && world.Sign(made, i) is { } saved
-                        && read.Id == saved.Id
-                        && read.Segment == saved.Segment
-                        && read.End == saved.End
-                        && read.Distance == saved.Distance
-                    ),
-            "Reading restores the marker IDs and track locations"
-        );
-    }
-
-    static void ACrossingDuplicatedEarlierGetsNoWhistleSigns()
-    {
-        var earlier = new World();
-        var saving = earlier.Session(out var store, out _);
-        var made = NotNull(Place(earlier, saving).Target);
-        saving.BeginSave();
-        saving.CompleteNativeSave();
-        var world = new World().WithSigns();
-        var applied = world.Engine.Apply(NotNull(store.Patch), "author/pack");
-        var session = new PatchEditingSession(
-            world.Engine,
-            new NativeMapEditor(),
-            store,
-            LoadedMod.PatcherId,
-            "author/pack"
-        );
-        Assert(
-            applied.Outcomes.Values.Single().Applied
-                && world.Copy(made) != null
-                && world.Sign(made, 0) == null
-                && session.Problems(Observed(made, NotNull(world.Copy(made)))).Count == 0
-                && session.MinimumPatcherVersion == "0.5.0",
-            "A crossing duplicated earlier has no whistle signs, no problem and the same required version"
-        );
-    }
-
-    static void InvalidWhistleSignIdsRefuseTheCrossing()
-    {
-        var world = new World().WithSigns();
-        var session = world.Session(out _, out _);
-        var made = NotNull(Place(world, session).Target);
-        foreach (
-            var (ids, error) in new[]
-            {
-                ("[\"Mnew1\"]", ModObjects.WhistleSignMarkerIdCount(2, 1)),
-                ("[\"Mnew1\",\"Mnew1\"]", ModObjects.WhistleSignMarkerIdsShape),
-                ("[\"Mnew1\",\"" + Draw(0) + "\"]", ModObjects.WhistleSignMarkerIdsShape),
-                ("\"Mnew1\"", ModObjects.WhistleSignMarkerIdsShape),
-            }
-        )
-        {
-            var file = JObject.Parse(NotNull(session.ScenePatchFileText));
-            NotNull(file["modifications"]?[KeyOf(session, made)])[ModObjects.WhistleSignMarkerIdsMember] = JToken.Parse(
-                ids
-            );
-            var next = new World().WithSigns();
-            var outcome = next.Engine.Apply(file.ToString(), "author/pack").Outcomes.Values.Single();
-            Assert(
-                !outcome.Applied && outcome.Error == error && next.Copy(made) == null,
-                ids + " refuses the crossing: " + outcome.Error
-            );
-        }
-    }
-
-    static void AWhistleSignStillDependsOnItsCrossingWhenItGoesBackToItsPlace()
-    {
-        var world = new World().WithSigns();
-        var session = world.Session(out _, out _);
-        var made = NotNull(Place(world, session).Target);
-        var sign = SignId(made, 0);
-        var standing = NotNull(world.Sign(made, 0));
-        var original = world.Scene.Recorded(
-            standing,
-            new Placement(world.Signs.Position(standing), world.Signs.Rotation(standing))
-        );
-        Assert(
-            session.Bind(sign, MarkerBinding.At(new TrackLocation("S9sc", "a", 30))).Applied
-                && session.Edit(sign, new Placement(new double[] { 10, 0, 5 }, Upright), null).Applied
-                && Item(session, sign)["placement"] != null
-                && session.Edit(sign, original, null).Applied
-                && Item(session, sign)["placement"] == null,
-            "The whistle sign gets and loses a place of its own"
-        );
-        Assert(
-            Item(session, sign)["dependsOn"]?.Values<string>().SequenceEqual(new[] { KeyOf(session, made) }) == true,
-            "The whistle sign still depends on its crossing"
-        );
     }
 
     static void ACrossingModObjectNeedsAMarkerIdForEachPad()

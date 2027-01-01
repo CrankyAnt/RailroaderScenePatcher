@@ -338,15 +338,13 @@ static class CrossingObjectMoveTests
             object source,
             Placement placement,
             IReadOnlyList<string> ids,
-            IReadOnlyList<TrackLocation>? locations,
-            IReadOnlyList<string> whistleSignIds
+            IReadOnlyList<TrackLocation> locations
         )
         {
             var copy = (Node)Build(identity, source, placement, null, ids);
             var pads = copy.Kids.Where(k => k.Pad).ToList();
             for (var i = 0; i < pads.Count; i++)
-                pads[i].Binding =
-                    $"{NotNull(locations)[i].Segment}/{NotNull(locations)[i].End}/{NotNull(locations)[i].Distance}";
+                pads[i].Binding = $"{locations[i].Segment}/{locations[i].End}/{locations[i].Distance}";
             return copy;
         }
 

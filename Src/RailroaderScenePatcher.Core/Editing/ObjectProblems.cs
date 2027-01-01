@@ -130,7 +130,6 @@ internal static class ObjectProblems
             InspectionProblemKind.CrossingDetection => "Crossing detection problem",
             InspectionProblemKind.FollowAnchor => "Can't follow track or endpoint",
             InspectionProblemKind.SpanBinding => "Detection span endpoint off track",
-            InspectionProblemKind.WhistleSign => "Whistle sign not on track",
             InspectionProblemKind.Modification => "This mod's modification wasn't applied",
             _ => "Other object problem",
         };

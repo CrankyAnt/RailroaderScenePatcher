@@ -126,5 +126,5 @@ internal sealed class CrossingObjectGroupWorld : GroupWorldAdapter
         throw new InvalidOperationException(CrossingObjectScene.NoActivity);
 
     public override IReadOnlyList<object> Stays(object group) =>
-        Groups.StaysBelowCrossing(RequireGroup(group), includeSpans: false);
+        GroupMarkingGeometry.StayingTrackObjects(RequireGroup(group), includeSpans: false);
 }

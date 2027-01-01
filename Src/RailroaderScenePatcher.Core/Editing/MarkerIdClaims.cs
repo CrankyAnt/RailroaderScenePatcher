@@ -22,9 +22,10 @@ internal static class MarkerIdClaims
             && !String.IsNullOrWhiteSpace(single)
         )
             yield return single;
+        if (modification[ModObjects.PartMarkerIdsMember] is not JArray parts)
+            yield break;
         foreach (
-            var id in new[] { ModObjects.PartMarkerIdsMember, ModObjects.WhistleSignMarkerIdsMember }
-                .SelectMany(member => modification[member] as JArray ?? new JArray())
+            var id in parts
                 .Where(value => value.Type == JTokenType.String)
                 .Select(value => (string?)value)
                 .OfType<string>()

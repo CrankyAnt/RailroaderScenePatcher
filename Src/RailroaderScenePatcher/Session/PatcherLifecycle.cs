@@ -48,11 +48,7 @@ internal sealed class PatcherLifecycle
         NativeSaveClick.Install();
         ObjectRenameHook.Install();
         MapEditorReload.Install();
-        TrackMarkerRepairHooks.Install(
-            RepairBeforeMarkerCheck,
-            AwaitsModification,
-            ModObjectWorld.IsCrossingSignWithoutTrack
-        );
+        TrackMarkerRepairHooks.Install(RepairBeforeMarkerCheck, AwaitsModification);
         DeferredRestores.Install(ConstructionSegmentNative.DefersRestore, SceneHierarchy.PathOf);
         NewGameStartHook.Install(BeforeNewGameStart);
         MissingObjectWarnings.Install(name => world?.State?.AccountsForMissing(name) == true);

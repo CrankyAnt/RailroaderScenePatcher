@@ -43,8 +43,6 @@ internal static class NativeSceneObjects
     internal static bool InScope(GameObject go, bool starterPlacement = false) =>
         SceneObjectRules.InScope(Facts(go), starterPlacement);
 
-    internal static bool WhistleSign(GameObject go) => SceneObjectRules.WhistleSign(Facts(go));
-
     internal static bool StationIcon(GameObject go) => SceneObjectRules.StationIcon(Facts(go));
 
     static Dictionary<GameObject, GameObject>? separateConstruction;

@@ -37,7 +37,6 @@ internal static class ScenePatchSchema
         ReplacementMarkerIds.Member,
         ModObjects.PartMarkerIdsMember,
         ModObjects.PartTrackLocationsMember,
-        ModObjects.WhistleSignMarkerIdsMember,
         "relationships",
         "starterPlacement",
         CrossingPadScene.LengthMember,

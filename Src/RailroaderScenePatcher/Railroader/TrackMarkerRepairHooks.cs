@@ -16,7 +16,6 @@ internal static class TrackMarkerRepairHooks
     static HarmonyScope? harmony;
     static Action<TrackMarker>? repairEarly;
     static Func<TrackMarker, bool>? awaitsModification;
-    static Func<TrackMarker, bool>? skipsCheck;
     static object? graph;
     static object? restoredMarker;
     static bool applying;
@@ -98,15 +97,10 @@ internal static class TrackMarkerRepairHooks
 
     static bool OnTrack(TrackMarker marker) => marker.Location is { IsValid: true };
 
-    internal static void Install(
-        Action<TrackMarker> repairBeforeCheck,
-        Func<TrackMarker, bool> awaitsModificationOf,
-        Func<TrackMarker, bool> skipsCheckOf
-    )
+    internal static void Install(Action<TrackMarker> repairBeforeCheck, Func<TrackMarker, bool> awaitsModificationOf)
     {
         repairEarly = repairBeforeCheck;
         awaitsModification = awaitsModificationOf;
-        skipsCheck = skipsCheckOf;
         try
         {
             harmony = HarmonyHost.Install(Id, patcher =>
@@ -161,7 +155,6 @@ internal static class TrackMarkerRepairHooks
         harmony = null;
         repairEarly = null;
         awaitsModification = null;
-        skipsCheck = null;
         Reset();
         Installation = Installation.Removed();
     }
@@ -226,8 +219,6 @@ internal static class TrackMarkerRepairHooks
             if (__instance == null || !__instance.gameObject.scene.IsValid() || !EnterGraph())
                 return true;
             TryEarly(__instance);
-            if (skipsCheck?.Invoke(__instance) == true)
-                return false;
             if (!AwaitsRepair(__instance))
                 return true;
             deferred.Add(__instance);

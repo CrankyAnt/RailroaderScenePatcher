@@ -411,7 +411,6 @@ internal sealed class PatchImportCoordinator(
         ["markerId"] = "replacement ID",
         [ModObjects.PartMarkerIdsMember] = "pad marker IDs",
         [ModObjects.PartTrackLocationsMember] = "pad track bindings",
-        [ModObjects.WhistleSignMarkerIdsMember] = "whistle sign marker IDs",
         ["trackMarker"] = "track binding",
         ["crossingCoverage"] = "crossing coverage",
         [CrossingBellChoice.Member] = "bell sound",

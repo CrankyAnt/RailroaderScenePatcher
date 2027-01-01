@@ -39,7 +39,6 @@ internal sealed class ModObjectWorld : ModObjectHost
     {
         internal readonly HashSet<GameObject> Standing = new HashSet<GameObject>();
         internal readonly HashSet<GameObject> BridgeCopies = new HashSet<GameObject>();
-        internal readonly HashSet<TrackMarker> CrossingSigns = new HashSet<TrackMarker>();
         internal readonly Dictionary<GameObject, GameObject> Sources = new Dictionary<GameObject, GameObject>();
         internal readonly Dictionary<GameObject, string> PathNames = new Dictionary<GameObject, string>();
     }
@@ -63,10 +62,6 @@ internal sealed class ModObjectWorld : ModObjectHost
     internal static bool IsModObject(GameObject go) => go != null && loaded?.Standing.Contains(go) == true;
 
     internal static bool IsBridgeCopy(GameObject go) => IsModObject(go) && loaded?.BridgeCopies.Contains(go) == true;
-
-    internal static bool IsCrossingSignWithoutTrack(TrackMarker marker) =>
-        loaded?.CrossingSigns.Contains(marker) == true
-        && String.IsNullOrEmpty(TrackMarkerAccess.SerializedLocation(marker).segmentId);
 
     internal static GameObject? SourceOf(GameObject go) =>
         go != null && loaded != null && loaded.Sources.TryGetValue(go, out var source) && source != null
@@ -150,30 +145,11 @@ internal sealed class ModObjectWorld : ModObjectHost
             .Where(m => m != null && m.gameObject != crossing && IsPad(m))
             .ToList();
 
-    static List<TrackMarker> Signs(GameObject crossing) =>
-        crossing
-            .GetComponentsInChildren<TrackMarker>(true)
-            .Where(m => m != null && m.gameObject != crossing && NativeSceneObjects.WhistleSign(m.gameObject))
-            .ToList();
-
-    internal static GameObject? CrossingOfSign(GameObject go)
-    {
-        var parent = go == null ? null : go.transform.parent;
-        return go != null && parent != null && IsModObject(parent.gameObject) && NativeSceneObjects.WhistleSign(go)
-            ? parent.gameObject
-            : null;
-    }
-
     static bool IsPad(TrackMarker marker) => marker.GetComponent<TrackCurveMeshBuilder>() != null;
 
     public override IReadOnlyList<object> PartMarkers(object source) =>
         source is GameObject go && go != null
             ? Pads(go).Select(m => (object)m.gameObject).ToArray()
-            : Array.Empty<object>();
-
-    public override IReadOnlyList<object> WhistleSigns(object crossing) =>
-        crossing is GameObject go && go != null
-            ? Signs(go).Select(m => (object)m.gameObject).ToArray()
             : Array.Empty<object>();
 
     public override string? PartPath(object holder, object part)
@@ -215,16 +191,15 @@ internal sealed class ModObjectWorld : ModObjectHost
         Placement placement,
         string id,
         TrackLocation location
-    ) => Build(identity, source, placement, id, Array.Empty<string>(), null, Array.Empty<string>(), location);
+    ) => Build(identity, source, placement, id, Array.Empty<string>(), null, location);
 
     public override object BuildCrossing(
         TargetIdentity identity,
         object source,
         Placement placement,
         IReadOnlyList<string> ids,
-        IReadOnlyList<TrackLocation>? locations,
-        IReadOnlyList<string> whistleSignIds
-    ) => Build(identity, source, placement, null, ids, locations, whistleSignIds);
+        IReadOnlyList<TrackLocation> locations
+    ) => Build(identity, source, placement, null, ids, locations);
 
     public override IEnumerable<(TargetIdentity Identity, double[] Position)> MastControllers()
     {
@@ -322,7 +297,7 @@ internal sealed class ModObjectWorld : ModObjectHost
         Placement placement,
         string? markerId,
         IReadOnlyList<string> partMarkerIds
-    ) => Build(identity, source, placement, markerId, partMarkerIds, null, Array.Empty<string>());
+    ) => Build(identity, source, placement, markerId, partMarkerIds, null);
 
     GameObject Build(
         TargetIdentity identity,
@@ -331,7 +306,6 @@ internal sealed class ModObjectWorld : ModObjectHost
         string? markerId,
         IReadOnlyList<string> partMarkerIds,
         IReadOnlyList<TrackLocation>? locations,
-        IReadOnlyList<string> whistleSignIds,
         TrackLocation? padLocation = null
     )
     {
@@ -379,10 +353,7 @@ internal sealed class ModObjectWorld : ModObjectHost
                 made.SetActive(true);
             var bell = SourceBell(from, made);
             Prepare(from, made);
-            StandAlone(made, bell, partMarkerIds ?? Array.Empty<string>(), whistleSignIds);
-            index.CrossingSigns.RemoveWhere(sign => sign == null);
-            if (whistleSignIds.Count != 0)
-                index.CrossingSigns.UnionWith(Signs(made));
+            StandAlone(made, bell, partMarkerIds ?? Array.Empty<string>());
             var boundPads = new List<TrackMarker>();
             if (locations != null)
             {
@@ -664,7 +635,7 @@ internal sealed class ModObjectWorld : ModObjectHost
         if (root.GetComponent<GradeCrossingController>() == null && pads.Length == 0)
             return left;
         foreach (var marker in markers)
-            if (marker.gameObject != root && !IsPad(marker) && !NativeSceneObjects.WhistleSign(marker.gameObject))
+            if (marker.gameObject != root && !IsPad(marker))
                 left.Add(marker.gameObject);
         foreach (var node in root.GetComponentsInChildren<Transform>(true))
             if (node != root.transform && ModObjects.IsRootPath(node.name))
@@ -682,12 +653,7 @@ internal sealed class ModObjectWorld : ModObjectHost
         return left;
     }
 
-    static void StandAlone(
-        GameObject made,
-        GameObject? sourceBell,
-        IReadOnlyList<string> partMarkerIds,
-        IReadOnlyList<string> whistleSignIds
-    )
+    static void StandAlone(GameObject made, GameObject? sourceBell, IReadOnlyList<string> partMarkerIds)
     {
         var controller = made.GetComponent<GradeCrossingController>();
         if (controller == null && Pads(made).Count == 0)
@@ -708,11 +674,6 @@ internal sealed class ModObjectWorld : ModObjectHost
                 leaving.Add(go);
         }
         leaving.AddRange(NotHeld(made));
-        var signs = Signs(made);
-        if (whistleSignIds.Count == 0)
-            leaving.AddRange(signs.Select(sign => sign.gameObject));
-        else if (signs.Count != whistleSignIds.Count)
-            throw new InvalidOperationException(ModObjects.WhistleSignMarkerIdCount(signs.Count, whistleSignIds.Count));
         if (sourceBell != null)
             leaving.Add(sourceBell);
         foreach (var go in leaving)
@@ -730,13 +691,6 @@ internal sealed class ModObjectWorld : ModObjectHost
             pads[i].id = partMarkerIds[i];
             NativeMarkerLocation.Clear(pads[i]);
             ClearPadMesh(pads[i]);
-        }
-        for (var i = 0; i < whistleSignIds.Count; i++)
-        {
-            if (!signs[i].gameObject.activeSelf)
-                signs[i].gameObject.SetActive(true);
-            signs[i].id = whistleSignIds[i];
-            NativeMarkerLocation.Clear(signs[i]);
         }
     }
 
