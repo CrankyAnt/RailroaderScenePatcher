@@ -259,6 +259,26 @@ The statement in a **scene patch file** that a native object, which a **delivery
 The statement in a **scene patch file** that a **milestone** counts as completed for players, who then don't pay for it or build it.
 _Avoid_: Disabled milestone, skipped milestone
 
+**Optional part**:
+A part of a **mod** that applies only while a setting in Railroader Mod Settings is on, or while track from another **mod** is present. Each option of a setting with several choices is an optional part of its own.
+_Avoid_: Feature, phase, key, option group
+
+**Part combination**:
+Two or more **optional parts** taken together, which applies while all of them are on. Its **variant** then replaces the **variants** of those **optional parts**.
+_Avoid_: Link, link file
+
+**Base mod**:
+Everything in a **mod** that doesn't belong to an **optional part**. The window calls it Default (base mod).
+_Avoid_: Base, base map
+
+**Variant**:
+The **mod values** that a **scene patch file** sets for one object for the **base mod**, for a **part combination**, or for one or more **optional parts**, any of which is enough. The **base mod**'s variant applies while none of the object's other variants does; where no variant applies, an **existing target** keeps its **effective underlying state** and a **mod object** is absent.
+_Avoid_: Version, state, phase
+
+**Part instance**:
+An extra instance of an object that the patcher makes at load when the **optional parts** that are on put the object at more than one place. Unlike a **mod object**, it isn't in the **scene patch file** and has no row in the **outliner**.
+_Avoid_: Copy, duplicate
+
 **Map feature**:
 A part of the map that the game unlocks as a whole, such as a branch, a facility or a signal system, switching on the tracks and **scene objects** it names.
 
@@ -549,7 +569,11 @@ _Avoid_: Inspection only category
 The filter of the **outliner** and the **milestone list** that limits that list to the objects with one of its detected **problems**.
 
 **Problem**:
-A defect of one **scene object**, or of the edited **mod**'s **modification** of it, that the modder can repair with the patcher for that object, such as a **duplicate marker ID**, a **broken binding** or a **modification** that isn't applied. A **milestone link**, **removed mark** or **completed mark** without effect, and a missing object that a **delivery milestone** unlocks, are problems of the **milestone list**.
+A defect of one **scene object**, or of the edited **mod**'s **modification** of it, that the modder can repair with the patcher for that object, such as a **duplicate marker ID**, a **broken binding** or a **modification** that isn't applied. A **milestone link**, **removed mark** or **completed mark** without effect, and a missing object that a **delivery milestone** unlocks, are problems of the **milestone list**. What doesn't apply because its **optional parts** are off is not a problem.
+
+**Part view**:
+A view in **scene patch editing** that shows the map with only a chosen set of **optional parts** on, which must be a set that a player can have. It changes nothing in the **mod**, and the **native map editor** always opens with every **optional part** visible.
+_Avoid_: Preview, mode
 
 **Recheck**:
 The explicit action that compares an inspected **scene object** with the **scene patch file** again, applies the file's state where they differ, and lifts the block of an **incomplete cleanup** once they agree. A refresh of the **inventory** alone applies nothing.
