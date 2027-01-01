@@ -281,6 +281,7 @@ internal sealed class PatcherBehaviour : MonoBehaviour, IDisposable
                     || landingPress
                     || EnteredValues.Typing
                     || inventory?.RefreshInProgress == true
+                    || CameraOff
             )
         );
         var enteredEdits = new EnteredEdits(
@@ -560,7 +561,7 @@ internal sealed class PatcherBehaviour : MonoBehaviour, IDisposable
             (
                 ConnectionsOpen: () => Inspector.ActiveTab == InspectorTab.Connections,
                 EditBlock: () => EditBlock() ?? SupportedEdits.DuplicateMarkerId(Selected)?.ShortText,
-                Busy: () => Requests.Busy,
+                Busy: () => Requests.Busy || CameraOff,
                 Refreshing: () => refreshFrame != 0 || replayFrame != 0,
                 ChangeStamp: ChangeStamp,
                 FieldEdited: () => EnteredValues.TypingIn(EnteredKind.TrackLocation)
@@ -3238,6 +3239,8 @@ internal sealed class PatcherBehaviour : MonoBehaviour, IDisposable
         && severalModifications == null
         && Placement(Selected).Reason == null;
 
+    static bool CameraOff => Camera.main == null;
+
     void ReadPlacement()
     {
         EnteredValues.Fill();
@@ -3465,7 +3468,7 @@ internal sealed class PatcherBehaviour : MonoBehaviour, IDisposable
             action,
             () =>
             {
-                if (startsGizmo && (!ReferenceEquals(inspectedNow, Selected) || !CanShowGizmo()))
+                if (startsGizmo && (!ReferenceEquals(inspectedNow, Selected) || !CanShowGizmo() || CameraOff))
                 {
                     Interaction.RearmGizmo();
                     return;
