@@ -70,7 +70,7 @@ static class FeatureInstanceTests
         + needs
         + "]}";
 
-    static string Building(string key, string features, double? x, string extra = "") =>
+    internal static string Building(string key, string features, double? x, string extra = "") =>
         Item(key, Target(ModObjectTests.Station, SceneObjects.Structure), features, x, extra);
 
     static string Duplicate(string key, string features, double? x, string extra = "") =>
@@ -82,7 +82,7 @@ static class FeatureInstanceTests
             ",\"source\":" + Target(ModObjectTests.Station, SceneObjects.Structure) + extra
         );
 
-    static string Mask(string key, string features, double? x, string extra = "") =>
+    internal static string Mask(string key, string features, double? x, string extra = "") =>
         Item(key, Target(ModObjectTests.Part, ChildObjects.Structure), features, x, extra);
 
     static ModObjectTests.Loaded World(IInspectionScene? inspection = null)
@@ -171,7 +171,7 @@ static class FeatureInstanceTests
         }
     }
 
-    sealed class Holding(params FamilyId[] below) : FakeInspectionScene
+    internal sealed class Holding(params FamilyId[] below) : FakeInspectionScene
     {
         public override IEnumerable<string> MapIds => new[] { "map" };
 
@@ -275,7 +275,7 @@ static class FeatureInstanceTests
         );
     }
 
-    sealed class Visibility : IObjectVisibility
+    internal sealed class Visibility : IObjectVisibility
     {
         public readonly HashSet<object> Hidden = new HashSet<object>();
 

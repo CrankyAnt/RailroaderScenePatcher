@@ -90,6 +90,7 @@ internal sealed class MapEditorAttachment : IDisposable, IMapEditorEvents
         ModSettings = PackSettings.Of(pack);
         if (ModSettings.Problem is { } problem)
             PatcherLog.Warning("Couldn't read the settings of the edited mod: " + problem);
+        Session.UseModFeatures(ModSettings.Catalogue);
         if (ModSettings.Any)
             FeatureView = new FeatureView(
                 ModSettings,

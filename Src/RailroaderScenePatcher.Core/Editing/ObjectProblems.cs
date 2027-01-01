@@ -131,6 +131,7 @@ internal static class ObjectProblems
             InspectionProblemKind.FollowAnchor => "Can't follow track or endpoint",
             InspectionProblemKind.SpanBinding => "Detection span endpoint off track",
             InspectionProblemKind.Modification => "This mod's modification wasn't applied",
+            InspectionProblemKind.ModFeatures => "Mod features disagree",
             _ => "Other object problem",
         };
 

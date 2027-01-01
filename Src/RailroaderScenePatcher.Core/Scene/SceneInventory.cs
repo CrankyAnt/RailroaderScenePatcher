@@ -1303,6 +1303,7 @@ public enum InspectionProblemKind
     MissingObject,
     Modification,
     DuplicateMarkerId,
+    ModFeatures,
 }
 
 public sealed class InspectionProblem

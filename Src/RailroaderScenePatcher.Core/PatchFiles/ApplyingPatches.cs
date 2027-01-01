@@ -20,12 +20,14 @@ internal sealed class PlacedVariant(string key, JObject item, IReadOnlyList<(str
 internal sealed class SeveralPlaces(
     string key,
     IReadOnlyList<PlacedVariant> others,
-    IReadOnlyList<(string Key, JObject Item)> inOnePlace
+    IReadOnlyList<(string Key, JObject Item)> inOnePlace,
+    LastDecides decided
 )
 {
     internal string Key => key;
     internal IReadOnlyList<PlacedVariant> Others => others;
     internal IReadOnlyList<(string Key, JObject Item)> InOnePlace => inOnePlace;
+    internal LastDecides Decided => decided;
 }
 
 internal sealed class ApplyingPatches
@@ -34,6 +36,7 @@ internal sealed class ApplyingPatches
         ScenePatchFile file,
         JObject modifications,
         IReadOnlyList<SeveralPlaces> several,
+        IReadOnlyList<LastDecides> decided,
         IReadOnlyList<SectionEntry> entries,
         IEnumerable<JObject> declaring
     )
@@ -41,6 +44,7 @@ internal sealed class ApplyingPatches
         File = file;
         Modifications = modifications;
         Several = several;
+        Decided = decided;
         Entries = entries;
         Declaring = declaring;
     }
@@ -48,6 +52,7 @@ internal sealed class ApplyingPatches
     internal ScenePatchFile File { get; }
     internal JObject Modifications { get; }
     internal IReadOnlyList<SeveralPlaces> Several { get; }
+    internal IReadOnlyList<LastDecides> Decided { get; }
     internal IReadOnlyList<SectionEntry> Entries { get; }
     internal IEnumerable<JObject> Declaring { get; }
 
@@ -56,6 +61,7 @@ internal sealed class ApplyingPatches
             file,
             file.Modifications,
             Array.Empty<SeveralPlaces>(),
+            Array.Empty<LastDecides>(),
             file.Entries,
             file.Variants.Select(held => held.Item)
         );
@@ -65,8 +71,9 @@ internal sealed class ApplyingPatches
         var objects = file.Objects.ToDictionary(held => held.Key, StringComparer.Ordinal);
         var applying = new Dictionary<string, JObject>(StringComparer.Ordinal);
         var several = new List<SeveralPlaces>();
+        var inOnePlace = new List<LastDecides>();
         var onForPartsOf = new Dictionary<string, ModFeaturesOn>(StringComparer.Ordinal);
-        var targets = objects.ToDictionary(held => held.Key, held => TargetOf(held.Value), StringComparer.Ordinal);
+        var targets = objects.ToDictionary(held => held.Key, held => held.Value.Target, StringComparer.Ordinal);
         foreach (var held in objects.Values.OrderBy(held => targets[held.Key]?.Depth))
         {
             if (!onForPartsOf.TryGetValue(held.Key, out var onHere))
@@ -74,8 +81,13 @@ internal sealed class ApplyingPatches
             var places = held.Places(onHere);
             if (places.Count == 0)
                 continue;
-            var original = places[places.Count - 1];
-            if (places.Count > 1 && CanStandInSeveralPlaces(original.Item))
+            var variants = held.Applying(onHere);
+            var decided = held.DecidedByLast(onHere);
+            var last = variants[variants.Count - 1];
+            var original = last;
+            if (decided != null && !CanStandInSeveralPlaces(last.Item))
+                inOnePlace.Add(decided);
+            else if (decided != null)
             {
                 var parts = objects
                     .Values.Where(part =>
@@ -84,8 +96,7 @@ internal sealed class ApplyingPatches
                         && part.Values.All(item => item[ModObjects.SourceMember] == null)
                     )
                     .ToArray();
-                var last = InOnePlace(parts, onHere).Prepend((held.Key, original.Item)).ToArray();
-                original = places.FirstOrDefault(place => place.IsOfTheObjectItself) ?? original;
+                original = places.FirstOrDefault(place => place.IsOfTheObjectItself) ?? places[places.Count - 1];
                 several.Add(
                     new SeveralPlaces(
                         held.Key,
@@ -97,7 +108,10 @@ internal sealed class ApplyingPatches
                                 InOnePlace(parts, OnAt(place, places, onHere))
                             ))
                             .ToArray(),
-                        last
+                        (places.Count > 1 ? InOnePlace(parts, onHere) : Array.Empty<(string, JObject)>())
+                            .Prepend((held.Key, last.Item))
+                            .ToArray(),
+                        decided
                     )
                 );
                 foreach (var part in parts)
@@ -117,6 +131,7 @@ internal sealed class ApplyingPatches
             file,
             new JObject(applying.Select(pair => new JProperty(pair.Key, pair.Value))),
             several.Where(held => applying.ContainsKey(held.Key)).ToArray(),
+            inOnePlace,
             file.Entries.Select(entry => on.Applies(entry.MarkModFeatures) ? entry : entry.WithoutMark())
                 .Where(entry => entry.Marked || entry.Link != null || entry.Error != null)
                 .ToArray(),
@@ -127,7 +142,7 @@ internal sealed class ApplyingPatches
     static ModFeaturesOn OnAt(VariantPlace place, IReadOnlyList<VariantPlace> places, ModFeaturesOn on) =>
         on.Without(places.Where(other => other != place).SelectMany(other => other.Features).Except(place.Features));
 
-    static bool CanStandInSeveralPlaces(JObject item)
+    internal static bool CanStandInSeveralPlaces(JObject item)
     {
         var structure = PatchEngine.TryParseTarget(item["target"] as JObject)?.Structure;
         return FamilyDescriptors.ByStructure(structure) is { } family
@@ -137,9 +152,6 @@ internal sealed class ApplyingPatches
 
     static (string Key, JObject Item)[] InOnePlace(IEnumerable<ObjectVariants> parts, ModFeaturesOn on) =>
         parts.SelectMany(part => part.Places(on).Reverse().Take(1).Select(place => (part.Key, place.Item))).ToArray();
-
-    static TargetIdentity? TargetOf(ObjectVariants held) =>
-        PatchEngine.TryParseTarget(held.Values.FirstOrDefault()?["target"] as JObject);
 
     static void LeaveOutWhatCannotExist(
         IReadOnlyCollection<ObjectVariants> objects,

@@ -39,24 +39,9 @@ internal sealed class FeatureInstances(
 
     internal Original? OriginalOf(string key, JObject item)
     {
-        if (ModObjects.Scene(Scene) == null)
-            return null;
         try
         {
-            var modification = PatchEngine.Parse(item, owner, key);
-            var template = modification.Source is { } source
-                ? engine.TemplateOf(modification, source)
-                : engine.ResolveUnique(modification.Identity);
-            var structure = modification.Identity.Structure;
-            var mast = structure == ExistingEquipmentScene.MastStructure;
-            var controller = mast ? modification.DestinationController ?? ControllerAbove(modification.Identity) : null;
-            return
-                FamilyDescriptors.ByStructure(structure) is { } family
-                && DuplicateState.FamilyRefusal(family.Id, (Scene as IInspectionScene)?.FamiliesBelow(template)) == null
-                && (!mast || controller != null)
-                && (structure != CrossingPadScene.Structure || ModObjects.PadScene(Scene) != null)
-                ? new Original(key, modification, template, controller)
-                : null;
+            return OriginalIn(engine, owner, key, item);
         }
         catch (InvalidOperationException)
         {
@@ -64,9 +49,46 @@ internal sealed class FeatureInstances(
         }
     }
 
-    TargetIdentity? ControllerAbove(TargetIdentity mast) =>
+    internal static bool? InOnePlaceOnly(PatchEngine engine, string owner, string key, JObject item)
+    {
+        if (!ApplyingPatches.CanStandInSeveralPlaces(item))
+            return true;
+        try
+        {
+            return OriginalIn(engine, owner, key, item) == null;
+        }
+        catch (InvalidOperationException)
+        {
+            return null;
+        }
+    }
+
+    static Original? OriginalIn(PatchEngine engine, string owner, string key, JObject item)
+    {
+        var scene = engine.Scene;
+        if (ModObjects.Scene(scene) == null)
+            return null;
+        var modification = PatchEngine.Parse(item, owner, key);
+        var template = modification.Source is { } source
+            ? engine.TemplateOf(modification, source)
+            : engine.ResolveUnique(modification.Identity);
+        var structure = modification.Identity.Structure;
+        var mast = structure == ExistingEquipmentScene.MastStructure;
+        var controller = mast
+            ? modification.DestinationController ?? ControllerAbove(scene, modification.Identity)
+            : null;
+        return
+            FamilyDescriptors.ByStructure(structure) is { } family
+            && DuplicateState.FamilyRefusal(family.Id, (scene as IInspectionScene)?.FamiliesBelow(template)) == null
+            && (!mast || controller != null)
+            && (structure != CrossingPadScene.Structure || ModObjects.PadScene(scene) != null)
+            ? new Original(key, modification, template, controller)
+            : null;
+    }
+
+    static TargetIdentity? ControllerAbove(SceneTargetHandler scene, TargetIdentity mast) =>
         ModObjects
-            .MastScene(Scene)
+            .MastScene(scene)
             ?.MastControllers()
             .Select(controller => controller.Identity)
             .Where(mast.IsBelow)

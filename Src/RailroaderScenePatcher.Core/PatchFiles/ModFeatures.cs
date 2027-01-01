@@ -71,6 +71,8 @@ public sealed class ModFeature : IEquatable<ModFeature>
         return json;
     }
 
+    public override string ToString() => Option == null ? Setting : Setting + ": " + Option;
+
     public bool Equals(ModFeature? other) => other != null && Setting == other.Setting && Option == other.Option;
 
     public override bool Equals(object? obj) => Equals(obj as ModFeature);
@@ -109,10 +111,7 @@ public sealed class ModFeatureCatalogue
         return rules.Closest(feature, !on.Contains(feature), shown) is { } closest ? ModFeaturesOn.Of(closest) : null;
     }
 
-    public string NameOf(ModFeature feature) =>
-        names.TryGetValue(feature, out var name) ? name
-        : feature.Option == null ? feature.Setting
-        : feature.Setting + ": " + feature.Option;
+    public string NameOf(ModFeature feature) => names.TryGetValue(feature, out var name) ? name : feature.ToString();
 
     public static ModFeatureCatalogue Read(string json) => new(MapModSetting.ReadAll(json));
 
@@ -153,6 +152,8 @@ public sealed class ModFeaturesOn
     public bool Contains(ModFeature feature) => on.Contains(feature);
 
     internal ModFeaturesOn Without(IEnumerable<ModFeature> features) => new(on.Except(features), Problem);
+
+    internal IReadOnlyList<ModFeature> Among(IEnumerable<ModFeature> features) => on.Intersect(features).ToArray();
 
     internal int LastOf(IReadOnlyList<ModFeature> features) => features.Max(on.IndexOf);
 

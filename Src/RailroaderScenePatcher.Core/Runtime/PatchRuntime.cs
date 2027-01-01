@@ -424,6 +424,8 @@ public sealed class PatchRuntime
             try
             {
                 ReportResult(scenePatchFile.Result, mod.Source);
+                foreach (var decided in scenePatchFile.Result.DecidedByLast)
+                    ReportLastDecides(scenePatchFile.Result, decided, mod.Source);
                 if (scenePatchFile.Result.NotApplicable != null && !mod.EditTarget)
                     Report(
                         mod.Source,
@@ -698,6 +700,31 @@ public sealed class PatchRuntime
                 );
         if (fault != null)
             throw fault;
+    }
+
+    void ReportLastDecides(ScenePatchFileResult result, LastDecides decided, PatchSource source)
+    {
+        if (
+            !result.Outcomes.TryGetValue(decided.Key, out var outcome)
+            || outcome is not { Applied: true, Target: { } target }
+            || !reported.Add("last/" + Key(source, decided.Key) + "\n" + String.Join("\n", decided.Features))
+        )
+            return;
+        PatcherLog.Warning(
+            source.DisplayName
+                + " ["
+                + source.Identifier
+                + "]: "
+                + decided.Key
+                + " ("
+                + target.Path
+                + ") can be in one place only, and the mod features that are on have different changes for it: "
+                + String.Join(", ", decided.Features)
+                + ". Scene Patcher uses those of "
+                + decided.Last
+                + ", the last one in the list of mod features.",
+            source.Underlying ? ReportTo.Nobody : ReportTo.ModAuthor
+        );
     }
 
     static ReportableText WithRemaining(Outcome outcome) =>

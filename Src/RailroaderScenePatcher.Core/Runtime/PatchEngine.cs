@@ -552,6 +552,7 @@ public sealed class ScenePatchFileResult
     internal JObject? Modifications { get; set; }
     internal ScenePatchFile? File { get; set; }
     internal IReadOnlyList<SectionEntry> Entries { get; set; } = Array.Empty<SectionEntry>();
+    internal IReadOnlyList<LastDecides> DecidedByLast { get; set; } = Array.Empty<LastDecides>();
 
     public ModificationEntry? EntryOf(string id) =>
         Modifications?[id] is JObject content ? new ModificationEntry(id, content) : null;
@@ -965,7 +966,9 @@ public sealed class PatchEngine
                 return result;
             }
             if (early == null)
-                PlaceFeatureInstances(patches, modifications, run);
+                result.DecidedByLast = patches
+                    .Decided.Concat(PlaceFeatureInstances(patches, modifications, run))
+                    .ToArray();
             foreach (var id in entries.Keys)
             {
                 if (early != null && !early(id, entries[id], out var unavailable))
@@ -1012,10 +1015,11 @@ public sealed class PatchEngine
         return result;
     }
 
-    void PlaceFeatureInstances(ApplyingPatches patches, JObject modifications, RunContext run)
+    List<LastDecides> PlaceFeatureInstances(ApplyingPatches patches, JObject modifications, RunContext run)
     {
+        var decided = new List<LastDecides>();
         if (patches.Several.Count == 0)
-            return;
+            return decided;
         var inOnePlace = new HashSet<string>(StringComparer.Ordinal);
         var instances = new FeatureInstances(
             this,
@@ -1044,6 +1048,7 @@ public sealed class PatchEngine
                     Add(key, last);
                     inOnePlace.Add(key);
                 }
+                decided.Add(several.Decided);
                 continue;
             }
             foreach (var variant in several.Others)
@@ -1060,6 +1065,7 @@ public sealed class PatchEngine
                     );
             }
         }
+        return decided;
 
         string Free(string key) => run.Entries.ContainsKey(key) ? Free(key + "-part") : key;
 

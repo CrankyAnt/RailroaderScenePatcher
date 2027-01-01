@@ -35,6 +35,16 @@ internal sealed class VariantPlace(string key, JObject item, IReadOnlyList<ModFe
     internal IReadOnlyList<ModFeature> Features => features;
     internal bool IsOfTheObjectItself => PlaceOf(Item) == null;
 
+    static readonly string[] NotAValue =
+    {
+        "target",
+        ModObjects.SourceMember,
+        ModObjects.DestinationControllerMember,
+        ModFeature.Member,
+        "dependsOn",
+        "placement",
+    };
+
     static bool IsPad(JObject item) =>
         item["target"] is JObject target && (string?)target["structure"] == CrossingPadScene.Structure;
 
@@ -61,6 +71,37 @@ internal sealed class VariantPlace(string key, JObject item, IReadOnlyList<ModFe
             return PreservingJson.SameValue(a, b);
         }
     }
+
+    internal bool SameValuesAs(JObject other) =>
+        PreservingJson.SameValue(ValuesBesidePlace(Item), ValuesBesidePlace(other));
+
+    static JObject ValuesBesidePlace(JObject item)
+    {
+        var values = PreservingJson.Copy(item);
+        foreach (var member in NotAValue)
+            values.Remove(member);
+        if (IsPad(item) && values["relationships"] is JObject relationships)
+        {
+            relationships.Remove("trackMarker");
+            if (!relationships.HasValues)
+                values.Remove("relationships");
+        }
+        return values;
+    }
+}
+
+internal sealed class LastDecides(string key, IReadOnlyList<ModFeature> features)
+{
+    internal string Key => key;
+    internal IReadOnlyList<ModFeature> Features => features;
+    internal ModFeature Last => features[features.Count - 1];
+}
+
+internal sealed class VariantClash(ModFeature first, ModFeature last, bool inOnePlace)
+{
+    internal ModFeature First => first;
+    internal ModFeature Last => last;
+    internal bool InOnePlace => inOnePlace;
 }
 
 internal sealed class ObjectVariants
@@ -87,6 +128,7 @@ internal sealed class ObjectVariants
     }
 
     internal string Key { get; }
+    internal TargetIdentity? Target => PatchEngine.TryParseTarget(Values.FirstOrDefault()?["target"] as JObject);
     internal IReadOnlyList<ModFeature> Chosen { get; }
     internal JObject? Shown { get; }
     internal bool Any => variants.Count != 0;
@@ -270,22 +312,60 @@ internal sealed class ObjectVariants
         );
     }
 
-    internal IReadOnlyList<VariantPlace> Places(ModFeaturesOn on)
+    internal IReadOnlyList<VariantPlace> Applying(ModFeaturesOn on)
     {
         var applying = variants
             .Where(variant => !IsBase(variant) && on.Applies(variant.Features))
             .OrderBy(variant => on.LastOf(variant.Features))
             .ToArray();
-        var places = new List<VariantPlace>();
-        foreach (var variant in applying.Length != 0 ? applying : variants.Where(IsBase))
+        return (applying.Length != 0 ? applying : variants.Where(IsBase))
+            .Select(variant => new VariantPlace(variant.Key ?? Key, variant.Value, variant.Features))
+            .ToArray();
+    }
+
+    internal LastDecides? DecidedByLast(ModFeaturesOn on)
+    {
+        var applying = Applying(on);
+        return applying.Any(variant => !variant.SameAs(applying[0].Item) || !variant.SameValuesAs(applying[0].Item))
+            ? new LastDecides(Key, on.Among(applying.SelectMany(variant => variant.Features)))
+            : null;
+    }
+
+    internal IReadOnlyList<VariantClash> Clashes(ModFeatureCatalogue catalogue)
+    {
+        var clashes = new List<VariantClash>();
+        var differing = variants.Where(variant => !IsBase(variant)).ToArray();
+        for (var i = 0; i < differing.Length; i++)
+        for (var j = i + 1; j < differing.Length; j++)
         {
-            var shared = places.FirstOrDefault(place => place.SameAs(variant.Value));
+            var one = new VariantPlace(Key, differing[i].Value, differing[i].Features);
+            var other = differing[j].Value;
+            var inOnePlace = one.SameAs(other);
+            if (inOnePlace && one.SameValuesAs(other))
+                continue;
+            foreach (var a in differing[i].Features)
+            foreach (var b in differing[j].Features)
+                if (catalogue.CanBeOnTogether(new[] { a, b }))
+                {
+                    var ordered = catalogue.Features.Where(feature => feature.Equals(a) || feature.Equals(b)).ToArray();
+                    clashes.Add(new VariantClash(ordered[0], ordered[1], inOnePlace));
+                }
+        }
+        return clashes;
+    }
+
+    internal IReadOnlyList<VariantPlace> Places(ModFeaturesOn on)
+    {
+        var places = new List<VariantPlace>();
+        foreach (var variant in Applying(on))
+        {
+            var shared = places.FirstOrDefault(place => place.SameAs(variant.Item));
             if (shared != null)
                 places.Remove(shared);
             places.Add(
                 new VariantPlace(
-                    variant.Key ?? Key,
-                    variant.Value,
+                    variant.Key,
+                    variant.Item,
                     (shared?.Features ?? Base).Concat(variant.Features).ToArray()
                 )
             );
