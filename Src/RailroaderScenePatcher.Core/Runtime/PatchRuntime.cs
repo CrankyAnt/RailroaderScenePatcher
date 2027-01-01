@@ -426,6 +426,18 @@ public sealed class PatchRuntime
                 ReportResult(scenePatchFile.Result, mod.Source);
                 foreach (var decided in scenePatchFile.Result.DecidedByLast)
                     ReportLastDecides(scenePatchFile.Result, decided, mod.Source);
+                foreach (var entry in scenePatchFile.Result.Entries)
+                    if (entry.Decided is { } decided)
+                        ReportLastDecides(
+                            mod.Source,
+                            entry.Key,
+                            decided,
+                            entry.Section.Subject
+                                + " "
+                                + entry.Name
+                                + " has different milestone links for the mod features that are on: ",
+                            "the link"
+                        );
                 if (scenePatchFile.Result.NotApplicable != null && !mod.EditTarget)
                     Report(
                         mod.Source,
@@ -707,20 +719,34 @@ public sealed class PatchRuntime
         if (
             !result.Outcomes.TryGetValue(decided.Key, out var outcome)
             || outcome is not { Applied: true, Target: { } target }
-            || !reported.Add("last/" + Key(source, decided.Key) + "\n" + String.Join("\n", decided.Features))
         )
+            return;
+        ReportLastDecides(
+            source,
+            decided.Key,
+            decided,
+            decided.Key
+                + " ("
+                + target.Path
+                + ") can be in one place only, and the mod features that are on have different changes for it: ",
+            "those"
+        );
+    }
+
+    void ReportLastDecides(PatchSource source, string subject, LastDecides decided, string conflict, string used)
+    {
+        if (!reported.Add("last/" + Key(source, subject) + "\n" + String.Join("\n", decided.Features)))
             return;
         PatcherLog.Warning(
             source.DisplayName
                 + " ["
                 + source.Identifier
                 + "]: "
-                + decided.Key
-                + " ("
-                + target.Path
-                + ") can be in one place only, and the mod features that are on have different changes for it: "
+                + conflict
                 + String.Join(", ", decided.Features)
-                + ". Scene Patcher uses those of "
+                + ". Scene Patcher uses "
+                + used
+                + " of "
                 + decided.Last
                 + ", the last one in the list of mod features.",
             source.Underlying ? ReportTo.Nobody : ReportTo.ModAuthor

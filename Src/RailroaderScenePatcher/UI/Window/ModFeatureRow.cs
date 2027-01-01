@@ -69,12 +69,12 @@ internal sealed class ModFeatureRow(ScenePatcherUi ui)
     internal const string SettingsUnreadable =
         "Scene Patcher can't read this mod's settings. It was tested with Railroader Mod Settings 0.5.0. You can still edit and save without losing the mod features in the scene patch file.";
     const string Title = "Mod feature",
-        Choose = "Choose mod feature",
         NoObject = "No object selected",
         SeveralObjects = "Several objects";
     internal const string Default = "Default (base mod)",
         Add = "Add mod feature",
-        Remove = "Remove mod feature";
+        Remove = "Remove mod feature",
+        Choose = "Choose mod feature";
     static readonly ModFeatureWords ObjectWords = new(
         "Choose a mod feature or the base mod to view and edit that version of the object. Players get the version tied to the active mod feature. If none of the object's mod features are on, they get the base mod version.",
         "No changes of its own",
@@ -135,10 +135,13 @@ internal sealed class ModFeatureRow(ScenePatcherUi ui)
             Place,
             Choose,
             SessionEdits.ChooseModFeatures(target, features),
-            result: "Now showing this version of the object: " + ModFeatureSubject.NameOf(catalogue, features) + ".",
+            result: NowShowing(catalogue, features) + ".",
             effect: PlacementEffect.Replaces,
             keepsSelecting: keepsSelecting
         );
+
+    internal static string NowShowing(ModFeatureCatalogue catalogue, IReadOnlyList<ModFeature> features) =>
+        "Now showing this version of the object: " + ModFeatureSubject.NameOf(catalogue, features);
 
     static void DrawRow(UIPanelBuilder builder, Action<UIPanelBuilder> draw, Action<UIPanelBuilder>? drawAfter) =>
         ScenePatcherUi.HRow(

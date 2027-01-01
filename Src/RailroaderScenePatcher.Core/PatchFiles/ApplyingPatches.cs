@@ -132,8 +132,8 @@ internal sealed class ApplyingPatches
             new JObject(applying.Select(pair => new JProperty(pair.Key, pair.Value))),
             several.Where(held => applying.ContainsKey(held.Key)).ToArray(),
             inOnePlace,
-            file.Entries.Select(entry => on.Applies(entry.MarkModFeatures) ? entry : entry.WithoutMark())
-                .Where(entry => entry.Marked || entry.Link != null || entry.Error != null)
+            file.Entries.Select(entry => entry.With(on))
+                .Where(entry => entry.Marked || entry.Link != null || entry.Decided != null || entry.Error != null)
                 .ToArray(),
             applying.Values
         );

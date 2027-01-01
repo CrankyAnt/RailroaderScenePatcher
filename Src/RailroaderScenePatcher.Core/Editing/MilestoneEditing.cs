@@ -21,17 +21,22 @@ public sealed class MilestoneEditing
     readonly PatchEngine engine;
     readonly Func<IReadOnlyList<SectionEntry>> ownEntries;
     readonly Func<string, EntrySection, string, string, JToken?, Outcome> change;
+    readonly Func<string, string, bool, Func<ObjectVariants, ObjectVariants>, Outcome> changeLinks;
 
     internal MilestoneEditing(
         PatchEngine engine,
         Func<IReadOnlyList<SectionEntry>> ownEntries,
-        Func<string, EntrySection, string, string, JToken?, Outcome> change
+        Func<string, EntrySection, string, string, JToken?, Outcome> change,
+        Func<string, string, bool, Func<ObjectVariants, ObjectVariants>, Outcome> changeLinks
     )
     {
         this.engine = engine;
         this.ownEntries = ownEntries;
         this.change = change;
+        this.changeLinks = changeLinks;
     }
+
+    internal ModFeatureCatalogue Catalogue { get; set; } = ModFeatureCatalogue.Empty;
 
     public bool HasOwnLinksOrMarks => ownEntries().Count != 0;
 
@@ -158,7 +163,7 @@ public sealed class MilestoneEditing
             entries
                 .Values.Where(entry =>
                     entry.Section == EntrySection.NativeObjects
-                    && (entry.Marked || entry.Error != null)
+                    && (entry.Marked || entry.Links.NamesModFeatures || entry.Error != null)
                     && !shown.Contains(entry.Name)
                 )
                 .Select(entry => Read(entry.Name, null, null))
@@ -232,6 +237,7 @@ public sealed class MilestoneEditing
                 Replacement = replacement,
                 Marked = entry?.Marked == true,
                 MarkModFeatures = entry?.MarkModFeatures ?? Array.Empty<ModFeature>(),
+                LinkModFeatures = entry?.Links.ModFeatures ?? ObjectModFeatures.None,
                 Unreadable = entry?.Error != null,
                 Disabled = native != null && engine.NativeObjects?.IsDisabled(native) == true,
                 Problems = problems,
@@ -318,7 +324,7 @@ public sealed class MilestoneEditing
             InspectionProblemKind.MissingObject
         );
 
-    static IEnumerable<InspectionProblem> ProblemsOf(SectionEntry entry, HashSet<string> markable)
+    IEnumerable<InspectionProblem> ProblemsOf(SectionEntry entry, HashSet<string> markable)
     {
         if (entry.Error is { } error)
             yield return new InspectionProblem(error, InspectionProblemKind.Modification);
@@ -328,6 +334,17 @@ public sealed class MilestoneEditing
                     ? "This mod marks this milestone as completed, but it isn't on this map. Clear the mark."
                     : "This mod marks this object as removed, but no delivery milestone unlocks it. Clear the mark.",
                 InspectionProblemKind.Mark
+            );
+        if (entry.Links.Clashes(Catalogue) is { Count: > 0 } clashes)
+            yield return new InspectionProblem(
+                ModFeatureClashes.Text(
+                    Catalogue,
+                    clashes[0],
+                    "different milestone links for them",
+                    "milestone link",
+                    "applies"
+                ),
+                InspectionProblemKind.ModFeatures
             );
     }
 
@@ -353,22 +370,29 @@ public sealed class MilestoneEditing
             : null;
 
     public Outcome SetNativeLink(string name, MilestoneLink link) =>
-        engine.RefusalOf(link) ?? WriteNativeLink(name, link);
-
-    Outcome WriteNativeLink(string name, MilestoneLink link) =>
-        change("Edit milestone link", EntrySection.NativeObjects, name, MilestoneLink.Member, link.ToJson());
+        engine.RefusalOf(link)
+        ?? changeLinks("Edit milestone link", name, false, links => LinkVariants.Edited(links, link));
 
     public Outcome ClearNativeLink(string name) =>
-        change("Clear milestone link", EntrySection.NativeObjects, name, MilestoneLink.Member, null);
+        changeLinks("Clear milestone link", name, true, links => LinkVariants.Edited(links, null));
+
+    public Outcome AddModFeature(string native, ModFeature feature) =>
+        changeLinks("Add mod feature", native, false, links => links.Adding(feature, new JObject()));
+
+    public Outcome RemoveModFeatures(string native, IReadOnlyList<ModFeature> features) =>
+        changeLinks("Remove mod feature", native, false, links => links.Removing(features));
+
+    public Outcome ChooseModFeatures(string native, IReadOnlyList<ModFeature> features) =>
+        changeLinks("Choose mod feature", native, false, links => links.Choosing(features));
 
     internal void FollowRename(string from, string to)
     {
         var key = EntrySection.NativeObjects.Key(from);
-        if (from == to || ownEntries().FirstOrDefault(entry => entry.Key == key)?.Link is not { } link)
+        if (from == to || ownEntries().FirstOrDefault(entry => entry.Key == key)?.Links is not { Any: true } links)
             return;
-        var outcome = WriteNativeLink(to, link);
+        var outcome = changeLinks("Edit milestone link", to, false, _ => links);
         if (outcome.Applied)
-            outcome = ClearNativeLink(from);
+            outcome = changeLinks("Clear milestone link", from, true, held => held.None);
         if (!outcome.Applied)
             PatcherLog.Warning(
                 "The milestone link of " + from + " couldn't follow the rename to " + to + ". " + outcome.Error

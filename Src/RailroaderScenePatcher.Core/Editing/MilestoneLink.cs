@@ -162,11 +162,12 @@ public sealed class MilestoneObject(string? native, TargetIdentity? target, stri
     public LinkedObject? Replacement { get; internal set; }
     public bool Marked { get; internal set; }
     public IReadOnlyList<ModFeature> MarkModFeatures { get; internal set; } = Array.Empty<ModFeature>();
+    public ObjectModFeatures LinkModFeatures { get; internal set; } = ObjectModFeatures.None;
     public bool Unreadable { get; internal set; }
     public bool Disabled { get; internal set; }
     public IReadOnlyList<InspectionProblem> Problems { get; internal set; } = Array.Empty<InspectionProblem>();
 
-    public bool SetByThisMod => Link is { Supplier: null } || Marked || Unreadable;
+    public bool SetByThisMod => Link is { Supplier: null } || Marked || LinkModFeatures.All.Any() || Unreadable;
 
     public bool Same(MilestoneObject other) =>
         Native == other.Native && (Native != null || TargetIdentity.SameObject(Target, other.Target));

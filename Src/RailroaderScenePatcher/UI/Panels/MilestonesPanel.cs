@@ -61,6 +61,12 @@ internal sealed class MilestonesPanel(
         "Untie this mark from the selected mod feature. If you remove the last mod feature, the mark always applies.",
         "This mark isn't tied to any mod feature."
     );
+    static readonly ModFeatureWords LinkWords = new(
+        "Choose a mod feature or the base mod to view and edit that version of the milestone link. Players get the version tied to the active mod feature. If none of the object's mod features are on, they get the base mod version.",
+        "No milestone link of its own",
+        "Untie this object from the selected mod features and remove a milestone link tied only to them. If you remove the last mod feature, its milestone link always applies unless the base mod has its own link.",
+        "This object isn't tied to any mod feature."
+    );
     static readonly LogOnce failures = new();
 
     readonly ModFeatureRow modFeatures = new(ui);
@@ -544,6 +550,58 @@ internal sealed class MilestonesPanel(
         );
     }
 
+    void DrawModFeatures(
+        UIPanelBuilder builder,
+        MilestoneGroup? group,
+        string native,
+        MilestoneObject item,
+        string? block
+    )
+    {
+        if (attachment()?.ModSettings is not { Any: true } settings)
+            return;
+        var catalogue = settings.Catalogue;
+        var name = NameOf(native, null);
+        modFeatures.Draw(
+            builder,
+            new ModFeatureSubject(
+                catalogue,
+                item.LinkModFeatures,
+                LinkWords,
+                true,
+                (
+                    Add: feature =>
+                        Submit(
+                            ModFeatureRow.Add,
+                            editing => editing.AddModFeature(native, feature),
+                            name + " is now tied to " + catalogue.NameOf(feature)
+                        ),
+                    Remove: features =>
+                        Submit(
+                            ModFeatureRow.Remove,
+                            editing => editing.RemoveModFeatures(native, features),
+                            name + " is no longer tied to " + ModFeatureSubject.NameOf(catalogue, features),
+                            RevealMoved
+                        ),
+                    Choose: features =>
+                        Submit(
+                            ModFeatureRow.Choose,
+                            editing => editing.ChooseModFeatures(native, features),
+                            ModFeatureRow.NowShowing(catalogue, features),
+                            RevealMoved
+                        )
+                )
+            ),
+            block
+        );
+
+        void RevealMoved()
+        {
+            if (Read().Group?.Id != group?.Id)
+                session.RevealRow();
+        }
+    }
+
     void DrawOrder(UIPanelBuilder builder, IReadOnlyList<MilestoneGroup> groups, string milestone)
     {
         if (ReadOrder() is not { } order)
@@ -684,10 +742,12 @@ internal sealed class MilestonesPanel(
                 },
                 null
             );
-        if (item.Unreadable || item.Native != null && item.Kind == null && item.Link == null)
+        if (item.Unreadable || item is { Native: not null, Kind: null, Link: null } && !item.LinkModFeatures.All.Any())
             return new(group?.Kind == null ? null : group.Id);
-        ScenePatcherUi.Section(builder, "Milestone link");
         var editBlock = block ?? (item.Target != null && entry == null ? NotListed : null);
+        if (item.Native is { } tied)
+            DrawModFeatures(builder, group, tied, item, editBlock);
+        ScenePatcherUi.Section(builder, "Milestone link");
         var linked = editor.DrawEditor(
             builder,
             current,

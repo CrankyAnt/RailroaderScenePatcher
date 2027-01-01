@@ -88,17 +88,36 @@ internal sealed class ModFeatureClashes(PatchEngine engine, string owner, ModFea
             known.Held.Values.First()
         );
 
-    string Text(VariantClash clash, bool inOnePlaceOnly)
+    string Text(VariantClash clash, bool inOnePlaceOnly) =>
+        Text(
+            catalogue,
+            clash,
+            "different changes for them" + (inOnePlaceOnly ? " and can be in one place only" : " in the same place"),
+            "changes",
+            "apply"
+        );
+
+    internal static string Text(
+        ModFeatureCatalogue catalogue,
+        VariantClash clash,
+        string conflict,
+        string subject,
+        string verb
+    )
     {
         string first = catalogue.NameOf(clash.First),
             last = catalogue.NameOf(clash.Last);
         return first
             + " and "
             + last
-            + " can be on together, but this object has different changes for them"
-            + (inOnePlaceOnly ? " and can be in one place only" : " in the same place")
-            + ". While both are on, the changes tied to "
+            + " can be on together, but this object has "
+            + conflict
+            + ". While both are on, the "
+            + subject
+            + " tied to "
             + last
-            + " apply, because it comes last in the list of mod features.";
+            + " "
+            + verb
+            + ", because it comes last in the list of mod features.";
     }
 }

@@ -1610,7 +1610,8 @@ public sealed class PatchEditingSession : IPlacementEditor, IModificationReadout
         Milestones = new MilestoneEditing(
             engine,
             () => Blocked == null && scenePatchFile != null ? scenePatchFile.Entries : Array.Empty<SectionEntry>(),
-            ChangeEntry
+            ChangeEntry,
+            ChangeLinks
         );
         versionRecovery = new PatchFileVersionAndRecovery(engine, storage, this.scenePatchFileKey);
         imports = new PatchImportCoordinator(engine, this.scenePatchFileKey, versionRecovery);
@@ -1701,7 +1702,7 @@ public sealed class PatchEditingSession : IPlacementEditor, IModificationReadout
                 return minimum;
             if (ScenePatchFile.EntryCount(scenePatchFile.Root) != 0)
                 minimum = MilestoneLink.RequiredVersion;
-            if (scenePatchFile.Entries.Any(entry => entry.MarkModFeatures.Count != 0))
+            if (scenePatchFile.Entries.Any(entry => entry.NamesModFeatures))
                 minimum = Max(minimum, ModFeature.RequiredVersion);
             foreach (var (_, item) in scenePatchFile.Variants)
             {
@@ -3628,21 +3629,44 @@ public sealed class PatchEditingSession : IPlacementEditor, IModificationReadout
         return own == null ? engine.UnderlyingSettings(resolved)?.Link : PatchEngine.Parse(own).State.Link;
     }
 
-    Outcome ChangeEntry(string action, EntrySection section, string name, string member, JToken? value)
+    Outcome ChangeEntry(string action, EntrySection section, string name, string member, JToken? value) =>
+        ChangeEntry(action, section, name, value == null, (_, entry) =>
+        {
+            if (value == null)
+                entry.Remove(member);
+            else
+                entry[member] = value;
+            return null;
+        });
+
+    Outcome ChangeLinks(string action, string native, bool clears, Func<ObjectVariants, ObjectVariants> change) =>
+        ChangeEntry(action, EntrySection.NativeObjects, native, clears, (links, entry) =>
+        {
+            var next = change(links);
+            LinkVariants.Write(entry, next);
+            return next.Chosen;
+        });
+
+    Outcome ChangeEntry(
+        string action,
+        EntrySection section,
+        string name,
+        bool clears,
+        Func<ObjectVariants, JObject, IReadOnlyList<ModFeature>?> change
+    )
     {
         var outcome = new Outcome();
         try
         {
             Editable.RequireReadable(section);
             var before = Editable.Entry(section, name);
-            var error = Editable.Entries.FirstOrDefault(entry => entry.Key == section.Key(name))?.Error;
-            if (error != null && value != null)
+            var known = Editable.Entries.FirstOrDefault(entry => entry.Key == section.Key(name));
+            var error = known?.Error;
+            if (error != null && !clears)
                 throw new InvalidOperationException(error);
             var after = error == null && before is JObject held ? PreservingJson.Copy(held) : new JObject();
-            if (value == null)
-                after.Remove(member);
-            else
-                after[member] = value;
+            var links = known?.Links ?? LinkVariants.None(name);
+            var chosen = change(links, after);
             var next = after.Count == 0 ? null : after;
             outcome.Unchanged = PreservingJson.SameValue(before, next);
             if (!outcome.Unchanged)
@@ -3652,10 +3676,20 @@ public sealed class PatchEditingSession : IPlacementEditor, IModificationReadout
                     action,
                     section.Key(name),
                     (generation, keyGeneration) =>
-                        ReplayEntry(action, section, name, before, generation, keyGeneration),
+                        ReplayEntry(
+                            action,
+                            section,
+                            name,
+                            before,
+                            chosen == null ? null : links.Chosen,
+                            generation,
+                            keyGeneration
+                        ),
                     (_, _, _) => { }
                 );
             }
+            if (chosen != null)
+                Editable.ChooseLink(section.Key(name), chosen);
             outcome.Applied = true;
         }
         catch (Exception e)
@@ -3665,18 +3699,32 @@ public sealed class PatchEditingSession : IPlacementEditor, IModificationReadout
         return outcome;
     }
 
-    void ReplayEntry(string action, EntrySection section, string name, JToken? value, int generation, int keyGeneration)
+    void ReplayEntry(
+        string action,
+        EntrySection section,
+        string name,
+        JToken? value,
+        IReadOnlyList<ModFeature>? chosen,
+        int generation,
+        int keyGeneration
+    )
     {
         var inverse = value;
+        var inverseChosen = chosen;
         if (StepIsCurrent(section.Key(name), generation, keyGeneration))
         {
             inverse = Editable.Entry(section, name);
+            if (chosen != null)
+                inverseChosen = Editable.Entries.FirstOrDefault(entry => entry.Key == section.Key(name))?.Links.Chosen
+                    ?? Array.Empty<ModFeature>();
             Editable.ReplaceEntry(section, name, value);
+            if (chosen != null)
+                Editable.ChooseLink(section.Key(name), chosen);
         }
         else
             NotifyHistory(DiscardedStep, StatusTone.Plain);
         RegisterPatchAction(
-            () => ReplayEntry(action, section, name, inverse, generation, keyGeneration),
+            () => ReplayEntry(action, section, name, inverse, inverseChosen, generation, keyGeneration),
             action,
             _ => { }
         );
@@ -4129,6 +4177,7 @@ public sealed class PatchEditingSession : IPlacementEditor, IModificationReadout
         && value[ModFeature.Member] == null
         && value["active"] == null
         && value["relationships"] == null
+        && value[MilestoneLink.Member] == null
         && value["starterPlacement"] == null
         && value[ReplacementMarkerIds.Member] == null
         && value[CrossingPadScene.LengthMember] == null;
@@ -5048,7 +5097,10 @@ public sealed class PatchEditingSession : IPlacementEditor, IModificationReadout
     ModFeatureClashes? modFeatureClashes;
 
     public void UseModFeatures(ModFeatureCatalogue catalogue) =>
-        modFeatureClashes = new ModFeatureClashes(engine, scenePatchFileKey, catalogue);
+        (modFeatureClashes, Milestones.Catalogue) = (
+            new ModFeatureClashes(engine, scenePatchFileKey, catalogue),
+            catalogue
+        );
 
     IEnumerable<string> ModFeatureClashesOf(Func<ModFeatureClashes, ScenePatchFile, IEnumerable<string>> read) =>
         Blocked == null && modFeatureClashes is { } clashes && scenePatchFile is { } file
@@ -5960,7 +6012,7 @@ public sealed class PatchEditingSession : IPlacementEditor, IModificationReadout
     {
         var required = new HashSet<(string Id, string Version)>();
         var raised = false;
-        foreach (var entry in file.Entries.Where(entry => entry.Link != null))
+        foreach (var entry in file.Entries.Where(entry => entry.HasLink))
             try
             {
                 if (engine.NativeObjects?.PropModOf(entry.Name) is { } mod && required.Add(mod))

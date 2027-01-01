@@ -224,6 +224,9 @@ static class MilestoneLinkTests
         AMarkAppliesWhileOneOfItsModFeaturesIsOn();
         ACompletedMilestoneStaysCompletedWithoutItsModFeature();
         TheModFeaturesOfAMarkAreEditedUndoneAndSaved();
+        ALinkAppliesWhileOneOfItsModFeaturesIsOn();
+        TheModFeaturesOfALinkAreEditedUndoneAndSaved();
+        LinksOfModFeaturesThatCanBeOnTogetherAreAProblem();
         LinksTakePartInImportAndFileChoice();
         AFileWithOnlyLinksOrMarksIsNotEmpty();
         UnreadableLinksAreRefused();
@@ -849,6 +852,18 @@ static class MilestoneLinkTests
             Assert(store.InfoWrites == writes, "Another Save writes nothing new with " + what);
         }
 
+        var (tied, _) = LinkScene();
+        tied.PropMods["n"] = (bridge, "1.0.0");
+        var (_, tiedMap, tiedFiles) = Editing(
+            tied,
+            DocWith("", Tied(null, Variant(YardItem, null), Variant(LargeItem, Wood)))
+        );
+        tiedFiles.Info = Info("");
+        Assert(
+            tiedMap.Save() == null && tiedFiles.Info.Contains("author/bridge >=1.0.0"),
+            "A link that the window doesn't show needs the mod of its Prop too"
+        );
+
         var (recovering, _) = LinkScene();
         recovering.PropMods["n"] = (bridge, "1.0.0");
         var (edited, map, files) = Editing(recovering, DocWith("", Natives(("n", Wood))));
@@ -1152,6 +1167,7 @@ static class MilestoneLinkTests
         const string removed = "\"removed\":true",
             future = "\"milestoneLink\":{\"appears\":{\"milestone\":\"C1\",\"moment\":\"futureMoment\",\"x\":1.50}}";
         string Linked(string link, string more = "") => "\"milestoneLink\":" + link + more;
+        var tied = Linked(Ties, ",\"variants\":[" + Variant(YardItem, Wood) + "," + Variant(LargeItem, null) + "]");
         string File(params (string Name, string? Members)[] entries) =>
             DocWith(
                 "",
@@ -1192,6 +1208,8 @@ static class MilestoneLinkTests
                 ("a linked object to a marked name", null, Linked(Ties), removed, null, Linked(Ties, "," + removed)),
                 ("a linked object to an unreadable name", null, Linked(Ties), future, Linked(Ties), future),
                 ("an object without an own link to a linked name", null, null, Linked(Wood), null, Linked(Wood)),
+                ("an object with links for mod features", null, tied, null, null, tied),
+                ("an object with links for mod features to a linked name", null, tied, Linked(Wood), null, tied),
                 ("an object that another mod links", Ties, null, null, null, null),
                 ("an object that both mods link", Ties, Linked(Rails), null, null, Linked(Rails)),
             }
@@ -1684,6 +1702,225 @@ static class MilestoneLinkTests
         }
     }
 
+    const string YardItem = "{\"setting\":\"yard\"}",
+        LargeItem = "{\"setting\":\"station\",\"equals\":\"large\"}";
+
+    static string Variant(string features, string? link) =>
+        "{\"modFeatures\":[" + features + "]" + (link == null ? "" : ",\"milestoneLink\":" + link) + "}";
+
+    static string Tied(string? baseLink, params string[] variants) =>
+        "\"nativeObjects\":{\"n\":{"
+        + String.Join(
+            ",",
+            new[]
+            {
+                baseLink == null ? null : "\"milestoneLink\":" + baseLink,
+                variants.Length == 0 ? null : "\"variants\":[" + String.Join(",", variants) + "]",
+            }.OfType<string>()
+        )
+        + "}},";
+
+    static void ALinkAppliesWhileOneOfItsModFeaturesIsOn()
+    {
+        ModFeature[] none = Array.Empty<ModFeature>(),
+            yard =  { Yard },
+            large =  { LargeStation },
+            other =  { new ModFeature("station", "small") },
+            largeAndYard =  { LargeStation, Yard };
+        string yardTies = Variant(YardItem, Ties),
+            largeWood = Variant(LargeItem, Wood),
+            shared = Variant(YardItem + "," + LargeItem, Ties);
+        foreach (
+            var (what, natives, on, shown, lines) in new[]
+            {
+                ("none, without a base link", Tied(null, yardTies), none, true, 0),
+                ("another option, without a base link", Tied(null, shared), other, true, 0),
+                ("none, with a base link", Tied(Ties, Variant(YardItem, Wood)), none, false, 0),
+                ("one, with a base link", Tied(Ties, Variant(YardItem, Wood)), yard, true, 0),
+                ("one without a link, with a base link", Tied(Ties, Variant(YardItem, null)), yard, true, 0),
+                ("one", Tied(null, yardTies, largeWood), yard, false, 0),
+                ("the other", Tied(null, yardTies, largeWood), large, true, 0),
+                ("both", Tied(null, yardTies, largeWood), YardAndLargeStation, true, 1),
+                ("both, in the other order of the settings", Tied(null, yardTies, largeWood), largeAndYard, false, 1),
+                (
+                    "both, the last without a link",
+                    Tied(null, yardTies, Variant(LargeItem, null)),
+                    YardAndLargeStation,
+                    true,
+                    1
+                ),
+                ("both, with one shared link", Tied(null, shared), YardAndLargeStation, false, 0),
+                ("both, with equal links", Tied(null, yardTies, Variant(LargeItem, Ties)), largeAndYard, false, 0),
+            }
+        )
+        {
+            var play = new Play(Halfway);
+            var log = RecordingLog.Capture(false, () =>
+                play.Load(ModFeaturesOn.Of(on), DocWith("", natives), DocWith(Item("b", Ties)))
+            );
+            Assert(play.Shown(play.Native) == shown, "The link of the right mod feature applies with on: " + what);
+            Assert(!play.Shown(), "Another mod is not affected with on: " + what);
+            Assert(play.Messages == 0 && log.PlayerLines.Count() == lines, "Lines in the log with on: " + what);
+            Assert(
+                log.PlayerLines.All(line => line.Contains(" n ") && line.Contains(on[on.Length - 1].ToString())),
+                "The line names the object and the last mod feature"
+            );
+        }
+
+        var unreadable = new Play(Halfway);
+        unreadable.Load(ModFeaturesOn.Unreadable("gone"), DocWith("", Tied(Ties, Variant(YardItem, Wood))));
+        Assert(
+            !unreadable.Shown(unreadable.Native) && unreadable.Messages == 1,
+            "With unreadable settings only the base link applies, with one line"
+        );
+    }
+
+    static MilestoneObject NativeObject(LayeredMap map, string name = "n") =>
+        Groups(map).SelectMany(group => group.Objects).First(item => item.Native == name);
+
+    static void TheModFeaturesOfALinkAreEditedUndoneAndSaved()
+    {
+        var (map, _, _, native, visibility) = InMapEditor(Halfway, null, DocWith("", Tied(Ties)));
+        MilestoneEditing Milestones() => map.Session.Milestones;
+        var history = map.MapEditor;
+        ModFeature[] none = Array.Empty<ModFeature>(),
+            yard =  { Yard },
+            large =  { LargeStation };
+        string yardTies = Variant(YardItem, Ties),
+            largeWood = Variant(LargeItem, Wood),
+            shared = Variant(YardItem + "," + LargeItem, Ties);
+
+        void Holds(string when, string file, ModFeature[] chosen, bool shown)
+        {
+            map.Runtime.UpdateLinkedObjects();
+            Assert(
+                SameSections(NotNull(map.Session.ScenePatchFileText), DocWith("", file)),
+                when + ": " + map.Session.ScenePatchFileText
+            );
+            Assert(
+                (file.Length == 0 ? none : NativeObject(map).LinkModFeatures.Chosen).SequenceEqual(chosen),
+                when + ": what the window shows"
+            );
+            Assert(!visibility.Hidden.Contains(native) == shown, when + ": the map follows what the window shows");
+        }
+
+        var steps = new (string Name, Func<Outcome> Edit, string File, ModFeature[] Chosen, bool Shown)[]
+        {
+            (
+                "the first takes the link",
+                () => Milestones().AddModFeature("n", Yard),
+                Tied(null, yardTies),
+                yard,
+                false
+            ),
+            (
+                "the second shares it",
+                () => Milestones().AddModFeature("n", LargeStation),
+                Tied(null, shared),
+                large,
+                false
+            ),
+            (
+                "an edit for one splits it off",
+                () => Milestones().SetNativeLink("n", Link("bridgeWood")),
+                Tied(null, yardTies, largeWood),
+                large,
+                true
+            ),
+            (
+                "clearing the link keeps the mod feature",
+                () => Milestones().ClearNativeLink("n"),
+                Tied(null, yardTies, Variant(LargeItem, null)),
+                large,
+                true
+            ),
+            ("one is removed", () => Milestones().RemoveModFeatures("n", large), Tied(null, yardTies), yard, false),
+            ("the last gives the link back", () => Milestones().RemoveModFeatures("n", yard), Tied(Ties), none, false),
+        };
+        Assert(map.Session.MinimumPatcherVersion == "1.1.0", "A link without a mod feature needs no newer version");
+        var start = history.UndoGroups.Count;
+        foreach (var (name, edit, file, chosen, shown) in steps)
+        {
+            Assert(edit().Applied, name);
+            Holds(name, file, chosen, shown);
+        }
+        Assert(history.UndoGroups.Count == start + steps.Length, "Each action is one Undo step");
+        for (var i = steps.Length - 2; i >= 0; i--)
+        {
+            history.Undo();
+            Holds("Undo to: " + steps[i].Name, steps[i].File, steps[i].Chosen, steps[i].Shown);
+        }
+        history.Undo();
+        Holds("Undo of all", Tied(Ties), none, false);
+        foreach (var (name, _, file, chosen, shown) in steps.Take(3))
+        {
+            history.Redo();
+            Holds("Redo of: " + name, file, chosen, shown);
+        }
+
+        var before = history.UndoGroups.Count;
+        Assert(Milestones().AddModFeature("n", Yard).Unchanged, "Adding one again changes nothing");
+        Holds("adding one again shows it", Tied(null, yardTies, largeWood), yard, false);
+        Assert(Milestones().ChooseModFeatures("n", none).Applied, "The base mod is chosen");
+        Holds("the base mod has no link", Tied(null, yardTies, largeWood), none, true);
+        Assert(NativeObject(map).Link == null, "The base mod shows no link, and the object stays in the list");
+        Assert(history.UndoGroups.Count == before, "A choice is no Undo step");
+        history.Undo();
+        Holds("Undo shows what was edited", Tied(null, shared), large, false);
+        history.Redo();
+        Milestones().ChooseModFeatures("n", none);
+        Assert(Milestones().SetNativeLink("n", Link("ties")).Applied, "The base mod gets a link");
+        Assert(map.Session.MinimumPatcherVersion == "1.3.0", "Mod features need the newer version");
+        Assert(history.Save() == null, "Save succeeds");
+        map.Repeat();
+        Holds("after Save and reading", Tied(Ties, yardTies, largeWood), none, false);
+        Assert(Milestones().RemoveModFeatures("n", YardAndLargeStation).Applied, "Both are removed");
+        Holds("the link of the base mod stays", Tied(Ties), none, false);
+
+        map.Session.Milestones.ClearNativeLink("n");
+        Assert(Milestones().AddModFeature("n", Yard).Applied, "An object without a link takes a mod feature");
+        Holds("an object without a link", Tied(null, Variant(YardItem, null)), yard, true);
+        Assert(Milestones().RemoveModFeatures("n", yard).Applied, "And gives it back");
+        Holds("nothing stays in the file", "", none, true);
+    }
+
+    static void LinksOfModFeaturesThatCanBeOnTogetherAreAProblem()
+    {
+        static ModFeatureCatalogue Catalogue(string rules) =>
+            ModFeatureCatalogue.Read(
+                "{\"settings\":[{\"key\":\"yard\",\"type\":\"bool\"},"
+                    + "{\"key\":\"station\",\"type\":\"choice\",\"options\":[\"small\",\"large\"]"
+                    + rules
+                    + "}]}"
+            );
+        const string conflict = ",\"disabledValue\":\"small\",\"conflictsWith\":\"yard\"";
+        string yardTies = Variant(YardItem, Ties);
+        foreach (
+            var (what, natives, rules, expected) in new[]
+            {
+                ("different links", Tied(null, yardTies, Variant(LargeItem, Wood)), "", true),
+                ("one without a link", Tied(null, yardTies, Variant(LargeItem, null)), "", true),
+                ("equal links", Tied(null, yardTies, Variant(LargeItem, Ties)), "", false),
+                ("one that differs from the base mod", Tied(Wood, yardTies), "", false),
+                ("settings that conflict", Tied(null, yardTies, Variant(LargeItem, Wood)), conflict, false),
+            }
+        )
+        {
+            var map = InMapEditor(Halfway, null, DocWith("", natives)).Map;
+            map.Session.UseModFeatures(Catalogue(rules));
+            foreach (var chosen in new[] { Array.Empty<ModFeature>(), new[] { Yard } })
+            {
+                map.Session.Milestones.ChooseModFeatures("n", chosen);
+                var problems = NativeObject(map).Problems;
+                Assert(
+                    problems.Count == (expected ? 1 : 0)
+                        && problems.All(problem => problem.Kind == InspectionProblemKind.ModFeatures),
+                    what + ": " + String.Join(" | ", problems)
+                );
+            }
+        }
+    }
+
     static void LinksTakePartInImportAndFileChoice()
     {
         foreach (var import in new[] { true, false })
@@ -1749,6 +1986,11 @@ static class MilestoneLinkTests
                 "\"nativeObjects\":{\"n\":{\"removed\":\"true\"}},",
                 "\"nativeObjects\":{\"n\":{\"milestoneLink\":" + Ties + ",\"active\":false}},",
                 Natives(("n", "{\"appears\":{\"milestone\":\"C1\",\"moment\":\"futureMoment\"}}")),
+                "\"nativeObjects\":{\"n\":{\"milestoneLink\":" + Ties + ",\"variants\":[]}},",
+                Tied(Ties, "{\"milestoneLink\":" + Ties + "}"),
+                Tied(Ties, Variant("{\"later\":1}", Ties)),
+                Tied(Ties, Variant(YardItem, Ties), Variant(YardItem, Wood)),
+                Tied(Ties, Variant(YardItem, "{}")),
                 "\"milestones\":true,",
                 "\"milestones\":{\"M1\":{\"completed\":false}},",
             }

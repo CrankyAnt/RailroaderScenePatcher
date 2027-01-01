@@ -136,7 +136,7 @@ internal static class HelpCatalog
                 new[]
                 {
                     "Props & structures",
-                    "Click Milestones, and then select a Prop or structure in the list or in the Map Editor to edit its milestone link. The selection is the same in both."
+                    "Click Milestones, and then select a Prop or structure in the list or in the Map Editor to edit its milestone link. The selection is the same in both. In a mod with settings, the list above the link shows which mod features the object is tied to. Each can have its own milestone link. Players get Default (base mod) when none of them are on."
                         + LinkedTrack
                         + Started
                         + BackAndNext,

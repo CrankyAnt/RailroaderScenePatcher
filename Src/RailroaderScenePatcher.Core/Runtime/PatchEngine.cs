@@ -3665,7 +3665,7 @@ public sealed class PatchEngine
                 section,
                 entry.Name,
                 entry,
-                value[MilestoneLink.Member] is { } link ? ParseLink(link) : null,
+                ParseLinks(entry.Name, value),
                 ParseMark(section, value[section.Mark])
             );
         }
@@ -3679,6 +3679,34 @@ public sealed class PatchEngine
             );
         }
     }
+
+    static ObjectVariants ParseLinks(string native, JObject entry)
+    {
+        var values = new List<JObject>();
+        if (entry[MilestoneLink.Member] is { } link)
+            values.Add(new JObject { [MilestoneLink.Member] = PreservingJson.Copy(link) });
+        if (entry[LinkVariants.Member] is { } named)
+        {
+            if (named is not JArray { Count: > 0 } list || list.Any(item => item is not JObject))
+                throw Invalid("Set variants to a nonempty list of JSON objects, each with modFeatures.");
+            values.AddRange(list.Cast<JObject>());
+            foreach (JObject item in list)
+            {
+                RequireSchema(item, ScenePatchSchema.LinkVariant, "Unsupported content");
+                if (ModFeature.Of(item).Count == 0)
+                    throw Invalid("Each of the variants needs modFeatures. Put the base mod's link in milestoneLink.");
+            }
+            var features = values.SelectMany(ModFeature.Of).ToArray();
+            if (features.Distinct().Count() != features.Length)
+                throw Invalid("Name each mod feature in only one of the variants.");
+        }
+        foreach (var value in values)
+            LinkIn(value);
+        return ObjectVariants.Of(native, values);
+    }
+
+    internal static MilestoneLink? LinkIn(JObject? value) =>
+        value?[MilestoneLink.Member] is { } link ? ParseLink(link) : null;
 
     static IReadOnlyList<ModFeature>? ParseMark(EntrySection section, JToken? mark)
     {

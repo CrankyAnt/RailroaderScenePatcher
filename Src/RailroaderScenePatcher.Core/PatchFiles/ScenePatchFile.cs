@@ -367,6 +367,15 @@ internal sealed class PreservingJson
             Known = ScenePatchSchema.Mark,
             Member = name => name == ModFeature.Member ? ModFeatures : Unknown,
         };
+        static readonly Shape LinkVariant = new Shape
+        {
+            Known = ScenePatchSchema.LinkVariant,
+            Member = name =>
+                name == ModFeature.Member ? ModFeatures
+                : name == Editing.MilestoneLink.Member ? MilestoneLink
+                : Unknown,
+        };
+        static readonly Shape LinkVariantList = new Shape { ArrayItem = LinkVariant };
         static readonly Shape Modification = new Shape
         {
             Known = ScenePatchSchema.Modification,
@@ -391,6 +400,7 @@ internal sealed class PreservingJson
                     Known = section.Members,
                     Member = name =>
                         name == Editing.MilestoneLink.Member ? MilestoneLink
+                        : name == LinkVariants.Member ? LinkVariantList
                         : name == section.Mark ? Mark
                         : Unknown,
                 };
@@ -496,6 +506,7 @@ public sealed class ScenePatchFile : ScenePatchFileReading
     readonly Dictionary<string, ObjectVariants> variants = new Dictionary<string, ObjectVariants>(
         StringComparer.Ordinal
     );
+    readonly Dictionary<string, IReadOnlyList<ModFeature>> chosenLinks = new(StringComparer.Ordinal);
     bool edited;
     internal JObject Root { get; }
     internal JObject Stored { get; }
@@ -867,7 +878,7 @@ public sealed class ScenePatchFile : ScenePatchFileReading
         Objects.SelectMany(held => held.Values.Select(item => (held.Key, item)));
 
     internal bool NamesModFeatures =>
-        Objects.Any(held => held.NamesModFeatures) || Entries.Any(entry => entry.MarkModFeatures.Count != 0);
+        Objects.Any(held => held.NamesModFeatures) || Entries.Any(entry => entry.NamesModFeatures);
 
     internal ObjectVariants Of(string key) =>
         variants.TryGetValue(key, out var held) ? held : ObjectVariants.Of(key, Modifications[key] as JObject);
@@ -899,6 +910,8 @@ public sealed class ScenePatchFile : ScenePatchFileReading
         foreach (var held in variants.Values.ToArray())
             if (other.variants.TryGetValue(held.Key, out var known))
                 Hold(held.ShowingAs(known));
+        foreach (var chosen in other.chosenLinks)
+            ChooseLink(chosen.Key, chosen.Value);
         return this;
     }
 
@@ -953,7 +966,18 @@ public sealed class ScenePatchFile : ScenePatchFileReading
         Edited();
     }
 
-    internal IReadOnlyList<SectionEntry> Entries => entries ??= PatchEngine.ParseEntries(Root);
+    internal IReadOnlyList<SectionEntry> Entries =>
+        entries ??= PatchEngine
+            .ParseEntries(Root)
+            .Select(entry => chosenLinks.TryGetValue(entry.Key, out var chosen) ? entry.Showing(chosen) : entry)
+            .ToArray();
+
+    internal void ChooseLink(string entry, IReadOnlyList<ModFeature> chosen)
+    {
+        chosenLinks[entry] = chosen;
+        entries = null;
+        Version++;
+    }
 
     internal static JObject EntriesIn(JToken? root, EntrySection section) =>
         (root as JObject)?[section.Name] as JObject ?? new JObject();

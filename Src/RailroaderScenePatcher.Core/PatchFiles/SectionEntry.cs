@@ -5,6 +5,7 @@ using System.Collections.Generic;
 using System.Linq;
 using Newtonsoft.Json.Linq;
 using RailroaderScenePatcher.Core.Editing;
+using RailroaderScenePatcher.Core.Runtime;
 
 namespace RailroaderScenePatcher.Core.PatchFiles;
 
@@ -14,7 +15,7 @@ internal sealed class EntrySection
             new(
                 name: "nativeObjects",
                 mark: "removed",
-                otherMembers: new[] { MilestoneLink.Member },
+                otherMembers: new[] { MilestoneLink.Member, LinkVariants.Member },
                 subject: "Map Editor object",
                 keyedBy: "name",
                 expected: "\"nativeObjects\": { \"<Map Editor object name>\": { \"milestoneLink\": { ... } } }, or \"removed\": true instead of the link"
@@ -55,19 +56,69 @@ internal sealed class SectionEntry(
     EntrySection section,
     string name,
     JToken source,
-    MilestoneLink? link = null,
+    ObjectVariants? links = null,
     IReadOnlyList<ModFeature>? mark = null,
-    string? error = null
+    string? error = null,
+    LastDecides? decided = null
 )
 {
     internal EntrySection Section { get; } = section;
     internal string Name { get; } = name;
     internal string Key => Section.Key(Name);
     internal JToken Source { get; } = source;
-    internal MilestoneLink? Link { get; } = link;
+    internal ObjectVariants Links { get; } = links ?? LinkVariants.None(name);
+    internal MilestoneLink? Link { get; } = PatchEngine.LinkIn(links?.Shown);
+    internal bool HasLink => Links.Values.Any(value => value[MilestoneLink.Member] != null);
     internal bool Marked => mark != null;
     internal IReadOnlyList<ModFeature> MarkModFeatures { get; } = mark ?? Array.Empty<ModFeature>();
+    internal bool NamesModFeatures => MarkModFeatures.Count != 0 || Links.NamesModFeatures;
     internal string? Error { get; } = error;
+    internal LastDecides? Decided { get; } = decided;
 
-    internal SectionEntry WithoutMark() => new(Section, Name, Source, Link, error: Error);
+    internal SectionEntry Showing(IReadOnlyList<ModFeature> chosen) =>
+        new(Section, Name, Source, Links.ShowingAs(chosen), mark, Error);
+
+    internal SectionEntry With(ModFeaturesOn on) =>
+        new(
+            Section,
+            Name,
+            Source,
+            ObjectVariants.Of(Name, Links.Applied(on)),
+            on.Applies(MarkModFeatures) ? mark : null,
+            Error,
+            Links.DecidedByLast(on)
+        );
+}
+
+internal static class LinkVariants
+{
+    internal const string Member = "variants";
+
+    internal static ObjectVariants None(string native) => ObjectVariants.Of(native, (JObject?)null);
+
+    internal static ObjectVariants Edited(ObjectVariants links, MilestoneLink? link)
+    {
+        var value = links.Shown is { } shown ? PreservingJson.Copy(shown) : new JObject();
+        if (link == null)
+            value.Remove(MilestoneLink.Member);
+        else
+            value[MilestoneLink.Member] = link.ToJson();
+        return PreservingJson.SameValue(links.Shown, value)
+            ? links
+            : links.Edited(PatchEditingSession.Empty(value) ? null : value);
+    }
+
+    internal static void Write(JObject entry, ObjectVariants links)
+    {
+        entry.Remove(MilestoneLink.Member);
+        entry.Remove(Member);
+        var named = new JArray();
+        foreach (var value in links.Values.Select(value => PreservingJson.Copy(value)))
+            if (value[ModFeature.Member] != null)
+                named.Add(value);
+            else if (value[MilestoneLink.Member] is { } link)
+                entry[MilestoneLink.Member] = link;
+        if (named.Count != 0)
+            entry[Member] = named;
+    }
 }

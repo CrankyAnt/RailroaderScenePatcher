@@ -198,6 +198,9 @@ internal sealed class ObjectVariants
     internal static ObjectVariants Of(string key, JObject? value) =>
         new(key, value == null ? Array.Empty<Variant>() : new[] { new Variant(key, value, FeaturesOf(value)) });
 
+    internal static ObjectVariants Of(string key, IEnumerable<JObject> values) =>
+        new(key, values.Select(value => new Variant(key, value, FeaturesOf(value))).ToArray());
+
     internal JObject? Like(JObject value)
     {
         var features = FeaturesOf(value);
@@ -263,8 +266,10 @@ internal sealed class ObjectVariants
             ? new ObjectVariants(Key, variants, features)
             : throw new InvalidOperationException("This object isn't tied to that mod feature");
 
-    internal ObjectVariants ShowingAs(ObjectVariants other) =>
-        other.Chosen.Count == 0 || Holding(other.Chosen) != null ? Choosing(other.Chosen) : this;
+    internal ObjectVariants ShowingAs(ObjectVariants other) => ShowingAs(other.Chosen);
+
+    internal ObjectVariants ShowingAs(IReadOnlyList<ModFeature> features) =>
+        features.Count == 0 || Holding(features) != null ? Choosing(features) : this;
 
     internal ObjectVariants Adding(ModFeature feature, JObject untouched)
     {
@@ -324,6 +329,9 @@ internal sealed class ObjectVariants
             .Select(variant => new VariantPlace(variant.Key ?? Key, variant.Value, variant.Features))
             .ToArray();
     }
+
+    internal JObject? Applied(ModFeaturesOn on) =>
+        Applying(on) is { Count: > 0 } applying ? applying[applying.Count - 1].Item : null;
 
     internal LastDecides? DecidedByLast(ModFeaturesOn on)
     {
