@@ -1,9 +1,6 @@
 #Requires -Version 7.5
 # SPDX-FileCopyrightText: 2026 CrankyAnt
 # SPDX-License-Identifier: MIT
-# <RunsRoot>/current.json supplies runDirectory. That directory's deploy.json
-# supplies the PerformanceProbe folder (probe.outputDirectory).
-#
 # Requests one read-only passenger stop snapshot for the current GameTest run (started with -Probe).
 # Per passenger stop: identifier, name, each span with its lower and upper ends (segment id, end, distance, world
 # position) and its length; the passengerStop:<id>:<span> named locations PassengerStop.Initialize registers, with
@@ -21,36 +18,13 @@ param(
     [string]$RunsRoot
 )
 $ErrorActionPreference = 'Stop'
-. (Join-Path $PSScriptRoot '../GameTestRuns/Resolve-GameTestRunsRoot.ps1')
-$current = Get-Content -LiteralPath (Join-Path $RunsRoot 'current.json') -Raw | ConvertFrom-Json
-$deploy = Get-Content -LiteralPath (Join-Path $current.runDirectory 'deploy.json') -Raw | ConvertFrom-Json
-if (!$deploy.probe.deployed) { throw 'The current run was started without -Probe' }
-$dir = $deploy.probe.outputDirectory
+. (Join-Path $PSScriptRoot '../GameTestRuns/GameTestRequests.ps1')
+$dir = Get-GameTestFolder (Get-GameTestRun $RunsRoot) PerformanceProbe
 $earlier = $null
 if ($Compare) { $earlier = Get-Content -LiteralPath $Compare -Raw | ConvertFrom-Json -AsHashtable -DateKind String; if ($earlier.status -cne 'complete') { throw "Compare snapshot is not complete: $Compare" } }
-if (@(Get-ChildItem -LiteralPath $dir -Filter 'PassengerStops-*.request.json').Count) { throw "A passenger stops request is already pending in $dir" }
 
-$id = [guid]::NewGuid().ToString('N')
-$temp = Join-Path $dir "PassengerStops-$id.tmp"
-$result = Join-Path $dir "PassengerStops-$id.result.json"
-$body = [ordered]@{
-    schemaVersion = 1
-    id            = $id
-    issuedUtc     = [DateTime]::UtcNow.ToString('yyyy-MM-ddTHH:mm:ss.fffffffZ', [Globalization.CultureInfo]::InvariantCulture)
-    phase         = $Phase
-    station       = $(if ($Station) { $Station } else { $null })
-} | ConvertTo-Json -Depth 4 -Compress
-[IO.File]::WriteAllText($temp, $body, [Text.UTF8Encoding]::new($false))
-[IO.File]::Move($temp, (Join-Path $dir "PassengerStops-$id.request.json"))
-
-$until = [DateTime]::UtcNow.AddSeconds($TimeoutSeconds)
-$v = $null
-while ([DateTime]::UtcNow -lt $until) {
-    if (Test-Path -LiteralPath $result -PathType Leaf) { try { $v = Get-Content -LiteralPath $result -Raw | ConvertFrom-Json -AsHashtable -DateKind String; break } catch { } }
-    Start-Sleep -Milliseconds 200
-}
-if (!$v) { throw "No answer within $TimeoutSeconds s (world loaded? probe disabled? see the Player log for '[GameTest PerformanceProbe]'): $result" }
-if ($v['status'] -ceq 'rejected') { throw "Passenger stops request rejected: $($v['error']) ($result)" }
+$answer = Invoke-GameTestRequest $dir PassengerStops ([ordered]@{ phase = $Phase; station = $Station ? $Station : $null }) $TimeoutSeconds -Alone
+$v = $answer.value; $result = $answer.path
 
 function Num($x) { if ($null -eq $x) { 'null' } else { ([double]$x).ToString('0.###', [Globalization.CultureInfo]::InvariantCulture) } }
 function Vec($a) { if ($null -eq $a) { 'null' } else { '({0})' -f ((@($a) | ForEach-Object { Num $_ }) -join ', ') } }

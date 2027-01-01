@@ -1,9 +1,6 @@
 #Requires -Version 7.5
 # SPDX-FileCopyrightText: 2026 CrankyAnt
 # SPDX-License-Identifier: MIT
-# <RunsRoot>/current.json supplies runDirectory. That directory's deploy.json
-# supplies the probe and camera folders (probe.outputDirectory and cameraHelper.requestDirectory).
-#
 # Measures frame times while the strategy camera flies a recorded route at its recorded speed, and for some seconds
 # before and after the flight.
 #   Request-FlightCheck.ps1 -Phase <name> -RouteCsv <path> [-Mode frames|timed] [-Drive set|input] [-FrameLimit game|off]
@@ -79,37 +76,18 @@ if (!$PSBoundParameters.ContainsKey('TailSeconds')) { $TailSeconds = [Math]::Cla
 $windowSeconds = [int][Math]::Ceiling([Math]::Round(0.5 + $routeSeconds + $TailSeconds, 6))
 if ($windowSeconds -gt $WindowSecondsLimit) { throw "Lead, flight ($([Math]::Round($flightSeconds, 1)) s) and tail need a $windowSeconds s window, above the probe's $WindowSecondsLimit s limit. Use a shorter -TailSeconds or -LeadSeconds, or a shorter route." }
 
-. (Join-Path $PSScriptRoot '../GameTestRuns/Resolve-GameTestRunsRoot.ps1')
-$current = Get-Content -LiteralPath (Join-Path $RunsRoot 'current.json') -Raw | ConvertFrom-Json
-$runDir = $current.runDirectory
-$deploy = Get-Content -LiteralPath (Join-Path $runDir 'deploy.json') -Raw | ConvertFrom-Json -AsHashtable
-if (!$deploy.probe.deployed) { throw 'The current run was started without -Probe or -Baseline' }
-if (!$deploy.ContainsKey('cameraHelper') -or !$deploy.cameraHelper.deployed) { throw 'The current run was started without -CameraHelper; the flight check drives the camera through it' }
-$probeDir = $deploy.probe.outputDirectory; $cameraDir = $deploy.cameraHelper.requestDirectory
-$isBaseline = [bool]($deploy.ContainsKey('baseline') -and $deploy.baseline -and $deploy.baseline.enabled)
-if (@(Get-ChildItem -LiteralPath $probeDir -Filter 'Performance-*.request.json').Count) { throw "A probe window request is already pending in $probeDir" }
-if (@(Get-ChildItem -LiteralPath $cameraDir -Filter 'Camera-*.request.json').Count) { throw "A camera request is already pending in $cameraDir" }
-
-function Read-Json([string]$Path) { Get-Content -LiteralPath $Path -Raw | ConvertFrom-Json -AsHashtable -DateKind String }
-function Send([string]$Dir, [string]$Prefix, $Body, [string]$Points) {
-    $temp = Join-Path $Dir "$Prefix-$($Body.id).tmp"
-    $json = $Body | ConvertTo-Json -Compress -Depth 5
-    if ($Points) { $json = $json.Substring(0, $json.Length - 1) + ',"points":' + $Points + '}' }
-    [IO.File]::WriteAllText($temp, $json, [Text.UTF8Encoding]::new($false))
-    [IO.File]::Move($temp, (Join-Path $Dir "$Prefix-$($Body.id).request.json"))
-}
-function Wait-File([string]$Path, [double]$Seconds, [string]$What) {
-    $until = [DateTime]::UtcNow.AddSeconds($Seconds)
-    while ([DateTime]::UtcNow -lt $until) { if (Test-Path -LiteralPath $Path -PathType Leaf) { try { return Read-Json $Path } catch { } }; Start-Sleep -Milliseconds 100 }
-    throw "No $What within $Seconds s: $Path"
-}
+. (Join-Path $PSScriptRoot '../GameTestRuns/GameTestRequests.ps1')
+$run = Get-GameTestRun $RunsRoot
+$runDir = $run.runDirectory
+$probeDir = Get-GameTestFolder $run PerformanceProbe; $cameraDir = Get-GameTestFolder $run CameraHelper
+$isBaseline = [bool]$run.baseline.enabled
 
 # 2. The camera goes to the start of the route; the scene around it gets time to load.
-$startLine = @(& (Join-Path $PSScriptRoot '../CameraHelper/Request-Camera.ps1') -Set -X $flight[0][1] -Y $flight[0][2] -Z $flight[0][3] -Yaw $flight[0][4] -Pitch $flight[0][5] -Distance $flight[0][6] -RunsRoot $RunsRoot)[0]
+$startLine = @(& (Join-Path $PSScriptRoot '../CameraHelper/Request-Camera.ps1') -Set -X $flight[0][1] -Y $flight[0][2] -Z $flight[0][3] -Yaw $flight[0][4] -Pitch $flight[0][5] -Distance $flight[0][6] -RunsRoot $run.runsRoot)[0]
 if ($recorded) {
     Write-Host 'Go to the game with Alt+Tab or a click on its title bar, not inside the view: that can select something. Then leave the mouse alone until the flight ends.'
     $until = [DateTime]::UtcNow.AddSeconds(120)
-    while (!(Read-Json @(& (Join-Path $PSScriptRoot '../CameraHelper/Request-Camera.ps1') -Get -RunsRoot $RunsRoot)[1]).focused) {
+    while (!(Read-GameTestJson @(& (Join-Path $PSScriptRoot '../CameraHelper/Request-Camera.ps1') -Get -RunsRoot $run.runsRoot)[1]).focused) {
         if ([DateTime]::UtcNow -gt $until) { throw 'The game got no focus within 120 s' }
         Start-Sleep -Milliseconds 300
     }
@@ -119,31 +97,24 @@ if ($SettleSeconds -gt 0) { Start-Sleep -Milliseconds ([int]($SettleSeconds * 10
 # 3. Probe window. The probe deletes the request when it takes it and, in a timed window, then patches the product's
 # methods on the game's main thread before it records. The camera helper answers on that same thread, so its answer
 # to a plain read shows that the window records.
-$windowId = [guid]::NewGuid().ToString('N')
-$windowRequestPath = Join-Path $probeDir "Performance-$windowId.request.json"
-$windowResultPath = Join-Path $probeDir "Performance-$windowId.result.json"
-$windowRequest = [ordered]@{ schemaVersion = 1; id = $windowId; issuedUtc = [DateTime]::UtcNow.ToString('o'); phase = $Phase; mode = $Mode; durationSeconds = $windowSeconds }
+$windowRequest = [ordered]@{ phase = $Phase; mode = $Mode; durationSeconds = $windowSeconds }
 if ($FrameLimit -ceq 'off') { $windowRequest.frameLimit = 'off' }
 if ($Counters.Count) { $windowRequest.counters = $Counters }
-Send $probeDir 'Performance' $windowRequest
-$until = [DateTime]::UtcNow.AddSeconds(30)
-while ((Test-Path -LiteralPath $windowRequestPath) -and [DateTime]::UtcNow -lt $until) { Start-Sleep -Milliseconds 50 }
-if (Test-Path -LiteralPath $windowRequestPath) { Remove-Item -LiteralPath $windowRequestPath -ErrorAction SilentlyContinue; throw 'The probe did not take the window request within 30 s (world loaded? probe disabled? see the Player log)' }
-if (Test-Path -LiteralPath $windowResultPath) { $w = Read-Json $windowResultPath; throw "Probe window rejected: $($w.error) $(@($w.errors) -join ' | ')" }
-$readId = [guid]::NewGuid().ToString('N')
-Send $cameraDir 'Camera' ([ordered]@{ schemaVersion = 1; id = $readId; issuedUtc = [DateTime]::UtcNow.ToString('o'); action = 'get' })
-$null = Wait-File (Join-Path $cameraDir "Camera-$readId.result.json") 120 'camera answer after the window started'
-if (Test-Path -LiteralPath $windowResultPath) { $w = Read-Json $windowResultPath; throw "Probe window ended before the flight: $($w.status) $($w.error) $(@($w.errors) -join ' | ')" }
+$windowId = Send-GameTestRequest $probeDir Performance $windowRequest -Alone
+$windowResultPath = Join-Path $probeDir "Performance-$windowId.result.json"
+Wait-GameTestPickup $probeDir Performance $windowId 30
+if (Test-Path -LiteralPath $windowResultPath) { $w = Read-GameTestJson $windowResultPath; throw "Probe window rejected: $($w.error) $(@($w.errors) -join ' | ')" }
+$null = Invoke-GameTestRequest $cameraDir Camera ([ordered]@{ action = 'get' }) 120
+if (Test-Path -LiteralPath $windowResultPath) { $w = Read-GameTestJson $windowResultPath; throw "Probe window ended before the flight: $($w.status) $($w.error) $(@($w.errors) -join ' | ')" }
 
 # 4. The route.
-$routeId = [guid]::NewGuid().ToString('N')
+$routeId = Send-GameTestRequest $cameraDir Camera ([ordered]@{ action = 'route'; drive = $Drive }) -Alone -Json "`"points`":$points"
 $routeResultPath = Join-Path $cameraDir "Camera-$routeId.result.json"
-Send $cameraDir 'Camera' ([ordered]@{ schemaVersion = 1; id = $routeId; issuedUtc = [DateTime]::UtcNow.ToString('o'); action = 'route'; drive = $Drive }) $points
 
 # 5. Results.
-$cam = Wait-File $routeResultPath ($routeSeconds + 30) 'camera route result'
+$cam = (Wait-GameTestAnswer $routeResultPath ($routeSeconds + 30) 'camera route result').value
 if ($cam.status -cne 'ok') { Write-Host "The route stopped: $($cam.error). The window records on until its end." }
-$win = Wait-File $windowResultPath ($windowSeconds + 120) 'probe window result'
+$win = (Wait-GameTestAnswer $windowResultPath ($windowSeconds + 120) 'probe window result').value
 
 # What the player did with the camera in one second of the recording.
 function Get-CameraWork([int]$Second) {

@@ -14,7 +14,6 @@ dotnet build Tools/CameraHelper --configuration Release -p:GameManaged="<Railroa
 
 - The test home is the folder that the game gets with `-homedir`. Never install the mod in a personal game home.
 - The mod needs **Unsafe DLL Mods** under **Preferences > Mods**, and must be turned on there itself.
-- `GameTest.ps1` of the local test harness builds and installs the mod by itself.
 
 To see which version runs, look at the title of the F8 panel, the first line of `CameraHelper.log`, or `helperVersion` in every answer. `Info.json` holds the number. Raise it with every change to the mod.
 
@@ -59,7 +58,7 @@ Tools/CameraHelper/Request-Camera.ps1 -Record tour.csv -Seconds 60              
 Tools/CameraHelper/Request-Camera.ps1 -SavePreset 'Front view'                     # -Preset brings it back
 ```
 
-The script uses the one running game that has the mod. With a harness run (`-RunsRoot` or `GAMETEST_DATAROOT`) it uses that run, and `-RequestDirectory` names a request folder yourself.
+The script uses the one running game that has the mod. With `-RunsRoot` or `GAMETEST_DATAROOT` it uses the current run in that folder, and `-RequestDirectory` names a request folder yourself.
 
 `-Record` waits until you go to the game with Alt+Tab or a click on its title bar. Don't click inside the game view: that can select something. It then counts down in the game and records every frame: the view on the screen and the place of the pointer. It stops after `-Seconds`, at most 120, or when you switch to another window. The mouse and keyboard work as usual, and nothing else is recorded. `Request-FlightCheck.ps1` in `Tools/PerformanceProbe` plays the file.
 

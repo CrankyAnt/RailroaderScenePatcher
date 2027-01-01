@@ -1,9 +1,6 @@
-#Requires -Version 7.2
+#Requires -Version 7.5
 # SPDX-FileCopyrightText: 2026 CrankyAnt
 # SPDX-License-Identifier: MIT
-# <RunsRoot>/current.json supplies runDirectory. That directory's deploy.json
-# supplies the PerformanceProbe folder (probe.outputDirectory).
-#
 # Requests one PerformanceProbe window. Frames mode prints a frame summary. Timed mode also reports call counts
 # and durations for patched methods. -Counters records the named counters and steps of the frame loop for every frame;
 # Request-Counters.ps1 lists the names. The probe folder holds the result JSON.
@@ -21,36 +18,14 @@ param(
 $ErrorActionPreference = 'Stop'
 . (Join-Path $PSScriptRoot 'WindowSecondsLimit.ps1')
 if ($DurationSeconds -gt $WindowSecondsLimit) { throw "-DurationSeconds is $DurationSeconds, above the probe's $WindowSecondsLimit s limit" }
-. (Join-Path $PSScriptRoot '../GameTestRuns/Resolve-GameTestRunsRoot.ps1')
-$current = Get-Content -LiteralPath (Join-Path $RunsRoot 'current.json') -Raw | ConvertFrom-Json
-$deploy = Get-Content -LiteralPath (Join-Path $current.runDirectory 'deploy.json') -Raw | ConvertFrom-Json
-if (!$deploy.probe.deployed) { throw 'The current run was started without -Probe' }
-$dir = $deploy.probe.outputDirectory
-if (@(Get-ChildItem -LiteralPath $dir -Filter 'Performance-*.request.json').Count) { throw "A request is already pending in $dir" }
-$id = [guid]::NewGuid().ToString('N')
-$temp = Join-Path $dir "Performance-$id.tmp"
-$result = Join-Path $dir "Performance-$id.result.json"
-$body = [ordered]@{ schemaVersion = 1; id = $id; issuedUtc = [DateTime]::UtcNow.ToString('o'); phase = $Phase; mode = $Mode; durationSeconds = $DurationSeconds }
+. (Join-Path $PSScriptRoot '../GameTestRuns/GameTestRequests.ps1')
+$dir = Get-GameTestFolder (Get-GameTestRun $RunsRoot) PerformanceProbe
+$body = [ordered]@{ phase = $Phase; mode = $Mode; durationSeconds = $DurationSeconds }
 if ($Counters.Count) { $body.counters = $Counters }
-$body = $body | ConvertTo-Json -Compress
-[IO.File]::WriteAllText($temp, $body, [Text.UTF8Encoding]::new($false))
-[IO.File]::Move($temp, (Join-Path $dir "Performance-$id.request.json"))
-$request = Join-Path $dir "Performance-$id.request.json"
-# The probe deletes the request when it picks it up, then records the window and writes the result in one go; a large
-# result can take a while to write, and a file still being written does not parse yet. The wait runs from pickup.
-$until = [DateTime]::UtcNow.AddSeconds($PickupSeconds)
-while ((Test-Path -LiteralPath $request -PathType Leaf) -and !(Test-Path -LiteralPath $result -PathType Leaf) -and [DateTime]::UtcNow -lt $until) { Start-Sleep -Milliseconds 100 }
-if ((Test-Path -LiteralPath $request -PathType Leaf) -and !(Test-Path -LiteralPath $result -PathType Leaf)) {
-    Remove-Item -LiteralPath $request -ErrorAction SilentlyContinue
-    throw "The probe did not pick the request up within $PickupSeconds s (world loaded? probe disabled? see the Player log for '[GameTest PerformanceProbe]'): $request"
-}
-$until = [DateTime]::UtcNow.AddSeconds($DurationSeconds + $MarginSeconds)
-$v = $null
-while ([DateTime]::UtcNow -lt $until) {
-    if (Test-Path -LiteralPath $result -PathType Leaf) { try { $v = Get-Content -LiteralPath $result -Raw | ConvertFrom-Json -AsHashtable; break } catch { } }
-    Start-Sleep -Milliseconds 200
-}
-if (!$v) { throw "No result within $($DurationSeconds + $MarginSeconds) s after the probe picked the request up (see the Player log for '[GameTest PerformanceProbe]'): $result" }
+$id = Send-GameTestRequest $dir Performance $body -Alone
+Wait-GameTestPickup $dir Performance $id $PickupSeconds
+$answer = Wait-GameTestAnswer (Join-Path $dir "Performance-$id.result.json") ($DurationSeconds + $MarginSeconds) 'result of the window'
+$v = $answer.value; $result = $answer.path
 if ($v.status -cne 'complete') { throw "Window $($v.status): $($v.error) $(@($v.errors) -join ' | ') ($result)" }
 $ms = @($v.frames | Select-Object -Skip 1 | ForEach-Object { $_[2] * 1000.0 / $v.frequency } | Sort-Object)
 $pick = { param($q) if ($ms.Count) { $ms[[Math]::Max(0, [int][Math]::Ceiling($q * $ms.Count) - 1)] } else { 0 } }

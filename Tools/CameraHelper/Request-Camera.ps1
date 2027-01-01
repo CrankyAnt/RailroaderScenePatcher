@@ -11,8 +11,8 @@
 #   Request-Camera.ps1 -Record <file.csv> [-Seconds 90] [-CountdownSeconds 5]   Records the camera work of a player
 # -Picture <file.jpg> also saves a picture of the game window. Every call prints the resulting view as one line and
 # returns the path of the result file.
-# The request folder comes from -RequestDirectory; else from the current GameTest run (-RunsRoot, $GameTestDataRoot or
-# GAMETEST_DATAROOT); else from the one running game that has the camera helper in its test home.
+# The request folder comes from -RequestDirectory; else from the current GameTest run (-RunsRoot or GAMETEST_DATAROOT);
+# else from the one running game that has the camera helper in its test home.
 [CmdletBinding(DefaultParameterSetName = 'Change')]
 param(
     [Parameter(Mandatory, ParameterSetName = 'Get')][switch]$Get,
@@ -44,6 +44,7 @@ param(
     [string]$RunsRoot
 )
 $ErrorActionPreference = 'Stop'
+. (Join-Path $PSScriptRoot '../GameTestRuns/GameTestRequests.ps1')
 
 function Get-GameRequestDirectory {
     $found = @(foreach ($game in Get-CimInstance Win32_Process -Filter "Name='Railroader.exe'") {
@@ -61,18 +62,12 @@ function Get-GameRequestDirectory {
     $found[0]
 }
 if (!$RequestDirectory) {
-    if ($RunsRoot -or $env:GAMETEST_DATAROOT -or (Get-Variable -Name GameTestDataRoot -ValueOnly -ErrorAction SilentlyContinue)) {
-        . (Join-Path $PSScriptRoot '../GameTestRuns/Resolve-GameTestRunsRoot.ps1')
-        $current = Get-Content -LiteralPath (Join-Path $RunsRoot 'current.json') -Raw | ConvertFrom-Json
-        $deploy = Get-Content -LiteralPath (Join-Path $current.runDirectory 'deploy.json') -Raw | ConvertFrom-Json -AsHashtable
-        if (!$deploy.ContainsKey('cameraHelper') -or !$deploy.cameraHelper.deployed) { throw 'The current run was started without -CameraHelper' }
-        $RequestDirectory = $deploy.cameraHelper.requestDirectory
-    } else { $RequestDirectory = Get-GameRequestDirectory }
+    $RequestDirectory = $RunsRoot -or $env:GAMETEST_DATAROOT ? (Get-GameTestFolder (Get-GameTestRun $RunsRoot) CameraHelper) : (Get-GameRequestDirectory)
 }
 $dir = [IO.Path]::GetFullPath($RequestDirectory, $PWD.ProviderPath)
 if (!(Test-Path -LiteralPath $dir -PathType Container)) { throw "Request folder missing: $dir. Start the test game with the camera helper first." }
 
-$body = [ordered]@{ schemaVersion = 1; id = [guid]::NewGuid().ToString('N'); issuedUtc = [DateTime]::UtcNow.ToString('o'); action = 'view' }
+$body = [ordered]@{ action = 'view' }
 $fields = [ordered]@{
     X = 'x'; Y = 'y'; Z = 'z'; Yaw = 'yaw'; Pitch = 'pitch'; Distance = 'distance'; Right = 'right'; Forward = 'forward'; Up = 'up'
     Turn = 'turn'; Orbit = 'orbit'; Tilt = 'tilt'; Zoom = 'distanceFactor'; Preset = 'preset'
@@ -99,24 +94,14 @@ if ($Record) {
     Write-Host "Go to the game with Alt+Tab or a click on its title bar, not inside the view: that can select something. After the countdown it records $Seconds s; switching to another window ends it sooner."
 }
 elseif ($SavePreset) { $body.action = 'save-preset'; $body.name = $SavePreset }
-elseif ($body.Count -eq 4) { $body.action = 'get' }
+elseif ($body.Count -eq 1) { $body.action = 'get' }
 if ($Picture) {
     if ($SavePreset) { throw '-SavePreset takes no picture' }
     $body.picture = $true
 }
 
-$id = $body.id
-$temp = Join-Path $dir "Camera-$id.tmp"
-$result = Join-Path $dir "Camera-$id.result.json"
-[IO.File]::WriteAllText($temp, ($body | ConvertTo-Json -Compress), [Text.UTF8Encoding]::new($false))
-[IO.File]::Move($temp, (Join-Path $dir "Camera-$id.request.json"))
-$until = [DateTime]::UtcNow.AddSeconds($TimeoutSeconds)
-$v = $null
-while ([DateTime]::UtcNow -lt $until) {
-    if (Test-Path -LiteralPath $result -PathType Leaf) { try { $v = Get-Content -LiteralPath $result -Raw | ConvertFrom-Json -AsHashtable -DateKind String; break } catch { } }
-    Start-Sleep -Milliseconds 200
-}
-if (!$v) { throw "No answer within $TimeoutSeconds s (is the game loading? see CameraHelper.log beside the mod, or '[GameTest CameraHelper]' in the Player log): $result" }
+$answer = Invoke-GameTestRequest $dir Camera $body $TimeoutSeconds
+$v = $answer.value; $result = $answer.path
 if ($v.status -cne 'ok') { throw "Camera request rejected: $($v.error) ($result)" }
 if ($Record) {
     Move-Item -LiteralPath $v.file -Destination $Record
