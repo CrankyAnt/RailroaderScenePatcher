@@ -3,6 +3,7 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using RailroaderScenePatcher.Core.Families;
 using RailroaderScenePatcher.Core.Scene;
 using RailroaderScenePatcher.Families;
 using RailroaderScenePatcher.Railroader;
@@ -33,8 +34,11 @@ internal static class SceneHierarchy
     internal static bool MissingScript(GameObject go, bool inChildren = false) =>
         MissingScript(inChildren ? go.GetComponentsInChildren<Component>(true) : go.GetComponents<Component>());
 
+    internal static string TypeName(Component component) =>
+        component is Transform ? SceneObjects.ComponentType : component.GetType().FullName;
+
     internal static Component? Get(GameObject go, string type) =>
-        go.GetComponents<Component>().FirstOrDefault(c => c != null && c.GetType().FullName == type);
+        go.GetComponents<Component>().FirstOrDefault(c => c != null && TypeName(c) == type);
 
     internal static string PathOf(Transform t) =>
         t.parent == null ? ModObjectWorld.PathName(t) : PathOf(t.parent) + "/" + ModObjectWorld.PathName(t);
