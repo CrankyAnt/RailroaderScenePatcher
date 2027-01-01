@@ -505,7 +505,7 @@ static class PartCullingTests
         var (_, _, session) = Session(g);
         var inventory = new SceneInventory(g.Scene);
         inventory.Refresh();
-        var gesture = new PlacementGesture(
+        var gesture = OneObjectGesture.Begin(
             g.Engine,
             session,
             PartId("Jetty/Post"),

@@ -1297,8 +1297,8 @@ static class CrossingObjectMoveTests
             var inventory = new SceneInventory(f.Scene);
             inventory.Refresh();
             var entry = inventory.Entries.Single(e => ReferenceEquals(e.Handle, f.Alarka));
-            var gesture = new PlacementGesture(f.Engine, session, entry.Identity, inventory.Pin(entry));
-            Assert(Near(gesture.Initial.Position, Home), "Gizmo starts on crossing");
+            var gesture = OneObjectGesture.Begin(f.Engine, session, entry.Identity, inventory.Pin(entry));
+            Assert(Near(gesture.Starts[0].Position, Home), "Gizmo starts on crossing");
             foreach (var x in new[] { 1625.0, 1630.0 })
             {
                 var at = new[] { x, 9, 1216 };

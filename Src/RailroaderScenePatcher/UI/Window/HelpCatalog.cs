@@ -111,7 +111,7 @@ internal static class HelpCatalog
                 new[]
                 {
                     "Several objects",
-                    "Ctrl+click a row to add it to the selection or remove it. Shift+click a row to select it and every row between it and the last one you added. Disable and Enable then change all selected objects together, and one Undo reverses it. Select one object to use the other edits.",
+                    "Ctrl+click a row to add it to the selection or remove it. Shift+click a row to select it and every row between it and the last one you added. Move, Rotate, Disable and Enable then change all selected objects together, and one Undo reverses it. Rotate turns them as a whole around their shared center. Select one object to use the other edits.",
                 },
                 new[]
                 {

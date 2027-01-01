@@ -129,7 +129,7 @@ static class SnapTests
         {
             var inv = new SceneInventory(Scene);
             inv.Refresh();
-            return new PlacementGesture(Engine, Session, ObjectId, inv.Pin(inv.Entries.Single()));
+            return OneObjectGesture.Begin(Engine, Session, ObjectId, inv.Pin(inv.Entries.Single()));
         }
     }
 

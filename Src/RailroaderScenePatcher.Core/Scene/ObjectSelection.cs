@@ -23,7 +23,7 @@ internal enum SelectionClick
     Ignore,
 }
 
-internal sealed class ObjectSelection
+public sealed class ObjectSelection
 {
     internal static readonly ObjectSelection None = new(Array.Empty<SceneObservation>(), null, null);
 
@@ -34,14 +34,14 @@ internal sealed class ObjectSelection
         Subject = subject;
     }
 
-    internal IReadOnlyList<SceneObservation> Objects { get; }
+    public IReadOnlyList<SceneObservation> Objects { get; }
     internal object? Subject { get; }
     internal bool Any => Objects.Count != 0;
     internal bool Several => Objects.Count > 1;
     internal SceneObservation? Single => Objects.Count == 1 ? Objects[0] : null;
     internal SceneObservation? Anchor { get; }
 
-    internal static ObjectSelection Of(SceneObservation? entry) =>
+    public static ObjectSelection Of(SceneObservation? entry) =>
         entry == null ? None : new(new[] { entry }, entry, entry.Handle);
 
     static ObjectSelection Of(IReadOnlyList<SceneObservation> objects, SceneObservation anchor) =>

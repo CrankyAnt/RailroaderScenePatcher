@@ -442,6 +442,7 @@ public sealed class PatchEditingSession : IPlacementEditor, IModificationReadout
     public const string SeveralModifications =
         "This scene patch file has more than one modification for this object. Combine them into one modification in the file.";
     const string EditName = "Edit scene object",
+        EditSeveralName = "Edit scene objects",
         RemoveAllName = "Remove all modifications",
         DiscardedStep = "This Undo or Redo step has no effect because you discarded the edit.";
 
@@ -1920,12 +1921,34 @@ public sealed class PatchEditingSession : IPlacementEditor, IModificationReadout
 
     public Outcome SetActivity(IReadOnlyList<(TargetIdentity Target, InspectedTarget? Inspected)> objects, bool active)
     {
-        static int Depth(string path) => path.Count(c => c == '/');
         var ordered = active
-            ? objects.OrderBy(entry => Depth(entry.Target.Path))
-            : objects.OrderByDescending(entry => Depth(entry.Target.Path));
-        return EditTogether(objects.Count == 1 ? EditName : "Edit scene objects", ordered.ToArray(), target =>
+            ? objects.OrderBy(entry => entry.Target.Depth)
+            : objects.OrderByDescending(entry => entry.Target.Depth);
+        return EditTogether(objects.Count == 1 ? EditName : EditSeveralName, ordered.ToArray(), target =>
             Edit(target, null, active)
+        );
+    }
+
+    public Outcome EditPlacements(
+        IReadOnlyList<(TargetIdentity Target, Placement Placement, InspectedTarget Inspected)> objects
+    )
+    {
+        if (objects.Count == 1)
+            return Edit(objects[0].Target, objects[0].Placement, null, objects[0].Inspected);
+        var placements = objects.ToDictionary(entry => entry.Target, entry => entry.Placement);
+        bool MovedAlong(TargetIdentity target) =>
+            objects.Any(other => target.IsBelow(other.Target))
+            && PlacementMath.SamePlacement(CurrentInMap(target), placements[target]);
+        return EditTogether(
+            EditSeveralName,
+            objects
+                .OrderBy(entry => entry.Target.Depth)
+                .Select(entry => (entry.Target, (InspectedTarget?)entry.Inspected))
+                .ToArray(),
+            target =>
+                Change(EditName, target, null, existing =>
+                    MovedAlong(target) ? existing : Edited(target, placements[target], null, existing)
+                )
         );
     }
 

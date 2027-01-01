@@ -1,6 +1,8 @@
 // SPDX-FileCopyrightText: 2026 CrankyAnt
 // SPDX-License-Identifier: MIT
 using System;
+using System.Collections.Generic;
+using System.Linq;
 using RailroaderScenePatcher.Core.Editing;
 using RailroaderScenePatcher.Core.Families;
 using RailroaderScenePatcher.Core.Runtime;
@@ -21,18 +23,43 @@ public sealed class GizmoController : SceneGizmoBase
     Binding? binding;
     PlacementGesture? gesture;
     bool holding;
-    object? target;
-    ObjectMarkingGroupPiece? groupPiece;
+    Piece[] pieces = Array.Empty<Piece>();
     WorldPoint? turnMiddle;
     Placement? shown,
         live;
+
+    sealed class Piece(
+        TargetIdentity identity,
+        InspectedTarget inspected,
+        object target,
+        Placement root,
+        ObjectMarkingGroupPiece? group
+    )
+    {
+        internal TargetIdentity Identity => identity;
+        internal InspectedTarget Inspected => inspected;
+        internal ObjectMarkingGroupPiece? Group => group;
+        internal Placement Shown => ShownFrom(root);
+        internal object Target =>
+            target is UnityEngine.Object native && native == null
+                ? throw new InvalidOperationException("The gizmo has no object")
+                : target;
+
+        internal bool Is(SceneObservation row) =>
+            ReferenceEquals(target, row.Handle) && TargetIdentity.SameObject(identity, row.Identity);
+
+        internal Placement ShownFrom(Placement placement) =>
+            group == null ? placement : GizmoDrag.AtMiddle(placement, group.Center);
+
+        internal double GroundHeight =>
+            Shown.Position[1] - (group == null ? 0 : GizmoDrag.HeightAboveGround(Shown, group));
+    }
 
     sealed class Binding
     {
         internal Binding(
             PatchEngine engine,
             SceneTargetHandler scene,
-            InspectedTarget inspected,
             TrackPlacedObjects trackPlaced,
             Func<bool> inputBlocked,
             (Action Begin, Action Moved) edit,
@@ -42,7 +69,6 @@ public sealed class GizmoController : SceneGizmoBase
         {
             Engine = engine;
             Scene = scene;
-            Inspected = inspected;
             TrackPlaced = trackPlaced;
             InputBlocked = inputBlocked;
             Edit = edit;
@@ -52,7 +78,6 @@ public sealed class GizmoController : SceneGizmoBase
 
         internal PatchEngine Engine { get; }
         internal SceneTargetHandler Scene { get; }
-        internal InspectedTarget Inspected { get; set; }
         internal TrackPlacedObjects TrackPlaced { get; }
         internal Func<bool> InputBlocked { get; }
         internal (Action Begin, Action Moved) Edit { get; }
@@ -61,16 +86,7 @@ public sealed class GizmoController : SceneGizmoBase
     }
 
     Binding Bound => binding ?? throw new InvalidOperationException("The gizmo has not been initialized");
-    object Target
-    {
-        get
-        {
-            var held = target;
-            if (held == null || held is UnityEngine.Object native && native == null)
-                throw new InvalidOperationException("The gizmo has no object");
-            return held;
-        }
-    }
+    bool Several => pieces.Length > 1;
 
     internal override bool Active => !stopping && gesture?.Active == true;
     internal static bool IsShown
@@ -103,13 +119,8 @@ public sealed class GizmoController : SceneGizmoBase
     internal static ObjectMarkingGroupPiece? GroupPieceFor(SceneObservation? row)
     {
         var gizmo = current;
-        return
-            gizmo != null
-            && gizmo.Shown
-            && row != null
-            && ReferenceEquals(gizmo.target, row.Handle)
-            && TargetIdentity.SameObject(gizmo.identity, row.Identity)
-            ? gizmo.groupPiece
+        return gizmo != null && gizmo.Shown && row != null
+            ? gizmo.pieces.FirstOrDefault(piece => piece.Is(row))?.Group
             : null;
     }
 
@@ -127,7 +138,7 @@ public sealed class GizmoController : SceneGizmoBase
         holding = true;
         try
         {
-            shown = ShownPlacement(Target);
+            pieces = pieces.Select(piece => Read(piece.Identity, piece.Inspected, piece.Target)).ToArray();
             Pose();
         }
         catch
@@ -136,14 +147,11 @@ public sealed class GizmoController : SceneGizmoBase
         }
     }
 
-    internal void Rebind(InspectedTarget inspection)
+    internal void Rebind(IReadOnlyList<(TargetIdentity Target, InspectedTarget Inspected)> objects)
     {
         if (!Shown || Active)
             throw new EditRefusalException("The gizmo is hidden or already being dragged");
-        var bound = Bound;
-        target = Checked(bound.Scene, inspection);
-        bound.Inspected = inspection;
-        shown = ShownPlacement(Target);
+        Read(objects);
         Pose();
         holding = false;
     }
@@ -152,7 +160,7 @@ public sealed class GizmoController : SceneGizmoBase
     {
         map = default;
         rotation = Quaternion.identity;
-        var placement = live ?? shown;
+        var placement = live ?? (Several ? null : shown);
         if (placement?.Position == null || placement.Rotation == null)
             return false;
         map = new Vector3((float)placement.Position[0], (float)placement.Position[1], (float)placement.Position[2]);
@@ -160,37 +168,52 @@ public sealed class GizmoController : SceneGizmoBase
         return true;
     }
 
-    object Checked(SceneTargetHandler scene, InspectedTarget inspection) =>
+    void Read(IReadOnlyList<(TargetIdentity Target, InspectedTarget Inspected)> objects) =>
+        pieces = objects
+            .Select(item => Read(item.Target, item.Inspected, Checked(item.Target, item.Inspected)))
+            .ToArray();
+
+    object Checked(TargetIdentity target, InspectedTarget inspection) =>
         EditRefusalException.Check(() =>
         {
-            var matches = scene.Matching(RequiredIdentity);
-            if (PatchEngine.InspectedUnresolvedRefusal(RequiredIdentity, matches) is { } unresolved)
+            var scene = Bound.Scene;
+            var matches = scene.Matching(target);
+            if (PatchEngine.InspectedUnresolvedRefusal(target, matches) is { } unresolved)
                 throw unresolved;
-            inspection.Validate(scene, RequiredIdentity, matches[0]);
+            inspection.Validate(scene, target, matches[0]);
             scene.Preflight(matches[0]);
             return matches[0];
         });
 
-    Placement? ShownPlacement(object at)
+    Piece Read(TargetIdentity target, InspectedTarget inspection, object at)
     {
         var bound = Bound;
-        var recorded = bound.Scene.Read(at).Placement;
-        if (recorded == null)
-            return null;
-        var root = bound.Scene.InMap(at, recorded);
-        groupPiece = GroupMarkingGeometry.Read(at as GameObject, RequiredIdentity, bound.TrackPlaced);
-        return DisplayPlacement(root);
+        var recorded = bound.Scene.Read(at).Placement
+            ?? throw new InvalidOperationException("The object has no placement");
+        return new Piece(
+            target,
+            inspection,
+            at,
+            bound.Scene.InMap(at, recorded),
+            GroupMarkingGeometry.Read(at as GameObject, target, bound.TrackPlaced)
+        );
     }
 
-    Placement DisplayPlacement(Placement root) =>
-        groupPiece == null ? root : GizmoDrag.AtMiddle(root, groupPiece.Center);
+    static readonly double[] Level = { 0, 0, 0, 1 };
+
+    static Placement ShownTogether(Placement[] each)
+    {
+        if (each.Length == 1)
+            return each[0];
+        var middle = GizmoDrag.Middle(each);
+        return new Placement(new[] { middle.X, middle.Y, middle.Z }, (double[])Level.Clone());
+    }
 
     internal void Initialize(
         PatchEngine engine,
         SceneTargetHandler scene,
         MapEditorAttachment attachment,
-        TargetIdentity identity,
-        InspectedTarget inspected,
+        IReadOnlyList<(TargetIdentity Target, InspectedTarget Inspected)> objects,
         TransformGizmoMode mode,
         TrackPlacedObjects trackPlaced,
         Func<bool> inputBlocked,
@@ -199,11 +222,10 @@ public sealed class GizmoController : SceneGizmoBase
     )
     {
         this.attachment = attachment;
-        this.identity = identity;
+        identity = objects[0].Target;
         binding = new Binding(
             engine,
             scene,
-            inspected,
             trackPlaced,
             inputBlocked,
             edit,
@@ -215,9 +237,8 @@ public sealed class GizmoController : SceneGizmoBase
             if (current != null)
                 throw new EditRefusalException("Close the other Scene Patcher gizmo first");
             var editor = RequireController();
-            target = Checked(scene, inspected);
-            shown = ShownPlacement(Target);
-            var placement = shown ?? throw new InvalidOperationException("The object has no placement");
+            Read(objects);
+            var placement = shown = ShownTogether(pieces.Select(piece => piece.Shown).ToArray());
             var position = MapToWorld(placement);
             RequireIdleNativeGizmo(editor);
             if (MapEditorAccess.CancelBoxDrag(editor))
@@ -233,7 +254,9 @@ public sealed class GizmoController : SceneGizmoBase
     }
 
     float HeightAboveGround() =>
-        groupPiece != null && shown is { } placement ? (float)GizmoDrag.HeightAboveGround(placement, groupPiece) : 0;
+        shown is { } placement && (Several || pieces[0].Group != null)
+            ? (float)(placement.Position[1] - pieces.Min(piece => piece.GroundHeight))
+            : 0;
 
     protected override void RegisterCurrent()
     {
@@ -266,14 +289,13 @@ public sealed class GizmoController : SceneGizmoBase
             var started = new PlacementGesture(
                 bound.Engine,
                 RequiredAttachment.Session,
-                RequiredIdentity,
-                bound.Inspected
+                pieces.Select(piece => (piece.Identity, piece.Inspected)).ToArray()
             );
             gesture = started;
-            var placement = DisplayPlacement(started.Initial);
-            live = placement;
-            if (groupPiece != null)
-                turnMiddle = new WorldPoint(placement.Position[0], placement.Position[1], placement.Position[2]);
+            var each = started.Starts.Select((start, i) => pieces[i].ShownFrom(start)).ToArray();
+            live = Several ? null : each[0];
+            if (Several || pieces[0].Group != null)
+                turnMiddle = GizmoDrag.Middle(each);
         }
         catch (Exception e)
         {
@@ -291,29 +313,23 @@ public sealed class GizmoController : SceneGizmoBase
             return;
         }
         Bound.Edit.Moved();
-        var start = drag.Initial;
-        var placement =
+        var translation = new double[] { delta.TotalTranslation.x, delta.TotalTranslation.y, delta.TotalTranslation.z };
+        var rotation = new double[]
+        {
+            delta.TotalRotation.x,
+            delta.TotalRotation.y,
+            delta.TotalRotation.z,
+            delta.TotalRotation.w,
+        };
+        Placement Changed(Placement start) =>
             delta.Kind == GizmoTransformKind.Move
-                ? GizmoDrag.Moved(
-                    start,
-                    new double[] { delta.TotalTranslation.x, delta.TotalTranslation.y, delta.TotalTranslation.z }
-                )
-                : GizmoDrag.Turned(
-                    start,
-                    new double[]
-                    {
-                        delta.TotalRotation.x,
-                        delta.TotalRotation.y,
-                        delta.TotalRotation.z,
-                        delta.TotalRotation.w,
-                    },
-                    turnMiddle
-                );
-        var result = drag.Preview(placement);
+                ? GizmoDrag.Moved(start, translation)
+                : GizmoDrag.Turned(start, rotation, turnMiddle);
+        var result = drag.Preview(Changed);
         if (!result.Applied)
-            Fail(result.Error ?? "");
+            Fail(result.Error ?? "", result);
         else
-            live = DisplayPlacement(placement);
+            live = Several ? new Placement(translation, rotation) : pieces[0].ShownFrom(Changed(drag.Starts[0]));
     }
 
     protected override void PreviewFailed(Exception problem)
@@ -346,12 +362,12 @@ public sealed class GizmoController : SceneGizmoBase
             binding?.Finished(result, null);
     }
 
-    void Fail(string message)
+    void Fail(string message, Outcome? refused = null)
     {
         var result = gesture?.Cancel();
         Stop(false);
         binding?.Finished(
-            null,
+            refused,
             (
                 FeedbackText.PlaceName.Then("refused: " + message + (result?.Error == null ? "" : "; " + result.Error)),
                 StatusTone.Bad
@@ -407,7 +423,7 @@ public sealed class GizmoController : SceneGizmoBase
 
     protected override void Pose()
     {
-        var placement = shown ?? throw new InvalidOperationException("The gizmo has no placement");
+        var placement = shown = ShownTogether(pieces.Select(piece => piece.Shown).ToArray());
         var shownVisual = visual;
         if (shownVisual == null)
             throw new InvalidOperationException("The gizmo is hidden");

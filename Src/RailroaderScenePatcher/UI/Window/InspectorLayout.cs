@@ -918,7 +918,14 @@ internal sealed class InspectorLayout(
             new TabSpec(
                 InspectorTab.Object,
                 "Object",
-                builder => Several.DrawObject(builder, Inspected.Selection),
+                builder =>
+                    Several.DrawObject(
+                        builder,
+                        Inspected.Selection,
+                        View,
+                        GizmoMode == global::UI.Gizmos.TransformGizmoMode.Rotate ? ObjectMode.Rotate : ObjectMode.Move,
+                        entered.Placement
+                    ),
                 () => Several.ObjectActs(Inspected.Selection, View)
             ),
             NeedsOne(InspectorTab.Connections, "Connections"),
@@ -1032,7 +1039,7 @@ internal sealed class InspectorLayout(
             _ => throw new ArgumentOutOfRangeException(nameof(mode)),
         };
 
-    static string ObjectModeDescription(ObjectMode mode) =>
+    internal static string ObjectModeDescription(ObjectMode mode) =>
         mode switch
         {
             ObjectMode.Move =>
@@ -1757,6 +1764,8 @@ internal sealed class InspectorLayout(
 
     string? Unavailable(EditKind edit) => SupportedEdits.Find(InspectedEdits(), edit)?.Reason;
 
+    internal string? MoveRefusal(ObjectSelection selection) => Several.MoveRefusal(selection, snapshots());
+
     internal string? EditUnavailable(EditKind edit)
     {
         Fresh();
@@ -1843,7 +1852,10 @@ internal sealed class InspectorLayout(
 
     internal void ShowLivePlacement(bool dragging)
     {
-        if (!dragging || !SupportedEdits.UsesGizmo(objectMode) || act.Selected() == null)
+        if (
+            !dragging
+            || !Inspected.Selection.Several && (!SupportedEdits.UsesGizmo(objectMode) || act.Selected() == null)
+        )
             return;
         string[]? values = null;
         try

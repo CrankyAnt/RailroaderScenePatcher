@@ -223,7 +223,7 @@ static class DiagnosticTests
         var inventory = new SceneInventory(scene);
         inventory.Refresh();
         var entry = inventory.Entries.Single();
-        var gesture = new PlacementGesture(engine, session, entry.Identity, inventory.PinCompared(entry));
+        var gesture = OneObjectGesture.Begin(engine, session, entry.Identity, inventory.PinCompared(entry));
         Check(
             gesture.Preview(new Placement(new[] { 1040.0, 1, 2 }, new[] { 0.0, 0, 0, 1 })).Applied
                 && world.NativeChecks == 0,

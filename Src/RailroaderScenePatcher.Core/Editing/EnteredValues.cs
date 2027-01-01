@@ -38,17 +38,17 @@ public sealed class EnteredGroup(
     EnteredKind kind,
     string label,
     string[] texts,
-    Func<SceneObservation?, string[]> own,
-    Func<SceneObservation, string[], bool> apply
+    Func<ObjectSelection, string[]> own,
+    Func<ObjectSelection, string[], bool> apply
 )
 {
     public EnteredKind Kind => kind;
     public string Label => label;
     public string[] Texts => texts;
 
-    public string[] Own(SceneObservation? target) => own(target);
+    public string[] Own(ObjectSelection target) => own(target);
 
-    public bool Apply(SceneObservation target, string[] entered) => apply(target, entered);
+    public bool Apply(ObjectSelection target, string[] entered) => apply(target, entered);
 
     public bool Shows(IReadOnlyList<string> entered, IReadOnlyList<string> values) =>
         kind switch
@@ -77,25 +77,25 @@ public sealed class EnteredGroup(
 
 public sealed class EnteredValues(
     IReadOnlyList<EnteredGroup> groups,
-    Func<SceneObservation?> selected,
+    Func<ObjectSelection> selected,
     Func<bool> busy,
-    Func<SceneObservation, SceneObservation> current,
-    Action<SceneObservation> refused
+    Func<ObjectSelection, ObjectSelection> current,
+    Action<ObjectSelection> refused
 )
 {
-    sealed class WaitingValue(EnteredGroup group, SceneObservation target, string?[] entered)
+    sealed class WaitingValue(EnteredGroup group, ObjectSelection target, string?[] entered)
     {
         internal EnteredGroup Group => group;
-        internal SceneObservation Target => target;
+        internal ObjectSelection Target => target;
         internal string?[] Entered => entered;
         internal List<Action> Next { get; } = new();
 
-        internal bool IsFor(EnteredGroup other, SceneObservation? row) =>
-            ReferenceEquals(group, other) && ReferenceEquals(target.Handle, row?.Handle);
+        internal bool IsFor(EnteredGroup other, ObjectSelection of) =>
+            ReferenceEquals(group, other) && ReferenceEquals(target.Subject, of.Subject);
     }
 
     readonly List<WaitingValue> waiting = new();
-    (EnteredGroup Group, int Index, SceneObservation Target, string Before)? typed;
+    (EnteredGroup Group, int Index, ObjectSelection Target, string Before)? typed;
     bool releasing;
 
     public IReadOnlyList<EnteredGroup> Groups => groups;
@@ -108,7 +108,8 @@ public sealed class EnteredValues(
 
     public void Begin(EnteredGroup group, int index)
     {
-        if (selected() is not { } target || TypingIn(group, index))
+        var target = selected();
+        if (!target.Any || TypingIn(group, index))
             return;
         End(EnteredEnd.Leave);
         typed = (group, index, target, group.Texts[index]);
@@ -206,7 +207,7 @@ public sealed class EnteredValues(
             refused(target);
         }
         var shown = selected();
-        var ofTarget = ReferenceEquals(shown?.Handle, target.Handle);
+        var ofTarget = ReferenceEquals(shown.Subject, target.Subject);
         var now = WithWaiting(group, shown);
         for (var i = 0; i < now.Length; i++)
             if (!TypingIn(group, i))
@@ -217,18 +218,18 @@ public sealed class EnteredValues(
         return result;
     }
 
-    string? LastWaiting(EnteredGroup group, SceneObservation? target, int index) =>
+    string? LastWaiting(EnteredGroup group, ObjectSelection target, int index) =>
         waiting.LastOrDefault(value => value.IsFor(group, target) && value.Entered[index] != null)?.Entered[index];
 
-    string[] WithWaiting(EnteredGroup group, SceneObservation? target) =>
+    string[] WithWaiting(EnteredGroup group, ObjectSelection target) =>
         group.Own(target).Select((own, i) => LastWaiting(group, target, i) ?? own).ToArray();
 
-    public void Select(SceneObservation? next, Action select)
+    public void Select(ObjectSelection next, Action select)
     {
-        if (ReferenceEquals(selected()?.Handle, next?.Handle))
+        if (ReferenceEquals(selected().Subject, next.Subject))
         {
             select();
-            if (next != null && typed is { } typing)
+            if (next.Any && typed is { } typing)
                 typed = (typing.Group, typing.Index, next, typing.Before);
             return;
         }

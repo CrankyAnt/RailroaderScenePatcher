@@ -19,6 +19,9 @@ public interface IPlacementEditor
         InspectedTarget inspected,
         Action? validateBeforeMutation = null
     );
+    Outcome EditPlacements(
+        IReadOnlyList<(TargetIdentity Target, Placement Placement, InspectedTarget Inspected)> objects
+    );
 }
 
 public interface ISnapScene : ISelectionScene

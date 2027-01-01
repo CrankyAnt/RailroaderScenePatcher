@@ -234,6 +234,7 @@ static class ChildObjectTests
         RemovingSeparatePlacementRestoresMapMembership();
         FailedSeparatePlacementRestoresPreviousMembership();
         OwnPlacementMovesThroughAGroupGizmoPreview();
+        AGroupAndItsPartTurnTogetherAndThePartTurnsOnce();
         RemovalReturnsThePartToItsPlaceInTheGroup();
         UnmatchedAndAmbiguousPartPathsFailBeforeMutation();
         RepeatedApplicationAccumulatesNoOffset();
@@ -687,7 +688,7 @@ static class ChildObjectTests
         var steps = mapEditor.UndoGroups.Count;
         var inventory = new SceneInventory(f.Scene);
         inventory.Refresh();
-        var gesture = new PlacementGesture(
+        var gesture = OneObjectGesture.Begin(
             f.Engine,
             session,
             PartId("Jetty"),
@@ -764,7 +765,7 @@ static class ChildObjectTests
             );
             var inventory = new SceneInventory(f.Scene);
             inventory.Refresh();
-            var gesture = new PlacementGesture(
+            var gesture = OneObjectGesture.Begin(
                 f.Engine,
                 session,
                 GroupId,
@@ -788,6 +789,147 @@ static class ChildObjectTests
                     && SameTurn(f.MapOf(f.Jetty).Rotation, JettyTurnAt(turn))
                     && Near(f.MapOf(f.Platform).Position, InGroup(root, turn, new[] { 0.0, 0, 5 })),
                 "Gesture outcome kept"
+            );
+        }
+    }
+
+    static void AGroupAndItsPartTurnTogetherAndThePartTurnsOnce()
+    {
+        double[] quarter = Turn.Yaw(90),
+            groupAfter =  { 1090, 10, 30 },
+            gameRounding =  { 0.002, 0, 0.002 };
+        var around = new WorldPoint(1100, 10, 30);
+        foreach (
+            var (kind, prepare, before, after, ownEdit) in new (
+                string,
+                Action<Fixture, PatchEditingSession>,
+                double[],
+                double[],
+                bool
+            )[]
+            {
+                ("member", (_, _) => { }, new[] { 1100.0, 10, 14 }, new[] { 1084.0, 10, 30 }, false),
+                (
+                    "member with its own placement",
+                    (_, session) => session.Edit(PartId("Jetty"), new Placement(JettyTarget, Identity), null),
+                    JettyTarget,
+                    new[] { 1100.0, 10, 0 },
+                    false
+                ),
+                (
+                    "part that follows track",
+                    (f, session) =>
+                    {
+                        f.Scene.Tracks = new OneTrack();
+                        session.Edit(PartId("Jetty"), new Placement(JettyTarget, Identity), null);
+                        session.Follow(PartId("Jetty"), FollowAnchor.At(new TrackLocation("S1", "a", 10)));
+                    },
+                    JettyTarget,
+                    new[] { 1100.0, 10, 0 },
+                    true
+                ),
+                (
+                    "separate part",
+                    (_, session) =>
+                        session.Edit(PartId("Jetty"), new Placement(new[] { 1600.0, 10, 20 }, Identity), null),
+                    new[] { 1600.0, 10, 20 },
+                    new[] { 1090.0, 10, -470 },
+                    true
+                ),
+            }
+        )
+        foreach (var way in new[] { "entered", "dragged", "cancelled" })
+        {
+            var rule = kind + ", " + way;
+            var f = new Fixture(membership: true);
+            var (_, mapEditor, session) = Session(f);
+            prepare(f, session);
+            var steps = mapEditor.UndoGroups.Count;
+            var file = NotNull(session.ScenePatchFileText);
+            bool Stands(double[] group, double[] part, double[] turn) =>
+                PlacementMath.Near(NotNull(f.World.Observe(f.Group).Root.Placement).Position, group)
+                && PlacementMath.Near(f.MapOf(f.Jetty).Position, part)
+                && SameTurn(f.MapOf(f.Jetty).Rotation, turn)
+                && mapEditor.UndoGroups.Count == steps + (ReferenceEquals(turn, quarter) ? 1 : 0);
+            JToken? PartEntry(string text) =>
+                NotNull(JObject.Parse(text)["modifications"])
+                    .Children<JProperty>()
+                    .SingleOrDefault(entry => (string?)NotNull(entry.Value["target"])["path"] == PartId("Jetty").Path)
+                    ?.Value;
+            Assert(Stands(MillAt, before, Identity), "Starts where expected: " + rule + " " + Final(f));
+            var inventory = new SceneInventory(f.Scene);
+            inventory.Refresh();
+            var objects = new object[] { f.Jetty, f.Group }
+                .Select(handle => inventory.Entries.Single(entry => ReferenceEquals(entry.Handle, handle)))
+                .Select(entry => (Entry: entry, Inspected: inventory.Pin(entry)))
+                .ToArray();
+            if (way == "entered")
+            {
+                var placed = session.EditPlacements(
+                    objects
+                        .Select(item =>
+                            (
+                                item.Entry.Identity,
+                                GizmoDrag.Turned(
+                                    new Placement(
+                                        Plus(
+                                            item.Entry.Position.ToArray(),
+                                            ReferenceEquals(item.Entry.Handle, f.Jetty) ? gameRounding : new double[3]
+                                        ),
+                                        item.Entry.Rotation.ToArray()
+                                    ),
+                                    quarter,
+                                    around
+                                ),
+                                item.Inspected
+                            )
+                        )
+                        .ToArray()
+                );
+                Assert(placed.Applied, "Applies: " + rule + " " + placed.Error);
+            }
+            else
+            {
+                var gesture = new PlacementGesture(
+                    f.Engine,
+                    session,
+                    objects.Select(item => (item.Entry.Identity, item.Inspected)).ToArray()
+                );
+                foreach (var degrees in new[] { 0.01, 30, 60, 90 })
+                {
+                    var shown = gesture.Preview(start => GizmoDrag.Turned(start, Turn.Yaw(degrees), around));
+                    Assert(shown.Applied, "Preview applies: " + rule + " " + shown.Error);
+                }
+                Assert(
+                    Near(f.MapOf(f.Jetty).Position, after) && mapEditor.UndoGroups.Count == steps,
+                    "The preview shows the part in its place in the turned selection: " + rule + " " + Final(f)
+                );
+                var ended = way == "dragged" ? gesture.Complete() : gesture.Cancel();
+                Assert(ended.Applied, "Ends: " + rule + " " + ended.Error);
+                if (way == "cancelled")
+                {
+                    Assert(
+                        Stands(MillAt, before, Identity) && session.ScenePatchFileText == file,
+                        "Cancel puts both back: " + rule + " " + Final(f)
+                    );
+                    continue;
+                }
+            }
+            Assert(Stands(groupAfter, after, quarter), "One step turns both once: " + rule + " " + Final(f));
+            var turned = NotNull(session.ScenePatchFileText);
+            Assert(
+                JToken.DeepEquals(PartEntry(file), PartEntry(turned)) != ownEdit,
+                "A part that moves along with its group keeps its own modification as it was: " + rule
+            );
+            mapEditor.Undo();
+            Assert(
+                Stands(MillAt, before, Identity) && session.ScenePatchFileText == file,
+                "One Undo returns both: " + rule + " " + Final(f)
+            );
+            mapEditor.Redo();
+            Assert(
+                Stands(groupAfter, after, quarter) && session.ScenePatchFileText == turned,
+                "Redo turns both again: " + rule + " " + Final(f)
             );
         }
     }

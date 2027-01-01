@@ -171,7 +171,7 @@ internal static class ProductTargets
             ),
             ProbeTarget.Typed(
                 "RailroaderScenePatcher.Core.Editing.PlacementGesture.Preview/1",
-                () => Instance<PlacementGesture>(x => x.Preview(Arg<Placement>())),
+                () => Instance<PlacementGesture>(x => x.Preview(Arg<Func<Placement, Placement>>())),
                 required: true
             ),
             ProbeTarget.Typed(

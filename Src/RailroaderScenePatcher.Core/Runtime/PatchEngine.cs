@@ -115,6 +115,12 @@ public sealed class TargetIdentity
     public double[]? MapPosition { get; set; }
     public bool Keyed => MarkerId != null || MapPosition != null;
 
+    internal int Depth => Path.Count(c => c == '/');
+
+    internal bool IsBelow(TargetIdentity above) =>
+        Scene == above.Scene
+        && ModObjects.Canonical(Path).StartsWith(ModObjects.Canonical(above.Path) + "/", StringComparison.Ordinal);
+
     public string Label => Name + " [" + Component + "]";
     internal string Name =>
         Scene

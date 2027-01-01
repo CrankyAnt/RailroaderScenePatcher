@@ -482,7 +482,7 @@ static class GroupActivityTests
         PlacementGesture Begin()
         {
             inventory.Refresh();
-            return new PlacementGesture(
+            return OneObjectGesture.Begin(
                 engine,
                 session,
                 Sign,

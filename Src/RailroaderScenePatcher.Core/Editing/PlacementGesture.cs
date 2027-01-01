@@ -1,6 +1,7 @@
 // SPDX-FileCopyrightText: 2026 CrankyAnt
 // SPDX-License-Identifier: MIT
 using System;
+using System.Collections.Generic;
 using System.Linq;
 using RailroaderScenePatcher.Core.Families;
 using RailroaderScenePatcher.Core.Runtime;
@@ -13,181 +14,282 @@ public sealed class PlacementGesture
     readonly PatchEngine engine;
     readonly IPlacementEditor editor;
     readonly SceneTargetHandler scene;
-    readonly TargetIdentity identity;
-    readonly object target;
     readonly string[] maps;
-    readonly InspectedTarget original;
-    InspectedTarget expected;
-    readonly ObjectState before;
-    readonly Placement beforeInMap;
-    readonly object snapshot;
-    Placement? desired;
+    readonly Dragged[] topDown;
     bool active = true,
-        mutated,
-        writingPreview;
+        writing;
 
     public bool Active => active;
     public string? CleanupFailure { get; private set; }
-    public Placement Initial => Copy(beforeInMap);
-    public Placement Current => Copy(desired ?? beforeInMap);
-
-    Placement Recorded(Placement inMap) => scene.Recorded(target, inMap);
+    public IReadOnlyList<Placement> Starts { get; }
 
     public PlacementGesture(
         PatchEngine engine,
         IPlacementEditor editor,
-        TargetIdentity identity,
-        InspectedTarget inspected
+        IReadOnlyList<(TargetIdentity Target, InspectedTarget Inspected)> objects
     )
     {
         this.engine = engine ?? throw new ArgumentNullException(nameof(engine));
         this.editor = editor ?? throw new ArgumentNullException(nameof(editor));
-        this.identity = identity ?? throw new ArgumentNullException(nameof(identity));
-        original = expected = inspected ?? throw new ArgumentNullException(nameof(inspected));
         scene = engine.Scene;
         if (scene.Capability == Capability.Incompatible)
             throw new InvalidOperationException("Placement isn't supported on this game build");
         if (editor.Blocked != null)
             throw new InvalidOperationException(editor.Blocked);
-        target = engine.ResolveUnique(identity);
         maps = scene.MapIds.ToArray();
-        if (engine.IsUnsafe(target))
-            throw new InvalidOperationException(
-                "Cleanup for this object couldn't be verified. " + WindowGuidance.RecheckBeforeEditing
-            );
-        engine.GuardMutation(identity, target, maps, inspected);
-        editor.PreflightPlacement(target);
-        before = scene.Read(target);
-        beforeInMap = scene.InMap(
-            target,
-            before.Placement ?? throw new InvalidOperationException("The object's map coordinates are unavailable")
-        );
-        engine.CheckRelationships(target, new ObjectState(before.Placement, null));
-        snapshot = scene.Capture(target);
-        engine.Underlying(target);
-        engine.GuardMutation(identity, target, maps, inspected);
+        var dragged = objects.Select(item => new Dragged(this, item.Target, item.Inspected, objects)).ToArray();
+        Starts = dragged.Select(item => Copy(item.Start)).ToArray();
+        topDown = dragged.OrderBy(item => item.Identity.Depth).ToArray();
     }
 
-    public Outcome Preview(Placement? placement)
+    public Outcome Preview(Func<Placement, Placement> change)
     {
-        var result = new Outcome { ResolvedTarget = target };
+        var result = new Outcome();
         try
         {
             if (!active)
                 throw new InvalidOperationException("The gizmo gesture has ended");
-            var checkedPlacement = Copy(PatchEngine.CheckPlacement(placement?.Position, placement?.Rotation));
-            engine.GuardMutation(identity, target, maps, expected);
-            var previewState = new ObjectState(Recorded(checkedPlacement), null).LeavingActivity();
-            engine.CheckRelationships(target, previewState);
-            if (!mutated && PlacementMath.SamePlacement(beforeInMap, checkedPlacement))
+            foreach (var item in topDown)
             {
-                desired = checkedPlacement;
-                result.Applied = true;
-                return result;
+                result.Target = item.Identity;
+                item.Guard();
             }
-            mutated = true;
-            writingPreview = true;
-            scene.Apply(target, previewState);
-            if (!SamePlacement(scene.Read(target).Placement, previewState.Placement))
-                throw new InvalidOperationException("Scene Patcher couldn't verify the gizmo preview");
-            expected = Observed();
-            writingPreview = false;
-            desired = checkedPlacement;
+            writing = true;
+            foreach (var item in topDown)
+            {
+                result.Target = item.Identity;
+                item.Show(change(Copy(item.Start)));
+            }
+            foreach (var item in topDown)
+            {
+                result.Target = item.Identity;
+                item.Observe();
+            }
+            writing = false;
+            result.Target = null;
             result.Applied = true;
         }
         catch (Exception e)
         {
-            var restored = Cancel();
-            result.Error = PatcherLog.Reason(e) + (restored.Error == null ? "" : "; " + restored.Error);
+            Refuse(result, e);
         }
         return result;
-    }
-
-    InspectedTarget Observed()
-    {
-        var observed = ((IInspectionScene)scene).Observe(target, identity);
-        if (
-            observed == null
-            || !ReferenceEquals(observed.Handle, target)
-            || observed.Identity.Scene != identity.Scene
-            || observed.Identity.Path != identity.Path
-            || observed.Identity.Component != identity.Component
-        )
-            throw new InvalidOperationException("Scene Patcher can no longer find the object you were moving");
-        return new InspectedTarget(maps, observed);
     }
 
     public Outcome Complete()
     {
         if (!active)
             return new Outcome { Error = "The gizmo gesture has ended" };
+        var result = new Outcome();
         try
         {
-            engine.GuardMutation(identity, target, maps, expected);
-            var restored = mutated;
-            Restore();
-            active = false;
-            if (desired == null || PlacementMath.SamePlacement(beforeInMap, desired))
+            foreach (var item in topDown)
             {
-                if (restored)
-                    engine.AwaitOutput(target);
-                return new Outcome
-                {
-                    Applied = true,
-                    Unchanged = true,
-                    ResolvedTarget = target,
-                };
+                result.Target = item.Identity;
+                item.Guard();
             }
-            var result = editor.EditPlacement(identity, desired, restored ? Observed() : original);
-            if (!result.Applied)
-                engine.AwaitOutput(target);
-            return result;
+            writing = true;
+            var previewed = topDown.Where(item => item.Mutated).ToArray();
+            StandAtStart(previewed);
+            foreach (var item in topDown)
+            {
+                result.Target = item.Identity;
+                item.Restore();
+            }
+            active = false;
+            if (topDown.All(item => item.Unmoved))
+            {
+                foreach (var item in previewed)
+                    item.AwaitOutput();
+                return new Outcome { Applied = true, Unchanged = true };
+            }
+            if (previewed.Length != 0)
+                foreach (var item in topDown)
+                    item.Observe();
+            var edited = editor.EditPlacements(
+                topDown.Select(item => (item.Identity, item.Desired, item.Expected)).ToArray()
+            );
+            if (!edited.Applied)
+                foreach (var item in topDown)
+                    item.AwaitOutput();
+            return edited;
         }
         catch (Exception e)
         {
-            var restored = Cancel();
-            return new Outcome
-            {
-                Error = PatcherLog.Reason(e) + (restored.Error == null ? "" : "; " + restored.Error),
-                ResolvedTarget = target,
-            };
+            Refuse(result, e);
+            return result;
         }
     }
 
     public Outcome Cancel()
     {
         if (!active)
-            return new Outcome { Applied = true, ResolvedTarget = target };
+            return new Outcome { Applied = true };
         active = false;
+        var changed = topDown.Select(item => item.Changed()).ToArray();
+        writing = true;
         try
         {
-            Restore();
-            engine.AwaitOutput(target);
-            return new Outcome { Applied = true, ResolvedTarget = target };
+            StandAtStart(topDown.Where((item, i) => item.Mutated && changed[i] == null).ToArray());
         }
         catch (Exception e)
         {
-            engine.SetUnsafe(target, true);
-            CleanupFailure =
-                "Scene Patcher couldn't verify that it reverted the gizmo preview: "
-                + (PatcherLog.Reason(e) ?? "").TrimEnd('.')
-                + ". "
-                + WindowGuidance.RecheckBeforeEditing;
-            return new Outcome { Error = CleanupFailure, ResolvedTarget = target };
+            PatcherLog.Unexpected("moving the previewed objects back", e);
         }
+        for (var i = 0; i < topDown.Length; i++)
+            if (topDown[i].PutBack(changed[i]) is { } failure)
+                CleanupFailure ??= failure;
+        return CleanupFailure == null ? new Outcome { Applied = true } : new Outcome { Error = CleanupFailure };
     }
 
-    void Restore()
+    static void StandAtStart(IReadOnlyList<Dragged> previewed)
     {
-        if (!mutated)
+        if (!previewed.Any(item => item.BelowAnother))
             return;
-        engine.GuardMutation(identity, target, maps, writingPreview ? null : expected);
-        if (!scene.Restore(target, snapshot))
-            throw new InvalidOperationException("Scene Patcher couldn't restore the captured dependent state");
-        var state = scene.Read(target);
-        if (state.Active != before.Active || !SamePlacement(state.Placement, before.Placement))
-            throw new InvalidOperationException("The restored state doesn't match the original state");
-        mutated = false;
+        foreach (var item in previewed)
+            item.Put(item.Start);
+    }
+
+    void Refuse(Outcome result, Exception e)
+    {
+        var restored = Cancel();
+        result.Error = PatcherLog.Reason(e) + (restored.Error == null ? "" : "; " + restored.Error);
+    }
+
+    sealed class Dragged
+    {
+        readonly PlacementGesture gesture;
+        readonly object target;
+        readonly ObjectState before;
+        readonly object snapshot;
+
+        internal Dragged(
+            PlacementGesture gesture,
+            TargetIdentity identity,
+            InspectedTarget inspected,
+            IReadOnlyList<(TargetIdentity Target, InspectedTarget Inspected)> objects
+        )
+        {
+            this.gesture = gesture;
+            Identity = identity ?? throw new ArgumentNullException(nameof(identity));
+            Expected = inspected ?? throw new ArgumentNullException(nameof(inspected));
+            BelowAnother = objects.Any(other => identity.IsBelow(other.Target));
+            target = Engine.ResolveUnique(identity);
+            if (Engine.IsUnsafe(target))
+                throw new InvalidOperationException(
+                    "Cleanup for this object couldn't be verified. " + WindowGuidance.RecheckBeforeEditing
+                );
+            Guard();
+            gesture.editor.PreflightPlacement(target);
+            before = Scene.Read(target);
+            Start = Desired = Scene.InMap(
+                target,
+                before.Placement ?? throw new InvalidOperationException("The object's map coordinates are unavailable")
+            );
+            Engine.CheckRelationships(target, new ObjectState(before.Placement, null));
+            snapshot = Scene.Capture(target);
+            Engine.Underlying(target);
+            Guard();
+        }
+
+        PatchEngine Engine => gesture.engine;
+        SceneTargetHandler Scene => gesture.scene;
+        internal TargetIdentity Identity { get; }
+        internal bool BelowAnother { get; }
+        internal Placement Start { get; }
+        internal Placement Desired { get; private set; }
+        internal InspectedTarget Expected { get; private set; }
+        internal bool Mutated { get; private set; }
+        internal bool Unmoved => PlacementMath.SamePlacement(Start, Desired);
+
+        internal void Guard() =>
+            Engine.GuardMutation(Identity, target, gesture.maps, gesture.writing ? null : Expected);
+
+        internal void Show(Placement? placement)
+        {
+            Desired = Copy(PatchEngine.CheckPlacement(placement?.Position, placement?.Rotation));
+            Put(Desired);
+        }
+
+        internal void Put(Placement placement)
+        {
+            var state = new ObjectState(Scene.Recorded(target, placement), null).LeavingActivity();
+            Engine.CheckRelationships(target, state);
+            if (BelowAnother ? StandsAt(placement) : !Mutated && PlacementMath.SamePlacement(Start, placement))
+                return;
+            Mutated = true;
+            Scene.Apply(target, state);
+            if (!SamePlacement(Scene.Read(target).Placement, state.Placement))
+                throw new InvalidOperationException("Scene Patcher couldn't verify the gizmo preview");
+        }
+
+        bool StandsAt(Placement placement) =>
+            Scene.Read(target).Placement is { } now && PlacementMath.SamePlacement(Scene.InMap(target, now), placement);
+
+        internal void Observe()
+        {
+            var observed = ((IInspectionScene)Scene).Observe(target, Identity);
+            if (
+                observed == null
+                || !ReferenceEquals(observed.Handle, target)
+                || observed.Identity.Scene != Identity.Scene
+                || observed.Identity.Path != Identity.Path
+                || observed.Identity.Component != Identity.Component
+            )
+                throw new InvalidOperationException("Scene Patcher can no longer find the object you were moving");
+            Expected = new InspectedTarget(gesture.maps, observed);
+        }
+
+        internal Exception? Changed()
+        {
+            if (!Mutated)
+                return null;
+            try
+            {
+                Guard();
+                return null;
+            }
+            catch (Exception e)
+            {
+                return e;
+            }
+        }
+
+        internal string? PutBack(Exception? changed)
+        {
+            try
+            {
+                if (changed == null)
+                {
+                    Restore();
+                    AwaitOutput();
+                    return null;
+                }
+            }
+            catch (Exception e)
+            {
+                changed = e;
+            }
+            Engine.SetUnsafe(target, true);
+            return "Scene Patcher couldn't verify that it reverted the gizmo preview: "
+                + (PatcherLog.Reason(changed) ?? "").TrimEnd('.')
+                + ". "
+                + WindowGuidance.RecheckBeforeEditing;
+        }
+
+        internal void Restore()
+        {
+            if (!Mutated)
+                return;
+            if (!Scene.Restore(target, snapshot))
+                throw new InvalidOperationException("Scene Patcher couldn't restore the captured dependent state");
+            var state = Scene.Read(target);
+            if (state.Active != before.Active || !SamePlacement(state.Placement, before.Placement))
+                throw new InvalidOperationException("The restored state doesn't match the original state");
+            Mutated = false;
+        }
+
+        internal void AwaitOutput() => Engine.AwaitOutput(target);
     }
 
     static Placement Copy(Placement placement) =>
@@ -223,6 +325,13 @@ public static class GizmoDrag
         }
         return new Placement(position, QuaternionMath.Normalize(QuaternionMath.Multiply(turn, start.Rotation)));
     }
+
+    public static WorldPoint Middle(IReadOnlyList<Placement> placements) =>
+        new(
+            placements.Average(placement => placement.Position[0]),
+            placements.Average(placement => placement.Position[1]),
+            placements.Average(placement => placement.Position[2])
+        );
 
     public static Placement AtMiddle(Placement root, WorldPoint middle) => Offset(root, middle, 1);
 

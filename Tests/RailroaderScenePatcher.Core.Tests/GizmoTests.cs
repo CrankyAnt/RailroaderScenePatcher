@@ -92,7 +92,7 @@ static class GizmoTests
         }
 
         internal PlacementGesture Begin(bool compared = false) =>
-            new PlacementGesture(
+            OneObjectGesture.Begin(
                 Engine,
                 Session,
                 Target,
@@ -471,7 +471,7 @@ static class GizmoTests
         internal SceneObservation Entry => Inventory.Entries.Single(e => ReferenceEquals(e.Handle, Station));
 
         internal PlacementGesture Begin() =>
-            new PlacementGesture(Engine, Session, StationTarget, Inventory.PinCompared(Entry));
+            OneObjectGesture.Begin(Engine, Session, StationTarget, Inventory.PinCompared(Entry));
 
         internal Placement Moved(double x) => new Placement(new[] { x, 1.0, 2.0 }, (double[])Station.Rotation.Clone());
     }

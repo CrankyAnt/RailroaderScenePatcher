@@ -85,6 +85,8 @@ static class PatchEditingTests
         UndoAndRedoAreOneCoherentChange();
         SeveralObjectsChangeInOneStep();
         ARefusalForOneObjectChangesNone();
+        SeveralObjectsMoveTheSameDistanceInOneStep();
+        ARefusedMoveOfOneObjectMovesNone();
         MixedHistoryKeepsSavedIdentity();
         RemovalRecomputesUnderlyingState();
         SaveWritesEveryParticipant();
@@ -718,6 +720,95 @@ static class PatchEditingTests
                 && w.MapEditor.UndoGroups.Count == 0
                 && w.MapEditor.RedoGroups.Count == 1,
             "No object, file content or history step changes"
+        );
+    }
+
+    static (EditSessionWorld World, (TargetIdentity Target, InspectedTarget Inspected)[] Objects) TwoToMove(
+        string? patch = null
+    )
+    {
+        var w = NewWorld(patch);
+        SceneObservation Of(Box box, TargetIdentity target) =>
+            new(
+                box,
+                target,
+                FamilyId.LocationSign,
+                box.Active,
+                NotNull(w.Scene.Read(box).Placement).Position,
+                box.Rotation,
+                Array.Empty<ObservedBinding>(),
+                Array.Empty<string>(),
+                Array.Empty<string>(),
+                "placement"
+            );
+        w.Scene.Observations = () => new[] { Of(w.Box, P), Of(w.Other, Q) };
+        var inventory = new SceneInventory(w.Scene);
+        inventory.Refresh();
+        return (w, inventory.Entries.Select(entry => (entry.Identity, inventory.Pin(entry))).ToArray());
+    }
+
+    static void SeveralObjectsMoveTheSameDistanceInOneStep()
+    {
+        var (w, objects) = TwoToMove();
+        Assert(w.Session.AddModFeature(Q, new ModFeature("yard")).Applied, "One object goes with a mod feature");
+        var gesture = new PlacementGesture(w.Engine, w.Session, objects);
+        foreach (var distance in new[] { 3.0, 5 })
+            Assert(
+                gesture.Preview(start => GizmoDrag.Moved(start, new[] { distance, 0, 2 })).Applied
+                    && w.Box.X == -93 + distance
+                    && w.Other.X == -50 + distance
+                    && w.MapEditor.UndoGroups.Count == 1,
+                "The preview shifts both objects"
+            );
+        Assert(
+            gesture.Complete().Applied
+                && w.Box.X == -88
+                && w.Box.Position[2] == 11
+                && w.Other.X == -45
+                && w.Other.Position[2] == 2
+                && w.MapEditor.UndoGroups.Count == 2
+                && Modifications(w.ScenePatchFile).Count() == 2
+                && w.Session.ModFeaturesOf(P).Count == 0
+                && w.Session.ModFeaturesOf(Q).Single().Equals(new ModFeature("yard")),
+            "One step moves both objects the same distance, and each keeps its own mod features"
+        );
+        w.MapEditor.Undo();
+        Assert(
+            w.AtUnderlying && w.Other.X == -50 && Modifications(w.ScenePatchFile).Count() == 1,
+            "One Undo returns both objects"
+        );
+    }
+
+    static void ARefusedMoveOfOneObjectMovesNone()
+    {
+        var twice = Doc(Mod("first", "q", "\"active\":true"), Mod("second", "q", "\"active\":true"));
+        var (w, objects) = TwoToMove(twice);
+        var text = w.Session.ScenePatchFileText;
+        var refused = w.Session.EditPlacements(
+            objects.Select(item => (item.Target, PlacementAt(112), item.Inspected)).ToArray()
+        );
+        Assert(
+            !refused.Applied
+                && ReferenceEquals(refused.Target, objects[1].Target)
+                && w.AtUnderlying
+                && w.Other.X == -50
+                && w.Session.ScenePatchFileText == text
+                && w.MapEditor.UndoGroups.Count == 0,
+            "A refused edit moves no object and names the one that caused it"
+        );
+
+        (w, objects) = TwoToMove();
+        var gesture = new PlacementGesture(w.Engine, w.Session, objects);
+        Assert(gesture.Preview(start => GizmoDrag.Moved(start, new[] { 5.0, 0, 0 })).Applied, "Drag starts");
+        w.Other.X = 7;
+        var stopped = gesture.Preview(start => GizmoDrag.Moved(start, new[] { 6.0, 0, 0 }));
+        Assert(
+            !stopped.Applied
+                && ReferenceEquals(stopped.Target, objects[1].Target)
+                && w.AtUnderlying
+                && w.Other.X == 7
+                && w.MapEditor.UndoGroups.Count == 0,
+            "A drag that is refused for one object returns the others and keeps the change made to it elsewhere"
         );
     }
 
@@ -1791,7 +1882,7 @@ static class PatchEditingTests
             };
         var inventory = new SceneInventory(w.Scene);
         inventory.Refresh();
-        var gesture = new PlacementGesture(w.Engine, w.Session, P, inventory.Pin(inventory.Entries[0]));
+        var gesture = OneObjectGesture.Begin(w.Engine, w.Session, P, inventory.Pin(inventory.Entries[0]));
         Assert(
             gesture.Preview(PlacementAt(112)).Applied && gesture.Complete().Applied && w.Box.X == 12,
             "The placement gesture applies"
