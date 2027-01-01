@@ -76,7 +76,7 @@ Applies to Railroader 0.6.3.
 - Mod logger `Debug` lines need the flag `-logLevelDebug`.
 - `MessageLog` rows also reach `Player.log`, except `RelayDiagnosticLog.Collect`.
 
-## RR Editor Tools 0.24.1
+## RR Editor Tools 0.26.1
 
 - It loads after the patcher, records the place of every object it knows, and then places its own edits.
 - `ApplySerialized` places every object of a kind on each call, and puts an object without an edit back at its recorded place.
@@ -88,4 +88,5 @@ Applies to Railroader 0.6.3.
 - The private `ReplaceAndRegister` of its three stores writes and applies a list and registers the reverse, also inside an open Undo group. It checks neither the list before nor an open preview, and puts its list back when it fails. `Commit` opens a group of its own.
 - In the world it selects only an active object. A building can also be selected from the list on its **Structures** page.
 - **Restore hidden poles** shows every pole that it hides, not only the selected one.
+- **Base scenery** keeps the objects that it removed in the map data under `rex.rrtools/removed-scenery-v1`. It switches each of them off again in every `LateUpdate`, so an object that the patcher enables stays hidden. For an object with a track marker it only turns off the renderers and colliders.
 - `StructureCatalog.StablePath` adds the scene's root objects with the same name once for every earlier sibling with another name.
