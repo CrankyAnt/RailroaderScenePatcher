@@ -825,6 +825,8 @@ public sealed class SceneObjects : SceneTargetHandler, IDisposable
         internal readonly bool? Membership = membership;
     }
 
+    internal override object? HomeGroup(object target) => world.PartGroup(target);
+
     object? FrameOf(object target) => world.FrameAbove(target);
 
     object? PartFrameOf(object target) => world.PartGroup(target) ?? FrameOf(target);

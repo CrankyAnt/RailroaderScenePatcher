@@ -259,6 +259,7 @@ static class ExistingEquipmentTests
         MastDuplicateUsesNearestControllerAtTheLimit();
         MastDuplicateWaitsForAnExplicitTieChoice();
         MovingADuplicatedMastKeepsItsDestination();
+        AMastStandsAtItsCrossingForEachModFeature();
         MastMovesAndTurnsWithItsGate();
         BellMovesOnItsOwn();
         EnabledIsItsOwnOperation();
@@ -373,6 +374,37 @@ static class ExistingEquipmentTests
         );
         fresh.Engine.Apply(NotNull(store.Patch), session.ScenePatchFileKey);
         Assert(reload.Copies.Count == 1, "Repeat load keeps one mast copy");
+    }
+
+    static void AMastStandsAtItsCrossingForEachModFeature()
+    {
+        var f = new Fixture();
+        var world = new MastCopyWorld(f);
+        static string Variant(string key, string features, double[] position) =>
+            Mast(key, position: position)
+                .Replace(
+                    ",\"dependsOn\"",
+                    ",\"modFeatures\":[" + features + "],\"dependsOn\"",
+                    StringComparison.Ordinal
+                );
+        var result = RuntimeRuns.InPlay(
+            f.Engine,
+            Doc(
+                Variant("mast", FeatureInstanceTests.YardItem, new[] { 1095.0, 10, 24 }),
+                Variant("mast-2", FeatureInstanceTests.DepotItem, Near1)
+            ),
+            FeatureInstanceTests.Yard,
+            FeatureInstanceTests.Depot
+        );
+        Assert(
+            result.Outcomes.Count == 2
+                && result.Outcomes.Values.All(outcome => outcome.Applied)
+                && world.Copies.Single().Value.Group == f.Controller
+                && Near(f.MapOf(world.Copies.Single().Value).Position, new[] { 1095.0, 10, 24 })
+                && Near(f.MapOf(f.Mast1).Position, Near1),
+            "A mast belongs to its own crossing at both places: "
+                + String.Join(" ", result.Outcomes.Values.Select(outcome => outcome.Error))
+        );
     }
 
     static void MovingADuplicatedMastKeepsItsDestination()

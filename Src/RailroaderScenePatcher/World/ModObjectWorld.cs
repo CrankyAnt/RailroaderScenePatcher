@@ -39,6 +39,7 @@ internal sealed class ModObjectWorld : ModObjectHost
     {
         internal readonly HashSet<GameObject> Standing = new HashSet<GameObject>();
         internal readonly HashSet<GameObject> BridgeCopies = new HashSet<GameObject>();
+        internal readonly HashSet<GameObject> FeatureInstances = new HashSet<GameObject>();
         internal readonly Dictionary<GameObject, GameObject> Sources = new Dictionary<GameObject, GameObject>();
         internal readonly Dictionary<GameObject, string> PathNames = new Dictionary<GameObject, string>();
     }
@@ -62,6 +63,22 @@ internal sealed class ModObjectWorld : ModObjectHost
     internal static bool IsModObject(GameObject go) => go != null && loaded?.Standing.Contains(go) == true;
 
     internal static bool IsBridgeCopy(GameObject go) => IsModObject(go) && loaded?.BridgeCopies.Contains(go) == true;
+
+    internal static bool WithinFeatureInstance(Component component)
+    {
+        if (loaded is not { FeatureInstances.Count: not 0 } index)
+            return false;
+        for (var t = component.transform; t != null; t = t.parent)
+            if (index.FeatureInstances.Contains(t.gameObject))
+                return true;
+        return false;
+    }
+
+    public override void HoldAsFeatureInstance(object modObject)
+    {
+        if (modObject is GameObject go && go != null)
+            index.FeatureInstances.Add(go);
+    }
 
     internal static GameObject? SourceOf(GameObject go) =>
         go != null && loaded != null && loaded.Sources.TryGetValue(go, out var source) && source != null
@@ -902,6 +919,7 @@ internal sealed class ModObjectWorld : ModObjectHost
         {
             index.Standing.Remove(held);
             index.BridgeCopies.Remove(held);
+            index.FeatureInstances.Remove(held);
         }
         var made = modObject as GameObject;
         if (made != null)

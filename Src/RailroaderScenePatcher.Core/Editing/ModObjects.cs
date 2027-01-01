@@ -71,6 +71,8 @@ public abstract class ModObjectHost : IModObjectScene
     public virtual object BuildMast(TargetIdentity identity, object source, Placement placement, object destination) =>
         throw new InvalidOperationException(ModObjects.Unavailable);
 
+    public virtual void HoldAsFeatureInstance(object modObject) { }
+
     public virtual bool SupportsNames => false;
 
     public virtual void Name(object modObject, string? name) =>

@@ -5,39 +5,106 @@ using System.Collections.Generic;
 using System.Linq;
 using Newtonsoft.Json.Linq;
 using RailroaderScenePatcher.Core.Editing;
+using RailroaderScenePatcher.Core.Runtime;
+using RailroaderScenePatcher.Core.Scene;
 
 namespace RailroaderScenePatcher.Core.PatchFiles;
+
+internal sealed class PlacedVariant(string key, JObject item, IReadOnlyList<(string Key, JObject Item)> parts)
+{
+    internal string Key => key;
+    internal JObject Item => item;
+    internal IReadOnlyList<(string Key, JObject Item)> Parts => parts;
+}
+
+internal sealed class SeveralPlaces(
+    string key,
+    IReadOnlyList<PlacedVariant> others,
+    IReadOnlyList<(string Key, JObject Item)> inOnePlace
+)
+{
+    internal string Key => key;
+    internal IReadOnlyList<PlacedVariant> Others => others;
+    internal IReadOnlyList<(string Key, JObject Item)> InOnePlace => inOnePlace;
+}
 
 internal sealed class ApplyingPatches
 {
     ApplyingPatches(
         ScenePatchFile file,
         JObject modifications,
+        IReadOnlyList<SeveralPlaces> several,
         IReadOnlyList<SectionEntry> entries,
         IEnumerable<JObject> declaring
     )
     {
         File = file;
         Modifications = modifications;
+        Several = several;
         Entries = entries;
         Declaring = declaring;
     }
 
     internal ScenePatchFile File { get; }
     internal JObject Modifications { get; }
+    internal IReadOnlyList<SeveralPlaces> Several { get; }
     internal IReadOnlyList<SectionEntry> Entries { get; }
     internal IEnumerable<JObject> Declaring { get; }
 
     internal static ApplyingPatches AsShown(ScenePatchFile file) =>
-        new(file, file.Modifications, file.Entries, file.Variants.Select(held => held.Item));
+        new(
+            file,
+            file.Modifications,
+            Array.Empty<SeveralPlaces>(),
+            file.Entries,
+            file.Variants.Select(held => held.Item)
+        );
 
     internal static ApplyingPatches With(ScenePatchFile file, ModFeaturesOn on)
     {
         var objects = file.Objects.ToDictionary(held => held.Key, StringComparer.Ordinal);
         var applying = new Dictionary<string, JObject>(StringComparer.Ordinal);
-        foreach (var held in objects.Values)
-            if (held.Applying(on) is { } item)
-                applying[held.Key] = item;
+        var several = new List<SeveralPlaces>();
+        var onForPartsOf = new Dictionary<string, ModFeaturesOn>(StringComparer.Ordinal);
+        var targets = objects.ToDictionary(held => held.Key, held => TargetOf(held.Value), StringComparer.Ordinal);
+        foreach (var held in objects.Values.OrderBy(held => targets[held.Key]?.Depth))
+        {
+            if (!onForPartsOf.TryGetValue(held.Key, out var onHere))
+                onHere = on;
+            var places = held.Places(onHere);
+            if (places.Count == 0)
+                continue;
+            var original = places[places.Count - 1];
+            if (places.Count > 1 && CanStandInSeveralPlaces(original.Item))
+            {
+                var parts = objects
+                    .Values.Where(part =>
+                        targets[held.Key] is { } above
+                        && targets[part.Key]?.IsBelow(above) == true
+                        && part.Values.All(item => item[ModObjects.SourceMember] == null)
+                    )
+                    .ToArray();
+                var last = InOnePlace(parts, onHere).Prepend((held.Key, original.Item)).ToArray();
+                original = places.FirstOrDefault(place => place.IsOfTheObjectItself) ?? original;
+                several.Add(
+                    new SeveralPlaces(
+                        held.Key,
+                        places
+                            .Where(place => place != original)
+                            .Select(place => new PlacedVariant(
+                                place.Key == held.Key ? original.Key : place.Key,
+                                place.Item,
+                                InOnePlace(parts, OnAt(place, places, onHere))
+                            ))
+                            .ToArray(),
+                        last
+                    )
+                );
+                foreach (var part in parts)
+                    onForPartsOf[part.Key] = OnAt(original, places, onHere);
+            }
+            applying[held.Key] = original.Item;
+        }
         LeaveOutWhatCannotExist(objects.Values, applying);
         RepairNeededMarkerIds(objects, applying);
         foreach (var key in applying.Keys.ToArray())
@@ -49,12 +116,30 @@ internal sealed class ApplyingPatches
         return new ApplyingPatches(
             file,
             new JObject(applying.Select(pair => new JProperty(pair.Key, pair.Value))),
+            several.Where(held => applying.ContainsKey(held.Key)).ToArray(),
             file.Entries.Select(entry => on.Applies(entry.MarkModFeatures) ? entry : entry.WithoutMark())
                 .Where(entry => entry.Marked || entry.Link != null || entry.Error != null)
                 .ToArray(),
             applying.Values
         );
     }
+
+    static ModFeaturesOn OnAt(VariantPlace place, IReadOnlyList<VariantPlace> places, ModFeaturesOn on) =>
+        on.Without(places.Where(other => other != place).SelectMany(other => other.Features).Except(place.Features));
+
+    static bool CanStandInSeveralPlaces(JObject item)
+    {
+        var structure = PatchEngine.TryParseTarget(item["target"] as JObject)?.Structure;
+        return FamilyDescriptors.ByStructure(structure) is { } family
+            && !ModObjects.HasCrossingPads(structure)
+            && DuplicateState.FamilyRefusal(family.Id, null) == null;
+    }
+
+    static (string Key, JObject Item)[] InOnePlace(IEnumerable<ObjectVariants> parts, ModFeaturesOn on) =>
+        parts.SelectMany(part => part.Places(on).Reverse().Take(1).Select(place => (part.Key, place.Item))).ToArray();
+
+    static TargetIdentity? TargetOf(ObjectVariants held) =>
+        PatchEngine.TryParseTarget(held.Values.FirstOrDefault()?["target"] as JObject);
 
     static void LeaveOutWhatCannotExist(
         IReadOnlyCollection<ObjectVariants> objects,

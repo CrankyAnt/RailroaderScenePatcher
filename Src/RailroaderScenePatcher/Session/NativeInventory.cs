@@ -217,7 +217,10 @@ internal sealed class NativeInventory : IInspectionScene
                 LastReferrers = discovery.FieldWalkComplete ? discovery.MarkerReferrers : null;
                 discovery.PrepareMarkerReads();
             },
-            NativeSceneObjects.FamilyOf,
+            component =>
+                ModObjectWorld.WithinFeatureInstance(component)
+                    ? FamilyId.None
+                    : NativeSceneObjects.FamilyOf(component),
             () =>
             {
                 discovery.ReadSegments();

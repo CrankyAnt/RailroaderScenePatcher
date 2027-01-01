@@ -680,6 +680,7 @@ public sealed class PatchEngine
     readonly Dictionary<string, Dictionary<string, object>> builtObjects = new(StringComparer.Ordinal);
     readonly ConditionalWeakTable<object, Modification> mastCopies = new();
     readonly Dictionary<string, string> standingRoots = new(StringComparer.Ordinal);
+    IReadOnlyList<LoadedMod> loadedMods = Array.Empty<LoadedMod>();
     HashSet<string> underlyingMods = new(StringComparer.Ordinal);
     Dictionary<string, List<PatchSource>> underlyingMarkerIds = new(StringComparer.Ordinal);
     List<(object Target, UnderlyingModification Modification)>? underlyingTrackUsers;
@@ -717,9 +718,7 @@ public sealed class PatchEngine
     internal Dictionary<string, List<PatchSource>> OtherMarkerIdClaims(string owner) =>
         MarkerIdClaims.Loaded(
             scene,
-            (AdditionalMarkerClaimSources?.Invoke() ?? Enumerable.Empty<LoadedMod>()).Where(mod =>
-                mod?.Source.Identifier != owner
-            )
+            (AdditionalMarkerClaimSources?.Invoke() ?? loadedMods).Where(mod => mod?.Source.Identifier != owner)
         );
 
     void Observe(string stage, string scenePatchFile, string? id = null, string? path = null, string? error = null) =>
@@ -902,7 +901,8 @@ public sealed class PatchEngine
             throw new ArgumentNullException(nameof(scenePatchFileKey));
         Observe("document-dispatch", scenePatchFileKey);
         var outcomes = new Dictionary<string, Outcome>();
-        var result = new ScenePatchFileResult(outcomes) { Modifications = patches.Modifications };
+        var modifications = patches.Several.Count == 0 ? patches.Modifications : new JObject(patches.Modifications);
+        var result = new ScenePatchFileResult(outcomes) { Modifications = modifications };
         try
         {
             var mapId = patches.File.MapId;
@@ -925,7 +925,7 @@ public sealed class PatchEngine
             if (markerConflicts == null && early == null && AdditionalMarkerClaimSources != null)
                 markerConflicts = OtherMarkerIdClaims(scenePatchFileKey)
                     .ToDictionary(c => c.Key, c => MarkerIdClaims.OtherFile(c.Key, c.Value), StringComparer.Ordinal);
-            var entries = Entries(patches.Modifications);
+            var entries = Entries(modifications);
             var run = new RunContext(entries, outcomes)
             {
                 FileKey = scenePatchFileKey,
@@ -937,12 +937,7 @@ public sealed class PatchEngine
                 ConfirmsEarlyMarkers = marker != null || (early == null && inspectedTargets == null && !retryFailures),
                 SharedClaims = SharedClaimKeys(entries.Values),
             };
-            Plan(
-                patches.Modifications,
-                scenePatchFileKey,
-                markerConflicts,
-                retryFailures ? entries.Keys.ToArray() : null
-            );
+            Plan(modifications, scenePatchFileKey, markerConflicts, retryFailures ? entries.Keys.ToArray() : null);
             if (marker != null)
             {
                 var selected = EarlyMarkerEntry(run, marker, nativeTarget, otherTargets, out var unavailable);
@@ -969,6 +964,8 @@ public sealed class PatchEngine
                 }
                 return result;
             }
+            if (early == null)
+                PlaceFeatureInstances(patches, modifications, run);
             foreach (var id in entries.Keys)
             {
                 if (early != null && !early(id, entries[id], out var unavailable))
@@ -1013,6 +1010,84 @@ public sealed class PatchEngine
             Unplan();
         }
         return result;
+    }
+
+    void PlaceFeatureInstances(ApplyingPatches patches, JObject modifications, RunContext run)
+    {
+        if (patches.Several.Count == 0)
+            return;
+        var inOnePlace = new HashSet<string>(StringComparer.Ordinal);
+        var instances = new FeatureInstances(
+            this,
+            run.FileKey,
+            patches.File.Variants.SelectMany(held => MarkerIdClaims.Declarations(held.Item)),
+            run.Entries.ContainsKey
+        );
+        foreach (var several in patches.Several)
+        {
+            if (inOnePlace.Contains(several.Key) || !run.Entries.TryGetValue(several.Key, out var item))
+                continue;
+            if (TryParseTarget(item["target"] as JObject) is { } target)
+                foreach (
+                    var above in run
+                        .Entries.Where(entry =>
+                            TryParseTarget(entry.Value["target"] as JObject) is { } holder && target.IsBelow(holder)
+                        )
+                        .Select(entry => entry.Key)
+                        .ToArray()
+                )
+                    Execute(above, run);
+            if (instances.OriginalOf(several.Key, item) is not { } original)
+            {
+                foreach (var (key, last) in several.InOnePlace)
+                {
+                    Add(key, last);
+                    inOnePlace.Add(key);
+                }
+                continue;
+            }
+            foreach (var variant in several.Others)
+            {
+                if (!Made(variant.Key, () => instances.ItemOf(original, variant)))
+                    continue;
+                var outcome = Execute(variant.Key, run);
+                if (outcome is not { Applied: true, ResolvedTarget: { } built, Target: { } identity })
+                    continue;
+                ModObjects.Host(scene)?.HoldAsFeatureInstance(built);
+                foreach (var (key, part) in variant.Parts)
+                    Made(Free(key + "-" + variant.Key), () =>
+                        instances.PartOf(original, part, variant.Key, identity, built)
+                    );
+            }
+        }
+
+        string Free(string key) => run.Entries.ContainsKey(key) ? Free(key + "-part") : key;
+
+        void Add(string key, JObject item)
+        {
+            var own = item.Parent == null ? item : (JObject)item.DeepClone();
+            modifications[key] = own;
+            run.Entries[key] = own;
+        }
+
+        bool Made(string key, Func<JObject> make)
+        {
+            try
+            {
+                Add(key, make());
+                return true;
+            }
+            catch (InvalidOperationException e)
+            {
+                run.Outcomes[key] = new Outcome
+                {
+                    Problem = PatcherLog.Cause(e),
+                    Failure = FailureKind.Refused,
+                    RefusalKind = RefusalKindException.Of(e),
+                };
+                return false;
+            }
+        }
     }
 
     internal void Plan(
@@ -1627,6 +1702,8 @@ public sealed class PatchEngine
             failed.Add(failure.Key, failure.Value);
     }
 
+    internal object TemplateOf(Modification parsed, ModObjectSource copy) => SourceOf(parsed, copy).Template;
+
     (object Template, string Path, TargetMatch Match) SourceOf(Modification parsed, ModObjectSource copy)
     {
         var modHost = ModObjects.Scene(scene) as ModObjectHost;
@@ -1891,7 +1968,8 @@ public sealed class PatchEngine
 
     internal void ResetUnderlying(IEnumerable<LoadedMod> mods)
     {
-        var supplying = mods.Where(mod => mod?.Source.Underlying == true).ToArray();
+        loadedMods = mods.Where(mod => mod != null).ToArray();
+        var supplying = loadedMods.Where(mod => mod.Source.Underlying).ToArray();
         underlyingMods = new HashSet<string>(supplying.Select(mod => mod.Source.Identifier), StringComparer.Ordinal);
         underlyingMarkerIds = MarkerIdClaims.Loaded(scene, supplying);
         underlyingTrackUsers = null;

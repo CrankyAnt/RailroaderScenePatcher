@@ -126,6 +126,8 @@ public abstract class SceneTargetHandler
 
     internal virtual object? MarkerGroup(object target) => null;
 
+    internal virtual object? HomeGroup(object target) => null;
+
     internal virtual void CheckEarlyRelationships(
         object target,
         ObjectState state,

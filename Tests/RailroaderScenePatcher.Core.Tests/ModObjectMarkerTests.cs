@@ -285,6 +285,7 @@ static class ModObjectMarkerTests
             ClearBindingOnAnUnderlyingCopyReturnsToThatModsBinding(milepost);
             SetReplacementMarkerIdChangesTheModObjectsId(milepost);
             AMarkerBuiltFromAnIdenticalInstanceKeepsItsOwnIdAndBinding(milepost);
+            EachFeatureInstanceHasAMarkerIdOfItsOwn(milepost);
         }
         ClearBindingIsRefusedOnACopiedPadOnly();
         AMarkerPartIsDuplicatedBesideItsGroup();
@@ -292,6 +293,94 @@ static class ModObjectMarkerTests
         AMarkerModObjectNeedsAFreeMarkerIdOfItsOwn();
         AMilepostOfTheMapTakesAReplacementId();
         Console.WriteLine("PASS: mod object markers");
+    }
+
+    static void EachFeatureInstanceHasAMarkerIdOfItsOwn(bool milepost)
+    {
+        foreach (var modObject in new[] { false, true })
+        {
+            var made = "World/Sign [mod object author:pack mod-object-sign]";
+            string Target(string path) =>
+                new JObject
+                {
+                    ["scene"] = Scene,
+                    ["path"] = path,
+                    ["component"] = milepost ? PostComponent : MarkerComponent,
+                    ["structure"] = milepost ? MilepostScene.Structure : TrackMarkerScene.Structure,
+                }.ToString(Newtonsoft.Json.Formatting.None);
+            string Item(string key, string path, string more) =>
+                "\"" + key + "\":{\"target\":" + Target(path) + more + ",\"dependsOn\":[]}";
+            string Variant(string key, string path, string features, double x, string segment) =>
+                Item(
+                    modObject ? "mod-object-sign" + key : "sign" + key,
+                    modObject ? made.Replace("World/Sign", path, StringComparison.Ordinal) : path,
+                    (modObject ? ",\"source\":" + Target(path) + ",\"markerId\":\"Mcopy\"" : "")
+                        + ",\"modFeatures\":["
+                        + features
+                        + "],\"placement\":"
+                        + FixedPlacement(new[] { x, 0, 0 }, "[0,0,0,1]")
+                        + ",\"relationships\":{\"trackMarker\":{\"segment\":\""
+                        + segment
+                        + "\",\"end\":\"a\",\"distance\":20}}"
+                );
+            (string[] Ids, string[] Tracks) Play(string? declared)
+            {
+                using var world = new World(milepost);
+                var file = Doc(
+                    Variant("", world.Path, FeatureInstanceTests.YardItem, 5000, "S9sc"),
+                    Variant("-2", world.Path, FeatureInstanceTests.DepotItem, 6000, "Nnew")
+                );
+                var other = Doc(
+                    Item(
+                        "other",
+                        World.TwinPath,
+                        declared == null ? ",\"active\":true" : ",\"markerId\":\"" + declared + "\""
+                    )
+                );
+                var results = new PatchRuntime(world.Engine, new TestDiagnostics(), "1.3.0", "game").ApplyLoaded(
+                    new[]
+                    {
+                        RuntimeRuns
+                            .Mod(new PatchSource("author/pack", null, "1.0"), file)
+                            .Following(() =>
+                                ModFeaturesOn.Of(new[] { FeatureInstanceTests.Yard, FeatureInstanceTests.Depot })
+                            ),
+                        RuntimeRuns.Mod(new PatchSource("other/pack", null, "1.0"), other),
+                    },
+                    null
+                );
+                Assert(
+                    results.All(result => NotNull(result.Result).Outcomes.Values.All(outcome => outcome.Applied)),
+                    Kind(milepost) + " applies at both places, beside another mod"
+                );
+                var standing = world
+                    .Markers.Objects.Where(pair => pair.Key.StartsWith(world.Path, StringComparison.Ordinal))
+                    .Where(pair => pair.Key != World.TwinPath)
+                    .SelectMany(pair => pair.Value)
+                    .Cast<FakeMarker>()
+                    .ToArray();
+                var all = world.Markers.Objects.Values.SelectMany(found => found).Cast<FakeMarker>().ToArray();
+                Assert(
+                    all.Select(marker => marker.Id).Distinct().Count() == all.Length,
+                    Kind(milepost) + " has an ID that no other marker in the map has"
+                );
+                return (standing.Select(marker => marker.Id).ToArray(), standing.Select(world.Own).ToArray());
+            }
+            var (ids, tracks) = Play(null);
+            Assert(
+                ids.Length == (modObject ? 3 : 2)
+                    && tracks.Contains("S9sc|a|20")
+                    && tracks.Contains("Nnew|a|20")
+                    && ids.Contains(modObject ? "Mcopy" : SecondDraw),
+                Kind(milepost) + " is on the track of each mod feature: " + String.Join(" ", ids.Concat(tracks))
+            );
+            var generated = ids.Single(id => id.StartsWith("SP_M", StringComparison.Ordinal) && id != SecondDraw);
+            Assert(Play(null).Ids.Contains(generated), "The next load gives the instance the same ID");
+            Assert(
+                !Play(generated).Ids.Contains(generated),
+                "An ID that a mod later in the load order declares isn't taken"
+            );
+        }
     }
 
     static string Kind(bool milepost) => milepost ? "A milepost" : "A Generic track marker";

@@ -202,6 +202,7 @@ static class SpawnPointCopyTests
         TheTeleportNameHoldsThroughSaveAndReload();
         OnlyADuplicatedSpawnPointTakesATeleportName();
         AnUnderlyingModKeepsTheTeleportNameOfItsCopy();
+        ASpawnPointStandsAtThePlaceOfEachModFeature();
         TheCopyRanksBelowEveryMapSpawnPointWithItsSourceRadius();
         FailureToRemoveAnUnfinishedModObjectReportsIncompleteCleanup();
         FailureToRemoveAPlacementReportsIncompleteCleanup();
@@ -213,6 +214,42 @@ static class SpawnPointCopyTests
         ARefusalBelongsToItsOwnEntryOnly();
         AFailedReplacementRestoresTheEarlierCopy();
         Console.WriteLine("PASS: spawn point copies");
+    }
+
+    static void ASpawnPointStandsAtThePlaceOfEachModFeature()
+    {
+        static string Variant(string key, string features, string placement) =>
+            "\""
+            + key
+            + "\":{\"target\":"
+            + Target(Alarka)
+            + ",\"modFeatures\":["
+            + features
+            + "]"
+            + placement
+            + ",\"dependsOn\":[]}";
+        var world = new World();
+        var file = Doc(
+            Variant("spawn", FeatureInstanceTests.YardItem, ""),
+            Variant("spawn-2", FeatureInstanceTests.DepotItem, "," + FixedPlacement(AtBryson, Upright))
+        );
+        var original = NotNull(world.At(Alarka));
+        var before = original.Position.ToArray();
+        var mod = RuntimeRuns
+            .Mod(new PatchSource(Mod, null, "1.0"), file)
+            .Following(() => ModFeaturesOn.Of(new[] { FeatureInstanceTests.Yard, FeatureInstanceTests.Depot }));
+        var runtime = new PatchRuntime(world.Engine, new TestDiagnostics(), "1.3.0", "game");
+        runtime.BeforeNewGameStart(mod);
+        Assert(world.Copy == null, "Only the original matters for the start of a new game");
+        runtime.ApplyLoaded(new[] { mod }, null);
+        Assert(
+            original.Position.SequenceEqual(before)
+                && Near(
+                    NotNull(world.Copy).Position,
+                    new[] { AtBryson[0] - world.Spawns.Origin, AtBryson[1], AtBryson[2] }
+                ),
+            "The original keeps its place, and the other mod feature has an instance"
+        );
     }
 
     static void AnUnderlyingModKeepsTheTeleportNameOfItsCopy()

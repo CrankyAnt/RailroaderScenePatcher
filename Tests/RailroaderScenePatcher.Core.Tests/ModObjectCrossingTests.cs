@@ -445,6 +445,7 @@ static class ModObjectCrossingTests
         ACrossingModObjectNeedsAMarkerIdForEachPad();
         ACrossingModObjectKeepsItsPlace();
         ASinglePadBindsOnPlace();
+        APadIsOnTheTrackOfEachModFeature();
         ACrossingCopyBindsEachPadOnPlace();
         PlaceRefusesWhenAPadHasNoTrack();
         ACrossingCopyStandsToTheClickedTrackAsItsSourceToItsOwn();
@@ -879,6 +880,42 @@ static class ModObjectCrossingTests
         Assert(
             !original.Applied && world.Source.Position[0] == 4387,
             "A move of the original's controller is refused as before: " + original.Error
+        );
+    }
+
+    static void APadIsOnTheTrackOfEachModFeature()
+    {
+        static string Variant(string key, string features, string segment) =>
+            "\""
+            + key
+            + "\":{\"target\":"
+            + LayeredMap.TargetJson(PadId(CrossingPath + "/" + PadNames[0]))
+            + ",\"modFeatures\":["
+            + features
+            + "],\"relationships\":{\"trackMarker\":{\"segment\":\""
+            + segment
+            + "\",\"end\":\"a\",\"distance\":20}},\"dependsOn\":[]}";
+        var world = new World();
+        world.Tracks.DefaultPose = new TrackPose(AtNewSiding, Upright);
+        var result = RuntimeRuns.InPlay(
+            world.Engine,
+            Doc(
+                Variant("pad", FeatureInstanceTests.YardItem, "S9sc"),
+                Variant("pad-2", FeatureInstanceTests.DepotItem, "Nnew")
+            ),
+            FeatureInstanceTests.Yard,
+            FeatureInstanceTests.Depot
+        );
+        var copy = world.Pads.Made.Cast<FakeMarker>().Single();
+        Assert(
+            result.Outcomes.Count == 2
+                && result.Outcomes.Values.All(outcome => outcome.Applied)
+                && world.Own(world.SourcePad(0)) == "Nnew|a|20"
+                && world.SourcePad(0).Id == "Mpad1"
+                && world.Own(copy) == "S9sc|a|20"
+                && copy.Id != "Mpad1",
+            "A crossing pad is on the track of each mod feature, with an ID of its own: "
+                + String.Join(" ", result.Outcomes.Values.Select(outcome => outcome.Error))
         );
     }
 

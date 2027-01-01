@@ -5,7 +5,9 @@ using System.Collections.Generic;
 using System.Linq;
 using Newtonsoft.Json.Linq;
 using RailroaderScenePatcher.Core.Editing;
+using RailroaderScenePatcher.Core.Families.Crossings;
 using RailroaderScenePatcher.Core.Runtime;
+using RailroaderScenePatcher.Core.Scene;
 
 namespace RailroaderScenePatcher.Core.PatchFiles;
 
@@ -24,6 +26,41 @@ public sealed class ObjectModFeatures(
     public IReadOnlyList<ModFeature> Chosen => chosen;
     public bool HasBaseVariant => hasBaseVariant;
     public IEnumerable<ModFeature> All => Variants.SelectMany(variant => variant);
+}
+
+internal sealed class VariantPlace(string key, JObject item, IReadOnlyList<ModFeature> features)
+{
+    internal string Key => key;
+    internal JObject Item => item;
+    internal IReadOnlyList<ModFeature> Features => features;
+    internal bool IsOfTheObjectItself => PlaceOf(Item) == null;
+
+    static bool IsPad(JObject item) =>
+        item["target"] is JObject target && (string?)target["structure"] == CrossingPadScene.Structure;
+
+    static JToken? PlaceOf(JObject item) =>
+        IsPad(item) ? (item["relationships"] as JObject)?["trackMarker"] : item["placement"];
+
+    internal bool SameAs(JObject other)
+    {
+        JToken? a = PlaceOf(Item),
+            b = PlaceOf(other);
+        if (a == null || b == null)
+            return a == null && b == null;
+        try
+        {
+            ObjectState mine = PatchEngine.Parse(Item).State,
+                theirs = PatchEngine.Parse(other).State;
+            return IsPad(Item) ? MarkerBinding.Same(mine.Marker, theirs.Marker)
+                : mine.Following is { } following
+                    ? theirs.Following is { } followed && FollowingPlacement.Same(following, followed)
+                : PlacementMath.SamePlacement(mine, theirs);
+        }
+        catch (InvalidOperationException)
+        {
+            return PreservingJson.SameValue(a, b);
+        }
+    }
 }
 
 internal sealed class ObjectVariants
@@ -233,14 +270,29 @@ internal sealed class ObjectVariants
         );
     }
 
-    internal JObject? Applying(ModFeaturesOn on) =>
-        (
-            variants
-                .Where(variant => !IsBase(variant) && on.Applies(variant.Features))
-                .OrderBy(variant => on.LastOf(variant.Features))
-                .LastOrDefault()
-            ?? variants.FirstOrDefault(IsBase)
-        )?.Value;
+    internal IReadOnlyList<VariantPlace> Places(ModFeaturesOn on)
+    {
+        var applying = variants
+            .Where(variant => !IsBase(variant) && on.Applies(variant.Features))
+            .OrderBy(variant => on.LastOf(variant.Features))
+            .ToArray();
+        var places = new List<VariantPlace>();
+        foreach (var variant in applying.Length != 0 ? applying : variants.Where(IsBase))
+        {
+            var shared = places.FirstOrDefault(place => place.SameAs(variant.Value));
+            if (shared != null)
+                places.Remove(shared);
+            places.Add(
+                new VariantPlace(
+                    variant.Key ?? Key,
+                    variant.Value,
+                    (shared?.Features ?? Base).Concat(variant.Features).ToArray()
+                )
+            );
+        }
+        var standing = places.Where(place => place.Item["active"] is not JValue { Value: false }).ToArray();
+        return standing.Length != 0 ? standing : places.Skip(places.Count - 1).ToArray();
+    }
 
     internal ObjectVariants Keyed(Func<string, bool> taken)
     {

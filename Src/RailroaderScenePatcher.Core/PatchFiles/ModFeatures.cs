@@ -152,6 +152,8 @@ public sealed class ModFeaturesOn
 
     public bool Contains(ModFeature feature) => on.Contains(feature);
 
+    internal ModFeaturesOn Without(IEnumerable<ModFeature> features) => new(on.Except(features), Problem);
+
     internal int LastOf(IReadOnlyList<ModFeature> features) => features.Max(on.IndexOf);
 
     internal bool Applies(IReadOnlyList<ModFeature> features) => features.Count == 0 || features.Any(on.Contains);

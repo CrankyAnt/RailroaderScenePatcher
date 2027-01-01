@@ -216,7 +216,7 @@ internal static class ModObjectOperations
         return (key, identity, value, padsOnTakenTrack);
     }
 
-    static string NewMarkerId(
+    internal static string NewMarkerId(
         SceneTargetHandler scene,
         object source,
         Func<int, int>? next,
