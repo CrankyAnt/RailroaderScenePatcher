@@ -1058,7 +1058,7 @@ public sealed class PatchEngine
                 var outcome = Execute(variant.Key, run);
                 if (outcome is not { Applied: true, ResolvedTarget: { } built, Target: { } identity })
                     continue;
-                ModObjects.Host(scene)?.HoldAsFeatureInstance(built);
+                ModObjects.Host(scene)?.HoldAsFeatureInstance(built, original.IsModObject ? null : original.Template);
                 foreach (var (key, part) in variant.Parts)
                     Made(Free(key + "-" + variant.Key), () =>
                         instances.PartOf(original, part, variant, identity, built)
@@ -1071,7 +1071,7 @@ public sealed class PatchEngine
                     var joined = Execute(mastKey, run);
                     if (joined is not { Applied: true, ResolvedTarget: { } builtMast, Target: { } mastIdentity })
                         continue;
-                    ModObjects.Host(scene)?.HoldAsFeatureInstance(builtMast);
+                    ModObjects.Host(scene)?.HoldAsFeatureInstance(builtMast, null);
                     foreach (var (key, part) in mast.Parts)
                     {
                         var partKey = Free(key + "-" + variant.Key);

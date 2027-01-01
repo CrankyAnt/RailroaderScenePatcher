@@ -74,13 +74,22 @@ static class ModObjectSourceTests
                 Position = new[] { placement.Position[0] - world.Origin, placement.Position[1], placement.Position[2] },
                 Rotation = (double[])placement.Rotation.Clone(),
             };
+            if (source is FakeGroup { RootCulling: null })
+                made.RootCulling = null;
             world.Objects[identity.Path] = new List<object> { made };
             BuiltFrom.Add(source);
             return made;
         }
 
+        public override void HoldAsFeatureInstance(object modObject, object? original)
+        {
+            if (original != null)
+                world.Constructions.Follow(modObject, new[] { original }, held: !((FakeGroup)modObject).Active);
+        }
+
         public override void Remove(object modObject)
         {
+            world.Constructions.Unfollow(modObject);
             foreach (var pair in world.Objects.Where(p => p.Value.Contains(modObject)).ToArray())
                 world.Objects.Remove(pair.Key);
         }

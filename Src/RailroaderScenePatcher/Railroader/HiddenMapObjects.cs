@@ -76,11 +76,17 @@ internal static class HiddenMapObjects
     internal static void Remove()
     {
         names.Clear();
-        if (!unloading)
-            ShowUnnamed();
-        harmony?.Dispose();
-        harmony = null;
-        Installation = Installation.Removed();
+        try
+        {
+            if (!unloading)
+                ShowUnnamed();
+        }
+        finally
+        {
+            harmony?.Dispose();
+            harmony = null;
+            Installation = Installation.Removed();
+        }
     }
 
     internal static void Hide(IEnumerable<string> ids)

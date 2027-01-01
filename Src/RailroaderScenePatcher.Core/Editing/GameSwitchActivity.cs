@@ -90,6 +90,8 @@ public sealed class GameSwitchActivity
     {
         internal bool Choice,
             Held;
+        internal object[] Followed = Array.Empty<object>();
+        internal readonly List<object> Followers = new List<object>();
     }
 
     readonly Dictionary<object, Entry> diverted = new Dictionary<object, Entry>(ByIdentity.Instance);
@@ -102,7 +104,11 @@ public sealed class GameSwitchActivity
         this.culling = culling ?? throw new ArgumentNullException(nameof(culling));
     }
 
-    public GameSwitch Switches(object node) => node == null ? GameSwitch.None : host.Switches(node);
+    public GameSwitch Switches(object node) =>
+        node == null ? GameSwitch.None
+        : diverted.TryGetValue(node, out var entry) && entry.Followed.Length != 0
+            ? entry.Followed.Aggregate(GameSwitch.None, (kinds, followed) => kinds | host.Switches(followed))
+        : host.Switches(node);
 
     public bool Switched(object node) => Switches(node) != GameSwitch.None;
 
@@ -146,6 +152,36 @@ public sealed class GameSwitchActivity
         return true;
     }
 
+    public void Follow(object node, IEnumerable<object> others, bool held)
+    {
+        var followed = others.Where(other => (Switches(other) & Progressions) != 0).ToArray();
+        if (followed.Length == 0 || diverted.ContainsKey(node))
+            return;
+        foreach (var other in followed)
+            Divert(other).Followers.Add(node);
+        var entry = new Entry { Followed = followed, Held = held };
+        diverted[node] = entry;
+        entry.Choice = Chosen(entry);
+        if (!entry.Choice)
+            Write(node, entry);
+    }
+
+    public void Unfollow(object node)
+    {
+        if (!diverted.TryGetValue(node, out var entry) || entry.Followed.Length == 0)
+            return;
+        diverted.Remove(node);
+        foreach (var other in entry.Followed)
+            if (diverted.TryGetValue(other, out var followed))
+            {
+                followed.Followers.Remove(node);
+                Settle(other);
+            }
+    }
+
+    bool Chosen(Entry entry) =>
+        entry.Followed.All(other => !diverted.TryGetValue(other, out var followed) || followed.Choice);
+
     Entry Divert(object node)
     {
         if (diverted.TryGetValue(node, out var entry))
@@ -165,6 +201,9 @@ public sealed class GameSwitchActivity
         entry.Choice = choice;
         if (host.Alive(node))
             Write(node, entry);
+        foreach (var follower in entry.Followers.ToArray())
+            if (diverted.TryGetValue(follower, out var following))
+                Changed(follower, Chosen(following));
     }
 
     void Write(object node, Entry entry)
@@ -181,7 +220,7 @@ public sealed class GameSwitchActivity
         var owned = culling.Desired(node) != null;
         if (diverted.TryGetValue(node, out var entry))
         {
-            if (entry.Held || owned)
+            if (entry.Held || owned || entry.Followed.Length != 0 || entry.Followers.Count != 0)
                 return;
             diverted.Remove(node);
             host.Restore(node);

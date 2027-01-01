@@ -164,8 +164,11 @@ internal sealed class OtherPlacesInWorld(Func<IReadOnlyList<ModFeature>, string>
                     { } entry
                 )
                     for (var i = 0; i < item.Places.Count; i++)
-                        if (item.Places[i].Ghost.Root is { } root)
+                    {
+                        var root = item.Places[i].Ghost.Root;
+                        if (root != null)
                             candidates.Add(CandidateOf(entry, root, item.Shown.Places[i]));
+                    }
         }
         offered = (entries, candidates.ToArray());
         return offered.Value.Candidates;

@@ -44,6 +44,7 @@ static class FeatureInstanceTests
         PartsGoWithTheInstanceOfTheirModFeature();
         AnInstanceOfAPartFollowsTheGroupThatMoved();
         EachInstanceFollowsItsOwnMilestoneLink();
+        AnInstanceShowsAndHidesWithTheProgressOfTheGame();
         Console.WriteLine("PASS: feature instances");
     }
 
@@ -273,6 +274,79 @@ static class FeatureInstanceTests
                 ),
             "Both places of the part are seen from where its group stands: " + Places(world)
         );
+    }
+
+    static void AnInstanceShowsAndHidesWithTheProgressOfTheGame()
+    {
+        var places = Doc(
+            Building("a", YardItem, AtYard),
+            Building("b", DepotItem, AtDepot),
+            Building("c", ExtraItem, Base)
+        );
+        var duplicate = Doc(Duplicate("a", YardItem, AtYard), Duplicate("b", DepotItem, AtDepot));
+        var hide = Doc(Building("hide", "", null, Disabled));
+        foreach (var kind in new[] { GameSwitch.Progression, GameSwitch.MapFeature })
+        foreach (var unlocked in new[] { false, true })
+        foreach (
+            var (name, file, disabled, whenUnlocked, whenLocked) in new[]
+            {
+                ("places of the object", places, false, At(Base, AtYard, AtDepot), ""),
+                ("places of an object that another mod disables", places, true, "", ""),
+                ("places of a duplicate", duplicate, false, At(Game, AtYard, AtDepot), At(AtYard, AtDepot)),
+            }
+        )
+        {
+            using var world = new ModObjectSourceTests.World((ModObjectTests.Station, Game - 1000, null));
+            var building = world.At[ModObjectTests.Station];
+            building.RootCulling = null;
+            building.Constructed = true;
+            building.Switch = kind;
+            building.Active = unlocked;
+            string Shown() =>
+                At(
+                    world
+                        .Groups.Objects.Values.SelectMany(found => found)
+                        .Cast<FakeGroup>()
+                        .Where(group => group.Active)
+                        .Select(group => Math.Round(NotNull(world.Groups.Observe(group).Root.Placement).Position[0], 3))
+                        .ToArray()
+                );
+            void Progress(bool to)
+            {
+                world.Groups.Controller(building, to);
+                Assert(Shown() == (to ? whenUnlocked : whenLocked), name + ", unlocked " + to + ": " + Shown());
+            }
+            void Load(params ModFeature[] on)
+            {
+                var mods = new List<LoadedMod>
+                {
+                    RuntimeRuns
+                        .Mod(new PatchSource("author/pack", null, "1.0"), file)
+                        .Following(() => ModFeaturesOn.Of(on)),
+                };
+                if (disabled)
+                    mods.Insert(0, RuntimeRuns.Mod(new PatchSource("other/pack", null, "1.0"), hide));
+                var loaded = new PatchRuntime(
+                    world.Engine,
+                    new TestDiagnostics(),
+                    ModFeature.RequiredVersion,
+                    "game"
+                ).ApplyLoaded(mods, null);
+                Assert(
+                    loaded.All(mod => NotNull(mod.Result).Outcomes.Values.All(outcome => outcome.Applied)),
+                    name + " is applied"
+                );
+            }
+            Load(AllOn);
+            Assert(Shown() == (unlocked ? whenUnlocked : whenLocked), name + ", after loading: " + Shown());
+            Progress(!unlocked);
+            Progress(unlocked);
+            Load();
+            Assert(
+                disabled || !world.Groups.Diverted(building),
+                "Without instances, the game switches the object itself again"
+            );
+        }
     }
 
     internal sealed class Visibility : IObjectVisibility

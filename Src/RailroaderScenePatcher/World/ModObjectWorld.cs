@@ -74,10 +74,13 @@ internal sealed class ModObjectWorld : ModObjectHost
         return false;
     }
 
-    public override void HoldAsFeatureInstance(object modObject)
+    public override void HoldAsFeatureInstance(object modObject, object? original)
     {
-        if (modObject is GameObject go && go != null)
-            index.FeatureInstances.Add(go);
+        if (modObject is not GameObject go || go == null)
+            return;
+        index.FeatureInstances.Add(go);
+        if (original is GameObject from && from != null)
+            GroupWorld.FollowProgress(go, from);
     }
 
     internal static GameObject? SourceOf(GameObject go) =>
@@ -920,6 +923,7 @@ internal sealed class ModObjectWorld : ModObjectHost
             index.Standing.Remove(held);
             index.BridgeCopies.Remove(held);
             index.FeatureInstances.Remove(held);
+            GroupWorld.UnfollowProgress(held);
         }
         var made = modObject as GameObject;
         if (made != null)

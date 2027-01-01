@@ -38,7 +38,7 @@ internal sealed class FeatureView : IDisposable
         this.map = map;
         on = Everything;
         HiddenTrack.Install();
-        HiddenMapObjects.Install(new HiddenMembers());
+        HiddenMapObjects.Install(new HiddenMembers(searchesAgain: true));
         if (HidingFailure is { } failure)
             PatcherLog.Warning(failure + ". The feature view is unavailable.", ReportTo.PatcherAuthor);
         Shown = Read();
@@ -82,7 +82,13 @@ internal sealed class FeatureView : IDisposable
 
     public void Dispose()
     {
-        HiddenTrack.Remove();
-        HiddenMapObjects.Remove();
+        try
+        {
+            HiddenTrack.Remove();
+        }
+        finally
+        {
+            HiddenMapObjects.Remove();
+        }
     }
 }
