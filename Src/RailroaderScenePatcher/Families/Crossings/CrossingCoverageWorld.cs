@@ -29,6 +29,7 @@ internal sealed class CrossingCoverageWorld : ModFamily, ICrossingCoverageWorld
 
     internal const string RootName = SceneObjectRules.CrossingCoverageRoot;
     static readonly ConditionalWeakTable<object, object> additions = new ConditionalWeakTable<object, object>();
+    static readonly ConditionalWeakTable<List<GradeCrossingController.CircuitSet>, object> written = new();
     static readonly Dictionary<Scene, GameObject> roots = new Dictionary<Scene, GameObject>();
 
     internal static GameObject? OwnedRoot(Scene scene) =>
@@ -125,7 +126,7 @@ internal sealed class CrossingCoverageWorld : ModFamily, ICrossingCoverageWorld
         var sets = controllers[0].circuitSets;
         if (sets == null)
             return new Refusal(RefusalCode.Structure, "The crossing controller has no circuit list");
-        if (sets.Count == 0 && !ModObjectWorld.IsModObject(go))
+        if (sets.Count == 0 && !ModObjectWorld.IsModObject(go) && !written.TryGetValue(sets, out _))
             return new Refusal(RefusalCode.Structure, CrossingCoverageScene.NoCircuits);
         foreach (var set in sets)
         {
@@ -318,6 +319,7 @@ internal sealed class CrossingCoverageWorld : ModFamily, ICrossingCoverageWorld
         sets.Clear();
         foreach (var circuit in circuits)
             sets.Add((GradeCrossingController.CircuitSet)circuit);
+        written.GetValue(sets, _ => new object());
         CrossingEquipmentWorld.InvalidateHolders();
     }
 

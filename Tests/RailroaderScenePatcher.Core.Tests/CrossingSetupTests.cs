@@ -92,7 +92,7 @@ static class CrossingSetupTests
             NotNull(groups.Observe(controller).Root.Placement).Rotation;
     }
 
-    sealed class Builder : IModObjectScene
+    sealed class Builder : ModObjectHost
     {
         readonly Fixture f;
 
@@ -101,7 +101,38 @@ static class CrossingSetupTests
             this.f = f;
         }
 
-        public object Build(TargetIdentity identity, object source, Placement placement, string? markerId)
+        public override bool SupportsMasts => true;
+
+        public override IEnumerable<(TargetIdentity Identity, double[] Position)> MastControllers() =>
+            f.World.Objects.Select(pair => (ControllerId(pair.Key), f.Root((FakeGroup)pair.Value.Single())));
+
+        public override object BuildMast(
+            TargetIdentity identity,
+            object source,
+            Placement placement,
+            object destination
+        )
+        {
+            var crossing = (FakeGroup)destination;
+            var root = NotNull(f.World.Observe(crossing).Root.Placement);
+            var back = new[] { -root.Rotation[0], -root.Rotation[1], -root.Rotation[2], root.Rotation[3] };
+            var mast = new FakePart
+            {
+                Id = ModObjects.NameOf(identity.Path),
+                Offset = Turn.Rotate(back, placement.Position.Zip(root.Position, (x, y) => x - y).ToArray()),
+            };
+            var lamp = new FakePart
+            {
+                Id = mast.Id + "/Lamp",
+                Offset = (double[])mast.Offset.Clone(),
+                Parent = mast,
+            };
+            f.World.PartsAt[identity.Path] = new List<object> { crossing.Add(mast) };
+            f.World.PartsAt[identity.Path + "/Lamp"] = new List<object> { crossing.Add(lamp) };
+            return mast;
+        }
+
+        public override object Build(TargetIdentity identity, object source, Placement placement, string? markerId)
         {
             if (f.World.Objects.TryGetValue(identity.Path, out var there) && there.Count != 0)
                 throw new InvalidOperationException(ModObjects.Taken);
@@ -149,6 +180,11 @@ static class CrossingSetupTests
                 copy.Cullers.Add(twin);
             }
             f.World.Objects[identity.Path] = new List<object> { copy };
+            if (made.TryGetValue(f.Mast1, out var mast))
+                f.World.PartsAt[Mast1Path.Replace(Crossing, identity.Path, StringComparison.Ordinal)] = new List<object>
+                {
+                    mast,
+                };
             f.Crossings.Of[copy] = new FakeCrossing();
             f.Crossings.Made.Add(copy);
             f.World.ModObjects.Add(copy);
@@ -156,8 +192,21 @@ static class CrossingSetupTests
             return copy;
         }
 
-        public void Remove(object modObject)
+        public override void Remove(object modObject)
         {
+            if (modObject is FakePart mast)
+            {
+                mast.Group.Parts.RemoveAll(part => part == mast || part.Parent == mast);
+                foreach (
+                    var pair in f
+                        .World.PartsAt.Where(p =>
+                            ((FakePart)p.Value[0]).Id.StartsWith(mast.Id, StringComparison.Ordinal)
+                        )
+                        .ToArray()
+                )
+                    f.World.PartsAt.Remove(pair.Key);
+                return;
+            }
             foreach (var pair in f.World.Objects.Where(p => p.Value.Contains(modObject)).ToArray())
                 f.World.Objects.Remove(pair.Key);
             f.Crossings.Of.Remove(modObject);
@@ -189,6 +238,7 @@ static class CrossingSetupTests
         public readonly PartHolds Holds = new PartHolds();
         public readonly PatchEngine Engine;
         public readonly SceneCapabilities Scene;
+        public readonly CrossingCoverageScene Coverage;
 
         public Fixture()
         {
@@ -288,7 +338,10 @@ static class CrossingSetupTests
             Crossings.Of[Controller] = Crossing;
             Scene = new SceneCapabilities(() => World.Maps) { ModObjectWorld = new Builder(this) };
             Scene.Add(ExistingEquipmentScene.Masts(World, Holds));
-            Scene.Add(new CrossingCoverageScene(Crossings, Capability.Unchecked, new WholeMove(World, Holds)));
+            Scene.Add(new ChildObjects(World, Holds));
+            Scene.Add(
+                Coverage = new CrossingCoverageScene(Crossings, Capability.Unchecked, new WholeMove(World, Holds))
+            );
             Engine = new PatchEngine(Scene);
         }
 
@@ -369,6 +422,11 @@ static class CrossingSetupTests
         AFailureAfterMutationRestoresTheSetup();
         HistorySaveReloadAndRemoval();
         ADuplicatedCrossingMovesAndRotatesAsAWhole();
+        foreach (var editsFirst in new[] { false, true })
+            ASecondPlaceStartsWithoutDetection(editsFirst);
+        TheFirstModFeatureKeepsTheDetectionWhenItMovesAway();
+        foreach (var (native, made) in new[] { (false, false), (true, false), (false, true) })
+            ACrossingWorksAtThePlaceOfEachModFeature(native, made);
         Console.WriteLine("PASS: crossing setups");
     }
 
@@ -701,6 +759,209 @@ static class CrossingSetupTests
         scene.Add(ExistingEquipmentScene.Masts(f.World, f.Holds));
         scene.Add(new CrossingCoverageScene(f.Crossings, Capability.Unchecked, new WholeMove(f.World, f.Holds)));
         return scene;
+    }
+
+    static readonly string[] DetectedTracks = { "Sold", "Snew", "Sspur" };
+    static readonly ModFeature[] Yard =  { FeatureInstanceTests.Yard },
+        Depot =  { FeatureInstanceTests.Depot };
+
+    static CircuitCoverage Siding(string segment) =>
+        CircuitCoverage.Added(Range(segment, 308, 550), Range(segment, 292, 308), Range(segment, 292, 50));
+
+    static void Done(Outcome outcome, string what) => Assert(outcome.Applied, what + ": " + outcome.Error);
+
+    static PatchEditingSession ForYardAndDepot(Fixture f, out NativeMapEditor editor)
+    {
+        var session = f.Session(out _, out editor);
+        Done(session.AddModFeature(ControllerId(), Yard[0]), "First mod feature");
+        Done(session.AddModFeature(ControllerId(), Depot[0]), "Second mod feature");
+        return session;
+    }
+
+    static void ASecondPlaceStartsWithoutDetection(bool editsFirst)
+    {
+        using var f = new Fixture();
+        var session = ForYardAndDepot(f, out var editor);
+        if (editsFirst)
+            Done(session.AddDetection(ControllerId(), "here", Siding("Sspur")), "More detection at the shared place");
+        Assert(f.Triggers("Sold", 300), "A mod feature that shares the place shares the detection");
+        Done(session.Edit(ControllerId(), new Placement(Shifted, Identity), null), "Move for the depot");
+        Assert(
+            Near(f.Root(), Shifted)
+                && !DetectedTracks.Any(track => f.Triggers(track, 300))
+                && f.Coverage.LacksDetection(f.Controller),
+            "At its own place it has no detection, which is a problem"
+        );
+        editor.Undo();
+        Assert(
+            Near(f.Root(), Home) && f.Triggers("Sold", 300) && !f.Coverage.LacksDetection(f.Controller),
+            "One Undo takes back the place and the detection"
+        );
+        editor.Redo();
+        Done(session.Edit(ControllerId(), new Placement(Shifted, Quarter), null), "Move again without detection");
+        Done(session.ChooseModFeatures(ControllerId(), Yard), "Choose the yard");
+        Assert(Near(f.Root(), Home) && f.Triggers("Sold", 300), "The first mod feature keeps the detection");
+        Done(session.ChooseModFeatures(ControllerId(), Depot), "Choose the depot");
+        Done(session.AddDetection(ControllerId(), "depot", Siding("Snew")), "Detection for the depot");
+        Assert(
+            f.Triggers("Snew", 300) && !f.Triggers("Sold", 300) && !f.Coverage.LacksDetection(f.Controller),
+            "With detection of its own the problem is gone"
+        );
+        Done(session.Edit(ControllerId(), new Placement(Shifted, Identity), null), "Move with detection");
+        Assert(f.Triggers("Snew", 300), "A later move keeps the detection that was set");
+    }
+
+    static void TheFirstModFeatureKeepsTheDetectionWhenItMovesAway()
+    {
+        using var f = new Fixture();
+        var session = ForYardAndDepot(f, out _);
+        Done(session.ChooseModFeatures(ControllerId(), Yard), "Choose the yard");
+        Done(session.Edit(ControllerId(), new Placement(Shifted, Identity), null), "Move for the yard");
+        Assert(f.Triggers("Sold", 300), "The first mod feature keeps the detection");
+        Done(session.ChooseModFeatures(ControllerId(), Depot), "Choose the depot");
+        Assert(
+            Near(f.Root(), Home) && f.Coverage.LacksDetection(f.Controller),
+            "The second one has none, so two places never share detection"
+        );
+        using var g = new Fixture();
+        session = ForYardAndDepot(g, out _);
+        Done(session.AddDetection(ControllerId(), "depot", Siding("Snew")), "Detection of the depot's own");
+        Done(session.ChooseModFeatures(ControllerId(), Yard), "Choose the yard");
+        Done(session.Edit(ControllerId(), new Placement(Shifted, Identity), null), "Move for the yard");
+        Done(session.ChooseModFeatures(ControllerId(), Depot), "Choose the depot");
+        Assert(g.Triggers("Snew", 300), "Detection that was set for the second one stays at its place");
+    }
+
+    static void ACrossingWorksAtThePlaceOfEachModFeature(bool native, bool made)
+    {
+        using var f = new Fixture();
+        var session = f.Session(out _, out _);
+        var start = made ? new[] { 1400.0, 10, 20 } : Home;
+        var crossing = ControllerId();
+        if (made)
+        {
+            var copy = session.PlaceModObject(ControllerId(), new Placement(start, Identity));
+            Done(copy, "A crossing that the mod makes");
+            crossing = NotNull(copy.Target);
+        }
+        TargetIdentity AddMast(double[] offset, params ModFeature[] features)
+        {
+            var at = start.Zip(offset, (x, y) => x + y).ToArray();
+            var placed = session.PlaceModObject(Mast1Id, new Placement(at, Identity));
+            Done(placed, "Duplicate a mast");
+            var mast = NotNull(placed.Target);
+            foreach (var feature in features)
+                Done(session.AddModFeature(mast, feature), "Tie the mast");
+            return mast;
+        }
+        double[] shared =  { -12, 0, 6 },
+            forYard =  { 14, 0, 2 },
+            forDepot =  { 9, 0, -7 };
+        var sharedMast = AddMast(shared);
+        Done(
+            session.Edit(
+                new TargetIdentity(
+                    sharedMast.Scene,
+                    sharedMast.Path + "/Lamp",
+                    ChildObjects.ComponentType,
+                    ChildObjects.Structure
+                ),
+                null,
+                false
+            ),
+            "Disable a child object of the mast"
+        );
+        AddMast(forYard, Yard);
+        AddMast(forDepot, Depot);
+        Done(session.AddModFeature(crossing, Yard[0]), "First mod feature");
+        Done(session.AddModFeature(crossing, Depot[0]), "Second mod feature");
+        var atYard = new[] { 1140.0, 10, 20 };
+        Done(session.Edit(crossing, new Placement(Shifted, Quarter), null), "Place for the depot");
+        Done(session.AddDetection(crossing, "depot", Siding("Snew")), "Detection for the depot");
+        Done(session.ChooseModFeatures(crossing, Yard), "Choose the yard");
+        Done(session.Edit(crossing, new Placement(atYard, Identity), null), "Place for the yard");
+        var yardTrack = native ? "Sold" : "Sspur";
+        if (made)
+            Done(session.AddDetection(crossing, "yard", Siding("Sspur")), "Detection for the yard");
+        else if (!native)
+            Done(
+                session.Cover(
+                    ControllerId(),
+                    "T1I",
+                    CircuitCoverage.Tracks(Range("Sspur", 308, 550), Range("Sspur", 292, 308), Range("Sspur", 292, 50))
+                ),
+                "Detection for the yard"
+            );
+        if (!made)
+            Done(session.Edit(Mast1Id, new Placement(new[] { 1130.0, 10, 20 }, Identity), null), "Move a mast");
+        var file = session.ScenePatchFileText;
+        foreach (
+            var (on, places) in new (ModFeature[] On, (double[] Place, string Track)[] Expected)[]
+            {
+                (Array.Empty<ModFeature>(), made ? Array.Empty<(double[], string)>() : new[] { (Home, "Sold") }),
+                (Yard, new[] { (atYard, yardTrack) }),
+                (Depot, new[] { (Shifted, "Snew") }),
+                (Yard.Concat(Depot).ToArray(), new[] { (atYard, yardTrack), (Shifted, "Snew") }),
+            }
+        )
+        {
+            var expected = made ? places.Prepend((Home, "Sold")).ToArray() : places;
+            using var next = new Fixture();
+            var played = RuntimeRuns.InPlay(next.Engine, file, on);
+            Assert(
+                played.Outcomes.Values.All(outcome => outcome.Applied) && next.Crossings.Of.Count == expected.Length,
+                "One crossing for each place: " + String.Join(" ", played.Outcomes.Values.Select(o => o.Error))
+            );
+            foreach (var (place, track) in expected)
+            {
+                var (group, standing) = next.Crossings.Of.Single(pair => Near(next.Root((FakeGroup)pair.Key), place));
+                var turn = place == Shifted ? Quarter : Identity;
+                double[] Beside(double[] offset) => Turn.Rotate(turn, offset).Zip(place, (x, y) => x + y).ToArray();
+                var mast = next.At(((FakeGroup)group).Parts[1]);
+                Assert(
+                    DetectedTracks.All(other => next.Triggers(other, 300, standing) == (other == track)),
+                    "A train on " + track + " works only the crossing at its own place"
+                );
+                Assert(
+                    Near(mast, Beside(made ? new[] { -6.0, 0, 4 } : new[] { -10.0, 0, 0 })),
+                    "A moved mast stands in the same way at each place: " + N(mast)
+                );
+                var added = ((FakeGroup)group)
+                    .Parts.Where(part => ModObjects.IsRootPath(part.Id) && part.Parent == null)
+                    .ToArray();
+                var wanted =
+                    made && place == Home ? Array.Empty<double[]>()
+                    : place == atYard ? new[] { shared, forYard }
+                    : place == Shifted ? new[] { shared, forDepot }
+                    : new[] { shared };
+                Assert(
+                    added.Length == wanted.Length
+                        && wanted.All(offset =>
+                            added.Count(part =>
+                                Near(next.At(part), Beside(offset)) && SameTurn(next.Facing(part), turn)
+                            ) == 1
+                        ),
+                    "A mast that the mod added stands at each place of its own mod features, not "
+                        + String.Join(" and ", added.Select(part => N(next.At(part))))
+                );
+                Assert(
+                    added.All(part =>
+                        next.World.ObservePart(
+                            ((FakeGroup)group).Parts.Single(child => child.Parent == part)
+                        ).Part.Active != Near(next.At(part), Beside(shared))
+                    ),
+                    "The child object of the shared mast is disabled at each place"
+                );
+            }
+            RuntimeRuns.InPlay(next.Engine, file);
+            Assert(
+                next.Crossings.Of.Count == 1
+                    && next.Controller.Parts.Count(part => ModObjects.IsRootPath(part.Id) && part.Parent == null)
+                        == (made ? 0 : 1)
+                    && next.World.PartsAt.Keys.Count(ModObjects.IsRootPath) == (made ? 0 : 1),
+                "With every mod feature off, no crossing or mast of a mod feature is left"
+            );
+        }
     }
 
     static void ADuplicatedCrossingMovesAndRotatesAsAWhole()

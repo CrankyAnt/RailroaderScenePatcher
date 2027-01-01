@@ -4095,7 +4095,27 @@ public sealed class PatchEditingSession : IPlacementEditor, IModificationReadout
         return Empty(value) ? null : value;
     }
 
-    static JObject CircuitJson(CircuitCoverage coverage)
+    ObjectVariants Edited(ObjectVariants held, JObject? value, object target)
+    {
+        var edited = held.Edited(value);
+        return edited.NamesModFeatures && engine.Underlying(target).Coverage is { } underlying
+            ? edited.WithDetectionAtOnePlace(held, variant => WithoutDetection(variant, underlying))
+            : edited;
+    }
+
+    static JObject WithoutDetection(JObject variant, CrossingCoverage underlying)
+    {
+        var detached = new JObject(
+            underlying
+                .Circuits.Where(circuit => !circuit.Key.IsAddition)
+                .Select(circuit => new JProperty(circuit.Key.Id, CircuitJson(CircuitCoverage.Detached)))
+        );
+        var value = PreservingJson.Copy(variant);
+        CrossingCoverage.Write(value, detached.Count == 0 ? null : new JObject { ["circuits"] = detached });
+        return value;
+    }
+
+    internal static JObject CircuitJson(CircuitCoverage coverage)
     {
         var value = new JObject();
         if (coverage.Kind == CircuitKind.Detached)
@@ -4505,7 +4525,15 @@ public sealed class PatchEditingSession : IPlacementEditor, IModificationReadout
         }
         return (
             held.Key,
-            Commit(target, resolved, inspected, held.Key, existing, held.Edited(value), validateBeforeMutation)
+            Commit(
+                target,
+                resolved,
+                inspected,
+                held.Key,
+                existing,
+                Edited(held, value, resolved),
+                validateBeforeMutation
+            )
         );
     }
 

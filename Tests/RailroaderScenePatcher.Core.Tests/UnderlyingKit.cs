@@ -104,6 +104,10 @@ sealed class LayeredMap
         };
         if (target.Structure != null)
             json["structure"] = target.Structure;
+        if (target.PadMarkerId != null)
+            json["padMarkerId"] = target.PadMarkerId;
+        if (target.MarkerId != null)
+            json["markerId"] = target.MarkerId;
         return json.ToString(Newtonsoft.Json.Formatting.None);
     }
 

@@ -51,6 +51,8 @@ internal sealed class VariantPlace(string key, JObject item, IReadOnlyList<ModFe
     static JToken? PlaceOf(JObject item) =>
         IsPad(item) ? (item["relationships"] as JObject)?["trackMarker"] : item["placement"];
 
+    internal static bool Same(JObject a, JObject b) => new VariantPlace("", a, Array.Empty<ModFeature>()).SameAs(b);
+
     internal bool SameAs(JObject other)
     {
         JToken? a = PlaceOf(Item),
@@ -243,15 +245,49 @@ internal sealed class ObjectVariants
                 FeaturesOf(value)
             );
         var others = chosenVariant.Features.Except(Chosen).ToArray();
+        var both = new[] { (Value: chosenVariant.Value, Features: others), (Value: value, Features: Chosen) };
         return Replacing(
             chosenVariant,
-            new[]
-            {
-                new Variant(chosenVariant.Key, Naming(chosenVariant.Value, others), others),
-                new Variant(null, Naming(value, Chosen), Chosen),
-            },
+            both.OrderByDescending(half => half.Features.Contains(chosenVariant.Features[0]))
+                .Select(
+                    (half, i) =>
+                        new Variant(i == 0 ? chosenVariant.Key : null, Naming(half.Value, half.Features), half.Features)
+                ),
             Chosen
         );
+    }
+
+    internal ObjectVariants WithDetectionAtOnePlace(ObjectVariants before, Func<JObject, JObject> withoutDetection)
+    {
+        if (
+            before.chosenVariant?.Value is not { } old
+            || chosenVariant is not { } edited
+            || IsBase(edited)
+            || VariantPlace.Same(old, edited.Value)
+        )
+            return this;
+        var left = variants.Where(variant => variant != edited && VariantPlace.Same(old, variant.Value)).ToArray();
+        var second =
+            left.Length == 0 ? left
+            : edited != variants.First(variant => !IsBase(variant)) ? new[] { edited }
+            : left.Where(variant =>
+                    !IsBase(variant)
+                    && PreservingJson.SameValue(CrossingCoverage.In(variant.Value), CrossingCoverage.In(edited.Value))
+                )
+                .ToArray();
+        return second.Length == 0
+            ? this
+            : new ObjectVariants(
+                Key,
+                variants
+                    .Select(variant =>
+                        second.Contains(variant)
+                            ? new Variant(variant.Key, withoutDetection(variant.Value), variant.Features)
+                            : variant
+                    )
+                    .ToArray(),
+                Chosen
+            );
     }
 
     JObject WithTarget(JObject value)

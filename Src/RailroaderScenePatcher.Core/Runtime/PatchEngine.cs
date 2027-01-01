@@ -1024,7 +1024,7 @@ public sealed class PatchEngine
         var instances = new FeatureInstances(
             this,
             run.FileKey,
-            patches.File.Variants.SelectMany(held => MarkerIdClaims.Declarations(held.Item)),
+            patches.File.Variants.Select(held => held.Item).ToArray(),
             run.Entries.ContainsKey
         );
         foreach (var several in patches.Several)
@@ -1061,8 +1061,25 @@ public sealed class PatchEngine
                 ModObjects.Host(scene)?.HoldAsFeatureInstance(built);
                 foreach (var (key, part) in variant.Parts)
                     Made(Free(key + "-" + variant.Key), () =>
-                        instances.PartOf(original, part, variant.Key, identity, built)
+                        instances.PartOf(original, part, variant, identity, built)
                     );
+                foreach (var mast in variant.Masts)
+                {
+                    var mastKey = Free(mast.Key + "-" + variant.Key);
+                    if (!Made(mastKey, () => instances.MastOf(original, mast, mastKey, variant, identity, built)))
+                        continue;
+                    var joined = Execute(mastKey, run);
+                    if (joined is not { Applied: true, ResolvedTarget: { } builtMast, Target: { } mastIdentity })
+                        continue;
+                    ModObjects.Host(scene)?.HoldAsFeatureInstance(builtMast);
+                    foreach (var (key, part) in mast.Parts)
+                    {
+                        var partKey = Free(key + "-" + variant.Key);
+                        Made(partKey, () => instances.PartOfMast(mast, part, mastKey, mastIdentity));
+                    }
+                }
+                foreach (var pad in instances.PadsOnTakenTrack(variant.Key))
+                    Made(Free("pad-" + variant.Key), () => instances.DisabledPad(pad, variant.Key, identity, built));
             }
         }
         return decided;
@@ -1076,11 +1093,13 @@ public sealed class PatchEngine
             run.Entries[key] = own;
         }
 
-        bool Made(string key, Func<JObject> make)
+        bool Made(string key, Func<JObject?> make)
         {
             try
             {
-                Add(key, make());
+                if (make() is not { } item)
+                    return false;
+                Add(key, item);
                 return true;
             }
             catch (InvalidOperationException e)
@@ -3453,7 +3472,11 @@ public sealed class PatchEngine
                         "Unsupported relationships: specify a location for trackMarker or explicitly detach it"
                     );
             if (relationships["crossingCoverage"] is JToken cc)
+            {
                 coverage = ParseCoverage(cc, owner ?? "");
+                if (namesModFeatures)
+                    coverage.AllowingNoDetection();
+            }
             if (relationships["constructionSegments"] is JToken cs)
                 segments = ParseSegments(cs);
             if (relationships[MilestoneLink.Member] is JToken ml)

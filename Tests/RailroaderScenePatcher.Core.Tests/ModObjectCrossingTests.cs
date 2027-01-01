@@ -28,6 +28,11 @@ static class ModObjectCrossingTests
     static readonly string[] SecondAndThirdOldRiverPadIds = { "Mold2", "Mold3" };
     static readonly string[] OldRiverPadIds = { "Mold1", "Mold2", "Mold3" };
 
+    static readonly string[] SidingPads =  { "S9sc|a|20", "Nnew|a|40", "Sother|a|60" },
+        OldTrack =  { "Sold" },
+        NewTrackOnly =  { "Snew" };
+    static readonly bool[] ThirdPadDisabled = { true, true, false };
+
     static string Draw(int n) => "SP_M" + new string((char)('a' + n), 6);
 
     static Func<int, int> Draws()
@@ -446,6 +451,10 @@ static class ModObjectCrossingTests
         ACrossingModObjectKeepsItsPlace();
         ASinglePadBindsOnPlace();
         APadIsOnTheTrackOfEachModFeature();
+        foreach (var modObject in new[] { false, true })
+            ACrossingStandsWithItsPadsAndDetectionForEachModFeature(modObject);
+        APadOfAnInstanceOnATrackThatAnotherPadTakesIsDisabled();
+        APadGoesWithItsOwnCrossingWhereSeveralShareAPath();
         ACrossingCopyBindsEachPadOnPlace();
         PlaceRefusesWhenAPadHasNoTrack();
         ACrossingCopyStandsToTheClickedTrackAsItsSourceToItsOwn();
@@ -916,6 +925,215 @@ static class ModObjectCrossingTests
                 && copy.Id != "Mpad1",
             "A crossing pad is on the track of each mod feature, with an ID of its own: "
                 + String.Join(" ", result.Outcomes.Values.Select(outcome => outcome.Error))
+        );
+    }
+
+    static JObject CrossingVariant(
+        TargetIdentity target,
+        string features,
+        double[]? position,
+        string? coverage = null,
+        bool? active = null
+    )
+    {
+        var item = new JObject { ["target"] = JToken.Parse(LayeredMap.TargetJson(target)) };
+        item["modFeatures"] = JToken.Parse("[" + features + "]");
+        if (position != null)
+            item["placement"] = new JObject
+            {
+                ["mode"] = "fixed",
+                ["position"] = new JArray(position.Cast<object>().ToArray()),
+                ["rotation"] = new JArray(Upright.Cast<object>().ToArray()),
+            };
+        if (coverage != null)
+            item["relationships"] = new JObject { ["crossingCoverage"] = JToken.Parse("{" + coverage + "}") };
+        if (active is { } state)
+            item["active"] = state;
+        item["dependsOn"] = new JArray();
+        return item;
+    }
+
+    static string Items(params (string Key, JObject Item)[] items) =>
+        Doc(items.Select(item => "\"" + item.Key + "\":" + item.Item).ToArray());
+
+    static void ACrossingStandsWithItsPadsAndDetectionForEachModFeature(bool modObject)
+    {
+        const string Key = "mod-object-crossing",
+            Silent = "\"circuits\":{\"T1I\":{\"detach\":true},\"T2I\":{\"detach\":true}}";
+        static string Siding(string segment) => "\"additions\":{" + CoverageKit.Tracks("siding", segment) + "}";
+        var made = CrossingId(CrossingPath + " [mod object author:pack " + Key + "]");
+        var atYard = new double[] { 5000, 14, 5900 };
+        JObject Variant(string features, double[] position, string? coverage, bool? active = null)
+        {
+            if (!modObject)
+                return CrossingVariant(
+                    CrossingId(CrossingPath),
+                    features,
+                    ReferenceEquals(position, atYard) ? null : position,
+                    coverage,
+                    active
+                );
+            var item = CrossingVariant(made, features, position, coverage, active);
+            item["source"] = JToken.Parse(LayeredMap.TargetJson(CrossingId(CrossingPath)));
+            item[ModObjects.PartMarkerIdsMember] = new JArray(FreePartIds.Cast<object>().ToArray());
+            return item;
+        }
+        string File(bool disabled) =>
+            Items(
+                (Key, Variant(FeatureInstanceTests.YardItem, atYard, modObject ? Siding("Sspur") : null)),
+                (
+                    Key + "-2",
+                    Variant(
+                        FeatureInstanceTests.DepotItem,
+                        AtNewSiding,
+                        modObject ? Siding("Snew") : Silent + "," + Siding("Snew"),
+                        disabled ? false : null
+                    )
+                )
+            );
+        var (yard, depot) = (FeatureInstanceTests.Yard, FeatureInstanceTests.Depot);
+        var yardTrack = modObject ? "Sspur" : "Sold";
+        string[] MarkerIds(ModFeature[] on, string[] tracks, bool disabled = false)
+        {
+            var world = new World();
+            var played = RuntimeRuns.InPlay(world.Engine, File(disabled), on);
+            var name = (modObject ? "Mod object, " : "Existing target, ") + String.Join("+", on.Select(f => f.Setting));
+            Assert(
+                played.Outcomes.Values.All(outcome => outcome.Applied),
+                name + ": " + String.Join(" ", played.Outcomes.Values.Select(outcome => outcome.Error))
+            );
+            var crossings = world.Crossings.Objects.Values.Select(found => (FakeCrossing)found.Single()).ToArray();
+            var standing = crossings.Where(crossing => !modObject || crossing != world.Source).ToArray();
+            Assert(
+                tracks.All(track => standing.Count(crossing => world.Triggers(crossing, track, 300)) == 1)
+                    && standing.Length == tracks.Length
+                    && standing.All(crossing => tracks.Count(track => world.Triggers(crossing, track, 300)) == 1)
+                    && !(world.Triggers(world.Source, "Snew", 300)),
+                name + ": each crossing answers only the track of its own mod feature"
+            );
+            var additions = crossings
+                .SelectMany(crossing => crossing.Circuits)
+                .Where(circuit => circuit.Addition != null)
+                .ToArray();
+            Assert(
+                additions.Select(circuit => circuit.Addition).Distinct().Count() == additions.Length,
+                name + ": no two crossings share the ID of an addition"
+            );
+            var pads = crossings.SelectMany(crossing => world.PadsOf[crossing]).Select(pad => pad.Value).ToArray();
+            var all = world.Pads.Objects.Values.SelectMany(found => found).Cast<FakeMarker>().ToArray();
+            Assert(
+                pads.Length == 3 * crossings.Length
+                    && pads.All(all.Contains)
+                    && all.Select(pad => pad.Id).Distinct().Count() == all.Length,
+                name + ": each crossing has its pads, with marker IDs that no other marker has"
+            );
+            if (!modObject && tracks.Length == 2)
+                Assert(
+                    world
+                        .PadsOf[standing.Single(crossing => crossing != world.Source)]
+                        .Select(pad => world.Own(pad.Value))
+                        .SequenceEqual(SidingPads)
+                        && world.Own(world.SourcePad(0)) == "Sjdl|a|10",
+                    "The pads are on the track at their own place"
+                );
+            return all.Select(pad => pad.Id).OrderBy(id => id, StringComparer.Ordinal).ToArray();
+        }
+        MarkerIds(Array.Empty<ModFeature>(), modObject ? Array.Empty<string>() : OldTrack);
+        MarkerIds(new[] { yard }, new[] { yardTrack });
+        if (modObject)
+            MarkerIds(new[] { depot }, NewTrackOnly);
+        var ids = MarkerIds(new[] { yard, depot }, new[] { yardTrack, "Snew" });
+        Assert(
+            ids.SequenceEqual(MarkerIds(new[] { yard, depot }, new[] { yardTrack, "Snew" })),
+            "The next load gives the pads the same IDs"
+        );
+        MarkerIds(new[] { yard, depot }, new[] { yardTrack }, disabled: true);
+    }
+
+    static void APadOfAnInstanceOnATrackThatAnotherPadTakesIsDisabled()
+    {
+        var crossing = CrossingId(CrossingPath);
+        JObject Pad(string name, string more)
+        {
+            var item = JObject.Parse("{" + more + "}");
+            item["target"] = JToken.Parse(LayeredMap.TargetJson(PadId(CrossingPath + "/" + name)));
+            item["modFeatures"] = JToken.Parse("[" + FeatureInstanceTests.DepotItem + "]");
+            item["dependsOn"] = new JArray();
+            return item;
+        }
+        var world = new World();
+        world.Tracks.Lookup = at => at[0] == AtNewSiding[0] + 4 ? null : new TrackLocation("Snew", "a", 20);
+        var played = RuntimeRuns.InPlay(
+            world.Engine,
+            Items(
+                ("crossing", CrossingVariant(crossing, FeatureInstanceTests.YardItem, null)),
+                ("crossing-2", CrossingVariant(crossing, FeatureInstanceTests.DepotItem, AtNewSiding)),
+                (
+                    "pad",
+                    Pad(
+                        PadNames[1],
+                        "\"markerId\":\"Mrepaired\",\"relationships\":{\"trackMarker\":"
+                            + CoverageKit.Loc("Nnew", 30)
+                            + "}"
+                    )
+                )
+            ),
+            FeatureInstanceTests.Yard,
+            FeatureInstanceTests.Depot
+        );
+        var pads = world.PadsOf[world.Crossings.Made.Single()].Select(pad => pad.Value).ToArray();
+        Assert(
+            played.Outcomes.Values.All(outcome => outcome.Applied)
+                && pads.Select(pad => pad.Active).SequenceEqual(ThirdPadDisabled)
+                && world.Own(pads[1]) == "Nnew|a|30"
+                && pads.All(pad => pad.Id != "Mrepaired")
+                && world.PadsOf[world.Source].All(pad => pad.Value.Active),
+            "A pad uses the track that its mod feature sets, and one on a taken track is disabled: "
+                + String.Join(" ", played.Outcomes.Values.Select(outcome => outcome.Error))
+        );
+    }
+
+    static void APadGoesWithItsOwnCrossingWhereSeveralShareAPath()
+    {
+        var crossing = CrossingObjectScene.Identity(Scene, OldRiverPath, "Mold1");
+        JObject Pad(string id, double distance)
+        {
+            var target = PadId(OldRiverPath + "/Crossing Pad");
+            target.MarkerId = id;
+            return JObject.Parse(
+                "{\"target\":"
+                    + LayeredMap.TargetJson(target)
+                    + ",\"modFeatures\":["
+                    + FeatureInstanceTests.DepotItem
+                    + "],\"relationships\":{\"trackMarker\":"
+                    + CoverageKit.Loc("S9sc", distance)
+                    + "},\"dependsOn\":[]}"
+            );
+        }
+        var world = new World();
+        world.Scene.Keys = handle => handle is FakeMarker pad ? new TargetKey(pad.Id, null) : null;
+        var played = RuntimeRuns.InPlay(
+            world.Engine,
+            Items(
+                ("crossing", CrossingVariant(crossing, FeatureInstanceTests.YardItem, null)),
+                ("crossing-2", CrossingVariant(crossing, FeatureInstanceTests.DepotItem, AtNewSiding)),
+                ("first", Pad("Mold1", 31)),
+                ("second", Pad("Mold2", 32))
+            ),
+            FeatureInstanceTests.Yard,
+            FeatureInstanceTests.Depot
+        );
+        var made = world
+            .PadsOf.Keys.OfType<FakeCrossingObject>()
+            .Single(c => c != world.Alarka && !world.OldRiver.Contains(c));
+        string Track(object holder) => world.Own(world.PadsOf[holder].Single().Value);
+        Assert(
+            played.Outcomes.Values.All(outcome => outcome.Applied)
+                && Track(made) == "S9sc|a|31"
+                && Track(world.OldRiver[0]) == "Nnew|a|20"
+                && Track(world.OldRiver[1]) == "S9sc|a|32",
+            "Each pad follows its mod feature at its own crossing: "
+                + String.Join(" ", played.Outcomes.Values.Select(outcome => outcome.Error))
         );
     }
 

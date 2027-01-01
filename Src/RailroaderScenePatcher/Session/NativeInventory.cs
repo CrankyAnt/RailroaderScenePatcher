@@ -1248,7 +1248,7 @@ internal sealed class NativeInventory : IInspectionScene
                 var own = ReferenceEquals(controller, target);
                 if (own && discovery.SegmentIds == null)
                     notes.Add(CircuitSpanProblems.Unknown(discovery.GraphError));
-                if (own && ModObjectWorld.IsModObject(go) && sets.Count == 0)
+                if (own && discovery.CoverageScene?.Invoke()?.LacksDetection(go) == true)
                     problems.Add(CircuitSpanProblems.NoDetectionProblem());
                 var keys = new CircuitKey?[sets.Count];
                 var islands = new List<(CircuitKey Key, object? Island)>();

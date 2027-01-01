@@ -10,11 +10,17 @@ using RailroaderScenePatcher.Core.Scene;
 
 namespace RailroaderScenePatcher.Core.PatchFiles;
 
-internal sealed class PlacedVariant(string key, JObject item, IReadOnlyList<(string Key, JObject Item)> parts)
+internal sealed class PlacedVariant(
+    string key,
+    JObject item,
+    IReadOnlyList<(string Key, JObject Item)> parts,
+    IReadOnlyList<PlacedVariant> masts
+)
 {
     internal string Key => key;
     internal JObject Item => item;
     internal IReadOnlyList<(string Key, JObject Item)> Parts => parts;
+    internal IReadOnlyList<PlacedVariant> Masts => masts;
 }
 
 internal sealed class SeveralPlaces(
@@ -89,13 +95,8 @@ internal sealed class ApplyingPatches
                 inOnePlace.Add(decided);
             else if (decided != null)
             {
-                var parts = objects
-                    .Values.Where(part =>
-                        targets[held.Key] is { } above
-                        && targets[part.Key]?.IsBelow(above) == true
-                        && part.Values.All(item => item[ModObjects.SourceMember] == null)
-                    )
-                    .ToArray();
+                var parts = PartsOf(held);
+                var masts = objects.Values.Where(mast => IsMastAt(mast, targets[held.Key])).ToArray();
                 original = places.FirstOrDefault(place => place.IsOfTheObjectItself) ?? places[places.Count - 1];
                 several.Add(
                     new SeveralPlaces(
@@ -105,16 +106,17 @@ internal sealed class ApplyingPatches
                             .Select(place => new PlacedVariant(
                                 place.Key == held.Key ? original.Key : place.Key,
                                 place.Item,
-                                InOnePlace(parts, OnAt(place, places, onHere))
+                                InOnePlace(parts, OnAt(place, places, onHere)),
+                                masts.SelectMany(mast => MastsOf(mast, OnAt(place, places, onHere))).ToArray()
                             ))
                             .ToArray(),
-                        (places.Count > 1 ? InOnePlace(parts, onHere) : Array.Empty<(string, JObject)>())
+                        (places.Count > 1 ? InOnePlace(parts.Concat(masts), onHere) : Array.Empty<(string, JObject)>())
                             .Prepend((held.Key, last.Item))
                             .ToArray(),
                         decided
                     )
                 );
-                foreach (var part in parts)
+                foreach (var part in parts.Concat(masts))
                     onForPartsOf[part.Key] = OnAt(original, places, onHere);
             }
             applying[held.Key] = original.Item;
@@ -137,6 +139,27 @@ internal sealed class ApplyingPatches
                 .ToArray(),
             applying.Values
         );
+
+        ObjectVariants[] PartsOf(ObjectVariants whole) =>
+            objects
+                .Values.Where(part =>
+                    targets[whole.Key] is { } above
+                    && targets[part.Key] is { } below
+                    && IsPart(below, above)
+                    && part.Values.All(item => item[ModObjects.SourceMember] == null)
+                )
+                .ToArray();
+
+        IEnumerable<PlacedVariant> MastsOf(ObjectVariants mast, ModFeaturesOn onAtCrossing)
+        {
+            var places = mast.Places(onAtCrossing);
+            return places.Select(place => new PlacedVariant(
+                mast.Key,
+                place.Item,
+                InOnePlace(PartsOf(mast), OnAt(place, places, onAtCrossing)),
+                Array.Empty<PlacedVariant>()
+            ));
+        }
     }
 
     static ModFeaturesOn OnAt(VariantPlace place, IReadOnlyList<VariantPlace> places, ModFeaturesOn on) =>
@@ -146,9 +169,20 @@ internal sealed class ApplyingPatches
     {
         var structure = PatchEngine.TryParseTarget(item["target"] as JObject)?.Structure;
         return FamilyDescriptors.ByStructure(structure) is { } family
-            && !ModObjects.HasCrossingPads(structure)
             && DuplicateState.FamilyRefusal(family.Id, null) == null;
     }
+
+    static bool IsPart(TargetIdentity part, TargetIdentity of) =>
+        part.IsBelow(of)
+        && ModObjects.MarkOf(part.Path) == ModObjects.MarkOf(of.Path)
+        && (of.PadMarkerId == null || (part.PadMarkerId ?? part.MarkerId ?? of.PadMarkerId) == of.PadMarkerId);
+
+    static bool IsMastAt(ObjectVariants mast, TargetIdentity? crossing) =>
+        crossing != null
+        && mast.Values.Any(item =>
+            PatchEngine.TryParseTarget(item[ModObjects.DestinationControllerMember] as JObject) is { } controller
+            && TargetIdentity.SameObject(controller, crossing)
+        );
 
     static (string Key, JObject Item)[] InOnePlace(IEnumerable<ObjectVariants> parts, ModFeaturesOn on) =>
         parts.SelectMany(part => part.Places(on).Reverse().Take(1).Select(place => (part.Key, place.Item))).ToArray();
