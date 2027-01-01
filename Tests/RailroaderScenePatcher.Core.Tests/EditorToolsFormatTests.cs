@@ -18,6 +18,9 @@ static class EditorToolsFormatTests
     {
         AStoredListIsReadByItsVersionAndKind();
         OneEditIsRemovedFromAStoredList();
+        TheRemovedObjectsAreReadByTheirVersion();
+        OneRemovalIsTakenFromTheList();
+        AnObjectIsFoundByTheIdOfItsRemoval();
         Console.WriteLine("PASS: stored lists of RR Editor Tools");
     }
 
@@ -123,10 +126,11 @@ static class EditorToolsFormatTests
         );
     }
 
-    static Dictionary<EditorToolsKind, EditorToolsSection> Read(string stored, bool readable) =>
+    static Dictionary<EditorToolsKind, EditorToolsSection> Read(string stored, bool readable, bool composed = false) =>
         EditorToolsFormat.Read(
             JObject.Parse(stored).Properties().Select(item => new KeyValuePair<string, JToken>(item.Name, item.Value)),
-            _ => readable
+            _ => readable,
+            composed
         );
 
     static void OneEditIsRemovedFromAStoredList()
@@ -154,7 +158,7 @@ static class EditorToolsFormatTests
             JToken? result = null;
             try
             {
-                result = EditorToolsFormat.Without(section, "a");
+                result = EditorToolsFormat.Without(EditorToolsKind.Sign, section, "a");
             }
             catch (InvalidOperationException) { }
             Assert(
@@ -163,5 +167,122 @@ static class EditorToolsFormatTests
             );
             Assert(JToken.DeepEquals(section, JObject.Parse(stored)), what + ": the stored list itself doesn't change");
         }
+    }
+
+    const string Removed = "rex.rrtools/removed-scenery-v1";
+
+    static string Items(string items, string version = "\"version\":1,") => "{" + version + "\"items\":" + items + "}";
+
+    static void TheRemovedObjectsAreReadByTheirVersion()
+    {
+        const string pole = "{\"pole:a\":{\"name\":\"Light pole\"}}";
+        foreach (
+            var (what, stored, composed, supported, removed, replaces) in new (
+                string,
+                string,
+                bool,
+                bool?,
+                string?,
+                bool
+            )[]
+            {
+                ("a removal", Stored((Removed, Items(pole))), false, true, "pole:a=Light pole", false),
+                ("the composed list", Stored((Removed, Items(pole))), true, true, "pole:a=Light pole", true),
+                (
+                    "a layer without version",
+                    Stored((Removed, Items(pole, ""))),
+                    false,
+                    null,
+                    "pole:a=Light pole",
+                    false
+                ),
+                (
+                    "a removal that a layer ends",
+                    Stored((Removed, Items("{\"pole:a\":null}", ""))),
+                    false,
+                    null,
+                    "pole:a=",
+                    false
+                ),
+                ("a layer without items", Stored((Removed, "{\"new\":1}")), false, null, "", false),
+                ("a removed layer", Stored((Removed, "null")), false, true, "", true),
+                ("a composed list without items", Stored((Removed, "{\"version\":1}")), true, false, null, false),
+                ("version 2", Stored((Removed, Items(pole, "\"version\":2,"))), false, false, null, false),
+                ("a version as text", Stored((Removed, Items(pole, "\"version\":\"1\","))), false, false, null, false),
+                (
+                    "version 2 in the key",
+                    Stored(("rex.rrtools/removed-scenery-v2", Items(pole))),
+                    false,
+                    false,
+                    null,
+                    false
+                ),
+                ("a list as items", Stored((Removed, Items("[]"))), false, false, null, false),
+                ("a removal without a name", Stored((Removed, Items("{\"pole:a\":{}}"))), false, false, null, false),
+                ("a removal of another type", Stored((Removed, Items("{\"pole:a\":true}"))), false, false, null, false),
+                ("another type", Stored((Removed, "[]")), false, false, null, false),
+            }
+        )
+        {
+            var section = Read(stored, readable: true, composed)[EditorToolsKind.Removed];
+            Assert(section.Supported == supported, what + ": supported is " + section.Supported);
+            var read =
+                section.Removals == null
+                    ? null
+                    : String.Join(", ", section.Removals.Names.Select(item => item.Key + "=" + item.Value));
+            Assert(supported == false || read == removed, what + ": " + read);
+            Assert(supported == false || section.Removals?.Replaces == replaces, what + ": replaces the layers below");
+        }
+    }
+
+    static void OneRemovalIsTakenFromTheList()
+    {
+        const string rest = "\"sign:b\":{\"name\":\"Sign\",\"new\":2}";
+        var section = JObject.Parse(
+            Items("{" + rest + ",\"pole:a\":{\"name\":\"Light pole\"}}", "\"version\":1,\"new\":[1],")
+        );
+        var before = section.DeepClone();
+        Assert(
+            JToken.DeepEquals(
+                EditorToolsFormat.Without(EditorToolsKind.Removed, section, "pole:a"),
+                JObject.Parse(Items("{" + rest + "}", "\"version\":1,\"new\":[1],"))
+            ),
+            "Only the one removal is gone"
+        );
+        Assert(JToken.DeepEquals(section, before), "The stored list itself doesn't change");
+        foreach (var stored in new[] { section, JObject.Parse("{\"version\":1}") })
+        {
+            var refused = false;
+            try
+            {
+                _ = EditorToolsFormat.Without(EditorToolsKind.Removed, stored, "pole:c");
+            }
+            catch (InvalidOperationException)
+            {
+                refused = true;
+            }
+            Assert(refused, "A removal that isn't listed is refused");
+        }
+    }
+
+    static void AnObjectIsFoundByTheIdOfItsRemoval()
+    {
+        var ids = EditorToolsFormat
+            .RemovalIds(kind =>
+                kind switch
+                {
+                    EditorToolsKind.Sign => "managed:a",
+                    EditorToolsKind.Structure => "scene:World/b[0]",
+                    _ => "World/b",
+                }
+            )
+            .ToArray();
+        Assert(
+            ids.SequenceEqual(
+                new[] { "sign:managed:a", "pole:World/b", "structure:scene:World/b[0]", "decor:World/b[0]" }
+            ),
+            String.Join(", ", ids)
+        );
+        Assert(!EditorToolsFormat.RemovalIds(_ => null).Any(), "An object without an ID");
     }
 }

@@ -2613,20 +2613,48 @@ public sealed class PatchEditingSession : IPlacementEditor, IModificationReadout
         return changed;
     }
 
-    public ManagedObject? Managed(SceneObservation entry) =>
-        ManagingEdit(entry.Identity, entry.Handle) is { } edit
-            ? new ManagedObject(
-                edit,
-                entry.Active,
-                engine.EditorTools?.ListedName(edit.Kind, entry.Handle),
-                TakeOverBlock(edit)
-            )
-            : null;
+    public ManagedObject? Managed(SceneObservation entry)
+    {
+        if (HoldOn(entry.Identity, entry.Handle) is not { } hold)
+            return null;
+        var disableProblem = DisableProblem(hold, entry.Handle);
+        return new ManagedObject(
+            hold,
+            entry.Active,
+            hold.Edit is { } edit ? engine.EditorTools?.ListedName(edit.Kind, entry.Handle) : null,
+            disableProblem ?? TakeOverBlock(hold),
+            disableProblem == null
+        );
+    }
 
-    public bool IsManaged(SceneObservation entry) => ManagingEdit(entry.Identity, entry.Handle) != null;
+    public bool IsManaged(SceneObservation entry) => IsManaged(entry.Identity, entry.Handle);
 
-    public bool IsManaged(TargetIdentity target) =>
+    public bool IsManaged(TargetIdentity target) => engine.EditorTools != null && IsManaged(target, Resolve(target));
+
+    bool IsManaged(TargetIdentity identity, object? target) => HoldOn(identity, target) != null;
+
+    bool IsPlacedByEditorTools(TargetIdentity target) =>
         engine.EditorTools != null && ManagingEdit(target, Resolve(target)) != null;
+
+    EditorToolsHold? HoldOn(TargetIdentity identity, object? target) =>
+        target == null
+            ? null
+            : EditorToolsHold.Of(ManagingEdit(identity, target), engine.EditorTools?.RemovalOf(target));
+
+    string? DisableProblem(EditorToolsHold hold, object target)
+    {
+        if (hold.Removal == null)
+            return null;
+        try
+        {
+            engine.CheckRelationships(target, new ObjectState(null, false));
+            return null;
+        }
+        catch (InvalidOperationException e)
+        {
+            return e.Message;
+        }
+    }
 
     EditorToolsEdit? ManagingEdit(TargetIdentity identity, object? target) =>
         target != null
@@ -2635,10 +2663,13 @@ public sealed class PatchEditingSession : IPlacementEditor, IModificationReadout
             ? edit
             : null;
 
-    string? TakeOverBlock(EditorToolsEdit edit) =>
+    string? TakeOverBlock(EditorToolsHold hold) =>
         engine.EditorTools is not { } tools ? ManagedObject.NotManaged
         : tools.HasPreview ? ManagedObject.OpenPreview
-        : !tools.KnowsPreview || !edit.Underlying && !tools.CanRemove(edit) ? ManagedObject.UnknownStore
+        : !tools.KnowsPreview
+        || hold.Edit is { Underlying: false } edit && !tools.CanRemove(edit)
+        || hold.Removal != null && !tools.CanEndRemovals
+            ? ManagedObject.UnknownStore
         : null;
 
     public Outcome TakeOver(TargetIdentity target, InspectedTarget? inspected = null)
@@ -2648,11 +2679,11 @@ public sealed class PatchEditingSession : IPlacementEditor, IModificationReadout
         {
             _ = Editable;
             var resolved = engine.ResolveUnique(target);
-            var edit = ManagingEdit(target, resolved);
-            if ((edit == null ? ManagedObject.NotManaged : TakeOverBlock(edit)) is { } block)
+            if (HoldOn(target, resolved) is not { } hold)
+                throw new InvalidOperationException(ManagedObject.NotManaged);
+            if ((DisableProblem(hold, resolved) ?? TakeOverBlock(hold)) is { } block)
                 throw new InvalidOperationException(block);
-            if (edit != null)
-                history.Group(ManagedObject.TakeOverStep, () => TakeOver(outcome, target, resolved, inspected, edit));
+            history.Group(ManagedObject.TakeOverStep, () => TakeOver(outcome, target, resolved, inspected, hold));
             outcome.Reverted = outcome.Unchanged = false;
             outcome.Applied = true;
         }
@@ -2668,37 +2699,48 @@ public sealed class PatchEditingSession : IPlacementEditor, IModificationReadout
         TargetIdentity target,
         object resolved,
         InspectedTarget? inspected,
-        EditorToolsEdit edit
+        EditorToolsHold hold
     )
     {
-        var visible =
-            edit.Active == null
-                ? null
-                : engine
-                    .Desired(
-                        InEffect(engine.EffectiveFor(Editable.Modifications, resolved, scenePatchFileKey)),
-                        resolved
-                    )
-                    .Active;
+        var (edit, removal) = (hold.Edit, hold.Removal);
+        var active =
+            removal != null ? false
+            : edit?.Active == null ? null
+            : engine
+                .Desired(InEffect(engine.EffectiveFor(Editable.Modifications, resolved, scenePatchFileKey)), resolved)
+                .Active;
         var committed = CommitChange(
             outcome,
             target,
             inspected,
-            existing => WithPlacement(target, existing, FixedJson(Recorded(target, edit.Placement)), visible),
+            existing =>
+                WithPlacement(
+                    target,
+                    existing,
+                    edit == null
+                        ? (JObject?)existing?["placement"]?.DeepClone()
+                        : FixedJson(Recorded(target, edit.Placement)),
+                    active
+                ),
             null,
             "place-",
             null,
             takingOver: true
         );
-        Action? putBack = null;
+        var putBack = new Stack<Action>();
         try
         {
-            if (!edit.Underlying)
-                putBack = engine.EditorTools?.Remove(edit);
+            if (engine.EditorTools is { } tools)
+            {
+                if (edit is { Underlying: false })
+                    putBack.Push(tools.Remove(edit));
+                if (removal != null)
+                    putBack.Push(tools.End(removal));
+            }
 #if SCENE_PATCHER_FAULTS
             FaultInjection.TripAfterTakingOver();
 #endif
-            CheckTakenOver(target, resolved);
+            CheckTakenOver(target, resolved, removal != null);
         }
         catch (Exception e)
         {
@@ -2714,29 +2756,31 @@ public sealed class PatchEditingSession : IPlacementEditor, IModificationReadout
             RecordChange(ManagedObject.TakeOverStep, target, change);
     }
 
-    void CheckTakenOver(TargetIdentity target, object resolved)
+    void CheckTakenOver(TargetIdentity target, object resolved, bool removed)
     {
         if (
-            ManagingEdit(target, resolved) != null
+            IsManaged(target, resolved)
+            || removed && scene.Read(resolved).Active != false
             || EntriesAt(target).Any(item => PlacesInstead(item, target))
                 && !ObjectState.Same(
                     scene.Read(resolved),
                     engine.Desired(Editable.Modifications, resolved, scenePatchFileKey)
                 )
         )
-            throw new InvalidOperationException("RR Editor Tools still places the object");
+            throw new InvalidOperationException("RR Editor Tools still manages the object");
     }
 
     void ReverseTakeOver(
         TargetIdentity target,
         object resolved,
         (string Slot, JObject? Existing, BeforeCommit Before)? committed,
-        Action? putBack
+        IEnumerable<Action> putBack
     )
     {
         try
         {
-            putBack?.Invoke();
+            foreach (var step in putBack)
+                step();
             if (committed is { } change)
                 Commit(
                     target,
@@ -2772,7 +2816,7 @@ public sealed class PatchEditingSession : IPlacementEditor, IModificationReadout
 
     void RefuseManaged(TargetIdentity identity, object? target)
     {
-        if (ManagingEdit(identity, target) != null)
+        if (IsManaged(identity, target))
             throw new InvalidOperationException(ManagedObject.Refusal);
     }
 
@@ -4847,7 +4891,7 @@ public sealed class PatchEditingSession : IPlacementEditor, IModificationReadout
 
     bool Replaced(PatchEngine.Modification follower)
     {
-        if (IsManaged(follower.Identity))
+        if (IsPlacedByEditorTools(follower.Identity))
             return true;
         if (EntriesAt(follower.Identity).Count < 2)
             return false;

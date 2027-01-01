@@ -1143,7 +1143,7 @@ internal sealed class PatcherBehaviour : MonoBehaviour, IDisposable
 
     void EditorToolsActed(EditorToolsKind kind)
     {
-        if (inventory != null && editorToolsEdits != null)
+        if (inventory != null && editorToolsEdits != null && kind != EditorToolsKind.Removed)
             placedByEditorTools.UnionWith(editorToolsEdits.Placed(kind).OfType<GameObject>());
         if (attachment == null)
         {

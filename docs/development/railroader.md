@@ -89,4 +89,6 @@ Applies to Railroader 0.6.3.
 - In the world it selects only an active object. A building can also be selected from the list on its **Structures** page.
 - **Restore hidden poles** shows every pole that it hides, not only the selected one.
 - **Base scenery** keeps the objects that it removed in the map data under `rex.rrtools/removed-scenery-v1`. It switches each of them off again in every `LateUpdate`, so an object that the patcher enables stays hidden. For an object with a track marker it only turns off the renderers and colliders.
+- The game merges that list per object across the map layers. When an object is taken out of it in the edited map, the game stores `null` for the object in the edited mod, which also ends a removal by an underlying mod.
+- When a removal ends, it gives the object the activity from when it hid the object, so the patcher then sets the activity of its own modifications again.
 - `StructureCatalog.StablePath` adds the scene's root objects with the same name once for every earlier sibling with another name.

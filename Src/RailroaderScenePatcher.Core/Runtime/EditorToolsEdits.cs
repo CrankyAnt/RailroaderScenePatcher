@@ -14,6 +14,7 @@ public enum EditorToolsKind
     Sign,
     Structure,
     LightPole,
+    Removed,
 }
 
 public sealed class EditorToolsEntry(string id, Placement placement, bool? active = null)
@@ -112,10 +113,23 @@ internal sealed class EditedModifications(string mod, Func<ScenePatchFile?> file
     internal IReadOnlyList<SectionEntry> Entries => file()?.Entries ?? Array.Empty<SectionEntry>();
 }
 
-public sealed class EditorToolsSection(IReadOnlyList<EditorToolsEntry>? entries, bool? supported = null)
+public sealed class EditorToolsRemovals(IReadOnlyDictionary<string, string?> names, bool replaces)
+{
+    public static readonly EditorToolsRemovals None = new(new Dictionary<string, string?>(), true);
+
+    public IReadOnlyDictionary<string, string?> Names { get; } = names;
+    public bool Replaces { get; } = replaces;
+}
+
+public sealed class EditorToolsSection(
+    IReadOnlyList<EditorToolsEntry>? entries,
+    bool? supported = null,
+    EditorToolsRemovals? removals = null
+)
 {
     public IReadOnlyList<EditorToolsEntry>? Entries { get; } = entries;
     public bool? Supported { get; } = supported;
+    public EditorToolsRemovals? Removals { get; } = removals;
 }
 
 public sealed class EditorToolsLayer(
@@ -156,9 +170,33 @@ public interface IEditorTools
     void Place(object target, Placement placement);
     bool CanRemove(EditorToolsKind kind);
     Action Remove(EditorToolsKind kind, string id);
+    bool? ActiveBeforeRemoval(object target);
 }
 
-public sealed class EditorToolsEdit
+public abstract class EditorToolsStored
+{
+    private protected EditorToolsStored(EditorToolsLayer? layer, EditorToolsData data)
+    {
+        Mod = layer?.Mod;
+        ModName = String.IsNullOrWhiteSpace(layer?.ModName) ? Mod : layer?.ModName;
+        Underlying = Mod != null && Mod != data.EditedMod;
+    }
+
+    public string? Mod { get; }
+    public string? ModName { get; }
+    public bool Underlying { get; }
+}
+
+public sealed class EditorToolsRemoval : EditorToolsStored
+{
+    internal EditorToolsRemoval(string id, string name, EditorToolsLayer layer, EditorToolsData data)
+        : base(layer, data) => (Id, Name) = (id, name);
+
+    internal string Id { get; }
+    public string Name { get; }
+}
+
+public sealed class EditorToolsEdit : EditorToolsStored
 {
     static readonly EditorToolsLayer UnknownMod = new("", new Dictionary<EditorToolsKind, EditorToolsSection>());
 
@@ -174,22 +212,17 @@ public sealed class EditorToolsEdit
         EditorToolsData data,
         EditorToolsEdit? replaced
     )
+        : base(layer, data)
     {
         Kind = kind;
         this.entry = entry;
         this.layer = layer;
         this.data = data;
         this.replaced = replaced;
-        Mod = layer?.Mod;
-        ModName = String.IsNullOrWhiteSpace(layer?.ModName) ? Mod : layer?.ModName;
-        Underlying = Mod != null && Mod != data.EditedMod;
     }
 
     public EditorToolsKind Kind { get; }
     internal string Id => entry.Id;
-    public string? Mod { get; }
-    public string? ModName { get; }
-    public bool Underlying { get; }
     public bool? Active => entry.Active;
     public Placement Placement =>
         new Placement((double[])entry.Placement.Position.Clone(), (double[])entry.Placement.Rotation.Clone());
@@ -214,13 +247,19 @@ public sealed class EditorToolsEdit
 
 public sealed class EditorToolsEdits
 {
-    static readonly EditorToolsKind[] Kinds = (EditorToolsKind[])Enum.GetValues(typeof(EditorToolsKind));
+    static readonly EditorToolsKind[] PlacedKinds =
+    {
+        EditorToolsKind.Sign,
+        EditorToolsKind.Structure,
+        EditorToolsKind.LightPole,
+    };
 
     readonly IEditorTools source;
     readonly Action<string, ReportableText> warn;
     readonly HashSet<string> warned = new(StringComparer.Ordinal);
     readonly HashSet<EditorToolsKind> placed = new();
     Dictionary<EditorToolsKind, Dictionary<string, EditorToolsEdit>> edits = new();
+    Dictionary<string, EditorToolsRemoval> removals = new();
 
     public EditorToolsEdits(IEditorTools source, Action<string, ReportableText> warn)
     {
@@ -235,6 +274,22 @@ public sealed class EditorToolsEdits
                 return edit;
         return null;
     }
+
+    internal EditorToolsRemoval? RemovalOf(object target)
+    {
+        if (removals.Count != 0)
+            foreach (var id in EditorToolsFormat.RemovalIds(kind => source.IdOf(kind, target)))
+                if (removals.TryGetValue(id, out var removal))
+                    return removal;
+        return null;
+    }
+
+    internal bool? ActiveBeforeRemoval(object target) =>
+        RemovalOf(target) == null ? null : source.ActiveBeforeRemoval(target);
+
+    internal bool CanEndRemovals => source.CanRemove(EditorToolsKind.Removed);
+
+    internal Action End(EditorToolsRemoval removal) => source.Remove(EditorToolsKind.Removed, removal.Id);
 
     internal bool CanRemove(EditorToolsEdit edit) => source.CanRemove(edit.Kind);
 
@@ -311,18 +366,31 @@ public sealed class EditorToolsEdits
             .ToArray();
     }
 
+    internal IReadOnlyList<object> ActedOnRemovals()
+    {
+        var before = removals;
+        Refresh();
+        return source
+            .Objects(EditorToolsKind.Removed)
+            .Where(item => before.ContainsKey(item.Key) != removals.ContainsKey(item.Key))
+            .Select(item => item.Value)
+            .ToArray();
+    }
+
     Dictionary<string, EditorToolsEdit> Known(EditorToolsKind kind) =>
         edits.TryGetValue(kind, out var known) ? known : new();
 
     void Refresh()
     {
         edits = new();
+        removals = new();
         try
         {
             var data = source.Read();
-            foreach (var kind in Kinds)
+            foreach (var kind in PlacedKinds)
                 if (Compose(kind, data) is { Count: not 0 } composed)
                     edits.Add(kind, composed);
+            removals = ComposeRemovals(data);
         }
         catch (Exception e)
         {
@@ -377,6 +445,38 @@ public sealed class EditorToolsEdits
                     : new EditorToolsEdit(kind, entry, layer, data, known);
     }
 
+    Dictionary<string, EditorToolsRemoval> ComposeRemovals(EditorToolsData data)
+    {
+        var composed = new Dictionary<string, EditorToolsRemoval>(StringComparer.Ordinal);
+        bool? supported = null;
+        foreach (var layer in data.LayersBottomFirst)
+        {
+            if (!layer.Sections.TryGetValue(EditorToolsKind.Removed, out var section))
+                continue;
+            supported = section.Supported ?? supported;
+            if (section.Removals is not { } removed)
+                continue;
+            var below = composed;
+            if (removed.Replaces)
+                composed = new Dictionary<string, EditorToolsRemoval>(StringComparer.Ordinal);
+            foreach (var item in removed.Names)
+                if (item.Value is not { } name)
+                    _ = composed.Remove(item.Key);
+                else
+                    composed[item.Key] = below.TryGetValue(item.Key, out var known)
+                        ? known
+                        : new EditorToolsRemoval(item.Key, name, layer, data);
+        }
+        if (supported != false)
+            return composed;
+        WarnOnce(
+            "editor-tools/" + EditorToolsKind.Removed,
+            "RR Editor Tools stores its list of removed objects in a format that this version of the patcher can't read. "
+                + "The patcher treats those objects as if RR Editor Tools didn't remove them. Check for an update of Scene Patcher."
+        );
+        return new Dictionary<string, EditorToolsRemoval>();
+    }
+
     void WarnOnce(string key, string message, ReportTo reportTo = ReportTo.Nobody)
     {
         if (warned.Add(key))
@@ -388,6 +488,7 @@ public sealed class EditorToolsEdits
         {
             EditorToolsKind.Sign => "signs",
             EditorToolsKind.Structure => "buildings",
-            _ => "light poles",
+            EditorToolsKind.LightPole => "light poles",
+            _ => throw new ArgumentOutOfRangeException(nameof(kind)),
         };
 }

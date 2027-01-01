@@ -35,7 +35,10 @@ internal sealed class EditorToolsAccess : IEditorTools
         (EditorToolsKind.Structure, ".StructureTools", ".EditorStructureStore"),
         (EditorToolsKind.LightPole, ".LightingTools", ".EditorLightingStore"),
     };
+    const string RemovalTool = ".BaseSceneryTools";
     static readonly Dictionary<EditorToolsKind, Records> recorded = new();
+    static Removals? removals;
+    static bool offersRemovals;
     static readonly Dictionary<EditorToolsKind, Store> stores = new();
     static readonly bool hasExtraSections = MemberCheck.Field<MapDTO>(
         "_extraSections",
@@ -85,15 +88,7 @@ internal sealed class EditorToolsAccess : IEditorTools
                 : null;
         }
 
-        internal IEnumerable<(string Id, GameObject Target, object Record)> All()
-        {
-            if (all.GetValue(null) is not IDictionary known)
-                yield break;
-            foreach (DictionaryEntry item in known)
-                if (item.Key is string id && item.Value is { } record && target.GetValue(record) is GameObject found)
-                    if (found != null)
-                        yield return (id, found, record);
-        }
+        internal IEnumerable<(string Id, GameObject Target, object Record)> All() => EditorToolsAccess.All(all, target);
 
         internal Vector3 Position(object record) => (Vector3)position.GetValue(record);
 
@@ -106,20 +101,87 @@ internal sealed class EditorToolsAccess : IEditorTools
         internal string? ListedName(object record) => (string?)listedName?.GetValue(record);
     }
 
-    sealed class Store(FieldInfo applies, Action<MapEditor, JToken, JToken> replaceAndRegister)
+    sealed class Removals(
+        FieldInfo catalog,
+        FieldInfo catalogRoot,
+        FieldInfo hidden,
+        FieldInfo hiddenRoot,
+        FieldInfo wasActive
+    )
     {
+        internal static Removals? Of(Type type)
+        {
+            var item = type.GetNestedType("Item", HarmonyHost.AllFlags);
+            var suppression = type.GetNestedType("Suppression", HarmonyHost.AllFlags);
+            return
+                Field(type, "Catalog", typeof(IDictionary)) is { IsStatic: true } catalog
+                && Field(item, "Root", typeof(GameObject)) is { } catalogRoot
+                && Field(type, "Hidden", typeof(IDictionary)) is { IsStatic: true } hidden
+                && Field(suppression, "Root", typeof(GameObject)) is { } hiddenRoot
+                && Field(suppression, "_wasActive", typeof(bool)) is { } wasActive
+                ? new Removals(catalog, catalogRoot, hidden, hiddenRoot, wasActive)
+                : null;
+        }
+
+        internal IEnumerable<KeyValuePair<string, object>> Objects() =>
+            All(catalog, catalogRoot).Select(item => new KeyValuePair<string, object>(item.Id, item.Target));
+
+        internal bool? ActiveBefore(object target) =>
+            All(hidden, hiddenRoot)
+                .Where(item => ReferenceEquals(item.Target, target))
+                .Select(item => (bool?)wasActive.GetValue(item.Record))
+                .FirstOrDefault();
+    }
+
+    static IEnumerable<(string Id, GameObject Target, object Record)> All(FieldInfo all, FieldInfo target)
+    {
+        if (all.GetValue(null) is not IDictionary known)
+            yield break;
+        foreach (DictionaryEntry item in known)
+            if (item.Key is string id && item.Value is { } record && target.GetValue(record) is GameObject found)
+                if (found != null)
+                    yield return (id, found, record);
+    }
+
+    sealed class Store(Func<bool> ready, Action<MapEditor, JToken, JToken> replaceAndRegister)
+    {
+        internal static Store? OfRemovals(Type type)
+        {
+            if (
+                Field(type, "_ready", typeof(bool)) is not { IsStatic: true } ready
+                || HarmonyHost.FindMethod(
+                    type,
+                    "Replace",
+                    typeof(MapEditor),
+                    typeof(JObject),
+                    typeof(JObject),
+                    typeof(string)
+                )
+                    is not { IsStatic: true } method
+                || method.ReturnType != typeof(void)
+            )
+                return null;
+            var replace =
+                (Action<MapEditor, JObject, JObject, string>)
+                    method.CreateDelegate(typeof(Action<MapEditor, JObject, JObject, string>));
+            return new Store(
+                () => (bool)ready.GetValue(null),
+                (editor, before, after) => replace(editor, (JObject)before, (JObject)after, "Restore base scenery")
+            );
+        }
+
         internal static Store? Of(Type? type) =>
             Field(type, "_applyMapState", typeof(Action<string>)) is { IsStatic: true } applies
             && HarmonyHost.FindMethod(type, "ReplaceAndRegister", typeof(MapEditor), typeof(JToken), typeof(JToken))
                 is { IsStatic: true } method
             && method.ReturnType == typeof(void)
                 ? new Store(
-                    applies,
+                    () => applies.GetValue(null) != null,
                     (Action<MapEditor, JToken, JToken>)method.CreateDelegate(typeof(Action<MapEditor, JToken, JToken>))
                 )
                 : null;
 
-        internal bool Ready => applies.GetValue(null) != null;
+        internal bool Ready => ready();
 
         internal void Replace(MapEditor editor, JToken before, JToken after) =>
             replaceAndRegister(editor, before, after);
@@ -164,6 +226,7 @@ internal sealed class EditorToolsAccess : IEditorTools
                         if (Store.Of(assembly.GetType(AssemblyName + store)) is { } found)
                             stores.Add(kind, found);
                     }
+                    FollowRemovals(assembly, patcher);
                 },
                 Forget
             );
@@ -190,6 +253,28 @@ internal sealed class EditorToolsAccess : IEditorTools
         return new EditorToolsAccess();
     }
 
+    static void FollowRemovals(Assembly assembly, Harmony patcher)
+    {
+        var type = assembly.GetType(AssemblyName + RemovalTool);
+        offersRemovals = type != null;
+        if (
+            type == null
+            || HarmonyHost.FindMethod(type, "Apply", typeof(JObject)) is not { } apply
+            || Removals.Of(type) is not { } found
+        )
+            return;
+        patcher.Patch(apply, postfix: new HarmonyMethod(typeof(EditorToolsAccess), nameof(Acted)));
+        removals = found;
+        if (Store.OfRemovals(type) is { } store)
+            stores.Add(EditorToolsKind.Removed, store);
+    }
+
+    static bool Readable(EditorToolsKind kind) =>
+        kind == EditorToolsKind.Removed ? removals != null : recorded.ContainsKey(kind);
+
+    static bool Holds(string key) =>
+        EditorToolsFormat.Holds(key) && (offersRemovals || !EditorToolsFormat.HoldsRemovals(key));
+
     internal static void Remove()
     {
         acted = null;
@@ -201,6 +286,8 @@ internal sealed class EditorToolsAccess : IEditorTools
     {
         recorded.Clear();
         stores.Clear();
+        removals = null;
+        offersRemovals = false;
     }
 
     static FieldInfo? Field(Type? type, string name, Type expected) =>
@@ -225,6 +312,8 @@ internal sealed class EditorToolsAccess : IEditorTools
             foreach (var (kind, tool, _) in Kinds)
                 if (__originalMethod.DeclaringType?.FullName == AssemblyName + tool)
                     acted?.Invoke(kind);
+            if (__originalMethod.DeclaringType?.FullName == AssemblyName + RemovalTool)
+                acted?.Invoke(EditorToolsKind.Removed);
         }
         catch (Exception e)
         {
@@ -298,13 +387,13 @@ internal sealed class EditorToolsAccess : IEditorTools
             {
                 var key = (string?)reader.Value ?? "";
                 reader.Read();
-                if (EditorToolsFormat.Holds(key))
+                if (Holds(key))
                     stored.Add(new KeyValuePair<string, JToken>(key, JToken.Load(reader)));
                 else
                     reader.Skip();
             }
         }
-        var sections = EditorToolsFormat.Read(stored, recorded.ContainsKey);
+        var sections = EditorToolsFormat.Read(stored, Readable);
         files[path] = (file.LastWriteTimeUtc, file.Length, sections);
         return sections;
     }
@@ -315,9 +404,16 @@ internal sealed class EditorToolsAccess : IEditorTools
             return null;
         MemberCheck.Require(hasExtraSections, typeof(MapDTO), "_extraSections");
         var sections = EditorToolsFormat.Read(
-            ExtraSections(map) ?? Enumerable.Empty<KeyValuePair<string, JToken>>(),
-            recorded.ContainsKey
+            ExtraSections(map)?.Where(section => Holds(section.Key))
+                ?? Enumerable.Empty<KeyValuePair<string, JToken>>(),
+            Readable,
+            composed: true
         );
+        if (offersRemovals && !sections.ContainsKey(EditorToolsKind.Removed))
+            sections.Add(
+                EditorToolsKind.Removed,
+                new EditorToolsSection(null, removals != null, EditorToolsRemovals.None)
+            );
         foreach (var (kind, _, _) in Kinds)
             if (!sections.ContainsKey(kind))
                 sections.Add(kind, new EditorToolsSection(Array.Empty<EditorToolsEntry>(), recorded.ContainsKey(kind)));
@@ -371,6 +467,8 @@ internal sealed class EditorToolsAccess : IEditorTools
 
     public IReadOnlyList<KeyValuePair<string, object>> Objects(EditorToolsKind kind)
     {
+        if (kind == EditorToolsKind.Removed)
+            return removals?.Objects().ToArray() ?? Array.Empty<KeyValuePair<string, object>>();
         var found = new List<KeyValuePair<string, object>>();
         if (!recorded.TryGetValue(kind, out var records))
             return found;
@@ -466,10 +564,12 @@ internal sealed class EditorToolsAccess : IEditorTools
             throw new InvalidOperationException("The edits of RR Editor Tools aren't available");
         var store = stores[kind];
         var before = section.DeepClone();
-        var after = EditorToolsFormat.Without(section, id);
+        var after = EditorToolsFormat.Without(kind, section, id);
         store.Replace(editor, before, after);
         return () => store.Replace(editor, after, before);
     }
+
+    public bool? ActiveBeforeRemoval(object target) => removals?.ActiveBefore(target);
 
     static MapEditor? EditedMap()
     {

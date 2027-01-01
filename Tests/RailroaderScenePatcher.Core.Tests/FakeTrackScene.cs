@@ -14,6 +14,15 @@ sealed class FakeTrackScene : Scene, ITrackPoseScene, INativeObjectScene, IMiles
 
     public override bool IsLive(object target, TargetIdentity identity) => Live != null && Live(target, identity);
 
+    public Func<ObjectState, Refusal?>? Refuses;
+
+    public override void CheckRelationships(object target, ObjectState state)
+    {
+        if (Refuses?.Invoke(state) is { } refusal)
+            throw new RefusalException(refusal);
+        base.CheckRelationships(target, state);
+    }
+
     public Dictionary<string, TrackPose> Poses = new Dictionary<string, TrackPose>();
     public Dictionary<string, List<double>> Lengths = new Dictionary<string, List<double>>();
     public Func<FollowAnchor, TrackPose?>? PoseAt;

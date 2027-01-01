@@ -12,6 +12,7 @@ public static class EditorToolsFormat
 {
     const string Prefix = "seado.rr-world-setup/";
     const string KnownVersion = "1";
+    const string ScenePrefix = "scene:";
     const double RotationTolerance = 0.005;
 
     static readonly (EditorToolsKind Kind, string Name)[] Names =
@@ -19,15 +20,19 @@ public static class EditorToolsFormat
         (EditorToolsKind.Sign, Prefix + "signs-v"),
         (EditorToolsKind.Structure, Prefix + "structures-v"),
         (EditorToolsKind.LightPole, Prefix + "lights-v"),
+        (EditorToolsKind.Removed, "rex.rrtools/removed-scenery-v"),
     };
 
     public static string KeyOf(EditorToolsKind kind) => Names.First(known => known.Kind == kind).Name + KnownVersion;
 
     public static bool Holds(string key) => Parse(key) != null;
 
+    public static bool HoldsRemovals(string key) => Parse(key)?.Kind == EditorToolsKind.Removed;
+
     public static Dictionary<EditorToolsKind, EditorToolsSection> Read(
         IEnumerable<KeyValuePair<string, JToken>> stored,
-        Func<EditorToolsKind, bool> readable
+        Func<EditorToolsKind, bool> readable,
+        bool composed = false
     )
     {
         var sections = new Dictionary<EditorToolsKind, EditorToolsSection>();
@@ -38,14 +43,38 @@ public static class EditorToolsFormat
             if (found.Version != KnownVersion || !readable(found.Kind))
                 sections[found.Kind] = new EditorToolsSection(null, false);
             else if (!sections.ContainsKey(found.Kind))
-                sections.Add(found.Kind, SectionOf(found.Kind, item.Value));
+                sections.Add(
+                    found.Kind,
+                    found.Kind == EditorToolsKind.Removed
+                        ? RemovedIn(item.Value, composed)
+                        : SectionOf(found.Kind, item.Value)
+                );
         }
         return sections;
     }
 
-    public static JToken Without(JToken section, string id)
+    public static IEnumerable<string> RemovalIds(Func<EditorToolsKind, string?> idOf)
+    {
+        if (idOf(EditorToolsKind.Sign) is { } sign)
+            yield return "sign:" + sign;
+        if (idOf(EditorToolsKind.LightPole) is { } pole)
+            yield return "pole:" + pole;
+        if (idOf(EditorToolsKind.Structure) is not { } structure)
+            yield break;
+        yield return "structure:" + structure;
+        if (structure.StartsWith(ScenePrefix, StringComparison.Ordinal))
+            yield return "decor:" + structure.Substring(ScenePrefix.Length);
+    }
+
+    public static JToken Without(EditorToolsKind kind, JToken section, string id)
     {
         var rest = section.DeepClone();
+        if (kind == EditorToolsKind.Removed)
+        {
+            if (rest["items"] is not JObject items || !items.Remove(id))
+                throw new InvalidOperationException("The removal isn't in the edited map");
+            return rest;
+        }
         var removed = (rest["Edits"]?.Children<JObject>() ?? Enumerable.Empty<JObject>())
             .Where(edit => (string?)edit["Id"] == id)
             .ToArray();
@@ -63,15 +92,36 @@ public static class EditorToolsFormat
         return null;
     }
 
+    static bool? IsKnown(JToken? version) =>
+        version == null ? null : version.Type == JTokenType.Integer && (long)version == 1;
+
+    static EditorToolsSection RemovedIn(JToken content, bool composed)
+    {
+        if (content.Type == JTokenType.Null)
+            return new EditorToolsSection(null, true, EditorToolsRemovals.None);
+        var names = new Dictionary<string, string?>(StringComparer.Ordinal);
+        if (
+            content is not JObject section
+            || (section["items"] ?? (composed ? null : new JObject())) is not JObject items
+        )
+            return new EditorToolsSection(null, false);
+        foreach (var item in items.Properties())
+        {
+            var name = (item.Value as JObject)?["name"];
+            if (item.Value.Type != JTokenType.Null && name?.Type != JTokenType.String)
+                return new EditorToolsSection(null, false);
+            names.Add(item.Name, (string?)name);
+        }
+        return new EditorToolsSection(null, IsKnown(section["version"]), new EditorToolsRemovals(names, composed));
+    }
+
     static EditorToolsSection SectionOf(EditorToolsKind kind, JToken content)
     {
         if (content.Type == JTokenType.Null)
             return new EditorToolsSection(Array.Empty<EditorToolsEntry>(), true);
         if (content is not JObject section)
             return new EditorToolsSection(null, false);
-        bool? supported = section["Version"] is { } version
-            ? version.Type == JTokenType.Integer && (long)version == 1
-            : null;
+        var supported = IsKnown(section["Version"]);
         if (section["Edits"] is not { } edits)
             return new EditorToolsSection(null, supported);
         try
