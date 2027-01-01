@@ -104,6 +104,7 @@ dependabot:
     - /Tools/AudioCapture
     - /Tools/CameraHelper
     - /Tools/CameraMcp
+    - /Tools/GamePilot
     - /Tools/NativeObservation
     - /Tools/PerformanceProbe
     - /Tools/ProbeTargetCheck

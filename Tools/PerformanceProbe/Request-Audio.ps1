@@ -1,9 +1,6 @@
-#Requires -Version 7.2
+#Requires -Version 7.5
 # SPDX-FileCopyrightText: 2026 CrankyAnt
 # SPDX-License-Identifier: MIT
-# <RunsRoot>/current.json supplies runDirectory. That directory's deploy.json
-# supplies the PerformanceProbe folder (probe.outputDirectory).
-#
 # Starts or stops a crossing-bell audio capture for the current GameTest run (probe runs only).
 #   Request-Audio.ps1 -Start -Scene BushnellWhittier-MapManager -Path 'World/Large Scenery/Bryson/Grade Crossing - Bryson Everett' [-IntervalSeconds 0.1] [-MaxSeconds 180]
 #       prints the capture id once the probe has resolved the controller (or throws with the probe's rejection).
@@ -26,32 +23,13 @@ param(
 )
 $ErrorActionPreference = 'Stop'
 . (Join-Path $PSScriptRoot 'Audio-Summary.ps1')
-. (Join-Path $PSScriptRoot '../GameTestRuns/Resolve-GameTestRunsRoot.ps1')
-$current = Get-Content -LiteralPath (Join-Path $RunsRoot 'current.json') -Raw | ConvertFrom-Json
-$deploy = Get-Content -LiteralPath (Join-Path $current.runDirectory 'deploy.json') -Raw | ConvertFrom-Json
-if (!$deploy.probe.deployed) { throw 'The current run was started without -Probe' }
-$dir = $deploy.probe.outputDirectory
+. (Join-Path $PSScriptRoot '../GameTestRuns/GameTestRequests.ps1')
+$dir = Get-GameTestFolder (Get-GameTestRun $RunsRoot) PerformanceProbe
 
-function Send([string]$RequestId, [string]$Suffix, $Body) {
-    $temp = Join-Path $dir "Audio-$RequestId.tmp"
-    [IO.File]::WriteAllText($temp, ($Body | ConvertTo-Json -Compress), [Text.UTF8Encoding]::new($false))
-    [IO.File]::Move($temp, (Join-Path $dir "Audio-$RequestId$Suffix"))
-}
-function Wait-Answer([string[]]$Paths) {
-    $until = [DateTime]::UtcNow.AddSeconds($TimeoutSeconds)
-    while ([DateTime]::UtcNow -lt $until) {
-        foreach ($p in $Paths) { if (Test-Path -LiteralPath $p -PathType Leaf) { try { return @{ path = $p; value = (Get-Content -LiteralPath $p -Raw | ConvertFrom-Json -AsHashtable) } } catch { } } }
-        Start-Sleep -Milliseconds 200
-    }
-    throw "No answer within $TimeoutSeconds s (world loaded? probe disabled? see the Player log for '[GameTest PerformanceProbe]'): $($Paths -join ', ')"
-}
-$utc = [DateTime]::UtcNow.ToString('o')
 
 if ($Start) {
-    if (@(Get-ChildItem -LiteralPath $dir -Filter 'Audio-*.request.json').Count) { throw "An audio request is already pending in $dir" }
-    $Id = [guid]::NewGuid().ToString('N')
-    Send $Id '.request.json' ([ordered]@{ schemaVersion = 1; id = $Id; issuedUtc = $utc; action = 'start'; scene = $Scene; path = $Path; intervalSeconds = $IntervalSeconds; maxSeconds = $MaxSeconds })
-    $answer = Wait-Answer @((Join-Path $dir "Audio-$Id.started.json"), (Join-Path $dir "Audio-$Id.result.json"))
+    $Id = Send-GameTestRequest $dir Audio ([ordered]@{ action = 'start'; scene = $Scene; path = $Path; intervalSeconds = $IntervalSeconds; maxSeconds = $MaxSeconds }) -Alone
+    $answer = Wait-GameTestAnswer @((Join-Path $dir "Audio-$Id.started.json"), (Join-Path $dir "Audio-$Id.result.json")) $TimeoutSeconds
     if ($answer.value.status -cne 'capturing') { throw "Audio capture rejected: $($answer.value.error) ($($answer.path))" }
     "Capturing $Scene`:$Path every $IntervalSeconds s, at most $MaxSeconds s; controller $($answer.value.controllerPath); samples in $(Join-Path $dir $answer.value.samplesFile)"
     "Stop with: & '$PSCommandPath' -Stop -Id $Id"
@@ -61,8 +39,8 @@ if ($Start) {
 
 $result = Join-Path $dir "Audio-$Id.result.json"
 if (!(Test-Path -LiteralPath $result -PathType Leaf)) {
-    Send $Id '.stop.json' ([ordered]@{ schemaVersion = 1; id = $Id; issuedUtc = $utc; action = 'stop' })
-    $answer = Wait-Answer @($result, (Join-Path $dir "Audio-$Id.stop-rejected.json"))
+    $null = Send-GameTestRequest $dir Audio @{ action = 'stop' } -Id $Id -Name stop
+    $answer = Wait-GameTestAnswer @($result, (Join-Path $dir "Audio-$Id.stop-rejected.json")) $TimeoutSeconds
     if ($answer.path -ne $result) { throw "Stop rejected: $($answer.value.error) ($($answer.path))" }
 }
 $v = (Get-Content -LiteralPath $result -Raw | ConvertFrom-Json -AsHashtable)

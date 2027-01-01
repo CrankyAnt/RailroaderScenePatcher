@@ -1,9 +1,6 @@
 #Requires -Version 7.5
 # SPDX-FileCopyrightText: 2026 CrankyAnt
 # SPDX-License-Identifier: MIT
-# <RunsRoot>/current.json supplies runDirectory. That directory's deploy.json
-# supplies the PerformanceProbe folder (probe.outputDirectory).
-#
 # Requests one read-only PerformanceProbe event-handler snapshot.
 #   Request-Handlers.ps1 -Phase load-1 [-Set world|editor|gizmo|all]
 #   Request-Handlers.ps1 -Phase load-1 -TargetsFile <targets.json>
@@ -35,11 +32,8 @@ param(
     [string]$RunsRoot
 )
 $ErrorActionPreference = 'Stop'
-. (Join-Path $PSScriptRoot '../GameTestRuns/Resolve-GameTestRunsRoot.ps1')
-$current = Get-Content -LiteralPath (Join-Path $RunsRoot 'current.json') -Raw | ConvertFrom-Json
-$deploy = Get-Content -LiteralPath (Join-Path $current.runDirectory 'deploy.json') -Raw | ConvertFrom-Json
-if (!$deploy.probe.deployed) { throw 'The current run was started without -Probe' }
-$dir = $deploy.probe.outputDirectory
+. (Join-Path $PSScriptRoot '../GameTestRuns/GameTestRequests.ps1')
+$dir = Get-GameTestFolder (Get-GameTestRun $RunsRoot) PerformanceProbe
 
 function Target([string]$Label, [hashtable]$Fields) { $t = [ordered]@{ label = $Label }; foreach ($k in $Fields.Keys | Sort-Object) { $t[$k] = $Fields[$k] }; $t }
 $presets = [ordered]@{
@@ -61,22 +55,9 @@ $presets = [ordered]@{
 $targets = if ($PSCmdlet.ParameterSetName -ceq 'File') { @(Get-Content -LiteralPath $TargetsFile -Raw | ConvertFrom-Json -AsHashtable) }
            elseif ($Set -ceq 'all') { @($presets.world) + @($presets.editor) + @($presets.gizmo) }
            else { @($presets[$Set]) }
-if (@(Get-ChildItem -LiteralPath $dir -Filter 'Handlers-*.request.json').Count) { throw "A handlers request is already pending in $dir" }
 
-$id = [guid]::NewGuid().ToString('N')
-$temp = Join-Path $dir "Handlers-$id.tmp"
-$result = Join-Path $dir "Handlers-$id.result.json"
-$body = [ordered]@{ schemaVersion = 1; id = $id; issuedUtc = [DateTime]::UtcNow.ToString('yyyy-MM-ddTHH:mm:ss.fffffffZ', [Globalization.CultureInfo]::InvariantCulture); phase = $Phase; targets = @($targets) } | ConvertTo-Json -Depth 10 -Compress
-[IO.File]::WriteAllText($temp, $body, [Text.UTF8Encoding]::new($false))
-[IO.File]::Move($temp, (Join-Path $dir "Handlers-$id.request.json"))
-$until = [DateTime]::UtcNow.AddSeconds($TimeoutSeconds)
-$v = $null
-while ([DateTime]::UtcNow -lt $until) {
-    if (Test-Path -LiteralPath $result -PathType Leaf) { try { $v = Get-Content -LiteralPath $result -Raw | ConvertFrom-Json -AsHashtable -DateKind String; break } catch { } }
-    Start-Sleep -Milliseconds 200
-}
-if (!$v) { throw "No answer within $TimeoutSeconds s (world loaded? probe disabled? see the Player log for '[GameTest PerformanceProbe]'): $result" }
-if ($v.status -ceq 'rejected') { throw "Handlers request rejected: $($v.error) ($result)" }
+$answer = Invoke-GameTestRequest $dir Handlers ([ordered]@{ phase = $Phase; targets = @($targets) }) $TimeoutSeconds -Alone
+$v = $answer.value; $result = $answer.path
 
 '{0} frame {1}: {2} targets, status {3}' -f $Phase, $v.frame, @($v.targets).Count, $v.status
 foreach ($t in $v.targets) {

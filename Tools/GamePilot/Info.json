@@ -1,0 +1,10 @@
+{
+  "identifier": "crankyant/gametest-game-pilot",
+  "name": "GameTest game pilot (test only)",
+  "author": "CrankyAnt",
+  "version": "1.0.0",
+  "assemblies": ["GamePilot.dll"],
+  "dependencies": {
+    "required": ["rr/game >=0.6.3"]
+  }
+}

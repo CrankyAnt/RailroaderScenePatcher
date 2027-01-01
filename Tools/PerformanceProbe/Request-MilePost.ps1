@@ -1,9 +1,6 @@
 #Requires -Version 7.5
 # SPDX-FileCopyrightText: 2026 CrankyAnt
 # SPDX-License-Identifier: MIT
-# <RunsRoot>/current.json supplies runDirectory. That directory's deploy.json
-# supplies the PerformanceProbe folder (probe.outputDirectory).
-#
 # Requests one read-only snapshot of Helpers.MilePost's origin cache for the current GameTest run (started with -Probe).
 # The cache is the static _originMilePosts dictionary, keyed by prefix. It reports "not cached", "cached null" (the origin lookup
 # found none) or the cached origin's scene path and mileage, with alive false when that object was destroyed.
@@ -25,39 +22,16 @@ param(
     [string]$RunsRoot
 )
 $ErrorActionPreference = 'Stop'
-. (Join-Path $PSScriptRoot '../GameTestRuns/Resolve-GameTestRunsRoot.ps1')
+. (Join-Path $PSScriptRoot '../GameTestRuns/GameTestRequests.ps1')
+$dir = Get-GameTestFolder (Get-GameTestRun $RunsRoot) PerformanceProbe
 . (Join-Path $PSScriptRoot 'Milepost-Summary.ps1')
 if ([bool]$Scene -ne [bool]$Path) { throw 'Give -Scene and -Path together' }
 if ($CallOrigin -and !$Scene) { throw "-CallOrigin needs -Scene and -Path of a MilePost with prefix $Prefix" }
-$current = Get-Content -LiteralPath (Join-Path $RunsRoot 'current.json') -Raw | ConvertFrom-Json
-$deploy = Get-Content -LiteralPath (Join-Path $current.runDirectory 'deploy.json') -Raw | ConvertFrom-Json
-if (!$deploy.probe.deployed) { throw 'The current run was started without -Probe' }
-$dir = $deploy.probe.outputDirectory
-if (@(Get-ChildItem -LiteralPath $dir -Filter 'MilePost-*.request.json').Count) { throw "A milepost request is already pending in $dir" }
 
-$id = [guid]::NewGuid().ToString('N')
-$temp = Join-Path $dir "MilePost-$id.tmp"
-$result = Join-Path $dir "MilePost-$id.result.json"
-$body = [ordered]@{
-    schemaVersion = 1
-    id            = $id
-    issuedUtc     = [DateTime]::UtcNow.ToString('yyyy-MM-ddTHH:mm:ss.fffffffZ', [Globalization.CultureInfo]::InvariantCulture)
-    prefix        = $Prefix
-    scene         = $(if ($Scene) { $Scene } else { $null })
-    path          = $(if ($Path) { $Path } else { $null })
-    callOrigin    = [bool]$CallOrigin
-} | ConvertTo-Json -Depth 4 -Compress
-[IO.File]::WriteAllText($temp, $body, [Text.UTF8Encoding]::new($false))
-[IO.File]::Move($temp, (Join-Path $dir "MilePost-$id.request.json"))
-
-$until = [DateTime]::UtcNow.AddSeconds($TimeoutSeconds)
-$v = $null
-while ([DateTime]::UtcNow -lt $until) {
-    if (Test-Path -LiteralPath $result -PathType Leaf) { try { $v = Get-Content -LiteralPath $result -Raw | ConvertFrom-Json -AsHashtable -DateKind String; break } catch { } }
-    Start-Sleep -Milliseconds 200
-}
-if (!$v) { throw "No answer within $TimeoutSeconds s (world loaded? probe disabled? see the Player log for '[GameTest PerformanceProbe]'): $result" }
-if ($v['status'] -ceq 'rejected') { throw "Milepost request rejected: $($v['error']) ($result)" }
+$answer = Invoke-GameTestRequest $dir MilePost ([ordered]@{
+    prefix = $Prefix; scene = $Scene ? $Scene : $null; path = $Path ? $Path : $null; callOrigin = [bool]$CallOrigin
+}) $TimeoutSeconds -Alone
+$v = $answer.value; $result = $answer.path
 
 Format-MilePostSummary -Summary (Get-MilePostSummary -Result $v)
 "result: $result"

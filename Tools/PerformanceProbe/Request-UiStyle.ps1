@@ -1,9 +1,6 @@
 #Requires -Version 7.5
 # SPDX-FileCopyrightText: 2026 CrankyAnt
 # SPDX-License-Identifier: MIT
-# <RunsRoot>/current.json supplies runDirectory. That directory's deploy.json
-# supplies the PerformanceProbe folder (probe.outputDirectory).
-#
 # Requests one read-only PerformanceProbe UI style capture for the current GameTest run.
 #   Request-UiStyle.ps1 -Phase <name> -Root '<hierarchy/path prefix>' [-Summary]
 # -Root selects the object at that full hierarchy path (from the scene root, for example
@@ -24,27 +21,11 @@ param(
     [string]$RunsRoot
 )
 $ErrorActionPreference = 'Stop'
-. (Join-Path $PSScriptRoot '../GameTestRuns/Resolve-GameTestRunsRoot.ps1')
-$current = Get-Content -LiteralPath (Join-Path $RunsRoot 'current.json') -Raw | ConvertFrom-Json
-$deploy = Get-Content -LiteralPath (Join-Path $current.runDirectory 'deploy.json') -Raw | ConvertFrom-Json
-if (!$deploy.probe.deployed) { throw 'The current run was started without -Probe' }
-$dir = $deploy.probe.outputDirectory
-if (@(Get-ChildItem -LiteralPath $dir -Filter 'UiStyle-*.request.json').Count) { throw "A UI style request is already pending in $dir" }
+. (Join-Path $PSScriptRoot '../GameTestRuns/GameTestRequests.ps1')
+$dir = Get-GameTestFolder (Get-GameTestRun $RunsRoot) PerformanceProbe
 
-$id = [guid]::NewGuid().ToString('N')
-$temp = Join-Path $dir "UiStyle-$id.tmp"
-$result = Join-Path $dir "UiStyle-$id.result.json"
-$body = [ordered]@{ schemaVersion = 1; id = $id; issuedUtc = [DateTime]::UtcNow.ToString('o'); phase = $Phase; root = $Root } | ConvertTo-Json -Compress
-[IO.File]::WriteAllText($temp, $body, [Text.UTF8Encoding]::new($false))
-[IO.File]::Move($temp, (Join-Path $dir "UiStyle-$id.request.json"))
-$until = [DateTime]::UtcNow.AddSeconds($TimeoutSeconds)
-$v = $null
-while ([DateTime]::UtcNow -lt $until) {
-    if (Test-Path -LiteralPath $result -PathType Leaf) { try { $v = Get-Content -LiteralPath $result -Raw | ConvertFrom-Json -AsHashtable -DateKind String; break } catch { } }
-    Start-Sleep -Milliseconds 200
-}
-if (!$v) { throw "No answer within $TimeoutSeconds s (world loaded? probe disabled? see the Player log for '[GameTest PerformanceProbe]'): $result" }
-if ($v.status -ceq 'rejected') { throw "UI style request rejected: $($v.error) ($result)" }
+$answer = Invoke-GameTestRequest $dir UiStyle ([ordered]@{ phase = $Phase; root = $Root }) $TimeoutSeconds -Alone
+$v = $answer.value; $result = $answer.path
 
 $inv = [Globalization.CultureInfo]::InvariantCulture
 function Num($x) { if ($null -eq $x) { 'null' } else { ([double]$x).ToString('0.#########', $inv) } }

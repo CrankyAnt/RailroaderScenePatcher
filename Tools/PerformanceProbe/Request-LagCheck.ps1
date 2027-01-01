@@ -1,9 +1,6 @@
 #Requires -Version 7.5
 # SPDX-FileCopyrightText: 2026 CrankyAnt
 # SPDX-License-Identifier: MIT
-# <RunsRoot>/current.json supplies runDirectory. That directory's deploy.json
-# supplies the probe and camera folders (probe.outputDirectory and cameraHelper.requestDirectory).
-#
 # Measures frame times while the camera pans 360 degrees in 36 steps, zooms to half its distance in eight steps,
 # and returns to the start view in eight steps. The camera moves every 0.25 seconds by default.
 #   Request-LagCheck.ps1 -Phase <name>
@@ -41,57 +38,38 @@ if ($burstRequested -gt 0) {
     $ScreenshotScript = (Resolve-Path -LiteralPath $ScreenshotScript).ProviderPath
 }
 
-. (Join-Path $PSScriptRoot '../GameTestRuns/Resolve-GameTestRunsRoot.ps1')
-$current = Get-Content -LiteralPath (Join-Path $RunsRoot 'current.json') -Raw | ConvertFrom-Json
-$runDir = $current.runDirectory
-$deploy = Get-Content -LiteralPath (Join-Path $runDir 'deploy.json') -Raw | ConvertFrom-Json -AsHashtable
-if (!$deploy.probe.deployed) { throw 'The current run was started without -Probe or -Baseline' }
-if (!$deploy.ContainsKey('cameraHelper') -or !$deploy.cameraHelper.deployed) { throw 'The current run was started without -CameraHelper; the lag check drives the camera through it' }
-$probeDir = $deploy.probe.outputDirectory; $cameraDir = $deploy.cameraHelper.requestDirectory
-$isBaseline = [bool]($deploy.ContainsKey('baseline') -and $deploy.baseline -and $deploy.baseline.enabled)
+. (Join-Path $PSScriptRoot '../GameTestRuns/GameTestRequests.ps1')
+$run = Get-GameTestRun $RunsRoot
+$runDir = $run.runDirectory
+$probeDir = Get-GameTestFolder $run PerformanceProbe; $cameraDir = Get-GameTestFolder $run CameraHelper
+$isBaseline = [bool]$run.baseline.enabled
+Assert-GameTestIdle $probeDir Performance
+Assert-GameTestIdle $cameraDir Camera
 
 # The window opens before the path and closes after it: 1 s lead (the probe and the helper poll 4 times a second) and 1 s tail.
 . (Join-Path $PSScriptRoot 'WindowSecondsLimit.ps1')
 $windowSeconds = [int][Math]::Ceiling($plannedSeconds + 2)
 if ($windowSeconds -gt $WindowSecondsLimit) { throw "The path takes $plannedSeconds s; with lead and tail the window would be $windowSeconds s, above the probe's $WindowSecondsLimit s limit. Use fewer steps or a shorter -StepSeconds." }
-if (@(Get-ChildItem -LiteralPath $probeDir -Filter 'Performance-*.request.json').Count) { throw "A probe window request is already pending in $probeDir" }
-if (@(Get-ChildItem -LiteralPath $cameraDir -Filter 'Camera-*.request.json').Count) { throw "A camera request is already pending in $cameraDir" }
-
-function Read-Json([string]$Path) { Get-Content -LiteralPath $Path -Raw | ConvertFrom-Json -AsHashtable -DateKind String }
-function Send([string]$Dir, [string]$Prefix, $Body) {
-    $temp = Join-Path $Dir "$Prefix-$($Body.id).tmp"
-    [IO.File]::WriteAllText($temp, ($Body | ConvertTo-Json -Compress), [Text.UTF8Encoding]::new($false))
-    [IO.File]::Move($temp, (Join-Path $Dir "$Prefix-$($Body.id).request.json"))
-}
-function Wait-File([string]$Path, [double]$Seconds, [string]$What) {
-    $until = [DateTime]::UtcNow.AddSeconds($Seconds)
-    while ([DateTime]::UtcNow -lt $until) { if (Test-Path -LiteralPath $Path -PathType Leaf) { try { return Read-Json $Path } catch { } }; Start-Sleep -Milliseconds 100 }
-    throw "No $What within $Seconds s: $Path"
-}
 
 # 1. The camera must answer before anything is recorded.
-$probeCamera = & (Join-Path $PSScriptRoot '../CameraHelper/Request-Camera.ps1') -Get -RunsRoot $RunsRoot
+$probeCamera = & (Join-Path $PSScriptRoot '../CameraHelper/Request-Camera.ps1') -Get -RunsRoot $run.runsRoot
 $startLine = @($probeCamera)[0]
 
 # 2. Frames window; wait until the probe has taken the request (recording) or answered it (rejected).
-$windowId = [guid]::NewGuid().ToString('N')
+$windowId = Send-GameTestRequest $probeDir Performance ([ordered]@{ phase = $Phase; mode = 'frames'; durationSeconds = $windowSeconds })
 $windowResultPath = Join-Path $probeDir "Performance-$windowId.result.json"
-Send $probeDir 'Performance' ([ordered]@{ schemaVersion = 1; id = $windowId; issuedUtc = [DateTime]::UtcNow.ToString('o'); phase = $Phase; mode = 'frames'; durationSeconds = $windowSeconds })
-$until = [DateTime]::UtcNow.AddSeconds(5)
-while ((Test-Path -LiteralPath (Join-Path $probeDir "Performance-$windowId.request.json")) -and [DateTime]::UtcNow -lt $until) { Start-Sleep -Milliseconds 50 }
-if (Test-Path -LiteralPath (Join-Path $probeDir "Performance-$windowId.request.json")) { throw 'The probe did not take the window request within 5 s (world loaded? probe disabled? see the Player log)' }
-if (Test-Path -LiteralPath $windowResultPath) { $w = Read-Json $windowResultPath; throw "Probe window rejected: $($w.error)" }
+Wait-GameTestPickup $probeDir Performance $windowId 5
+if (Test-Path -LiteralPath $windowResultPath) { $w = Read-GameTestJson $windowResultPath; throw "Probe window rejected: $($w.error)" }
 Start-Sleep -Milliseconds 750
 
 # 3. Camera path, and the screenshot burst alongside it.
-$pathId = [guid]::NewGuid().ToString('N')
+$pathId = Send-GameTestRequest $cameraDir Camera ([ordered]@{ action = 'path'; rotateDegrees = $Degrees; rotateSteps = $Steps; zoomFactor = $ZoomFactor; zoomSteps = $ZoomSteps; stepSeconds = $StepSeconds })
 $pathResultPath = Join-Path $cameraDir "Camera-$pathId.result.json"
-Send $cameraDir 'Camera' ([ordered]@{ schemaVersion = 1; id = $pathId; issuedUtc = [DateTime]::UtcNow.ToString('o'); action = 'path'; rotateDegrees = $Degrees; rotateSteps = $Steps; zoomFactor = $ZoomFactor; zoomSteps = $ZoomSteps; stepSeconds = $StepSeconds })
 $burstFolder = 'lag-' + $Phase + '-' + (Get-Date).ToString('HHmmss')
 if ($burstFolder.Length -gt 64) { $burstFolder = $burstFolder.Substring(0, 64).TrimEnd('-') }
 $burst = $null
 if ($burstRequested -gt 0) {
-    $burst = Start-ThreadJob -ArgumentList $ScreenshotScript, $burstFolder, $burstRequested, (1.0 / $ShotsPerSecond), $ShotScale, $RunsRoot -ScriptBlock {
+    $burst = Start-ThreadJob -ArgumentList $ScreenshotScript, $burstFolder, $burstRequested, (1.0 / $ShotsPerSecond), $ShotScale, $run.runsRoot -ScriptBlock {
         param($capture, $folder, $count, $interval, $scale, $runsRoot)
         $start = [Diagnostics.Stopwatch]::StartNew(); $taken = 0; $missed = 0
         for ($i = 1; $i -le $count; $i++) {
@@ -106,8 +84,8 @@ if ($burstRequested -gt 0) {
 }
 
 # 4. Results.
-$cam = Wait-File $pathResultPath ($plannedSeconds + 15) 'camera path result'
-$win = Wait-File $windowResultPath ($windowSeconds + 20) 'probe window result'
+$cam = (Wait-GameTestAnswer $pathResultPath ($plannedSeconds + 15) 'camera path result').value
+$win = (Wait-GameTestAnswer $windowResultPath ($windowSeconds + 20) 'probe window result').value
 $shots = if ($burst) { $burst | Wait-Job -Timeout ([int]$plannedSeconds + 30) | Receive-Job; Remove-Job $burst -Force } else { $null }
 
 function Stats([double[]]$ms, [double]$seconds) {
