@@ -240,7 +240,7 @@ internal sealed class DuplicateState
             return Refusal.Custom(OwnRisk(selected.FamilyId));
         return Holding(
             (familiesBelow ?? Enumerable.Empty<FamilyId>()).FirstOrDefault(family =>
-                family != FamilyId.None && family != selected.FamilyId && !Copied.Contains(family)
+                family != FamilyId.None && family != FamilyId.TrackMarker && family != selected.FamilyId && !Copied.Contains(family)
             )
         );
     }

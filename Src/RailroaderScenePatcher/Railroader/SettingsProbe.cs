@@ -57,6 +57,13 @@ internal static class SettingsProbe
         }
     }
 
+    internal static string Current(string key)
+    {
+        var manager = AssetPackManager.Shared;
+        var pack = manager?.OrderedPacks?.FirstOrDefault(p => p.Store.Identifier == ModId);
+        return manager == null || pack == null ? "unavailable" : Read(manager, pack, key);
+    }
+
     static string Read(AssetPackManager manager, AssetPackManager.PackEntry pack, string key)
     {
         try

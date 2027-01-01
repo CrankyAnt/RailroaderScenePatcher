@@ -201,6 +201,82 @@ internal sealed class ViewProbe : MonoBehaviour
                 );
                 break;
             }
+            case "markers":
+            {
+                var all = Resources
+                    .FindObjectsOfTypeAll<TrackMarker>()
+                    .Where(m => m.gameObject.scene.IsValid())
+                    .ToList();
+                Log("markers: " + all.Count);
+                foreach (var m in all)
+                    Log(
+                        "marker|" + m.type + "|" + m.id + "|" + RailroaderScenePatcher.Session.SceneHierarchy.PathOf(m.transform) + "|" + String.Join(",", m.GetComponents<MonoBehaviour>().Select(c => c.GetType().Name).ToArray())
+                    );
+                break;
+            }
+            case "groups":
+            {
+                var behaviour = Resources.FindObjectsOfTypeAll<RailroaderScenePatcher.Session.PatcherBehaviour>();
+                foreach (var host in behaviour)
+                {
+                    var inventory = (RailroaderScenePatcher.Core.Scene.SceneInventory?)Traverse.Create(host).Field("inventory").GetValue();
+                    if (inventory == null)
+                        continue;
+                    Log("entries: " + inventory.Entries.Count);
+                    foreach (var entry in inventory.Entries)
+                    {
+                        if (entry.Handle is not GameObject go || go == null)
+                            continue;
+                        var below = go
+                            .GetComponentsInChildren<TrackMarker>(true)
+                            .Where(m => m.gameObject != go)
+                            .ToList();
+                        if (below.Count == 0)
+                            continue;
+                        Log(
+                            "group|" + entry.FamilyId + "|" + RailroaderScenePatcher.Session.SceneHierarchy.PathOf(go.transform) + "|" + String.Join(",", below.Select(m => m.type + ":" + m.name).ToArray())
+                        );
+                    }
+                }
+                break;
+            }
+            case "copy-group":
+            {
+                // copy-group <same|new> <scene path>
+                var path = String.Join(" ", a.Skip(2).ToArray());
+                var from = Resources
+                    .FindObjectsOfTypeAll<Transform>()
+                    .FirstOrDefault(x => x.gameObject.scene.IsValid() && RailroaderScenePatcher.Session.SceneHierarchy.PathOf(x) == path);
+                if (from == null)
+                {
+                    Log("no object at " + path);
+                    break;
+                }
+                var holder = new GameObject("SP304 holder");
+                holder.SetActive(false);
+                var made = Instantiate(from.gameObject, holder.transform, true);
+                made.name = from.name + " SP304 " + a[1];
+                made.transform.position += new Vector3(0f, 0f, 4f);
+                var i = 0;
+                foreach (var marker in made.GetComponentsInChildren<TrackMarker>(true))
+                {
+                    var old = marker.id;
+                    if (a[1] == "new")
+                    {
+                        marker.id = "SP304new" + i++;
+                        NativeMarkerLocation.Clear(marker);
+                    }
+                    Log("copy marker " + marker.name + ": " + old + " -> " + marker.id);
+                }
+                made.transform.SetParent(from.parent, true);
+                Destroy(holder);
+                Log("copied " + made.name);
+                break;
+            }
+            case "marker-state":
+                foreach (var m in Resources.FindObjectsOfTypeAll<TrackMarker>().Where(m => m.gameObject.scene.IsValid() && (m.id.StartsWith("SP304", StringComparison.Ordinal) || RailroaderScenePatcher.Session.SceneHierarchy.PathOf(m.transform).Contains("Bryson Signs"))))
+                    Log("state " + RailroaderScenePatcher.Session.SceneHierarchy.PathOf(m.transform) + " id=" + m.id + " active=" + m.isActiveAndEnabled + " location=" + (m.Location?.ToString() ?? "none") + " pos=" + m.transform.position);
+                break;
             default:
                 Log("unknown command " + a[0]);
                 break;

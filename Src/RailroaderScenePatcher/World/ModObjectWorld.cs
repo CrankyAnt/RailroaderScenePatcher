@@ -354,6 +354,17 @@ internal sealed class ModObjectWorld : ModObjectHost
             var bell = SourceBell(from, made);
             Prepare(from, made);
             StandAlone(made, bell, partMarkerIds ?? Array.Empty<string>());
+            if (made.GetComponent<GradeCrossingController>() == null && Pads(made).Count == 0)
+            {
+                var held = made.GetComponentsInChildren<TrackMarker>(true).Where(m => m.gameObject != made).ToList();
+                for (var i = 0; i < held.Count; i++)
+                {
+                    var old = held[i].id;
+                    held[i].id = "SP304-" + i + "-" + Math.Abs(identity.Path.GetHashCode()).ToString(System.Globalization.CultureInfo.InvariantCulture);
+                    NativeMarkerLocation.Clear(held[i]);
+                    Debug.Log("[SP304] copy marker " + held[i].name + ": " + old + " -> " + held[i].id);
+                }
+            }
             var boundPads = new List<TrackMarker>();
             if (locations != null)
             {

@@ -259,7 +259,7 @@ internal static class ModScenePatchFiles
                     );
                     continue;
                 }
-                found.Add(LoadedMod.Read(identifier, info, json, editTarget, underlying));
+                found.Add(LoadedMod.Read(identifier, info, PartsProbe.Apply(root, json), editTarget, underlying));
             }
             catch (Exception e)
             {
