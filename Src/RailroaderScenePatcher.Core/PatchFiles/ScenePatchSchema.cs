@@ -30,6 +30,7 @@ internal static class ScenePatchSchema
     internal static readonly string[] Modification =
     {
         "target",
+        PatchFiles.ModFeature.Member,
         ModObjects.SourceMember,
         ModObjects.DestinationControllerMember,
         ModObjects.TeleportNameMember,
@@ -43,6 +44,11 @@ internal static class ScenePatchSchema
         "placement",
         "dependsOn",
         "active",
+    };
+    internal static readonly string[] ModFeature =
+    {
+        PatchFiles.ModFeature.SettingMember,
+        PatchFiles.ModFeature.OptionMember,
     };
     internal static readonly string[] Placement =
     {

@@ -222,6 +222,9 @@ internal sealed class NativePresentation : IDisposable
     internal bool DropdownOpen => OpenDropdown != null;
     TMP_Dropdown? OpenDropdown => IsOpen ? dropdowns.Find(dropdown => dropdown != null && dropdown.IsExpanded) : null;
 
+    global::UI.PopupMenu? menu;
+    internal bool ListOpen => DropdownOpen || menu?.IsOpen == true;
+
     internal bool FieldEdited => IsOpen && WindowInput.FieldHasFocus(Time.frameCount, fieldEditFrame);
 
     internal ScenePatchWindow MainWindow => window;
@@ -1615,6 +1618,7 @@ internal sealed class NativePresentation : IDisposable
             && IsOpen
             && (!editBusy || keepsFields)
             && !Input.GetMouseButton(0)
+            && !ListOpen
             && Time.frameCount > pointerFrame + 1
         )
             Redraw(window.GetComponentsInChildren<TMP_InputField>().Any(f => f.isFocused));
@@ -1666,6 +1670,8 @@ internal sealed class NativePresentation : IDisposable
         dropdowns.RemoveAll(drawn => drawn == null);
         dropdowns.Add(dropdown);
     }
+
+    internal void TrackMenu(global::UI.PopupMenu attached) => menu = attached;
 
     internal bool CloseDropdown()
     {

@@ -784,7 +784,7 @@ internal static class NamedTargets
         NamedTarget.Mod(
             "RailroaderScenePatcher.UI.Window.InspectorLayout",
             "DrawFooter",
-            MethodShape.Instance("System.Void", "[Railroader]UI.Builder.UIPanelBuilder")
+            MethodShape.Instance("System.Void", "[Railroader]UI.Builder.UIPanelBuilder", "System.Single")
         ),
         NamedTarget.Core(
             "RailroaderScenePatcher.Core.Scene.OutlineTree",

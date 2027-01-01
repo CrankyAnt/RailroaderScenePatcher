@@ -80,10 +80,12 @@ internal sealed class InspectorSnapshot(
             CopyIdRefusal = attachment?.Session.CopyIdRefusal,
             IncompleteOperation = attachment?.Session.IncompleteOperation,
             Fault = attachment?.Fault.Text,
+            SettingsProblem = attachment?.SettingsProblem,
             FileBlock = attachment?.Session.BlockedState is { } blocked
                 ? blocked + " " + WindowGuidance.OpenRecoveryOptions
                 : null;
         internal readonly WindowLock WindowLock = blocks.WindowLock;
+        internal readonly ModFeatureCatalogue? ModFeatures = attachment?.ModFeatures;
         internal readonly bool Attached = attachment != null,
             SaveAvailable =
                 attachment != null && attachment.Session.SaveRefusal == null && attachment.Session.Blocked == null,
@@ -206,6 +208,7 @@ internal sealed class InspectorSnapshot(
         Deferred<bool?> modObject;
         Deferred<ManagedObject?> managed;
         Deferred<IReadOnlyList<string>> underlyingMods;
+        Deferred<IReadOnlyList<ModFeature>> modFeatures;
         Deferred<PatchSource?> creator,
             keptInactiveBy;
         Deferred<FollowingPlacement?> following;
@@ -256,6 +259,12 @@ internal sealed class InspectorSnapshot(
                         .GroupBy(line => line.Mod.Identifier, StringComparer.Ordinal)
                         .Select(lines => lines.First().Mod.DisplayName + lines.First().Does)
                         .ToList()
+            );
+        internal IReadOnlyList<ModFeature> ModFeatures =>
+            modFeatures.Get(this, static s =>
+                s.Selected == null
+                    ? Array.Empty<ModFeature>()
+                    : s.attachment?.Session.ModFeaturesOf(s.Selected.Identity) ?? Array.Empty<ModFeature>()
             );
         internal PatchSource? Creator =>
             creator.Get(this, static s =>

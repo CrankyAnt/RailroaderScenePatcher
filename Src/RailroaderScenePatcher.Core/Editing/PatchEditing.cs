@@ -1720,6 +1720,8 @@ public sealed class PatchEditingSession : IPlacementEditor, IModificationReadout
                     minimum = Max(minimum, ReplacementMarkerIds.RequiredVersion);
                 if (item["starterPlacement"] != null)
                     minimum = Max(minimum, StarterPlacementScene.RequiredVersion);
+                if (item[ModFeature.Member] != null)
+                    minimum = Max(minimum, ModFeature.RequiredVersion);
                 if (item[CrossingPadScene.LengthMember] != null)
                     minimum = Max(minimum, CrossingPadScene.RequiredVersion);
                 var familyVersion = FamilyDescriptors.MinimumVersionFor(structure, component);
@@ -2176,6 +2178,8 @@ public sealed class PatchEditingSession : IPlacementEditor, IModificationReadout
     static JObject WithPlacement(TargetIdentity target, JObject? existing, JObject? placement, bool? active = null)
     {
         var value = new JObject { ["target"] = existing?["target"] ?? TargetJson(target) };
+        if (existing?[ModFeature.Member] is { } features)
+            value[ModFeature.Member] = features.DeepClone();
         if (existing?[ReplacementMarkerIds.Member] is { } markerId)
             value[ReplacementMarkerIds.Member] = markerId.DeepClone();
         if (placement != null)
@@ -3534,6 +3538,54 @@ public sealed class PatchEditingSession : IPlacementEditor, IModificationReadout
             "link-"
         );
 
+    public IReadOnlyList<ModFeature> ModFeaturesOf(TargetIdentity target)
+    {
+        if (scenePatchFile == null || Resolve(target) is not { } resolved)
+            return Array.Empty<ModFeature>();
+        try
+        {
+            return Own(resolved).SelectMany(ModFeature.Of).ToArray();
+        }
+        catch (InvalidPatchDefinitionException)
+        {
+            return Array.Empty<ModFeature>();
+        }
+    }
+
+    public Outcome AddModFeature(TargetIdentity target, ModFeature feature, InspectedTarget? inspected = null) =>
+        ChangeModFeatures("Add mod feature", target, inspected, features => features.Append(feature).Distinct());
+
+    public Outcome RemoveModFeature(TargetIdentity target, ModFeature feature, InspectedTarget? inspected = null) =>
+        ChangeModFeatures("Remove mod feature", target, inspected, features =>
+            features.Where(kept => !kept.Equals(feature))
+        );
+
+    Outcome ChangeModFeatures(
+        string name,
+        TargetIdentity target,
+        InspectedTarget? inspected,
+        Func<IReadOnlyList<ModFeature>, IEnumerable<ModFeature>> next
+    ) =>
+        Change(
+            name,
+            target,
+            inspected,
+            existing =>
+            {
+                if (existing != null)
+                    PatchEngine.Parse(existing);
+                var value = CloneOrCreate(target, existing);
+                var features = next(ModFeature.Of(value)).Select(feature => feature.ToJson()).ToArray();
+                if (features.Length == 0)
+                    value.Remove(ModFeature.Member);
+                else
+                    value[ModFeature.Member] = new JArray(features.Cast<object>().ToArray());
+                return Empty(value) ? null : value;
+            },
+            null,
+            "feature-"
+        );
+
     public bool HasMilestoneLink(TargetIdentity target) => AnyEntryFor(target, MilestoneLink.IsIn);
 
     public MilestoneLink? MilestoneLinkOf(TargetIdentity target)
@@ -4040,6 +4092,7 @@ public sealed class PatchEditingSession : IPlacementEditor, IModificationReadout
 
     static bool Empty(JObject value) =>
         value["placement"] == null
+        && value[ModFeature.Member] == null
         && value["active"] == null
         && value["relationships"] == null
         && value["starterPlacement"] == null

@@ -64,6 +64,7 @@ internal sealed class InspectorLayout(
 
     readonly UIState<string> inspectorTab = new UIState<string>(ScenePatcherUi.TabId(InspectorTab.Object));
     readonly MessageAreaView messageArea = new MessageAreaView(ui, act, feedback, filePanel, padBinding);
+    readonly ModFeatureRow modFeatures = new ModFeatureRow(ui, act);
     readonly ConnectionsTabView connectionsTab = new ConnectionsTabView(
         ui,
         act,
@@ -655,10 +656,22 @@ internal sealed class InspectorLayout(
             return;
         }
         if (filePanel.Locked)
+        {
             filePanel.Draw(builder);
-        else
-            DrawTabs(builder);
-        DrawFooter(builder);
+            DrawFooter(builder);
+            return;
+        }
+        var goesWithModFeatures = ModFeatureRow.Shown(View);
+        if (goesWithModFeatures)
+            LiveSection(builder, 0f, section =>
+                modFeatures.Draw(
+                    section,
+                    View,
+                    ChoiceBlock ?? ModificationBlock() ?? Inspected.SeveralModificationsText
+                )
+            );
+        DrawTabs(builder);
+        DrawFooter(builder, goesWithModFeatures ? ModFeatureRow.Height + CompactWindowLayout.Spacing : 0);
     }
 
     void DrawHeading(UIPanelBuilder builder)
@@ -1849,9 +1862,9 @@ internal sealed class InspectorLayout(
         ui.ShowEntered();
     }
 
-    void DrawFooter(UIPanelBuilder builder)
+    void DrawFooter(UIPanelBuilder builder, float takenAbove = 0)
     {
-        DrawMessages(builder);
+        DrawMessages(builder, takenAbove);
         LiveSection(builder, 0f, DrawFooterActions);
     }
 
@@ -1866,8 +1879,8 @@ internal sealed class InspectorLayout(
         ui.ActionRow(builder, FooterActs(), Save.WindowLock.Reason);
     }
 
-    void DrawMessages(UIPanelBuilder builder) =>
-        messageArea.Draw(builder, () => (View, Stale, HasTerrain, ModificationBlock()));
+    void DrawMessages(UIPanelBuilder builder, float takenAbove = 0) =>
+        messageArea.Draw(builder, takenAbove, () => (View, Stale, HasTerrain, ModificationBlock()));
 
     internal void ShowMessages()
     {

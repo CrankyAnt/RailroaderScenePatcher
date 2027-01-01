@@ -1480,7 +1480,14 @@ internal sealed class PatcherBehaviour : MonoBehaviour, IDisposable
         inputRouter.WorldPicking = open && picking;
         inputRouter.WorldInspecting = open && Interaction.Selection?.Selecting != null;
         inputRouter.WorldEditing =
-            openWindow != null && (picking || openWindow.FieldEdited || Interaction.GizmoActive || PadBinding.Dragging);
+            openWindow != null
+            && (
+                picking
+                || openWindow.FieldEdited
+                || openWindow.ListOpen
+                || Interaction.GizmoActive
+                || PadBinding.Dragging
+            );
         WorldInputHooks.MarkersClickable = inputRouter.WorldInspecting;
         WorldInputHooks.PlacementContext(
             open && (CanShowGizmo() || Inspector.ActiveTab == InspectorTab.Connections && IsPad)

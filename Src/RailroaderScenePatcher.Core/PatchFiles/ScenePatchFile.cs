@@ -361,6 +361,7 @@ internal sealed class PreservingJson
             Known = ScenePatchSchema.Starter,
             Member = name => name == "track" ? Location : Unknown,
         };
+        static readonly Shape ModFeatures = new Shape { ArrayItem = new Shape { Known = ScenePatchSchema.ModFeature } };
         static readonly Shape Modification = new Shape
         {
             Known = ScenePatchSchema.Modification,
@@ -372,6 +373,7 @@ internal sealed class PreservingJson
                 : name == "starterPlacement" ? Starter
                 : name == "placement" ? Placement
                 : name == "dependsOn" ? Dependencies
+                : name == ModFeature.Member ? ModFeatures
                 : Unknown,
         };
         static readonly Shape Modifications = new Shape { Member = name => Modification };

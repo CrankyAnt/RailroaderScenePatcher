@@ -1,0 +1,106 @@
+// SPDX-FileCopyrightText: 2026 CrankyAnt
+// SPDX-License-Identifier: MIT
+using System;
+using System.Collections.Generic;
+using System.IO;
+using System.Linq;
+using System.Runtime.CompilerServices;
+using Game.Scripting;
+using Game.Scripting.Modding;
+using Model.Database;
+using RailroaderScenePatcher.Core.PatchFiles;
+using RailroaderScenePatcher.Core.Runtime;
+using Relay;
+using Relay.Native;
+
+namespace RailroaderScenePatcher.Railroader;
+
+internal static class PackSettings
+{
+    const string FileName = "ModSettings.json",
+        ScriptModule = "scenepatcher";
+
+    internal static (ModFeatureCatalogue? Catalogue, string? Problem) Of(AssetPackManager.PackEntry pack)
+    {
+        ModFeatureCatalogue? catalogue;
+        try
+        {
+            catalogue = CatalogueOf(pack);
+        }
+        catch (Exception e)
+        {
+            return (ModFeatureCatalogue.Empty, PatcherLog.Reason(e, useBaseException: true));
+        }
+        return catalogue is { Features.Count: > 0 } ? (catalogue, On(pack).Problem) : (null, null);
+    }
+
+    internal static ModFeaturesOn On(AssetPackManager.PackEntry pack)
+    {
+        try
+        {
+            var catalogue = CatalogueOf(pack) ?? ModFeatureCatalogue.Empty;
+            return catalogue.Features.Count == 0
+                ? ModFeaturesOn.Of(catalogue.Features)
+                : catalogue.On(ValuesOf(pack, catalogue));
+        }
+        catch (Exception e)
+        {
+            return ModFeaturesOn.Unreadable(PatcherLog.Reason(e, useBaseException: true));
+        }
+    }
+
+    static ModFeatureCatalogue? CatalogueOf(AssetPackManager.PackEntry pack)
+    {
+        var path = Path.Combine(pack.Store.BasePath, FileName);
+        return File.Exists(path) ? ModFeatureCatalogue.Read(ModScenePatchFiles.ReadUtf8(path)) : null;
+    }
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    static Func<string, object?> ValuesOf(AssetPackManager.PackEntry pack, ModFeatureCatalogue catalogue)
+    {
+        var keys = catalogue.Features.Select(feature => feature.Setting).Distinct(StringComparer.Ordinal);
+        var known = Ask(pack, "has", keys).Where(setting => setting.Value is true).Select(setting => setting.Key);
+        var values = Ask(pack, "read", known.ToArray());
+        return key => values.TryGetValue(key, out var value) ? value : null;
+    }
+
+    static Dictionary<string, object?> Ask(
+        AssetPackManager.PackEntry pack,
+        string function,
+        IEnumerable<string> settings
+    )
+    {
+        var keys = settings.ToArray();
+        var answers = new Dictionary<string, object?>(StringComparer.Ordinal);
+        var module = new NativeModule(ScriptModule)
+            .DefineFunction("key", 1, args => Value.String(keys[args[0].IntValue]))
+            .DefineFunction("answer", 2, args =>
+            {
+                answers[keys[args[0].IntValue]] = args[1].Type switch
+                {
+                    Relay.ValueType.Bool => args[1].BoolValue,
+                    Relay.ValueType.String => args[1].AsString(),
+                    _ => null,
+                };
+                return Value.Null();
+            });
+        var builder = ScriptInterpreterFactory.CreatePackScopedBuilder(
+            pack.ScriptLoader,
+            AssetPackManager.Shared,
+            pack.Store.Identifier,
+            pack.Store.BasePath,
+            ScriptCapabilityTier.DataOnly
+        );
+        builder.RegisterNamedModule(module);
+        var source =
+            $"import modsettings\nimport {ScriptModule}\n"
+            + String.Concat(
+                keys.Select(
+                    (_, index) =>
+                        $"{ScriptModule}.answer({index}, modsettings.{function}({ScriptModule}.key({index})))\n"
+                )
+            );
+        using var script = builder.BuildScriptInstance(source, pack.Store.Identifier + "/ScenePatcherSettings.rl");
+        return answers;
+    }
+}

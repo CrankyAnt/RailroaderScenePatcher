@@ -149,10 +149,12 @@ internal static class ModScenePatchFiles
         return root == null ? null : Path.GetFullPath(root);
     }
 
-    internal static string EditedModId()
+    internal static string EditedModId() => EditedPack().Store.Identifier;
+
+    internal static AssetPackManager.PackEntry EditedPack()
     {
         if (ActiveRoot() is { } root && PackAt(root) is { } pack)
-            return pack.Store.Identifier;
+            return pack;
         throw new InvalidOperationException("The patcher couldn't identify which mod owns the selected map definition");
     }
 
@@ -259,7 +261,8 @@ internal static class ModScenePatchFiles
                     );
                     continue;
                 }
-                found.Add(LoadedMod.Read(identifier, info, json, editTarget, underlying));
+                var mod = LoadedMod.Read(identifier, info, json, editTarget, underlying);
+                found.Add(selection == EditorSelection.LoadedMods ? mod : mod.Following(() => PackSettings.On(entry)));
             }
             catch (Exception e)
             {

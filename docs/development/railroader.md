@@ -73,8 +73,15 @@ Applies to Railroader 0.6.3.
 - `EscapeHandler.Unregister` pops the top handler of its priority, whoever registered it.
 - `TabView.UpdateToggleSorting` reorders the sibling toggles at every tab selection.
 - UI tooltips need `UI`-layer hits; native UI builders leave rows on `Default`.
+- The blocker behind an open `DropdownMenu` closes it on a click but isn't on the `UI` layer. `GameInput.IsMouseOverUI` misses it, so the same click also reaches `MapEditorController`.
 - Mod logger `Debug` lines need the flag `-logLevelDebug`.
 - `MessageLog` rows also reach `Player.log`, except `RelayDiagnosticLog.Collect`.
+
+## Railroader Mod Settings 0.5.0
+
+- The value of a setting after its dependencies and conflicts comes only from the script module `modsettings`, in a script that runs in the scope of the mod.
+- `modsettings` is missing while mods load, because Scene Patcher loads before Railroader Mod Settings. It is there while the map loads, before the setup of a new game, and in the Map Editor.
+- `read` gives `false` for a blocked on/off setting and `disabledValue` for a blocked choice, and throws for a setting that it doesn't know. `has` gives `false` for that, and for every setting of a mod whose `ModSettings.json` was refused.
 
 ## RR Editor Tools 0.26.1
 

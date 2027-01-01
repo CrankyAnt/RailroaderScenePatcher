@@ -84,6 +84,12 @@ internal static class SessionEdits
     internal static SessionEdit SetMilestoneLink(TargetIdentity target, MilestoneLink? link) =>
         (session, inspection) => session.SetMilestoneLink(target, link, inspection);
 
+    internal static SessionEdit AddModFeature(TargetIdentity target, ModFeature feature) =>
+        (session, inspection) => session.AddModFeature(target, feature, inspection);
+
+    internal static SessionEdit RemoveModFeature(TargetIdentity target, ModFeature feature) =>
+        (session, inspection) => session.RemoveModFeature(target, feature, inspection);
+
     internal static SessionEdit SetPadLength(TargetIdentity target, double? length) =>
         (session, inspection) => session.SetPadLength(target, length, inspection);
 

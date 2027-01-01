@@ -3276,6 +3276,7 @@ public sealed class PatchEngine
         if (relationships?.Property("crossingEquipment") != null)
             throw Invalid("This modification uses relationships.crossingEquipment, which is no longer supported.");
         var dependencies = Dependencies(item);
+        var namesModFeatures = ModFeature.Of(item).Count != 0;
         var identity = ParseTarget(item["target"] as JObject);
         TargetIdentity? source = null,
             destinationController = null;
@@ -3478,6 +3479,7 @@ public sealed class PatchEngine
             && markerId == null
             && padLength == null
             && crossingBell == null
+            && !namesModFeatures
         )
             throw Unsupported("Unsupported placement");
         var state = new ObjectState(checkedPlacement, active, marker, coverage, starter, crossingBell)

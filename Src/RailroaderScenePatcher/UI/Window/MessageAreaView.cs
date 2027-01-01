@@ -60,11 +60,12 @@ internal sealed class MessageAreaView(
 
     internal void Draw(
         UIPanelBuilder builder,
+        float takenAbove,
         Func<(InspectorSnapshot View, bool Stale, bool HasTerrain, string? ModificationBlock)> read
     )
     {
         builder.AddHRule();
-        var height = ui.LivePresentation.Compact ? CompactWindowLayout.MessageHeight : FullWindowHeight;
+        var height = (ui.LivePresentation.Compact ? CompactWindowLayout.MessageHeight : FullWindowHeight) - takenAbove;
         var messageArea = ui.LivePresentation.Scroll(
             builder,
             height,
@@ -194,6 +195,14 @@ internal sealed class MessageAreaView(
                 lines,
                 InventoryPresentationState.StaleWord,
                 ScenePatcherUi.Tint(ScenePatcherUi.Amber, InventoryPresentationState.StaleNotice),
+                false
+            );
+
+        if (save.SettingsProblem != null)
+            ScenePatcherUi.MessageSlot(
+                lines,
+                "Mod settings",
+                ScenePatcherUi.Tint(ScenePatcherUi.Amber, ModFeatureRow.SettingsUnreadable),
                 false
             );
 

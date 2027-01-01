@@ -7,6 +7,7 @@ using System.Linq;
 using Core;
 using Game.MapEditor;
 using RailroaderScenePatcher.Core.Editing;
+using RailroaderScenePatcher.Core.PatchFiles;
 using RailroaderScenePatcher.Core.Runtime;
 using RailroaderScenePatcher.Core.Scene;
 using RailroaderScenePatcher.Railroader;
@@ -51,6 +52,8 @@ internal sealed class MapEditorAttachment : IDisposable, IMapEditorEvents
     internal readonly UndoManager Manager;
     internal readonly PatchEditingSession Session;
     internal readonly string PatchPath;
+    internal readonly ModFeatureCatalogue? ModFeatures;
+    internal readonly string? SettingsProblem;
     internal readonly EditingFault Fault = new EditingFault();
     readonly PendingExit pendingExit = new PendingExit();
     Action? dismissExit;
@@ -89,6 +92,9 @@ internal sealed class MapEditorAttachment : IDisposable, IMapEditorEvents
             ModScenePatchFiles.PatcherId,
             ModScenePatchFiles.EditedModId()
         );
+        (ModFeatures, SettingsProblem) = PackSettings.Of(ModScenePatchFiles.EditedPack());
+        if (SettingsProblem != null)
+            PatcherLog.Warning("Couldn't read the settings of the edited mod: " + SettingsProblem);
         nativeDirty = new NativeDirtyTracker(history, ChangeCount, ChangeCount != cleanCount, cleanCount);
         Session.OutstandingMayHaveChanged = RefreshChrome;
         handler = () =>

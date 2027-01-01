@@ -399,6 +399,7 @@ internal sealed class PatchImportCoordinator(
     static readonly Dictionary<string, string> SettingLabels = new Dictionary<string, string>(StringComparer.Ordinal)
     {
         ["target"] = "target",
+        [ModFeature.Member] = "mod features",
         [ModObjects.SourceMember] = "source",
         [ModObjects.DestinationControllerMember] = "crossing controller",
         [ModObjects.TeleportNameMember] = "teleport name",

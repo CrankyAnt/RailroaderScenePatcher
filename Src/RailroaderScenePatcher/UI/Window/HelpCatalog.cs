@@ -55,6 +55,11 @@ internal static class HelpCatalog
                 },
                 new[]
                 {
+                    "Mod feature",
+                    "In a mod with settings, the list above the tabs shows the mod features that the selected object goes with. While at least one of them is on for a player, the change applies. Without mod features, it always applies. To add one, open the list and point to Add mod feature. Everything that this mod sets for the object goes with all of its mod features.",
+                },
+                new[]
+                {
                     "Save & Undo",
                     "Save writes the scene patch file and updates Info.json without reloading. Undo reverses one edit at a time. If you're still in a field, both apply its value first, so Save includes it and Undo reverses it.",
                 },
