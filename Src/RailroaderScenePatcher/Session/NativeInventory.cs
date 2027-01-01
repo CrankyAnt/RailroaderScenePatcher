@@ -77,7 +77,7 @@ internal sealed class NativeInventory : IInspectionScene
             return null;
         var component = target
             .GetComponents<Component>()
-            .FirstOrDefault(c => c != null && TypeName(c) == identity.Component);
+            .FirstOrDefault(c => c != null && SceneHierarchy.TypeName(c) == identity.Component);
         if (component == null)
             return null;
         var family = NativeSceneObjects.FamilyOf(component);
@@ -245,10 +245,8 @@ internal sealed class NativeInventory : IInspectionScene
 
     static bool OwnedByPatcher(object owner) => owner.GetType().Assembly == typeof(NativeInventory).Assembly;
 
-    static string TypeName(Component c) => c.GetType().FullName;
-
     static TargetIdentity IdentityOf(Component c) =>
-        new TargetIdentity(c.gameObject.scene.name, SceneHierarchy.PathOf(c.transform), TypeName(c));
+        new TargetIdentity(c.gameObject.scene.name, SceneHierarchy.PathOf(c.transform), SceneHierarchy.TypeName(c));
 
     static string Label(Component? c) =>
         c == null ? "missing" : ReferenceReadout.Target(IdentityOf(c), ReferenceStatus.Observed);
@@ -830,7 +828,14 @@ internal sealed class NativeInventory : IInspectionScene
                 modFamily.ObserveAfterSharedPath(go, structure, Read, details);
             return new SceneObservation(
                 go,
-                keyed ?? new TargetIdentity(go.scene.name, goPath, TypeName(target), edit.Structure, padMarkerId),
+                keyed
+                    ?? new TargetIdentity(
+                        go.scene.name,
+                        goPath,
+                        SceneHierarchy.TypeName(target),
+                        edit.Structure,
+                        padMarkerId
+                    ),
                 family,
                 active,
                 position,
@@ -947,11 +952,14 @@ internal sealed class NativeInventory : IInspectionScene
                 {
                     var kind = below ? HierarchyReferenceKind.GeneratedPadObject : HierarchyReferenceKind.RuntimeObject;
                     runtimeReferences.Add(
-                        new HierarchyReference(new TargetIdentity(goScene, lastChildPath, TypeName(child)), kind)
+                        new HierarchyReference(
+                            new TargetIdentity(goScene, lastChildPath, SceneHierarchy.TypeName(child)),
+                            kind
+                        )
                     );
                     continue;
                 }
-                var childTypeName = TypeName(child);
+                var childTypeName = SceneHierarchy.TypeName(child);
                 if (HierarchyDependencies.IsRuntimeComponent(childTypeName))
                 {
                     runtimeReferences.Add(
@@ -1451,7 +1459,7 @@ internal sealed class NativeInventory : IInspectionScene
                 }
                 if (SceneHierarchy.HasUniquePath(go.transform))
                     return;
-                var typeName = TypeName(target);
+                var typeName = SceneHierarchy.TypeName(target);
                 var holders = SceneHierarchy
                     .LoadedAt(go.scene.name, goPath)
                     .Where(held => held != null && SceneHierarchy.Get(held, typeName) != null)
