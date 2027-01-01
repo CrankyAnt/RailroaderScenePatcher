@@ -25,6 +25,7 @@ internal sealed class PatcherLifecycle
         context = value;
         PatcherLog.Output = new ModLogOutput(context.Log);
         SettingsProbe.Run("mod-load");
+        ViewProbe.Install();
         try
         {
             var home = System.IO.Path.GetDirectoryName(
