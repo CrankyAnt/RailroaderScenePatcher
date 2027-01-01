@@ -56,12 +56,12 @@ internal static class HelpCatalog
                 new[]
                 {
                     "Mod feature",
-                    "In a mod with settings, the list above the tabs holds the mod features that the selected object goes with. What you choose there is what the window shows and edits on every tab. To add a mod feature, open the list and point to Add mod feature. It starts with what the window shows and shares it, until you edit the object for only one of them. Default (base mod) is the object for players who have none of its mod features on.",
+                    "In a mod with settings, the list above the tabs shows which mod features the selected object is tied to. Choose the version to view and edit on every tab. Players get Default (base mod) when none of those mod features are on. To tie the object to a mod feature, open the list and point to Add mod feature. The new mod feature starts with the values shown. If you add it from another mod feature, they share those values until you edit one separately. Adding another from Default (base mod) gives it a separate copy.",
                 },
                 new[]
                 {
                     "Feature view",
-                    "The button with the eye shows and hides the track of mod features for the whole map, as a player with those settings gets it. It changes only the view, not the map or a file. To see all of it again, click Show everything in that list, or open the map again.",
+                    "Use the eye button to show or hide track across the map by mod feature. Clicking an eye automatically adjusts other choices as needed so the view always matches settings players can use. The map and files stay unchanged. If a mod feature moved the end of base-game track, hiding it leaves a gap. The Map Editor no longer has the original track. Players without that mod feature still have it. To restore the full view, click Show everything in the list or reopen the map.",
                 },
                 new[]
                 {
@@ -116,7 +116,7 @@ internal static class HelpCatalog
                 new[]
                 {
                     "Several objects",
-                    "Ctrl+click a row to add it to the selection or remove it. Shift+click a row to select it and every row between it and the last one you added. Move, Rotate, Disable and Enable then change all selected objects together, and one Undo reverses it. Rotate turns them as a whole around their shared center. Select one object to use the other edits.",
+                    "Ctrl+click a row to add it to the selection or remove it. Shift+click a row to select it and every row between it and the last row you added. Move, Rotate, Disable, and Enable apply to all selected objects. One Undo reverses the whole edit. Rotate turns the objects together around their shared center. Select one object to use the other edits.",
                 },
                 new[]
                 {
@@ -131,7 +131,7 @@ internal static class HelpCatalog
                 new[]
                 {
                     "Completed milestones",
-                    "Select a milestone, and then select the Mark as completed checkbox. Players don't pay for the milestone or build it. It stays completed in their save, even without the mod. In a mod with settings, you can choose the mod features that the mark goes with. The milestone then completes only while one of them is on, and it stays completed after they're switched off.",
+                    "Select a milestone, and then select the Mark as completed checkbox. Players don't pay for the milestone or build it. It stays completed in their save, even without the mod. In a mod with settings, you can tie the mark to mod features. The milestone then completes only while at least one of them is on. It stays completed after players turn them off.",
                 },
                 new[]
                 {

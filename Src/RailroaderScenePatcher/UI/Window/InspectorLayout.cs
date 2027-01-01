@@ -1915,7 +1915,7 @@ internal sealed class InspectorLayout(
             : identity.Structure != CrossingCoverageScene.Structure ? UnderlyingTip
             : "Remove this mod's modification. Each circuit returns to the coverage it would have without this modification. This mod's detection additions are deleted.";
         if (Inspected.ModFeatures.Variants.Count != 0)
-            removeTip += " Its changes for every mod feature go too.";
+            removeTip += " This also removes the object's changes tied to any mod feature.";
         if (targets.Count > 1)
             return RemoveModificationSlot(removeTip, unchanged, () => RemoveWithDissolvedGroup(inspected, targets));
         return RemoveModificationSlot(removeTip, unchanged, () =>

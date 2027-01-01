@@ -180,7 +180,7 @@ internal sealed class ObjectVariants
     internal ObjectVariants Choosing(IReadOnlyList<ModFeature> features) =>
         features.Count == 0 || Holding(features) != null
             ? new ObjectVariants(Key, variants, features)
-            : throw new InvalidOperationException("This object doesn't go with that mod feature");
+            : throw new InvalidOperationException("This object isn't tied to that mod feature");
 
     internal ObjectVariants ShowingAs(ObjectVariants other) =>
         other.Chosen.Count == 0 || Holding(other.Chosen) != null ? Choosing(other.Chosen) : this;

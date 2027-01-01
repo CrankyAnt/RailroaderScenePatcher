@@ -55,7 +55,7 @@ internal sealed class FeatureView : IDisposable
             on,
             map.Problem,
             HiddenTrack.Installation.HasFailed ? HiddenTrack.Installation.Reason + "."
-                : settings.State == ModSettingsState.Unreadable ? "Scene Patcher can't read the settings of this mod."
+                : settings.State == ModSettingsState.Unreadable ? "Scene Patcher can't read this mod's settings."
                 : null
         );
 

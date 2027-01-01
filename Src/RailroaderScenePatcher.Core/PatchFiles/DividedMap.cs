@@ -94,7 +94,7 @@ public sealed class DividedMap
         var content = JObject.Parse(text ?? throw new FileNotFoundException());
         return (int?)content["schemaVersion"] == 1
             ? content
-            : throw new FormatException("Scene Patcher doesn't know this version of the file");
+            : throw new FormatException("Scene Patcher doesn't recognize this file version");
     }
 
     static string[] Names(JToken value) =>
@@ -103,7 +103,7 @@ public sealed class DividedMap
     void ReadParts(JObject composition)
     {
         static string NameOf(JToken? file) =>
-            Path.GetFileNameWithoutExtension((string?)file ?? throw new FormatException("a part has no file"));
+            Path.GetFileNameWithoutExtension((string?)file ?? throw new FormatException("a map part has no file name"));
         parts[NameOf(composition["base"])] = new Part(0, Array.Empty<MapCondition>());
         foreach (var feature in composition["features"]?.Children<JObject>() ?? Enumerable.Empty<JObject>())
             parts[NameOf(feature["file"])] = new Part(

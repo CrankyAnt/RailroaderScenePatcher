@@ -52,14 +52,14 @@ internal sealed class MilestonesPanel(
         OrderUnavailable = "The order of milestones is unavailable.",
         StaysCompleted = "It stays completed in their save, even without the mod.",
         StaysCompletedWithSettings =
-            "It stays completed in their save, even without the mod or after they switch off a mod feature that the mark goes with.",
+            "It stays completed in their save, even without the mod or after they turn off a mod feature the mark is tied to.",
         NotListed = "This object isn't in the outliner. " + WindowGuidance.ClickRefresh;
     static readonly FeedbackPlace Place = new(Title, general: true);
     static readonly ModFeatureWords MarkWords = new(
-        "Choose the mod features that this mark goes with. While at least one of them is on for a player, the mark applies. Without mod features, it always applies.",
-        "Doesn't apply, because this mark goes with mod features",
-        "Remove this mark from the chosen mod feature. After the last one is removed, the mark always applies.",
-        "This mark goes with no mod feature."
+        "Choose which mod features to tie this mark to. The mark applies while the player has at least one of them on. If you choose none, it always applies.",
+        "This mark is tied to mod features and doesn't apply by default",
+        "Untie this mark from the selected mod feature. If you remove the last mod feature, the mark always applies.",
+        "This mark isn't tied to any mod feature."
     );
     static readonly LogOnce failures = new();
 
@@ -524,14 +524,14 @@ internal sealed class MilestonesPanel(
                         Submit(
                             ModFeatureRow.Add,
                             editing => editing.AddModFeature(mark, name, feature),
-                            "Mod feature added: " + catalogue.NameOf(feature)
+                            "This mark is now tied to " + catalogue.NameOf(feature)
                         );
                     },
                     Remove: features =>
                         Submit(
                             ModFeatureRow.Remove,
                             editing => editing.RemoveModFeature(mark, name, features[0]),
-                            "Mod feature removed: " + catalogue.NameOf(features[0])
+                            "This mark is no longer tied to " + catalogue.NameOf(features[0])
                         ),
                     Choose: features =>
                     {

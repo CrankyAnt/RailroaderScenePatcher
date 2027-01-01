@@ -15,7 +15,7 @@ public sealed class ModFeature : IEquatable<ModFeature>
         SettingMember = "setting",
         OptionMember = "equals";
     const string Shape =
-        "modFeatures must be a list of one or more mod features, each with the key of a setting and, for a choice, the value of the option";
+        "modFeatures must be a nonempty list of mod features. Each needs a setting key. For a setting with choices, include the option's value too";
 
     public ModFeature(string setting, string? option = null)
     {

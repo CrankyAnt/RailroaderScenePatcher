@@ -3518,9 +3518,8 @@ internal sealed class PatcherBehaviour : MonoBehaviour, IDisposable
                 ?? (
                     refused == null
                         ? "None of the selected objects changed."
-                        : "None of the selected objects changed, because "
-                            + (ListedName(refused.Identity) ?? refused.DisplayName)
-                            + " can't be changed."
+                        : (ListedName(refused.Identity) ?? refused.DisplayName)
+                            + " can't be changed, so none of the selected objects changed."
                 ),
             StatusTone.Bad
         );

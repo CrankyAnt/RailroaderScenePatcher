@@ -67,7 +67,7 @@ internal sealed class ModFeatureRow(ScenePatcherUi ui)
 {
     internal const float Height = ScenePatcherUi.RowHeight;
     internal const string SettingsUnreadable =
-        "Scene Patcher can't read the settings of this mod. It was tested with Railroader Mod Settings 0.5.0. You can still edit and save, and the mod features in the scene patch file are kept.";
+        "Scene Patcher can't read this mod's settings. It was tested with Railroader Mod Settings 0.5.0. You can still edit and save without losing the mod features in the scene patch file.";
     const string Title = "Mod feature",
         Choose = "Choose mod feature",
         NoObject = "No object selected",
@@ -76,10 +76,10 @@ internal sealed class ModFeatureRow(ScenePatcherUi ui)
         Add = "Add mod feature",
         Remove = "Remove mod feature";
     static readonly ModFeatureWords ObjectWords = new(
-        "Choose what the window shows and edits: the object for one of its mod features, or for the base mod. For a player, the object is as the mod feature that is on has it, or as the base mod has it when none of them is on.",
+        "Choose a mod feature or the base mod to view and edit that version of the object. Players get the version tied to the active mod feature. If none of the object's mod features are on, they get the base mod version.",
         "No changes of its own",
-        "Remove this object from the chosen mod feature, with the changes that only this mod feature has. After the last one is removed, its changes always apply, unless the base mod has changes of its own.",
-        "This object goes with no mod feature."
+        "Untie this object from the selected mod features and remove changes tied only to them. If you remove the last mod feature, its changes always apply unless the base mod has its own changes.",
+        "This object isn't tied to any mod feature."
     );
     static readonly FeedbackPlace Place = new(Title);
 
@@ -124,7 +124,7 @@ internal sealed class ModFeatureRow(ScenePatcherUi ui)
                         Place,
                         Choose,
                         SessionEdits.ChooseModFeatures(target, features),
-                        result: "The window now shows the object for "
+                        result: "Now showing this version of the object: "
                             + ModFeatureSubject.NameOf(catalogue, features)
                             + ".",
                         effect: PlacementEffect.Replaces
@@ -224,7 +224,7 @@ internal sealed class ModFeatureRow(ScenePatcherUi ui)
                     MenuItem.Action(
                         ScenePatcherUi.Literal(subject.NameOf(features)),
                         ui.LivePresentation.Action(() => Show(features)),
-                        features.Count > 1 ? "An edit here counts for all of them" : null,
+                        features.Count > 1 ? "Edits here are tied to every mod feature in this row" : null,
                         check: DropdownMenu.CheckState.Checked
                     )
                 )

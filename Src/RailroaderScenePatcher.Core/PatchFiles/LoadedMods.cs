@@ -184,7 +184,7 @@ public sealed class LoadedScenePatchFile
         if (Mod.SettingsProblem is { } problem && Mod.Applicable && !ForOtherMap(maps))
             PatcherLog.Warning(
                 Name
-                    + ": the changes in Data/scene-patches.json that go with mod features weren't applied, because the patcher couldn't read the settings of this mod: "
+                    + ": Scene Patcher skipped the changes tied to mod features in Data/scene-patches.json because it couldn't read this mod's settings: "
                     + Sentence(problem)
             );
         PatcherLog.Debug(() => DebugLine(maps), AttemptHeading(attempt, maps));

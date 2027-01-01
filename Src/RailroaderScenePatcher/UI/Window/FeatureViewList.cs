@@ -19,20 +19,20 @@ internal static class FeatureViewList
     const string ShowEverything = "Show everything",
         OnlyTheView = "This list changes only the view",
         Tip =
-            "Show or hide mod features for the whole map, as a player can have them. This changes only the view, not the map or a file. Of a setting with several choices, one option always shows.";
+            "Show or hide mod features across the map. The list adjusts other choices to match settings players can use. One option stays visible for each multiple-choice setting. The map and files stay unchanged.";
     const float Width = 48,
         IconSize = 16;
     static Sprite? shownSprite,
         hiddenSprite;
 
     internal static string Notice(ShownFeatures view) =>
-        "Some mod features are hidden, in this view only. To show all of them, open the list with the eye and click "
+        "Some mod features are hidden only in this view. To show them all, click the eye button, then click "
         + ShowEverything
         + "."
         + TrackNotice(view);
 
     static string TrackNotice(ShownFeatures view) =>
-        view.TrackProblem is { } problem ? " All track stays visible, because " + problem + "." : "";
+        view.TrackProblem is { } problem ? " All track stays visible because " + problem + "." : "";
 
     internal static void Draw(ScenePatcherUi ui, UIPanelBuilder row, ShownFeatures shown, InspectorActions act)
     {
