@@ -48,7 +48,22 @@ public sealed class ModFeature : IEquatable<ModFeature>
             : throw new InvalidPatchDefinitionException(Shape);
     }
 
-    internal JObject ToJson()
+    internal static IEnumerable<ModFeature> Adding(IEnumerable<ModFeature> named, ModFeature feature) =>
+        named.Append(feature).Distinct();
+
+    internal static IEnumerable<ModFeature> Removing(IEnumerable<ModFeature> named, IEnumerable<ModFeature> features) =>
+        named.Except(features);
+
+    internal static void Write(JObject item, IEnumerable<ModFeature> named)
+    {
+        var list = new JArray(named.Select(feature => (object)feature.ToJson()).ToArray());
+        if (list.Count == 0)
+            item.Remove(Member);
+        else
+            item[Member] = list;
+    }
+
+    JObject ToJson()
     {
         var json = new JObject { [SettingMember] = Setting };
         if (Option != null)
@@ -65,17 +80,16 @@ public sealed class ModFeature : IEquatable<ModFeature>
 
 public sealed class ModFeatureCatalogue
 {
-    public static readonly ModFeatureCatalogue Empty = new(
-        Array.Empty<(ModFeature, string)>(),
-        Enumerable.Empty<JObject>()
-    );
+    public static readonly ModFeatureCatalogue Empty = new(Array.Empty<MapModSetting>());
     readonly Dictionary<ModFeature, string> names;
     readonly ModFeatureRules rules;
 
-    ModFeatureCatalogue(IReadOnlyList<(ModFeature Feature, string Name)> features, IEnumerable<JObject> settings)
+    ModFeatureCatalogue(IReadOnlyList<MapModSetting> settings)
     {
-        Features = features.Select(named => named.Feature).ToArray();
-        names = features.ToDictionary(named => named.Feature, named => named.Name);
+        names = settings
+            .SelectMany(setting => setting.Features)
+            .ToDictionary(named => named.Feature, named => named.Name);
+        Features = settings.SelectMany(setting => setting.Features).Select(named => named.Feature).ToArray();
         rules = new ModFeatureRules(Features, settings);
     }
 
@@ -100,48 +114,7 @@ public sealed class ModFeatureCatalogue
         : feature.Option == null ? feature.Setting
         : feature.Setting + ": " + feature.Option;
 
-    public static ModFeatureCatalogue Read(string json)
-    {
-        if (JObject.Parse(json)["settings"] is not JArray settings)
-            throw new FormatException("ModSettings.json has no list of settings");
-        return new ModFeatureCatalogue(
-            settings
-                .OfType<JObject>()
-                .OrderBy(setting => setting["order"] is { Type: JTokenType.Integer } order ? (int)order : 0)
-                .GroupBy(setting => Text(setting["section"]) ?? "General", StringComparer.Ordinal)
-                .SelectMany(section => section)
-                .SelectMany(FeaturesOf)
-                .GroupBy(named => named.Feature)
-                .Select(same => same.First())
-                .ToArray(),
-            settings.OfType<JObject>()
-        );
-    }
-
-    static IEnumerable<(ModFeature Feature, string Name)> FeaturesOf(JObject setting)
-    {
-        if (Text(setting["key"]) is not { } key)
-            return Enumerable.Empty<(ModFeature, string)>();
-        var label = Text(setting["label"]) ?? key;
-        return Text(setting["type"])?.ToLowerInvariant() switch
-        {
-            "bool" => new[] { (new ModFeature(key), label) },
-            "choice" when setting["options"] is JArray options => options
-                .Select(option =>
-                    option is JObject named
-                        ? (Value: Text(named["value"]), Name: Text(named["label"]))
-                        : (Value: Text(option), Name: null)
-                )
-                .Where(option => option.Value != null)
-                .Select(option => (new ModFeature(key, option.Value), label + ": " + (option.Name ?? option.Value))),
-            _ => Enumerable.Empty<(ModFeature, string)>(),
-        };
-    }
-
-    static string? Text(JToken? token) =>
-        token is { Type: JTokenType.String } && (string?)token is string text && !String.IsNullOrWhiteSpace(text)
-            ? text
-            : null;
+    public static ModFeatureCatalogue Read(string json) => new(MapModSetting.ReadAll(json));
 
     public ModFeaturesOn On(Func<string, object?> valueOf)
     {
@@ -180,36 +153,6 @@ public sealed class ModFeaturesOn
     public bool Contains(ModFeature feature) => on.Contains(feature);
 
     internal int LastOf(IReadOnlyList<ModFeature> features) => features.Max(on.IndexOf);
-
-    internal bool LeaveOut(ScenePatchFile file)
-    {
-        var left = new HashSet<string>(StringComparer.Ordinal);
-        var changed = false;
-        foreach (var held in file.Objects.ToArray())
-        {
-            var applying = held.Applying(this);
-            if (ReferenceEquals(applying, held))
-                continue;
-            file.Hold(applying);
-            changed = true;
-            if (!applying.Any)
-                left.Add(held.Key);
-        }
-        for (var found = left.Count != 0; found; )
-        {
-            found = false;
-            foreach (var property in file.Modifications.Properties().ToArray())
-                if (
-                    property.Value["dependsOn"] is JArray needed
-                    && needed.Any(id => id.Type == JTokenType.String && left.Contains((string?)id ?? ""))
-                )
-                {
-                    found = left.Add(property.Name);
-                    file.Replace(property.Name, null);
-                }
-        }
-        return changed;
-    }
 
     internal bool Applies(IReadOnlyList<ModFeature> features) => features.Count == 0 || features.Any(on.Contains);
 }

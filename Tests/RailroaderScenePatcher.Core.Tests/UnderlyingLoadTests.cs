@@ -176,10 +176,14 @@ static class UnderlyingLoadTests
             beforeLoad: runtime =>
             {
                 runtime.BeforeNewGameStart(
-                    underlying,
-                    new PatchSource(LayeredMap.Underlying, "Base map", "1.0.0", underlying: true)
+                    RuntimeRuns.Mod(
+                        new PatchSource(LayeredMap.Underlying, "Base map", "1.0.0", underlying: true),
+                        underlying
+                    )
                 );
-                runtime.BeforeNewGameStart(edited, new PatchSource(LayeredMap.Edited, "Edited map", "1.0.0"));
+                runtime.BeforeNewGameStart(
+                    RuntimeRuns.Mod(new PatchSource(LayeredMap.Edited, "Edited map", "1.0.0"), edited)
+                );
             }
         );
         Assert(Near(spawn.Position, new[] { 5000.0, 650, -3100 }), "The edited mod's spawn point is in place");

@@ -68,4 +68,6 @@ internal sealed class SectionEntry(
     internal bool Marked => mark != null;
     internal IReadOnlyList<ModFeature> MarkModFeatures { get; } = mark ?? Array.Empty<ModFeature>();
     internal string? Error { get; } = error;
+
+    internal SectionEntry WithoutMark() => new(Section, Name, Source, Link, error: Error);
 }

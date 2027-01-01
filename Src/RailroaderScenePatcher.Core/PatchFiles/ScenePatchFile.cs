@@ -866,6 +866,9 @@ public sealed class ScenePatchFile : ScenePatchFileReading
     internal IEnumerable<(string Key, JObject Item)> Variants =>
         Objects.SelectMany(held => held.Values.Select(item => (held.Key, item)));
 
+    internal bool NamesModFeatures =>
+        Objects.Any(held => held.NamesModFeatures) || Entries.Any(entry => entry.MarkModFeatures.Count != 0);
+
     internal ObjectVariants Of(string key) =>
         variants.TryGetValue(key, out var held) ? held : ObjectVariants.Of(key, Modifications[key] as JObject);
 
@@ -991,15 +994,6 @@ public sealed class ScenePatchFile : ScenePatchFileReading
         else if (held.Parent == null)
             Root.Add(section.Name, held);
         Edited();
-    }
-
-    internal void ClearMark(SectionEntry entry)
-    {
-        if (Entry(entry.Section, entry.Name) is not JObject held)
-            return;
-        var kept = PreservingJson.Copy(held);
-        kept.Remove(entry.Section.Mark);
-        ReplaceEntry(entry.Section, entry.Name, kept.Count == 0 ? null : kept);
     }
 
     static void Put(JObject held, string key, JToken? value)

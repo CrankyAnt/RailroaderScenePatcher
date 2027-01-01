@@ -342,10 +342,7 @@ static class MarkerGroupTests
             Done(session.ChooseModFeatures(group, new[] { on }), "Show the group");
             Done(session.ChooseModFeatures(marker, new[] { on }), "Show the marker");
             using var playing = new Fixture();
-            var mod = LoadedMod
-                .Read("author/pack", Store.ListedInfo, session.ScenePatchFileText)
-                .Following(() => ModFeaturesOn.Of(new[] { on }));
-            var played = playing.Engine.Apply(NotNull(mod.Json), "author/pack");
+            var played = RuntimeRuns.InPlay(playing.Engine, session.ScenePatchFileText, on);
             Assert(
                 played.Outcomes.Count == 2
                     && played.Outcomes.Values.All(outcome => outcome.Applied)
@@ -364,6 +361,29 @@ static class MarkerGroupTests
         );
         editor.Undo();
         Assert(session.ScenePatchFileText == moved, "Undo lets both wait again");
+    }
+
+    static void AMarkerKeepsItsPlaceWhenTheChangeOfItsGroupStaysOut()
+    {
+        double[] place = { 4451, 11, 5256 };
+        var f = new Fixture();
+        var session = f.Session(out _, out _);
+        var group = GroupId();
+        var edits = new[]
+        {
+            session.Edit(MarkerId(SpeedPath), new Placement(place, Identity), null),
+            session.Edit(group, new Placement(Shifted, Identity), null),
+            session.AddModFeature(group, new ModFeature("yard")),
+        };
+        Assert(edits.All(edit => edit.Applied), "The marker moves, and then its group for the yard");
+        using var playing = new Fixture();
+        var played = RuntimeRuns.InPlay(playing.Engine, session.ScenePatchFileText);
+        Assert(
+            played.Outcomes.Count == 1
+                && played.Outcomes.Values.All(outcome => outcome.Applied)
+                && Near(playing.At(playing.Speed), place),
+            "Without the yard the marker stands where the modder put it"
+        );
     }
 
     static void AHandWrittenGroupModificationChangesOnlyTheGroup()
@@ -864,6 +884,7 @@ static class MarkerGroupTests
         AMarkerThatFollowsItsTrackStaysOnItsTrackPoint();
         AHandWrittenGroupModificationChangesOnlyTheGroup();
         EveryVariantOfAMarkerWaitsForEveryVariantOfItsGroup();
+        AMarkerKeepsItsPlaceWhenTheChangeOfItsGroupStaysOut();
         Console.WriteLine("PASS: marker groups");
     }
 

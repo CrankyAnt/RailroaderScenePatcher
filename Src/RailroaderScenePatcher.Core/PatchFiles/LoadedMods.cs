@@ -15,6 +15,8 @@ public sealed class LoadedMod
 {
     public const string PatcherId = "crankyant/scene-patcher";
     const string Unreadable = "Cannot read scene patch file";
+    readonly Lazy<ScenePatchFileReading> reading;
+    ApplyingPatches? applying;
 
     public LoadedMod(
         PatchSource source,
@@ -26,6 +28,7 @@ public sealed class LoadedMod
     {
         Source = source ?? throw new ArgumentNullException(nameof(source));
         Json = json;
+        reading = new Lazy<ScenePatchFileReading>(() => ScenePatchFile.Load(json ?? ""));
         EditTarget = editTarget;
         Error = error ?? (json == null ? Unreadable : null);
         Dependencies = (dependencies ?? Enumerable.Empty<string?>())
@@ -47,22 +50,27 @@ public sealed class LoadedMod
 
     internal string? SettingsProblem { get; private set; }
 
+    internal bool Reads(
+        [NotNullWhen(true)] out ApplyingPatches? patches,
+        [NotNullWhen(false)] out UnreadableScenePatchFile? unreadable
+    )
+    {
+        patches = reading.Value.IsRead(out var file, out unreadable)
+            ? applying ??= ApplyingPatches.AsShown(file)
+            : null;
+        return patches != null;
+    }
+
     public LoadedMod Following(Func<ModFeaturesOn> modFeaturesOn)
     {
-        if (
-            EditTarget
-            || Json?.Contains('"' + ModFeature.Member + '"') != true
-            || !ScenePatchFile.Load(Json).IsRead(out var file, out _)
-        )
+        if (EditTarget || !Applicable || !reading.Value.IsRead(out var file, out _) || !file.NamesModFeatures)
             return this;
         var on = modFeaturesOn();
-        var left = on.LeaveOut(file);
-        var marks = file.Entries.Where(entry => entry.Marked && !on.Applies(entry.MarkModFeatures)).ToArray();
-        if (!left && marks.Length == 0)
-            return this;
-        foreach (var mark in marks)
-            file.ClearMark(mark);
-        return new LoadedMod(Source, file.Serialize(), Dependencies, error: Error) { SettingsProblem = on.Problem };
+        return new LoadedMod(Source, Json, Dependencies)
+        {
+            applying = ApplyingPatches.With(file, on),
+            SettingsProblem = on.Problem,
+        };
     }
 
     public static LoadedMod Read(

@@ -550,7 +550,7 @@ public sealed class ScenePatchFileResult
     public string? NotApplicable { get; internal set; }
     internal JObject? Modifications { get; set; }
     internal ScenePatchFile? File { get; set; }
-    internal IReadOnlyList<SectionEntry> Entries => File?.Entries ?? Array.Empty<SectionEntry>();
+    internal IReadOnlyList<SectionEntry> Entries { get; set; } = Array.Empty<SectionEntry>();
 
     public ModificationEntry? EntryOf(string id) =>
         Modifications?[id] is JObject content ? new ModificationEntry(id, content) : null;
@@ -624,8 +624,8 @@ public sealed class PatchEngine
         internal IReadOnlyDictionary<string, string>? MarkerConflicts;
         internal bool RetryFailures,
             GroupedMarkerConflicts,
-            EarlyMarker;
-        internal string? Revision;
+            EarlyMarker,
+            ConfirmsEarlyMarkers;
         internal HashSet<ClaimKey> SharedClaims = new();
     }
 
@@ -674,7 +674,7 @@ public sealed class PatchEngine
 
     readonly SceneTargetHandler scene;
     readonly Dictionary<string, Outcome> failed = new();
-    readonly Dictionary<(string File, string Id), (string Revision, object Target)> earlyMarkers = new();
+    readonly Dictionary<(string File, string Id), (JObject Applied, object Target)> earlyMarkers = new();
     readonly Dictionary<object, TargetRecord> targetRecords = new(ByIdentity.Instance);
     readonly HashSet<object> unsafeTargets = new(ByIdentity.Instance);
     readonly HashSet<object> awaitingOutput = new(ByIdentity.Instance);
@@ -819,39 +819,58 @@ public sealed class PatchEngine
     ) =>
         json == null
             ? new ScenePatchFileResult(new Dictionary<string, Outcome>()) { Problem = NoText, MapEditorOnly = true }
-            : ApplyScenePatchFile(json, scenePatchFileKey, inspectedTargets, null, false);
+            : ApplyText(json, scenePatchFileKey, inspectedTargets, null, false);
 
-    internal ScenePatchFileResult ApplyLoaded(
-        string json,
-        string scenePatchFileKey,
-        IReadOnlyDictionary<string, string>? markerConflicts
-    ) => ApplyScenePatchFile(json, scenePatchFileKey, null, null, false, markerConflicts);
+    internal ScenePatchFileResult ApplyLoaded(LoadedMod mod, IReadOnlyDictionary<string, string>? markerConflicts) =>
+        mod.Reads(out var patches, out var unreadable)
+            ? ApplyPatches(patches, mod.Source.Identifier, null, null, false, markerConflicts)
+            : NotRead(unreadable);
 
     internal ScenePatchFileResult ApplyFileVersion(string json, string scenePatchFileKey) =>
-        ApplyScenePatchFile(json, scenePatchFileKey, null, null, true);
+        ApplyText(json, scenePatchFileKey, null, null, true);
 
     internal ScenePatchFileResult BeforeNativeCheck(
-        string json,
-        string scenePatchFileKey,
+        LoadedMod mod,
         TargetIdentity target,
         object? nativeTarget,
         IReadOnlyDictionary<string, string>? markerConflicts,
         IEnumerable<(string Scene, string Path)>? otherTargets
     ) =>
-        ApplyScenePatchFile(
-            json,
-            scenePatchFileKey,
-            null,
-            null,
-            false,
-            markerConflicts,
-            target ?? throw new ArgumentNullException(nameof(target)),
-            nativeTarget,
-            otherTargets
-        );
+        mod.Reads(out var patches, out var unreadable)
+            ? ApplyPatches(
+                patches,
+                mod.Source.Identifier,
+                null,
+                null,
+                false,
+                markerConflicts,
+                target ?? throw new ArgumentNullException(nameof(target)),
+                nativeTarget,
+                otherTargets
+            )
+            : NotRead(unreadable);
 
     public ScenePatchFileResult BeforeNewGameStart(string json, string scenePatchFileKey) =>
-        ApplyScenePatchFile(json, scenePatchFileKey, null, EarlySpawn, false);
+        ApplyText(json, scenePatchFileKey, null, EarlySpawn, false);
+
+    internal ScenePatchFileResult BeforeNewGameStart(LoadedMod mod) =>
+        mod.Reads(out var patches, out var unreadable)
+            ? ApplyPatches(patches, mod.Source.Identifier, null, EarlySpawn, false)
+            : NotRead(unreadable);
+
+    static ScenePatchFileResult NotRead(UnreadableScenePatchFile unreadable) =>
+        new(new Dictionary<string, Outcome>()) { Problem = unreadable.Error, MapEditorOnly = true };
+
+    ScenePatchFileResult ApplyText(
+        string json,
+        string scenePatchFileKey,
+        IReadOnlyDictionary<string, InspectedTarget>? inspectedTargets,
+        EarlyRoute? early,
+        bool retryFailures
+    ) =>
+        ScenePatchFile.Load(json).IsRead(out var file, out var unreadable)
+            ? ApplyPatches(ApplyingPatches.AsShown(file), scenePatchFileKey, inspectedTargets, early, retryFailures)
+            : NotRead(unreadable);
 
     string? NotApplicableText(SceneTargetMapStatus status, string problem, string mapId)
     {
@@ -869,8 +888,8 @@ public sealed class PatchEngine
             + "). Its modifications weren't applied";
     }
 
-    ScenePatchFileResult ApplyScenePatchFile(
-        string json,
+    ScenePatchFileResult ApplyPatches(
+        ApplyingPatches patches,
         string scenePatchFileKey,
         IReadOnlyDictionary<string, InspectedTarget>? inspectedTargets,
         EarlyRoute? early,
@@ -885,17 +904,10 @@ public sealed class PatchEngine
             throw new ArgumentNullException(nameof(scenePatchFileKey));
         Observe("document-dispatch", scenePatchFileKey);
         var outcomes = new Dictionary<string, Outcome>();
-        var result = new ScenePatchFileResult(outcomes);
-        if (!ScenePatchFile.Load(json).IsRead(out var scenePatchFile, out var unreadable))
-        {
-            result.Problem = unreadable.Error;
-            result.MapEditorOnly = true;
-            return result;
-        }
-        result.Modifications = scenePatchFile.Modifications;
+        var result = new ScenePatchFileResult(outcomes) { Modifications = patches.Modifications };
         try
         {
-            var mapId = scenePatchFile.MapId;
+            var mapId = patches.File.MapId;
             var (mapStatus, mapProblem) = SceneTargetMapCheck.Check(scene, mapId);
             if (mapProblem != null)
             {
@@ -909,12 +921,13 @@ public sealed class PatchEngine
                 result.Problem = "Placement capability is incompatible";
                 return result;
             }
-            result.File = scenePatchFile;
+            result.File = patches.File;
+            result.Entries = patches.Entries;
             var groupedMarkerConflicts = markerConflicts != null;
             if (markerConflicts == null && early == null && AdditionalMarkerClaimSources != null)
                 markerConflicts = OtherMarkerIdClaims(scenePatchFileKey)
                     .ToDictionary(c => c.Key, c => MarkerIdClaims.OtherFile(c.Key, c.Value), StringComparer.Ordinal);
-            var entries = Entries(scenePatchFile.Modifications);
+            var entries = Entries(patches.Modifications);
             var run = new RunContext(entries, outcomes)
             {
                 FileKey = scenePatchFileKey,
@@ -923,12 +936,11 @@ public sealed class PatchEngine
                 RetryFailures = retryFailures,
                 GroupedMarkerConflicts = groupedMarkerConflicts,
                 EarlyMarker = marker != null,
-                Revision =
-                    marker != null || (early == null && inspectedTargets == null && !retryFailures) ? json : null,
+                ConfirmsEarlyMarkers = marker != null || (early == null && inspectedTargets == null && !retryFailures),
                 SharedClaims = SharedClaimKeys(entries.Values),
             };
             Plan(
-                scenePatchFile.Modifications,
+                patches.Modifications,
                 scenePatchFileKey,
                 markerConflicts,
                 retryFailures ? entries.Keys.ToArray() : null
@@ -943,7 +955,7 @@ public sealed class PatchEngine
                     foreach (var item in outcomes.ToArray())
                     {
                         if (item.Value is { Applied: true, ResolvedTarget: { } applied })
-                            earlyMarkers[(scenePatchFileKey, item.Key)] = (json, applied);
+                            earlyMarkers[(scenePatchFileKey, item.Key)] = (entries[item.Key], applied);
                         else if (
                             !item.Value.WasGuarded
                             && item.Value.Failure
@@ -1432,9 +1444,9 @@ public sealed class PatchEngine
             Observe("preflight", run.FileKey, id, identity.Path);
             var state = CheckedState(resolved, parsed);
             if (
-                run.Revision != null
+                run.ConfirmsEarlyMarkers
                 && earlyMarkers.TryGetValue((run.FileKey, id), out var early)
-                && early.Revision == run.Revision
+                && PreservingJson.SameModification(early.Applied, item)
                 && ReferenceEquals(early.Target, resolved)
                 && StillApplied(state, scene.Read(resolved))
             )

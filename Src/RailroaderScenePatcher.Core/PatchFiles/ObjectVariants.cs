@@ -98,10 +98,7 @@ internal sealed class ObjectVariants
     static JObject Naming(JObject value, IReadOnlyList<ModFeature> features)
     {
         var named = PreservingJson.Copy(value);
-        if (features.Count == 0)
-            named.Remove(ModFeature.Member);
-        else
-            named[ModFeature.Member] = new JArray(features.Select(feature => (object)feature.ToJson()).ToArray());
+        ModFeature.Write(named, features);
         return named;
     }
 
@@ -195,7 +192,7 @@ internal sealed class ObjectVariants
             return Choosing(chosen);
         if (chosenVariant != null && (Chosen.Count != 0 || !NamesModFeatures))
         {
-            var features = chosenVariant.Features.Append(feature).ToArray();
+            var features = ModFeature.Adding(chosenVariant.Features, feature).ToArray();
             return Replacing(
                 chosenVariant,
                 new[] { new Variant(chosenVariant.Key, Naming(chosenVariant.Value, features), features) },
@@ -212,7 +209,7 @@ internal sealed class ObjectVariants
         Variant? last = null;
         foreach (var variant in variants)
         {
-            var rest = variant.Features.Except(features).ToArray();
+            var rest = ModFeature.Removing(variant.Features, features).ToArray();
             if (rest.Length == variant.Features.Count)
                 kept.Add(variant);
             else if (rest.Length != 0)
@@ -236,17 +233,14 @@ internal sealed class ObjectVariants
         );
     }
 
-    internal ObjectVariants Applying(ModFeaturesOn on)
-    {
-        var applying = variants
-            .Where(variant => !IsBase(variant) && on.Applies(variant.Features))
-            .OrderBy(variant => on.LastOf(variant.Features))
-            .LastOrDefault()
-            ?? variants.FirstOrDefault(IsBase);
-        return variants.Count == (applying == null ? 0 : 1)
-            ? this
-            : new ObjectVariants(Key, applying == null ? Array.Empty<Variant>() : new[] { applying });
-    }
+    internal JObject? Applying(ModFeaturesOn on) =>
+        (
+            variants
+                .Where(variant => !IsBase(variant) && on.Applies(variant.Features))
+                .OrderBy(variant => on.LastOf(variant.Features))
+                .LastOrDefault()
+            ?? variants.FirstOrDefault(IsBase)
+        )?.Value;
 
     internal ObjectVariants Keyed(Func<string, bool> taken)
     {

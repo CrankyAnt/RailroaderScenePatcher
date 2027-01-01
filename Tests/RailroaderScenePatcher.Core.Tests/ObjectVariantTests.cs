@@ -435,11 +435,8 @@ static class ObjectVariantTests
         foreach (var (on, parts) in new[] { (ForYard, 2), (ForDepot, 1), (Base, 0) })
         {
             using var playing = new ModObjectTests.Loaded();
-            var mod = LoadedMod
-                .Read("author/pack", Store.ListedInfo, session.ScenePatchFileText)
-                .Following(() => ModFeaturesOn.Of(on));
             Assert(
-                ((JObject)NotNull(JObject.Parse(NotNull(mod.Json))["modifications"])).Count == parts,
+                RuntimeRuns.InPlay(playing.Engine, session.ScenePatchFileText, on).Outcomes.Count == parts,
                 "A part applies with its own mod features, and never without the object that it belongs to"
             );
         }

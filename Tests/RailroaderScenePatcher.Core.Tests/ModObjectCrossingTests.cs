@@ -730,10 +730,7 @@ static class ModObjectCrossingTests
         foreach (var on in new[] { yard, depot, new ModFeature("mine") })
         {
             var next = new World();
-            var mod = LoadedMod
-                .Read("author/pack", Store.ListedInfo, session.ScenePatchFileText)
-                .Following(() => ModFeaturesOn.Of(new[] { on }));
-            var played = next.Engine.Apply(NotNull(mod.Json), "author/pack");
+            var played = RuntimeRuns.InPlay(next.Engine, session.ScenePatchFileText, on);
             Assert(played.Outcomes.Values.All(outcome => outcome.Applied), "What applies is applied");
             Assert(
                 on.Setting == "mine"

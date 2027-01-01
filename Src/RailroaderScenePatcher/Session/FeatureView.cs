@@ -47,10 +47,8 @@ internal sealed class FeatureView : IDisposable
     void Show(ModFeaturesOn on)
     {
         On = on;
-        HiddenTrack.Hide(
-            map.Hidden(DividedMap.Segments, on, HiddenTrack.IsOnMap),
-            map.Hidden(DividedMap.Turntables, on, HiddenTrack.IsOnMap)
-        );
+        var hidden = map.Hidden(on, HiddenTrack.IsOnMap);
+        HiddenTrack.Hide(hidden.Segments, hidden.Turntables);
     }
 
     public void Dispose() => HiddenTrack.Remove();

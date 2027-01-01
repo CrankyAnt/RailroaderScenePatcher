@@ -386,19 +386,21 @@ public sealed class MilestoneEditing
         Mark("Clear completed mark", EntrySection.Milestones, milestone, null);
 
     public Outcome AddModFeature(MilestoneMark mark, string name, ModFeature feature) =>
-        ChangeModFeatures("Add mod feature", mark, name, features => features.Append(feature).Distinct());
+        ChangeModFeatures("Add mod feature", mark, name, features => ModFeature.Adding(features, feature));
 
     public Outcome RemoveModFeature(MilestoneMark mark, string name, ModFeature feature) =>
-        ChangeModFeatures("Remove mod feature", mark, name, features => features.Where(kept => !kept.Equals(feature)));
+        ChangeModFeatures("Remove mod feature", mark, name, features =>
+            ModFeature.Removing(features, new[] { feature })
+        );
 
     Outcome ChangeModFeatures(
         string action,
-        MilestoneMark mark,
+        MilestoneMark kind,
         string name,
         Func<IReadOnlyList<ModFeature>, IEnumerable<ModFeature>> next
     )
     {
-        var section = mark == MilestoneMark.Removed ? EntrySection.NativeObjects : EntrySection.Milestones;
+        var section = kind == MilestoneMark.Removed ? EntrySection.NativeObjects : EntrySection.Milestones;
         var key = section.Key(name);
         if (ownEntries().FirstOrDefault(entry => entry.Key == key) is not { Marked: true } marked)
             return new Outcome
@@ -406,15 +408,9 @@ public sealed class MilestoneEditing
                 Error = "This mod doesn't mark " + name + " as " + section.Mark + ".",
                 Failure = FailureKind.Refused,
             };
-        var features = next(marked.MarkModFeatures).Select(feature => feature.ToJson()).ToArray();
-        return Mark(
-            action,
-            section,
-            name,
-            features.Length == 0
-                ? true
-                : new JObject { [ModFeature.Member] = new JArray(features.Cast<object>().ToArray()) }
-        );
+        var mark = new JObject();
+        ModFeature.Write(mark, next(marked.MarkModFeatures));
+        return Mark(action, section, name, mark.HasValues ? mark : true);
     }
 
     Outcome Mark(string action, EntrySection section, string name, JToken? mark) =>

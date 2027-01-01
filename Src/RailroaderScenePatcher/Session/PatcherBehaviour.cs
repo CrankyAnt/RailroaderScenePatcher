@@ -1021,7 +1021,7 @@ internal sealed class PatcherBehaviour : MonoBehaviour, IDisposable
                 continue;
             try
             {
-                applied += parts.Runtime.BeforeNewGameStart(mod.Json, mod.Source).Outcomes.Values.Count(o => o.Applied);
+                applied += parts.Runtime.BeforeNewGameStart(mod).Outcomes.Values.Count(o => o.Applied);
             }
             catch (Exception e)
             {

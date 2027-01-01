@@ -34,7 +34,8 @@ static class ModFeatureTests
     {
         AChangeAppliesWhileOneOfItsModFeaturesIsOn();
         AModObjectStandsWhileOneOfItsModFeaturesIsOn();
-        WhatNeedsALeftOutChangeStaysOutWithIt();
+        AChangeAppliesWithoutTheLeftOutChangeThatItNames();
+        WhatCannotExistWithoutALeftOutObjectStaysOut();
         EachModFollowsItsOwnSettings();
         UnreadableSettingsKeepOutWhatNamesAModFeature();
         ContentOfANewerVersionIsNotApplied();
@@ -157,20 +158,82 @@ static class ModFeatureTests
         }
     }
 
-    static void WhatNeedsALeftOutChangeStaysOutWithIt()
+    static void AChangeAppliesWithoutTheLeftOutChangeThatItNames()
     {
-        var (scene, first, second) = World();
-        var played = Play(
-            scene,
-            Mod(
-                Doc(Move("a", "first", 1, YardItem), Move("b", "second", 2, dependsOn: "\"a\"")),
-                ModFeaturesOn.Of(Array.Empty<ModFeature>())
-            )
-        );
-        Assert(
-            first.X == 7 && second.X == 8 && played.Player.Length == 0,
-            "A change that needs the left-out change stays out too, without a line in the log"
-        );
+        foreach (var features in new[] { "", LargeStationItem })
+        {
+            var (scene, first, second) = World();
+            var played = Play(
+                scene,
+                Mod(
+                    Doc(Move("a", "first", 1, YardItem), Move("b", "second", 2, features, dependsOn: "\"a\"")),
+                    ModFeaturesOn.Of(new[] { LargeStation })
+                )
+            );
+            Assert(
+                first.X == 7 && second.X == 2 && played.Player.Length == 0,
+                "The change applies, and the left-out change that it names doesn't: " + features
+            );
+        }
+    }
+
+    static void WhatCannotExistWithoutALeftOutObjectStaysOut()
+    {
+        const string crossing = "World/Crossing [mod object author_pack mod-object-crossing]";
+        static string Target(string path, string component, string structure) =>
+            "{\"scene\":\"s\",\"path\":\""
+            + path
+            + "\",\"component\":\""
+            + component
+            + "\",\"structure\":\""
+            + structure
+            + "\"}";
+        var controller = Target(crossing, "Track.CrossingController", "crossing-coverage-v1");
+        var made =
+            "\"mod-object-crossing\":{\"target\":"
+            + controller
+            + ",\"modFeatures\":["
+            + YardItem
+            + "],\"source\":"
+            + Target("World/Crossing", "Track.CrossingController", "crossing-coverage-v1")
+            + ",\"placement\":"
+            + FixedPlacement(AtBryson, "[0,0,0,1]")
+            + ",\"dependsOn\":[]}";
+        var needing = new (string Name, string Item)[]
+        {
+            (
+                "a part",
+                "\"part\":{\"target\":"
+                    + Target(crossing + "/Sign", "c", "p")
+                    + ",\"active\":false,\"dependsOn\":[\"mod-object-crossing\"]}"
+            ),
+            (
+                "a mast",
+                "\"mod-object-mast\":{\"target\":"
+                    + Target("World/Mast [mod object author_pack mod-object-mast]", "c", "existing-mast-v1")
+                    + ",\"source\":"
+                    + Target("World/Mast", "c", "existing-mast-v1")
+                    + ",\"destinationController\":"
+                    + controller
+                    + ",\"placement\":"
+                    + FixedPlacement(AtBryson, "[0,0,0,1]")
+                    + ",\"dependsOn\":[\"mod-object-crossing\"]}"
+            ),
+        };
+        foreach (var (name, item) in needing)
+        foreach (var on in new[] { false, true })
+        {
+            var (scene, _, _) = World();
+            var played = RuntimeRuns.InPlay(
+                new PatchEngine(scene),
+                Doc(made, item),
+                on ? new[] { Yard } : Array.Empty<ModFeature>()
+            );
+            Assert(
+                played.Outcomes.Count == (on ? 2 : 0),
+                name + " of a mod object is tried only together with that object"
+            );
+        }
     }
 
     static void EachModFollowsItsOwnSettings()

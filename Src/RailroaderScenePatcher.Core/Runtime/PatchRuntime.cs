@@ -407,7 +407,7 @@ public sealed class PatchRuntime
             scenePatchFile.Result =
                 mod.EditTarget && (layered || markerConflicts.Count == 0)
                     ? engine.Apply(mod.Json, mod.Source.Identifier)
-                    : engine.ApplyLoaded(mod.Json, mod.Source.Identifier, markerConflicts);
+                    : engine.ApplyLoaded(mod, markerConflicts);
             if (mod.Source.Underlying || engine.EditorTools != null && !mod.EditTarget)
                 engine.AddUnderlying(mod.Source, scenePatchFile.Result);
             if (mod.EditTarget)
@@ -598,10 +598,10 @@ public sealed class PatchRuntime
         }
     }
 
-    public ScenePatchFileResult BeforeNewGameStart(string json, PatchSource source)
+    public ScenePatchFileResult BeforeNewGameStart(LoadedMod mod)
     {
-        var result = engine.BeforeNewGameStart(json, source.Identifier);
-        ReportResult(result, source);
+        var result = engine.BeforeNewGameStart(mod);
+        ReportResult(result, mod.Source);
         return result;
     }
 
@@ -616,11 +616,11 @@ public sealed class PatchRuntime
             if (mod == null || !mod.Applicable)
                 continue;
             if (
-                ScenePatchFile.Load(mod.Json) is not ScenePatchFile file
-                || SceneTargetMapCheck.Check(engine.Scene, file.MapId).Status != SceneTargetMapStatus.Valid
+                !mod.Reads(out var patches, out _)
+                || SceneTargetMapCheck.Check(engine.Scene, patches.File.MapId).Status != SceneTargetMapStatus.Valid
             )
                 continue;
-            foreach (var entry in file.Modifications.Properties())
+            foreach (var entry in patches.Modifications.Properties())
             {
                 var identity = (entry.Value as JObject)?["target"] as JObject;
                 if (
@@ -653,8 +653,7 @@ public sealed class PatchRuntime
             if (!mod.Applicable)
                 continue;
             var result = engine.BeforeNativeCheck(
-                mod.Json,
-                mod.Source.Identifier,
+                mod,
                 target,
                 nativeTarget,
                 early.MarkerConflicts,
