@@ -27,7 +27,7 @@ internal sealed class EditedModSettings
     internal bool Any => State != ModSettingsState.Absent;
 
     internal static EditedModSettings Unreadable(string problem) =>
-        new(ModSettingsState.Unreadable, ModFeatureCatalogue.Empty, problem);
+        new(ModSettingsState.Unreadable, ModFeatureCatalogue.Unreadable, problem);
 
     internal static EditedModSettings Of(ModFeatureCatalogue catalogue, string? valuesProblem) =>
         valuesProblem == null

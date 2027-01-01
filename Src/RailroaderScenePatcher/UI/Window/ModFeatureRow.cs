@@ -27,7 +27,12 @@ internal sealed class ModFeatureSubject(
     ObjectModFeatures held,
     ModFeatureWords words,
     bool choosesDefault,
-    (Action<ModFeature> Add, Action<IReadOnlyList<ModFeature>> Remove, Action<IReadOnlyList<ModFeature>> Choose) edits
+    (
+        Action<ModFeature> Add,
+        Action<IReadOnlyList<ModFeature>> Remove,
+        Action<IReadOnlyList<ModFeature>> Choose,
+        Action<ModFeature, ModFeature?> Repair
+    ) edits
 )
 {
     internal ModFeatureCatalogue Catalogue => catalogue;
@@ -37,6 +42,7 @@ internal sealed class ModFeatureSubject(
     internal Action<ModFeature> Add => edits.Add;
     internal Action<IReadOnlyList<ModFeature>> Remove => edits.Remove;
     internal Action<IReadOnlyList<ModFeature>> Choose => edits.Choose;
+    internal Action<ModFeature, ModFeature?> Repair => edits.Repair;
     internal ModFeature[] Features { get; } = catalogue.InOrder(held.All).ToArray();
 
     internal IEnumerable<IReadOnlyList<ModFeature>> Entries()
@@ -49,6 +55,16 @@ internal sealed class ModFeatureSubject(
             yield return new[] { feature };
         }
     }
+
+    internal bool IsMissingIn(IReadOnlyList<ModFeature> features) => Catalogue.MissingFrom(features).Count != 0;
+
+    internal string? ReasonAgainst(ModFeature missing, ModFeature by) =>
+        !Held.CanReplace(missing, by) ? "Already used here"
+        : Held.Holding(missing)
+            .Select(feature => feature.Replacing(missing, by))
+            .All(feature => Catalogue.CanBeOnTogether(feature.Parts.Except(Catalogue.MissingFrom(feature.Parts))))
+            ? null
+        : "Can't be on together with the rest of its combination";
 
     internal string NameOf(IReadOnlyList<ModFeature> features) => NameOf(Catalogue, features);
 
@@ -70,6 +86,7 @@ internal sealed class ModFeatureRow(ScenePatcherUi ui)
         Add = "Add mod feature",
         AddCombination = "Add combination",
         Remove = "Remove mod feature",
+        Replace = "Replace mod feature",
         Choose = "Choose mod feature";
     static readonly ModFeatureWords ObjectWords = new(
         "Choose a mod feature or the base mod to view and edit that version of the object. Players get the version tied to the active mod feature. If none of the object's mod features are on, they get the base mod version.",
@@ -79,7 +96,8 @@ internal sealed class ModFeatureRow(ScenePatcherUi ui)
     );
     static readonly FeedbackPlace Place = new(Title);
 
-    internal static bool Shown(InspectorSnapshot view) => view.Save.ModSettings.Any;
+    internal static bool Shown(InspectorSnapshot view) =>
+        view.Save.ModSettings.Any || view.Inspected.ModFeatures.Variants.Count != 0;
 
     internal void Draw(UIPanelBuilder builder, InspectorSnapshot view, InspectorActions act, string? block)
     {
@@ -115,7 +133,14 @@ internal sealed class ModFeatureRow(ScenePatcherUi ui)
                         SessionEdits.RemoveModFeatures(target, features),
                         effect: PlacementEffect.Replaces
                     ),
-                Choose: features => ShowVariant(act.Edit, catalogue, target, features)
+                Choose: features => ShowVariant(act.Edit, catalogue, target, features),
+                Repair: (missing, by) =>
+                    act.Edit(
+                        Place,
+                        by == null ? Remove : Replace,
+                        SessionEdits.RepairModFeature(target, missing, by),
+                        effect: PlacementEffect.Replaces
+                    )
             )
         );
     }
@@ -236,11 +261,14 @@ internal sealed class ModFeatureRow(ScenePatcherUi ui)
                     MenuItem.Action(
                         ScenePatcherUi.Literal(subject.NameOf(features)),
                         ui.LivePresentation.Action(() => Show(features)),
-                        features.Count > 1 ? "Edits here are tied to every mod feature in this row" : null,
+                        features.Count > 1 ? "Edits here are tied to every mod feature in this row"
+                            : subject.IsMissingIn(features) ? "No longer exists in this mod's settings"
+                            : null,
                         check: DropdownMenu.CheckState.Checked
                     )
                 )
         );
+        items.AddRange(subject.Catalogue.MissingFrom(subject.Features).Select(missing => RepairOf(subject, missing)));
         items.Add(MenuItem.Submenu(Add, others, disabled: others.Length == 0));
         items.Add(
             MenuItem.Action(
@@ -252,6 +280,29 @@ internal sealed class ModFeatureRow(ScenePatcherUi ui)
         );
         return items;
     }
+
+    MenuItem RepairOf(ModFeatureSubject subject, ModFeature missing) =>
+        MenuItem.Submenu(
+            ScenePatcherUi.Literal("Repair " + missing),
+            subject
+                .Catalogue.Choices.Select(feature =>
+                {
+                    var reason = subject.ReasonAgainst(missing, feature);
+                    return MenuItem.Action(
+                        ScenePatcherUi.Literal("Replace with " + subject.Catalogue.NameOf(feature)),
+                        ui.LivePresentation.Action(() => subject.Repair(missing, feature)),
+                        reason,
+                        reason != null
+                    );
+                })
+                .Prepend(
+                    MenuItem.Action(
+                        ScenePatcherUi.Literal("Remove " + missing),
+                        ui.LivePresentation.Action(() => subject.Repair(missing, null))
+                    )
+                )
+                .ToArray()
+        );
 
     void DrawMenu(
         UIPanelBuilder row,

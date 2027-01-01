@@ -36,7 +36,7 @@ public sealed class MilestoneEditing
         this.changeLinks = changeLinks;
     }
 
-    internal ModFeatureCatalogue Catalogue { get; set; } = ModFeatureCatalogue.Empty;
+    internal ModFeatureCatalogue Catalogue { get; set; } = ModFeatureCatalogue.Unreadable;
 
     public bool HasOwnLinksOrMarks => ownEntries().Count != 0;
 
@@ -335,9 +335,22 @@ public sealed class MilestoneEditing
                     : "This mod marks this object as removed, but no delivery milestone unlocks it. Clear the mark.",
                 InspectionProblemKind.Mark
             );
+        foreach (
+            var problem in ModFeatureProblems
+                .MissingFrom(
+                    entry.Section == EntrySection.Milestones
+                        ? "This milestone's completed mark"
+                        : "This object's removed mark",
+                    Catalogue.MissingFrom(entry.MarkModFeatures)
+                )
+                .Concat(
+                    ModFeatureProblems.MissingFrom("This object", Catalogue.MissingFrom(entry.Links.ModFeatures.All))
+                )
+        )
+            yield return problem;
         if (entry.Links.Clashes(Catalogue) is { Count: > 0 } clashes)
             yield return new InspectionProblem(
-                ModFeatureClashes.Text(
+                ModFeatureProblems.Text(
                     Catalogue,
                     clashes[0],
                     "different milestone links for them",
@@ -382,6 +395,11 @@ public sealed class MilestoneEditing
     public Outcome RemoveModFeatures(string native, IReadOnlyList<ModFeature> features) =>
         changeLinks("Remove mod feature", native, false, links => links.Removing(features));
 
+    public Outcome RepairModFeature(string native, ModFeature missing, ModFeature? by) =>
+        changeLinks(RepairName(by), native, false, links => links.Repaired(missing, by));
+
+    static string RepairName(ModFeature? by) => by == null ? "Remove mod feature" : "Replace mod feature";
+
     public Outcome ChooseModFeatures(string native, IReadOnlyList<ModFeature> features) =>
         changeLinks("Choose mod feature", native, false, links => links.Choosing(features));
 
@@ -417,25 +435,34 @@ public sealed class MilestoneEditing
             ModFeature.Removing(features, new[] { feature })
         );
 
+    public Outcome RepairModFeature(MilestoneMark mark, string name, ModFeature missing, ModFeature? by) =>
+        ChangeModFeatures(RepairName(by), mark, name, features =>
+        {
+            var held = ObjectModFeatures.OfMark(features);
+            return by == null ? ModFeature.Removing(features, held.Holding(missing))
+                : held.CanReplace(missing, by) ? ModFeature.Replacing(features, missing, by)
+                : null;
+        });
+
     Outcome ChangeModFeatures(
         string action,
         MilestoneMark kind,
         string name,
-        Func<IReadOnlyList<ModFeature>, IEnumerable<ModFeature>> next
+        Func<IReadOnlyList<ModFeature>, IEnumerable<ModFeature>?> next
     )
     {
         var section = kind == MilestoneMark.Removed ? EntrySection.NativeObjects : EntrySection.Milestones;
         var key = section.Key(name);
         if (ownEntries().FirstOrDefault(entry => entry.Key == key) is not { Marked: true } marked)
-            return new Outcome
-            {
-                Error = "This mod doesn't mark " + name + " as " + section.Mark + ".",
-                Failure = FailureKind.Refused,
-            };
+            return Refused("This mod doesn't mark " + name + " as " + section.Mark + ".");
+        if (next(marked.MarkModFeatures) is not { } named)
+            return Refused(ObjectModFeatures.AlreadyUsed);
         var mark = new JObject();
-        ModFeature.Write(mark, next(marked.MarkModFeatures));
+        ModFeature.Write(mark, named);
         return Mark(action, section, name, mark.HasValues ? mark : true);
     }
+
+    static Outcome Refused(string error) => new() { Error = error, Failure = FailureKind.Refused };
 
     Outcome Mark(string action, EntrySection section, string name, JToken? mark) =>
         change(action, section, name, section.Mark, mark);

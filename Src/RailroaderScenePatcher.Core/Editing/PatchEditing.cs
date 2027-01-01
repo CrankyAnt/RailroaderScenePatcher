@@ -3595,6 +3595,16 @@ public sealed class PatchEditingSession : IPlacementEditor, IModificationReadout
         InspectedTarget? inspected = null
     ) => ChangeVariants("Remove mod feature", target, inspected, held => held.Removing(features));
 
+    public Outcome RepairModFeature(
+        TargetIdentity target,
+        ModFeature missing,
+        ModFeature? by,
+        InspectedTarget? inspected = null
+    ) =>
+        ChangeVariants(by == null ? "Remove mod feature" : "Replace mod feature", target, inspected, held =>
+            held.Repaired(missing, by)
+        );
+
     public Outcome ChooseModFeatures(
         TargetIdentity target,
         IReadOnlyList<ModFeature> features,
@@ -5122,18 +5132,20 @@ public sealed class PatchEditingSession : IPlacementEditor, IModificationReadout
     }
 
     Outcome[] padFaults = Array.Empty<Outcome>();
-    ModFeatureClashes? modFeatureClashes;
+    ModFeatureProblems? modFeatureProblems;
 
     public void UseModFeatures(ModFeatureCatalogue catalogue) =>
-        (modFeatureClashes, Milestones.Catalogue) = (
-            new ModFeatureClashes(engine, scenePatchFileKey, catalogue),
+        (modFeatureProblems, Milestones.Catalogue) = (
+            new ModFeatureProblems(engine, scenePatchFileKey, catalogue),
             catalogue
         );
 
-    IEnumerable<string> ModFeatureClashesOf(Func<ModFeatureClashes, ScenePatchFile, IEnumerable<string>> read) =>
-        Blocked == null && modFeatureClashes is { } clashes && scenePatchFile is { } file
-            ? read(clashes, file)
-            : Array.Empty<string>();
+    IEnumerable<InspectionProblem> ModFeatureProblemsOf(
+        Func<ModFeatureProblems, ScenePatchFile, IEnumerable<InspectionProblem>> read
+    ) =>
+        Blocked == null && modFeatureProblems is { } problems && scenePatchFile is { } file
+            ? read(problems, file)
+            : Array.Empty<InspectionProblem>();
 
     public IReadOnlyList<InspectionProblem> Problems(SceneObservation entry, TargetIdentity? group = null)
     {
@@ -5155,22 +5167,15 @@ public sealed class PatchEditingSession : IPlacementEditor, IModificationReadout
 
     List<InspectionProblem> ProblemsAt(TargetIdentity target) =>
         ProblemsOf(EntriesAt(target).Where(item => Targets(item, target)), found => Matches(found, target))
-            .Concat(
-                ModFeatureClashesOf((clashes, file) => clashes.At(file, target))
-                    .Select(text => new InspectionProblem(
-                        text,
-                        InspectionProblemKind.ModFeatures,
-                        readsWhenDisabled: true
-                    ))
-            )
+            .Concat(ModFeatureProblemsOf((problems, file) => problems.At(file, target)))
             .ToList();
 
     public string ProblemStamp() =>
         String.Join(
             "\n",
             ProblemsOf(scenePatchFile == null ? Array.Empty<JObject>() : scenePatchFile.Items, _ => true)
+                .Concat(ModFeatureProblemsOf((problems, file) => problems.All(file)))
                 .Select(problem => problem.Text)
-                .Concat(ModFeatureClashesOf((clashes, file) => clashes.All(file)))
                 .Concat(MilestoneProblemTexts())
         );
 

@@ -17,6 +17,7 @@ public sealed class ObjectModFeatures(
     bool hasBaseVariant
 )
 {
+    internal const string AlreadyUsed = "This mod feature is already used here.";
     public static readonly ObjectModFeatures None = new(
         Array.Empty<IReadOnlyList<ModFeature>>(),
         Array.Empty<ModFeature>(),
@@ -26,6 +27,21 @@ public sealed class ObjectModFeatures(
     public IReadOnlyList<ModFeature> Chosen => chosen;
     public bool HasBaseVariant => hasBaseVariant;
     public IEnumerable<ModFeature> All => Variants.SelectMany(variant => variant);
+
+    internal static ObjectModFeatures OfMark(IEnumerable<ModFeature> named, IReadOnlyList<ModFeature>? chosen = null)
+    {
+        var variants = named.Select(feature => new[] { feature }).ToArray();
+        return new ObjectModFeatures(variants, chosen ?? Array.Empty<ModFeature>(), variants.Length == 0);
+    }
+
+    internal IEnumerable<ModFeature> Holding(ModFeature part) => All.Where(feature => feature.Parts.Contains(part));
+
+    internal bool CanReplace(ModFeature part, ModFeature by)
+    {
+        var named = Variants.SelectMany(variant => ModFeature.Replacing(variant, part, by)).ToArray();
+        return named.Distinct().Count() == named.Length
+            && Holding(part).All(feature => !feature.IsCombination || feature.Replacing(part, by).IsCombination);
+    }
 }
 
 internal sealed class VariantPlace(string key, JObject item, IReadOnlyList<ModFeature> features)
@@ -328,7 +344,7 @@ internal sealed class ObjectVariants
     internal ObjectVariants Removing(IReadOnlyList<ModFeature> features)
     {
         var kept = new List<Variant>();
-        Variant? last = null;
+        var emptied = new List<Variant>();
         foreach (var variant in variants)
         {
             var rest = ModFeature.Removing(variant.Features, features).ToArray();
@@ -337,10 +353,12 @@ internal sealed class ObjectVariants
             else if (rest.Length != 0)
                 kept.Add(new Variant(variant.Key, Naming(variant.Value, rest), rest));
             else
-                last = variant;
+                emptied.Add(variant);
         }
-        if (kept.Count == 0 && last != null && Naming(last.Value, Base) is var always)
+        if (kept.Count == 0 && emptied.Count != 0)
         {
+            var last = emptied.Find(variant => variant == chosenVariant) ?? emptied[0];
+            var always = Naming(last.Value, Base);
             if (!PatchEditingSession.Empty(always))
                 kept.Add(new Variant(last.Key, always, Base));
         }
@@ -353,6 +371,24 @@ internal sealed class ObjectVariants
                 : beside.Length != 0 ? beside
                 : null
         );
+    }
+
+    internal ObjectVariants Repaired(ModFeature missing, ModFeature? by)
+    {
+        var held = ModFeatures;
+        if (by == null)
+            return Removing(held.Holding(missing).ToArray());
+        if (!held.CanReplace(missing, by))
+            throw new InvalidOperationException(ObjectModFeatures.AlreadyUsed);
+        return new ObjectVariants(Key, variants.Select(Repairing).ToArray(), Named(Chosen));
+
+        IReadOnlyList<ModFeature> Named(IReadOnlyList<ModFeature> features) =>
+            ModFeature.Replacing(features, missing, by).ToArray();
+
+        Variant Repairing(Variant variant) =>
+            variant.Features.Any(feature => feature.Parts.Contains(missing))
+                ? new Variant(variant.Key, Naming(variant.Value, Named(variant.Features)), Named(variant.Features))
+                : variant;
     }
 
     internal IReadOnlyList<VariantPlace> Applying(ModFeaturesOn on)

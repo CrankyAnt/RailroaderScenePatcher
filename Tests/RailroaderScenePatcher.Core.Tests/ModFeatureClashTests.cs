@@ -349,7 +349,7 @@ static class ModFeatureClashTests
                 Catalogue(Station()),
                 false
             ),
-            ("settings that can't be read", file, ModFeatureCatalogue.Empty, false),
+            ("settings that can't be read", file, ModFeatureCatalogue.Unreadable, false),
             (
                 "a combination that holds both",
                 Doc(Starter("a", YardItem, 92), Starter("b", DepotItem, 95), Starter("c", BothItem, 97)),

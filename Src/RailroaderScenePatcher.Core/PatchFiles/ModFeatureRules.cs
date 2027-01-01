@@ -55,7 +55,7 @@ internal sealed class ModFeatureRules
             on
         );
 
-    bool Exists(ModFeature part) => part.Track != null || features.Contains(part);
+    internal bool Exists(ModFeature part) => part.Track != null || features.Contains(part);
 
     internal bool CanBeOnTogether(IEnumerable<ModFeature> together, IReadOnlyList<ModFeature> notWhole)
     {

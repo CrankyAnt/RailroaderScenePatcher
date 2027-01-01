@@ -100,6 +100,9 @@ internal static class SessionEdits
     internal static SessionEdit RemoveModFeatures(TargetIdentity target, IReadOnlyList<ModFeature> features) =>
         (session, objects) => session.RemoveModFeatures(target, features, objects.One);
 
+    internal static SessionEdit RepairModFeature(TargetIdentity target, ModFeature missing, ModFeature? by) =>
+        (session, objects) => session.RepairModFeature(target, missing, by, objects.One);
+
     internal static SessionEdit ChooseModFeatures(TargetIdentity target, IReadOnlyList<ModFeature> features) =>
         (session, objects) => session.ChooseModFeatures(target, features, objects.One);
 

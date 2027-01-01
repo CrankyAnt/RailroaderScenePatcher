@@ -509,7 +509,7 @@ internal sealed class MilestonesPanel(
         string? block
     )
     {
-        if (attachment()?.ModSettings is not { Any: true } settings)
+        if (attachment()?.ModSettings is not { } settings || !settings.Any && named.Count == 0)
             return;
         var catalogue = settings.Catalogue;
         var chosen =
@@ -520,7 +520,7 @@ internal sealed class MilestonesPanel(
             builder,
             new ModFeatureSubject(
                 catalogue,
-                new ObjectModFeatures(named.Select(feature => new[] { feature }).ToArray(), chosen, named.Count == 0),
+                ObjectModFeatures.OfMark(named, chosen),
                 MarkWords,
                 false,
                 (
@@ -543,7 +543,11 @@ internal sealed class MilestonesPanel(
                     {
                         if (features.Count != 0)
                             chosenFeature = (mark, name, features[0]);
-                    }
+                    },
+                    Repair: (missing, by) =>
+                        SubmitRepair("This mark", catalogue, missing, by, editing =>
+                            editing.RepairModFeature(mark, name, missing, by)
+                        )
                 )
             ),
             block
@@ -558,7 +562,7 @@ internal sealed class MilestonesPanel(
         string? block
     )
     {
-        if (attachment()?.ModSettings is not { Any: true } settings)
+        if (attachment()?.ModSettings is not { } settings || !settings.Any && !item.LinkModFeatures.All.Any())
             return;
         var catalogue = settings.Catalogue;
         var name = NameOf(native, null);
@@ -589,6 +593,15 @@ internal sealed class MilestonesPanel(
                             editing => editing.ChooseModFeatures(native, features),
                             ModFeatureRow.NowShowing(catalogue, features),
                             RevealMoved
+                        ),
+                    Repair: (missing, by) =>
+                        SubmitRepair(
+                            name,
+                            catalogue,
+                            missing,
+                            by,
+                            editing => editing.RepairModFeature(native, missing, by),
+                            RevealMoved
                         )
                 )
             ),
@@ -601,6 +614,23 @@ internal sealed class MilestonesPanel(
                 session.RevealRow();
         }
     }
+
+    void SubmitRepair(
+        string subject,
+        ModFeatureCatalogue catalogue,
+        ModFeature missing,
+        ModFeature? by,
+        Func<MilestoneEditing, Outcome> repair,
+        Action? completed = null
+    ) =>
+        Submit(
+            by == null ? ModFeatureRow.Remove : ModFeatureRow.Replace,
+            repair,
+            by == null
+                ? subject + " is no longer tied to " + missing
+                : subject + " is now tied to " + catalogue.NameOf(by) + " in place of " + missing,
+            completed
+        );
 
     void DrawOrder(UIPanelBuilder builder, IReadOnlyList<MilestoneGroup> groups, string milestone)
     {

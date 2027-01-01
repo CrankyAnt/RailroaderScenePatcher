@@ -90,6 +90,12 @@ public sealed class ModFeature : IEquatable<ModFeature>
     internal static IEnumerable<ModFeature> Removing(IEnumerable<ModFeature> named, IEnumerable<ModFeature> features) =>
         named.Except(features);
 
+    internal static IEnumerable<ModFeature> Replacing(IEnumerable<ModFeature> named, ModFeature part, ModFeature by) =>
+        named.Select(feature => feature.Replacing(part, by)).Distinct();
+
+    internal ModFeature Replacing(ModFeature part, ModFeature by) =>
+        Parts.Contains(part) ? Combining(Parts.Select(own => own.Equals(part) ? by : own)) : this;
+
     internal static void Write(JObject item, IEnumerable<ModFeature> named)
     {
         var list = ToJson(named);
@@ -170,15 +176,22 @@ internal sealed class ModFeatureOrder(IReadOnlyList<ModFeature> settings) : ICom
 
 public sealed class ModFeatureCatalogue
 {
-    public static readonly ModFeatureCatalogue Empty = new(Array.Empty<MapModSetting>());
+    public static readonly ModFeatureCatalogue Empty = new(Array.Empty<MapModSetting>()),
+        Unreadable = new(Array.Empty<MapModSetting>(), canTellWhatExists: false);
     readonly IReadOnlyList<MapModSetting> settings;
     readonly Dictionary<ModFeature, string> names;
     readonly ModFeatureRules rules;
     readonly ModFeatureOrder order;
+    readonly bool canTellWhatExists;
 
-    ModFeatureCatalogue(IReadOnlyList<MapModSetting> settings, IEnumerable<ModFeature>? fromComposition = null)
+    ModFeatureCatalogue(
+        IReadOnlyList<MapModSetting> settings,
+        IEnumerable<ModFeature>? fromComposition = null,
+        bool canTellWhatExists = true
+    )
     {
         this.settings = settings;
+        this.canTellWhatExists = canTellWhatExists;
         names = settings
             .SelectMany(setting => setting.Features)
             .ToDictionary(named => named.Feature, named => named.Name);
@@ -196,6 +209,12 @@ public sealed class ModFeatureCatalogue
     public IEnumerable<string> Settings => settings.Select(setting => setting.Key);
 
     public IEnumerable<ModFeature> InOrder(IEnumerable<ModFeature> named) => named.OrderBy(feature => feature, order);
+
+    internal IReadOnlyList<ModFeature> MissingFrom(IEnumerable<ModFeature> named) =>
+        canTellWhatExists
+            ? InOrder(named.SelectMany(feature => feature.Parts).Distinct().Where(part => !rules.Exists(part)))
+                .ToArray()
+            : Array.Empty<ModFeature>();
 
     public bool CanBeOnTogether(IEnumerable<ModFeature> features) =>
         rules.CanBeOnTogether(features, Array.Empty<ModFeature>());

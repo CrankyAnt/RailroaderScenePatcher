@@ -227,6 +227,8 @@ static class MilestoneLinkTests
         ALinkAppliesWhileOneOfItsModFeaturesIsOn();
         TheModFeaturesOfALinkAreEditedUndoneAndSaved();
         LinksOfModFeaturesThatCanBeOnTogetherAreAProblem();
+        AMissingModFeatureOfALinkIsRepaired();
+        AMissingModFeatureOfAMarkIsRepaired();
         LinksTakePartInImportAndFileChoice();
         AFileWithOnlyLinksOrMarksIsNotEmpty();
         UnreadableLinksAreRefused();
@@ -1760,6 +1762,13 @@ static class MilestoneLinkTests
                 ),
                 ("both, with one shared link", Tied(null, shared), YardAndLargeStation, false, 0),
                 ("both, with equal links", Tied(null, yardTies, Variant(LargeItem, Ties)), largeAndYard, false, 0),
+                (
+                    "both, with a link for their combination",
+                    Tied(null, yardTies, largeWood, Variant("{\"all\":[" + YardItem + "," + LargeItem + "]}", Ties)),
+                    YardAndLargeStation,
+                    false,
+                    0
+                ),
                 ("half of a combination", withTrack, yard, false, 0),
                 ("all of a combination", withTrack, new[] { Yard, ModFeature.OfTrack("S1") }, true, 0),
             }
@@ -1945,6 +1954,138 @@ static class MilestoneLinkTests
                     what + ": " + String.Join(" | ", problems)
                 );
             }
+        }
+    }
+
+    static readonly ModFeature OldYard = new ModFeature("old"),
+        Depot = new ModFeature("depot"),
+        OldWithDepot = ModFeature.Combining(new[] { OldYard, Depot });
+    const string OldItem = "{\"setting\":\"old\"}",
+        DepotItem = "{\"setting\":\"depot\"}",
+        OldWithDepotItem = "{\"all\":[" + OldItem + "," + DepotItem + "]}",
+        YardWithDepotItem = "{\"all\":[" + YardItem + "," + DepotItem + "]}";
+
+    static string[] MissingFeatures(IEnumerable<InspectionProblem> problems) =>
+        problems
+            .Where(problem => problem.Kind == InspectionProblemKind.MissingModFeature)
+            .Select(problem => problem.Text)
+            .ToArray();
+
+    static void Repairs(
+        LayeredMap map,
+        Func<IEnumerable<InspectionProblem>> problems,
+        string name,
+        Func<MilestoneEditing, Outcome> repair,
+        string before,
+        string after
+    )
+    {
+        map.Session.UseModFeatures(ModFeatureCatalogue.Unreadable);
+        Assert(MissingFeatures(problems()).Length == 0, name + ": no such problem when the settings can't be read");
+        map.Session.UseModFeatures(MissingModFeatureTests.Settings);
+        Assert(
+            MissingFeatures(problems()) is { Length: 1 } found
+                && found[0].Contains(" old,")
+                && MissingFeatures(map.Session.Milestones.Problems()).Contains(found[0]),
+            name + ": the milestone list has the problem, and it names the mod feature"
+        );
+        Assert(map.MapEditor.Save() == null, name + ": Save succeeds");
+        Assert(
+            SameSections(NotNull(map.Store.Patch), DocWith("", before)),
+            name + ": it stays in the file after Save: " + map.Store.Patch
+        );
+        var steps = map.MapEditor.UndoGroups.Count;
+        var outcome = repair(map.Session.Milestones);
+        Assert(outcome.Applied, name + ": " + outcome.Error);
+        void Holds(string file, int missing, string when) =>
+            Assert(
+                SameSections(NotNull(map.Session.ScenePatchFileText), DocWith("", file))
+                    && MissingFeatures(problems()).Length == missing,
+                name + ", " + when + ": " + map.Session.ScenePatchFileText
+            );
+        Holds(after, 0, "repaired");
+        Assert(map.MapEditor.UndoGroups.Count == steps + 1, name + ": one Undo step");
+        map.MapEditor.Undo();
+        Holds(before, 1, "after Undo");
+        map.MapEditor.Redo();
+        Holds(after, 0, "after Redo");
+    }
+
+    static void AMissingModFeatureOfALinkIsRepaired()
+    {
+        string old = Variant(OldItem, Ties),
+            combined = Variant(OldWithDepotItem, Wood),
+            depot = Variant(DepotItem, Wood);
+        foreach (
+            var (name, before, by, after) in new[]
+            {
+                ("a link, replaced", Tied(Wood, old), Yard, Tied(Wood, Variant(YardItem, Ties))),
+                (
+                    "a link of a combination, replaced",
+                    Tied(null, old, combined),
+                    Yard,
+                    Tied(null, Variant(YardItem, Ties), Variant(YardWithDepotItem, Wood))
+                ),
+                ("a link, removed beside another", Tied(null, old, depot), null, Tied(null, depot)),
+                ("the only link, removed", Tied(null, old), null, Tied(Ties)),
+                ("a link of a combination, removed", Tied(Ties, combined), null, Tied(Ties)),
+            }
+        )
+        {
+            var map = InMapEditor(Halfway, null, DocWith("", before)).Map;
+            Repairs(
+                map,
+                () => NativeObject(map).Problems,
+                name,
+                editing => editing.RepairModFeature("n", OldYard, by),
+                before,
+                after
+            );
+        }
+        var taken = InMapEditor(Halfway, null, DocWith("", Tied(null, old, Variant(YardItem, Wood)))).Map;
+        Assert(
+            !taken.Session.Milestones.RepairModFeature("n", OldYard, Yard).Applied,
+            "A mod feature with a link of its own isn't put in its place"
+        );
+    }
+
+    static void AMissingModFeatureOfAMarkIsRepaired()
+    {
+        static string Mark(params string[] items) => "{\"modFeatures\":[" + String.Join(",", items) + "]}";
+        foreach (
+            var (mark, name, section, member) in new[]
+            {
+                (MilestoneMark.Removed, "old", "nativeObjects", "removed"),
+                (MilestoneMark.Completed, "M1", "milestones", "completed"),
+            }
+        )
+        foreach (
+            var (what, before, by, after) in new[]
+            {
+                ("replaced", Mark(OldItem, DepotItem), Yard, Mark(YardItem, DepotItem)),
+                ("replaced in a combination", Mark(OldWithDepotItem), Yard, Mark(YardWithDepotItem)),
+                ("removed beside another", Mark(OldItem, OldWithDepotItem, DepotItem), null, Mark(DepotItem)),
+                ("removed as the last one", Mark(OldWithDepotItem), null, "true"),
+            }
+        )
+        {
+            string File(string value) => "\"" + section + "\":{\"" + name + "\":{\"" + member + "\":" + value + "}},";
+            var map = InMapEditor(Built, null, DocWith("", File(before))).Map;
+            Repairs(
+                map,
+                () =>
+                    mark == MilestoneMark.Completed
+                        ? Groups(map).Single(group => group.Id == name).Problems
+                        : NativeObject(map, name).Problems,
+                mark + " mark, " + what,
+                editing => editing.RepairModFeature(mark, name, OldYard, by),
+                File(before),
+                File(after)
+            );
+            Assert(
+                by == null || !map.Session.Milestones.RepairModFeature(mark, name, Yard, Depot).Applied,
+                "A mod feature that the mark already names isn't put in the place of another"
+            );
         }
     }
 

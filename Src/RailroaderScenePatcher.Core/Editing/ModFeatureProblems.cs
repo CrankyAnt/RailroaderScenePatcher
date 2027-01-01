@@ -5,15 +5,22 @@ using System.Collections.Generic;
 using System.Linq;
 using RailroaderScenePatcher.Core.PatchFiles;
 using RailroaderScenePatcher.Core.Runtime;
+using RailroaderScenePatcher.Core.Scene;
 
 namespace RailroaderScenePatcher.Core.Editing;
 
-internal sealed class ModFeatureClashes(PatchEngine engine, string owner, ModFeatureCatalogue catalogue)
+internal sealed class ModFeatureProblems(PatchEngine engine, string owner, ModFeatureCatalogue catalogue)
 {
-    sealed class Checked(ObjectVariants held, TargetIdentity target, IReadOnlyList<VariantClash> clashes)
+    sealed class Checked(
+        ObjectVariants held,
+        TargetIdentity target,
+        IReadOnlyList<ModFeature> missing,
+        IReadOnlyList<VariantClash> clashes
+    )
     {
         internal ObjectVariants Held => held;
         internal TargetIdentity Target => target;
+        internal IReadOnlyList<ModFeature> Missing => missing;
         internal IReadOnlyList<VariantClash> Clashes => clashes;
         internal bool? InOnePlaceOnly { get; set; }
     }
@@ -22,10 +29,10 @@ internal sealed class ModFeatureClashes(PatchEngine engine, string owner, ModFea
     ILookup<(string, string), Checked> byPath = Enumerable.Empty<Checked>().ToLookup(_ => ("", ""));
     (ScenePatchFile, int) read;
 
-    internal IEnumerable<string> At(ScenePatchFile file, TargetIdentity target)
+    internal IEnumerable<InspectionProblem> At(ScenePatchFile file, TargetIdentity target)
     {
         Read(file);
-        return TextsOf(
+        return ProblemsOf(
             byPath[PlaceOf(target)]
                 .Where(known =>
                     TargetIdentity.SameObject(known.Target, target)
@@ -38,10 +45,10 @@ internal sealed class ModFeatureClashes(PatchEngine engine, string owner, ModFea
         );
     }
 
-    internal IEnumerable<string> All(ScenePatchFile file)
+    internal IEnumerable<InspectionProblem> All(ScenePatchFile file)
     {
         Read(file);
-        return TextsOf(objects.Values);
+        return ProblemsOf(objects.Values);
     }
 
     static (string, string) PlaceOf(TargetIdentity target) => (target.Scene, ModObjects.Canonical(target.Path));
@@ -55,19 +62,42 @@ internal sealed class ModFeatureClashes(PatchEngine engine, string owner, ModFea
             objects.Remove(gone);
         foreach (var added in held.Where(variants => !objects.ContainsKey(variants)))
             if (added.Target is { } target)
-                objects[added] = new Checked(added, target, added.Clashes(catalogue));
+                objects[added] = new Checked(
+                    added,
+                    target,
+                    catalogue.MissingFrom(added.ModFeatures.All),
+                    added.Clashes(catalogue)
+                );
         byPath = objects.Values.ToLookup(known => PlaceOf(known.Target));
         read = (file, file.Version);
     }
 
-    IEnumerable<string> TextsOf(IEnumerable<Checked> found) =>
-        found
-            .Select(known =>
-                known.Clashes.FirstOrDefault(clash => Counts(known, clash)) is { } clash
-                    ? Text(clash, InOnePlaceOnly(known) == true)
-                    : null
-            )
-            .OfType<string>();
+    IEnumerable<InspectionProblem> ProblemsOf(IEnumerable<Checked> found)
+    {
+        foreach (var known in found)
+        {
+            foreach (var problem in MissingFrom("This object", known.Missing))
+                yield return problem;
+            if (known.Clashes.FirstOrDefault(clash => Counts(known, clash)) is { } clash)
+                yield return new InspectionProblem(
+                    Text(clash, InOnePlaceOnly(known) == true),
+                    InspectionProblemKind.ModFeatures,
+                    readsWhenDisabled: true
+                );
+        }
+    }
+
+    internal static IEnumerable<InspectionProblem> MissingFrom(string subject, IEnumerable<ModFeature> missing) =>
+        missing.Select(feature => new InspectionProblem(
+            subject
+                + " is tied to "
+                + feature
+                + ", which no longer exists in this mod's settings, so it's always off. In the Mod feature list, point to Repair "
+                + feature
+                + " to remove it or put another mod feature in its place.",
+            InspectionProblemKind.MissingModFeature,
+            readsWhenDisabled: true
+        ));
 
     bool Counts(Checked known, VariantClash clash) =>
         (clash.InOnePlace || InOnePlaceOnly(known) == true) && !StandsApart(known, clash);

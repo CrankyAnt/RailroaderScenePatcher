@@ -49,7 +49,8 @@ internal sealed class InspectorLayout(
         bool Duplicate,
         bool Milestones,
         bool Managed,
-        bool MarkerIdRepair
+        bool MarkerIdRepair,
+        bool ModFeatures
     );
 
     const string ChangesStateTip = "Whether this mod added the object or changed an existing object.";
@@ -176,7 +177,8 @@ internal sealed class InspectorLayout(
             duplicatePanel.Open,
             milestonesPanel.Open,
             Managed != null,
-            markerIdPanel.RepairOpen
+            markerIdPanel.RepairOpen,
+            !filePanel.Locked && ModFeatureRow.Shown(View)
         );
 
     void LiveSection(UIPanelBuilder builder, float spacing, Action<UIPanelBuilder> draw) =>

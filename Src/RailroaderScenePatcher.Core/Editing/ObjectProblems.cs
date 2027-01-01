@@ -132,6 +132,7 @@ internal static class ObjectProblems
             InspectionProblemKind.SpanBinding => "Detection span endpoint off track",
             InspectionProblemKind.Modification => "This mod's modification wasn't applied",
             InspectionProblemKind.ModFeatures => "Mod features disagree",
+            InspectionProblemKind.MissingModFeature => "Mod feature no longer exists",
             _ => "Other object problem",
         };
 
