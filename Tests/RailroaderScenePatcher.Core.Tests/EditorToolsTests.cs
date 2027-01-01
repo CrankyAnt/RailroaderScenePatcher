@@ -120,6 +120,7 @@ sealed class FakeEditorTools(string? editedMod) : IEditorTools
     internal bool RemovalsUnknown,
         FailsToEndRemoval;
     internal bool? RemovalsSupported = true;
+    internal bool HidesOnlyRenderers;
 
     IEnumerable<KeyValuePair<string, Known>> Removable() =>
         known.SelectMany(item =>
@@ -135,18 +136,20 @@ sealed class FakeEditorTools(string? editedMod) : IEditorTools
         var listed = Removable().Where(item => Removed.Contains(item.Key)).Select(item => item.Value).ToArray();
         foreach (var released in hidden.Keys.Except(listed).ToArray())
         {
-            SetActive(released, hidden[released]);
+            if (!HidesOnlyRenderers)
+                SetActive(released, hidden[released]);
             _ = hidden.Remove(released);
         }
         foreach (var item in listed.Except(hidden.Keys).ToArray())
-            hidden.Add(item, item.Read().Active != false);
+            hidden.Add(item, !HidesOnlyRenderers && item.Read().Active != false);
         HideRemoved();
     }
 
     internal void HideRemoved()
     {
-        foreach (var item in hidden.Keys)
-            SetActive(item, false);
+        if (!HidesOnlyRenderers)
+            foreach (var item in hidden.Keys)
+                SetActive(item, false);
     }
 
     internal void RemoveOrRestore(string id)
@@ -1423,9 +1426,11 @@ static class EditorToolsTests
             string? file = null,
             EditorToolsKind kind = EditorToolsKind.Sign,
             string? movedBy = null,
-            bool below = false
+            bool below = false,
+            bool hidesOnlyRenderers = false
         )
         {
+            Tools.HidesOnlyRenderers = hidesOnlyRenderers;
             (Scene, Box) = UnderlyingModTests.BoxScene();
             Tools.Kind = kind;
             Tools.Finds("sign", Box);
@@ -1518,6 +1523,12 @@ static class EditorToolsTests
             "Remove modification right after taking over"
         );
         direct.Stands(1, true, false, "Remove modification right after taking over");
+        var active = new RemovedObject(hidesOnlyRenderers: true);
+        active.Stands(1, true, true, "A removed object that stays active");
+        Assert(active.Map.Session.TakeOver(Target).Applied, "A removed object that stays active is taken over");
+        active.Stands(1, false, false, "after taking over an object that stayed active");
+        Assert(active.Map.Session.Remove(Target).Applied, "Its modification can be removed");
+        active.Stands(1, true, false, "Remove modification of an object that stayed active");
     }
 
     static void ARestoreInRREditorToolsShowsTheObjectAsTheModsHaveIt()

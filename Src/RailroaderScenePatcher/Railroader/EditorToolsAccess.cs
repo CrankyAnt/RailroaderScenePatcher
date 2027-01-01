@@ -447,7 +447,11 @@ internal sealed class EditorToolsAccess : IEditorTools
                 {
                     EditorToolsKind.Sign => SignId(go.transform),
                     EditorToolsKind.Structure => StructureId(go.transform),
-                    _ => String.Join("/", Upward(go.transform).Select(part => part.name).Reverse()),
+                    EditorToolsKind.LightPole => String.Join(
+                        "/",
+                        Upward(go.transform).Select(part => part.name).Reverse()
+                    ),
+                    _ => throw new ArgumentOutOfRangeException(nameof(kind)),
                 }
             );
         return id;
