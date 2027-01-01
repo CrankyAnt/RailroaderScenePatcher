@@ -1,0 +1,13 @@
+{
+  "identifier": "crankyant/sp304-map-mod",
+  "name": "SP304 map mod",
+  "author": "CrankyAnt",
+  "version": "1.0.0",
+  "dependencies": {
+    "required": [
+      "rr/game >=0.6.3",
+      "sgtmoloch/mod-settings >=0.5.0",
+      "crankyant/scene-patcher >=0.5.0"
+    ]
+  }
+}

@@ -1,0 +1,73 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Mod feature row</title>
+<style>body{margin:0;font-family:"Segoe UI",sans-serif}.sr-only{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}</style>
+</head>
+<body>
+<h2 class="sr-only">Clickable sketch of the compact Scene Patcher window with one mod feature row above the tabs</h2>
+<style>
+.w{position:relative;width:356px;box-sizing:border-box;background:#1d1a15;border:2px solid #7d6f4e;border-radius:8px;color:#e9e3d3;font-size:14px;line-height:1.35;padding:0 9px 9px;min-height:440px}
+.w button{background:#1d1a15;color:#e9e3d3;border:1px solid #a8976b;border-radius:7px;font-size:13px;padding:2px 8px;height:26px;line-height:1}
+.w button:focus-visible{outline:2px solid #85B7EB}
+.w button:disabled{color:#847c69;border-color:#5f563f}
+.w .tab{border-radius:7px 7px 0 0;border-color:#5f563f;color:#b9b09a;padding:2px 7px}
+.w .tab[aria-selected=true]{border-color:#e9e3d3;border-bottom-color:#1d1a15;color:#fff}
+.w .r{display:flex;align-items:center;gap:5px;margin-top:6px}
+.w .d{flex:1;min-width:0;display:flex;justify-content:space-between;align-items:center;text-align:left}
+.w .d span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.w .f{flex:1;border:1px solid #5f563f;border-radius:5px;text-align:right;padding:2px 6px;font-size:13px}
+.w .n{font-size:12px;color:#b9b09a;margin:6px 0 0}
+.m{position:absolute;z-index:2;background:#2a261e;border:1px solid #a8976b;border-radius:6px;padding:3px;box-sizing:border-box}
+.w .m button{display:flex;align-items:center;gap:6px;width:100%;height:30px;border:none;background:none;text-align:left;border-radius:4px}
+.w .m button:hover:enabled,.w .m button.on{background:#4a4331}
+.m .c{width:16px;flex:none;font-size:15px}.m .g{flex:1}
+</style>
+<div style="background:#8a8578;border-radius:12px;padding:16px;display:flex;justify-content:flex-end;overflow-x:auto"><div class="w" id="w"></div></div>
+<div id="say" class="sr-only" aria-live="polite" aria-atomic="true"></div>
+<script>
+const N=['Extend the yard','Add a lead to the east side','Add crossovers east','Add lighting towers'],D='Default (base mod)';
+const P=[['7340,10','540,20','5611,80'],['7455,60','539,90','5598,25']],Q=['7382,95','540,14','5607,35'];
+let tab='Object',mine=[N[0],N[1]],cur=N[0],open=({'#list':'f','#view':'v'})[location.hash]||'',sub='',pick=[],hid=new Set();
+const el=(t,c,x)=>{const e=document.createElement(t);if(c)e.className=c;if(x!=null)e.textContent=x;if(t==='button')e.type='button';return e};
+const G={'ti-check':'\u2713','ti-chevron-right':'\u203A','ti-chevron-down':'\u25BE','ti-x':'\u2715','ti-eye':'\u{1F441}','ti-eye-off':'\u{1F441}\u0338'};
+const ic=n=>{const i=el('span','',G[n]);i.setAttribute('aria-hidden','true');return i};
+const row=(...k)=>{const r=el('div','r');r.append(...k);return r};
+const tell=t=>document.getElementById('say').textContent=t;
+function item(t,o,f){const b=el('button',o.on?'on':''),c=el('span','c');if(o.check)c.append(ic('ti-check'));b.append(c,el('span','g',t));if(o.sub)b.append(ic('ti-chevron-right'));b.disabled=!!o.off;b.onclick=f;return b}
+function add(n){if(!mine.includes(n))mine.push(n);cur=n;open=sub='';pick=[];tell('Now editing for '+n);draw()}
+function draw(){
+ const w=document.getElementById('w');w.replaceChildren();
+ const t=el('div','','Scene Patcher');t.style.cssText='text-align:center;font-size:12px;padding:5px 0;color:#c0ae89';
+ const h=el('div','','Whistle Sign W');h.style.cssText='font-family:Georgia,serif;font-size:18px';
+ const s=el('div','','Whistle sign');s.style.cssText='font-size:12px;color:#8f8670';w.append(t,h,s);
+ const l=el('span','n','Mod feature');l.style.margin='0';
+ const b=el('button','d');b.append(el('span','',cur),ic('ti-chevron-down'));b.setAttribute('aria-label','Mod feature: '+cur);b.setAttribute('aria-expanded',open==='f');b.onclick=()=>{open=open==='f'?'':'f';sub='';draw()};
+ const x=el('button');x.append(ic('ti-x'));x.disabled=cur===D;x.title='Remove this object from the mod feature';x.setAttribute('aria-label',x.title);x.onclick=()=>{mine=mine.filter(m=>m!==cur);cur=mine[0]||D;draw()};
+ const e=el('button');e.append(ic(hid.size?'ti-eye-off':'ti-eye'));e.title='Choose which mod features the view shows';e.setAttribute('aria-label',e.title);e.setAttribute('aria-expanded',open==='v');e.onclick=()=>{open=open==='v'?'':'v';sub='';draw()};
+ const R=row(l,b,x,e);w.append(R);
+ const T=el('div');T.setAttribute('role','tablist');T.style.cssText='display:flex;gap:1px;border-bottom:1px solid #5f563f;margin-top:10px';
+ for(const k of['Object','Connections','Milestone','Details']){const q=el('button','tab',k);q.setAttribute('role','tab');q.setAttribute('aria-selected',k===tab);q.onclick=()=>{tab=k;open='';draw()};T.append(q)}w.append(T);
+ if(tab==='Object'){const a=row();for(const k of['Move','Rotate','Snap','Follow'])a.append(el('button','',k));const i=N.indexOf(cur);
+  w.append(a,el('div','n','Position (m)'),row(...(cur===D?Q:P[i]||P[0]).map(v=>el('div','f',v))),el('div','n','Rotation (deg)'),row(...['0','8,05','0'].map(v=>el('div','f',v))),row(el('button','','Disable')))}
+ if(tab==='Connections')w.append(el('div','n','Track location'),row(el('div','f','Segment and distance'),el('button','','Track')));
+ if(tab==='Milestone')for(const k of['Milestone','Moment','Phase']){const c=el('span','n',k);c.style.cssText='margin:0;width:70px';w.append(row(c,el('div','f','No milestone')))}
+ if(tab==='Details')w.append(el('div','n',"This mod's changes, origin and IDs"));
+ const top=R.offsetTop+30;
+ if(open==='f'){const m=el('div','m');m.style.cssText='left:9px;right:9px;top:'+top+'px';
+  m.append(item(D,{on:cur===D},()=>{cur=D;open='';draw()}));
+  for(const n of mine)m.append(item(n,{check:1,on:cur===n},()=>add(n)));
+  m.append(item('Add mod feature',{sub:1,on:sub==='a',off:N.every(n=>mine.includes(n))},()=>{sub=sub==='a'?'':'a';draw()}),item('Add combination',{sub:1,on:sub==='c'},()=>{sub=sub==='c'?'':'c';pick=[];draw()}));w.append(m);
+  if(sub){const u=el('div','m');u.style.cssText='width:230px;right:calc(100% - 4px);top:'+(top+60)+'px';
+   if(sub==='a')for(const n of N.filter(n=>!mine.includes(n)))u.append(item(n,{},()=>add(n)));
+   else{for(const n of N)u.append(item(n,{check:pick.includes(n)},()=>{pick=pick.includes(n)?pick.filter(p=>p!==n):[...pick,n];draw()}));u.append(item('Add these together',{off:pick.length<2},()=>add(pick.join(' + '))))}
+   w.append(u)}}
+ if(open==='v'){const m=el('div','m');m.style.cssText='left:60px;right:9px;top:'+top+'px';
+  for(const n of N)m.append(item(n,{check:!hid.has(n)},()=>{hid.has(n)?hid.delete(n):hid.add(n);tell(n+(hid.has(n)?' hidden':' shown'));draw()}));
+  m.append(item('Show everything',{off:!hid.size},()=>{hid.clear();draw()}));const z=el('div','n','Changes only the view. Nothing is saved.');z.style.cssText='padding:0 6px 4px;margin:2px 0 0';m.append(z);w.append(m)}
+}
+draw();
+</script>
+</body>
+</html>

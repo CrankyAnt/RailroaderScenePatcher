@@ -1,0 +1,102 @@
+{
+  "formatVersion": 1,
+  "sourceMap": {
+    "mapId": "rr/bushnell-whittier"
+  },
+  "modifications": {
+    "mod-object-bryson-section-house": {
+      "target": {
+        "scene": "BushnellWhittier-MapManager",
+        "path": "World/Large Scenery/Bryson/Bryson Section House [mod object crankyant:sp304-map-mod mod-object-bryson-section-house]",
+        "component": "UnityEngine.Transform",
+        "structure": "scene-object-v1"
+      },
+      "source": {
+        "scene": "BushnellWhittier-MapManager",
+        "path": "World/Large Scenery/Bryson/Bryson Section House",
+        "component": "UnityEngine.Transform",
+        "structure": "scene-object-v1",
+        "build": "v1:25:44a7332f6eb846c7000d3f8e521c2e81"
+      },
+      "placement": {
+        "mode": "fixed",
+        "position": [
+          3926.2197265625,
+          528.69189453125,
+          5094.04052734375
+        ],
+        "rotation": [
+          0.0,
+          -0.99403399229049683,
+          0.0,
+          0.10907136648893356
+        ]
+      },
+      "dependsOn": []
+    },
+    "place-bryson-section-house": {
+      "target": {
+        "scene": "BushnellWhittier-MapManager",
+        "path": "World/Large Scenery/Bryson/Bryson Section House",
+        "component": "UnityEngine.Transform",
+        "structure": "scene-object-v1"
+      },
+      "placement": {
+        "mode": "fixed",
+        "position": [
+          3943.5497577245756,
+          528.67999267578125,
+          5105.06005859375
+        ],
+        "rotation": [
+          0.0,
+          -0.99403399229049683,
+          0.0,
+          0.10907136648893356
+        ]
+      },
+      "dependsOn": []
+    },
+    "place-text": {
+      "target": {
+        "scene": "BushnellWhittier-MapManager",
+        "path": "World/Large Scenery/Alarka/Alarka Depot/Sign-Station/Text",
+        "component": "UnityEngine.Transform",
+        "structure": "child-object-v1"
+      },
+      "placement": {
+        "mode": "fixed",
+        "position": [
+          4170.5390625,
+          650.408,
+          -3123.6484375
+        ],
+        "rotation": [
+          0.0,
+          0.91136707749066725,
+          0.0,
+          0.41159452142384029
+        ],
+        "separatePart": false
+      },
+      "dependsOn": []
+    },
+    "starter-ewh-shed1": {
+      "target": {
+        "scene": "BushnellWhittier-MapManager",
+        "path": "Setups/Starter Equipment Setup/starter-ewh-shed1",
+        "component": "Track.TrackMarker",
+        "structure": "starter-placement-v1"
+      },
+      "starterPlacement": {
+        "setup": "ewh-steam",
+        "track": {
+          "segment": "Scv4",
+          "end": "b",
+          "distance": 40.0
+        }
+      },
+      "dependsOn": []
+    }
+  }
+}

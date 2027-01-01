@@ -1,0 +1,15 @@
+{
+  "objects": [
+    {
+      "identifier": "crankyant/test-map",
+      "metadata": { "name": "Test map", "description": "", "credits": "", "tags": [] },
+      "definition": {
+        "kind": "Map",
+        "mapData": "./Map.json",
+        "terrainTileSets": ["rr/nc-bryson"],
+        "mapLayers": ["rr/bushnell-whittier"],
+        "components": {}
+      }
+    }
+  ]
+}

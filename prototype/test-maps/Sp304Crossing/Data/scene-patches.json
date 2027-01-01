@@ -1,0 +1,152 @@
+{
+  "formatVersion": 1,
+  "sourceMap": {
+    "mapId": "rr/bushnell-whittier"
+  },
+  "modifications": {
+    "mod-object-grade-crossing---bryson-everett": {
+      "target": {
+        "scene": "BushnellWhittier-MapManager",
+        "path": "World/Large Scenery/Bryson/Grade Crossing - Bryson Everett [mod object crankyant:sp304-map-mod mod-object-grade-crossing---bryson-everett]",
+        "component": "Track.Crossings.GradeCrossingController",
+        "structure": "crossing-coverage-v1"
+      },
+      "source": {
+        "scene": "BushnellWhittier-MapManager",
+        "path": "World/Large Scenery/Bryson/Grade Crossing - Bryson Everett",
+        "component": "Track.Crossings.GradeCrossingController",
+        "structure": "crossing-coverage-v1",
+        "build": "v1:34:4d5308f32d0157a084672831f591bea7"
+      },
+      "partMarkerIds": [
+        "SP_Mun8ezn",
+        "SP_M3g59ca",
+        "SP_Miuismz"
+      ],
+      "partTrackLocations": [
+        {
+          "segment": "Sy9q",
+          "end": "a",
+          "distance": 141.537
+        },
+        {
+          "segment": "Sy9q",
+          "end": "a",
+          "distance": 141.53
+        },
+        {
+          "segment": "Sy9q",
+          "end": "a",
+          "distance": 141.518
+        }
+      ],
+      "relationships": {
+        "crossingCoverage": {
+          "additions": {
+            "SP_P0h2d7o": {
+              "approachA": {
+                "from": {
+                  "segment": "Sy9q",
+                  "end": "b",
+                  "distance": 146.252
+                },
+                "to": {
+                  "segment": "Sy9q",
+                  "end": "a",
+                  "distance": 87.429
+                }
+              },
+              "island": {
+                "from": {
+                  "segment": "Sy9q",
+                  "end": "a",
+                  "distance": 136.518
+                },
+                "to": {
+                  "segment": "Sy9q",
+                  "end": "b",
+                  "distance": 136.252
+                }
+              },
+              "approachB": {
+                "from": {
+                  "segment": "Sy9q",
+                  "end": "a",
+                  "distance": 146.518
+                },
+                "to": {
+                  "segment": "Sy9q",
+                  "end": "b",
+                  "distance": 89.427
+                }
+              }
+            }
+          }
+        }
+      },
+      "placement": {
+        "mode": "fixed",
+        "position": [
+          11524.81951651105,
+          573.34765625,
+          4874.6448622174657
+        ],
+        "rotation": [
+          0.0,
+          0.23355671339099845,
+          0.0,
+          0.97234318099629569
+        ]
+      },
+      "dependsOn": []
+    },
+    "place-crossing-pad-2": {
+      "target": {
+        "scene": "BushnellWhittier-MapManager",
+        "path": "World/Large Scenery/Bryson/Grade Crossing - Bryson Everett [mod object crankyant:sp304-map-mod mod-object-grade-crossing---bryson-everett]/Crossing Pad 2",
+        "component": "Track.TrackMarker",
+        "structure": "crossing-pad-v1"
+      },
+      "dependsOn": [
+        "mod-object-grade-crossing---bryson-everett"
+      ],
+      "active": false
+    },
+    "place-crossing-pad-3": {
+      "target": {
+        "scene": "BushnellWhittier-MapManager",
+        "path": "World/Large Scenery/Bryson/Grade Crossing - Bryson Everett [mod object crankyant:sp304-map-mod mod-object-grade-crossing---bryson-everett]/Crossing Pad 3",
+        "component": "Track.TrackMarker",
+        "structure": "crossing-pad-v1"
+      },
+      "dependsOn": [
+        "mod-object-grade-crossing---bryson-everett"
+      ],
+      "active": false
+    },
+    "place-text": {
+      "target": {
+        "scene": "BushnellWhittier-MapManager",
+        "path": "World/Large Scenery/Alarka/Alarka Depot/Sign-Station/Text",
+        "component": "UnityEngine.Transform",
+        "structure": "child-object-v1"
+      },
+      "placement": {
+        "mode": "fixed",
+        "position": [
+          4170.5390625,
+          650.408,
+          -3123.6484375
+        ],
+        "rotation": [
+          0.0,
+          0.91136707749066725,
+          0.0,
+          0.41159452142384029
+        ],
+        "separatePart": false
+      },
+      "dependsOn": []
+    }
+  }
+}

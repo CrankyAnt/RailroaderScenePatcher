@@ -1,0 +1,12 @@
+{
+  "schemaVersion": 1,
+  "mapMod": true,
+  "settings": [
+    { "key": "yard", "label": "Yard", "type": "bool", "default": true, "requiresReload": true },
+    { "key": "extra", "label": "Extra", "type": "bool", "default": false, "requiresReload": true },
+    { "key": "needs_extra", "label": "Needs Extra", "type": "bool", "default": true, "dependsOn": "extra" },
+    { "key": "not_with_yard", "label": "Not With Yard", "type": "bool", "default": true, "conflictsWith": { "setting": "yard" } },
+    { "key": "size", "label": "Size", "type": "choice", "default": "large", "options": ["small", "large"] },
+    { "key": "spur", "label": "Spur", "type": "choice", "default": "long", "options": ["none", "short", "long"], "dependsOn": { "setting": "extra" }, "disabledValue": "none" }
+  ]
+}
