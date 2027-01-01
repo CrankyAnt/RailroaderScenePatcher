@@ -51,8 +51,13 @@ internal static class PackSettings
 
     static ModFeatureCatalogue? CatalogueOf(AssetPackManager.PackEntry pack)
     {
-        var path = Path.Combine(pack.Store.BasePath, FileName);
-        return File.Exists(path) ? ModFeatureCatalogue.Read(ModScenePatchFiles.ReadUtf8(path)) : null;
+        return TextOf(pack, FileName) is { } settings ? ModFeatureCatalogue.Read(settings) : null;
+    }
+
+    internal static string? TextOf(AssetPackManager.PackEntry pack, string file)
+    {
+        var path = Path.Combine(pack.Store.BasePath, file);
+        return File.Exists(path) ? ModScenePatchFiles.ReadUtf8(path) : null;
     }
 
     [MethodImpl(MethodImplOptions.NoInlining)]

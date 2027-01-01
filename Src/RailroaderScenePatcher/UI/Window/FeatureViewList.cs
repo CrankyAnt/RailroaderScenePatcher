@@ -1,0 +1,140 @@
+// SPDX-FileCopyrightText: 2026 CrankyAnt
+// SPDX-License-Identifier: MIT
+using System;
+using System.Linq;
+using RailroaderScenePatcher.Core.Editing;
+using RailroaderScenePatcher.Core.PatchFiles;
+using RailroaderScenePatcher.Session;
+using TMPro;
+using UI;
+using UI.Builder;
+using UnityEngine;
+using UnityEngine.UI;
+
+namespace RailroaderScenePatcher.UI.Window;
+
+internal static class FeatureViewList
+{
+    internal const string Title = "Feature view";
+    const string ShowEverything = "Show everything",
+        OnlyTheView = "This list changes only the view",
+        Tip =
+            "Show or hide mod features for the whole map, as a player can have them. This changes only the view, not the map or a file. Of a setting with several choices, one option always shows.";
+    const float Width = 48,
+        IconSize = 16;
+    static Sprite? shownSprite,
+        hiddenSprite;
+
+    internal static string Notice(FeatureView view) =>
+        "Some mod features are hidden, in this view only. To show all of them, open the list with the eye and click "
+        + ShowEverything
+        + "."
+        + TrackNotice(view);
+
+    static string TrackNotice(FeatureView view) =>
+        view.TrackProblem is { } problem ? " All track stays visible, because " + problem + "." : "";
+
+    internal static void Draw(ScenePatcherUi ui, UIPanelBuilder row, FeatureView view)
+    {
+        var features = view.Catalogue.Features;
+        var rect = row.AddOptionsDropdownValue(Array.Empty<DropdownMenu.RowData>(), _ => { }, "", Title)
+            .Height(ScenePatcherUi.RowHeight)
+            .Width(Width);
+        var list = rect.GetComponent<DropdownMenu>();
+        var icon = AddIcon(rect);
+        var (open, changed) = (false, false);
+
+        DropdownMenu.RowData RowOf(int index) =>
+            index == 0
+                ? new DropdownMenu.RowData(ShowEverything, OnlyTheView, !view.Hides, keepsOpen: true)
+                : new DropdownMenu.RowData(
+                    DropdownMenu.CheckState.None,
+                    ScenePatcherUi.Literal(view.Catalogue.NameOf(features[index - 1])),
+                    null,
+                    !view.CanToggle(features[index - 1]),
+                    keepsOpen: true,
+                    icon: Eye(view.On.Contains(features[index - 1]))
+                );
+
+        void Pick(int index)
+        {
+            if (index == 0)
+                view.ShowEverything();
+            else
+                view.Toggle(features[index - 1]);
+            changed = true;
+            icon.sprite = Eye(!view.Hides);
+            for (var i = 0; i <= features.Count; i++)
+                Redraw(list.GetRowRect(i), RowOf(i), i);
+        }
+
+        void Redraw(RectTransform drawn, DropdownMenu.RowData data, int index)
+        {
+            var labels = drawn
+                .GetComponentsInChildren<TMP_Text>(true)
+                .Select(label => (label.rectTransform, label.rectTransform.offsetMin))
+                .ToArray();
+            drawn.GetComponent<DropdownMenuItem>().Configure(data, () => Pick(index));
+            foreach (var (label, offset) in labels)
+                label.offsetMin = offset;
+        }
+
+        void Closed()
+        {
+            open = false;
+            if (changed)
+                ui.LivePresentation.RequestRefresh();
+            changed = false;
+        }
+
+        list.interactable = view.Unavailable == null;
+        if (view.Unavailable == null)
+            list.Configure(Enumerable.Range(0, features.Count + 1).Select(RowOf).ToArray(), Pick);
+        else
+            icon.color = new Color(1, 1, 1, InactiveStyle.Alpha);
+        list.Shown += () => open = true;
+        list.Hidden += Closed;
+        row.AddObserver(ui.LivePresentation.TrackMenu(() => open, () => list.Hidden -= Closed));
+        rect.Tooltip(() =>
+            open
+                ? TooltipInfo.Empty
+                : new TooltipInfo(Title, EditReasons.Tooltip(Tip + TrackNotice(view), view.Unavailable))
+        );
+
+        Image AddIcon(RectTransform parent)
+        {
+            var image = new GameObject("Feature view icon", typeof(RectTransform), typeof(Image)).GetComponent<Image>();
+            var place = image.rectTransform;
+            place.SetParent(parent, false);
+            place.anchorMin = place.anchorMax = new Vector2(0, 0.5f);
+            place.sizeDelta = new Vector2(IconSize, IconSize);
+            place.anchoredPosition = new Vector2(6 + IconSize / 2, 0);
+            image.sprite = Eye(!view.Hides);
+            image.raycastTarget = false;
+            return image;
+        }
+    }
+
+    static Sprite Eye(bool shown)
+    {
+        if (shown)
+            return shownSprite != null ? shownSprite : shownSprite = Glyph("shown", InEye);
+        return hiddenSprite != null ? hiddenSprite : hiddenSprite = Glyph("hidden", point =>
+            {
+                var fromSlash = Mathf.Abs(point.x - point.y) / Mathf.Sqrt(2);
+                return fromSlash <= 1.5f ? point.x >= 4 && point.x <= 28 : fromSlash > 3.5f && InEye(point);
+            });
+    }
+
+    static Sprite Glyph(string name, Func<Vector2, bool> covers) =>
+        GlyphRenderer.DrawSquare("CrankyAnt Scene Patcher feature " + name, 32, 2, covers, out _);
+
+    static bool InEye(Vector2 point)
+    {
+        var centre = new Vector2(16, 16);
+        bool InLens(float radius) =>
+            Vector2.Distance(point, centre + Vector2.down * 8) <= radius
+            && Vector2.Distance(point, centre + Vector2.up * 8) <= radius;
+        return Vector2.Distance(point, centre) <= 4 || (InLens(16.5f) && !InLens(14));
+    }
+}

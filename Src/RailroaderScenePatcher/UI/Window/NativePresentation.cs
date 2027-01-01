@@ -222,8 +222,8 @@ internal sealed class NativePresentation : IDisposable
     internal bool DropdownOpen => OpenDropdown != null;
     TMP_Dropdown? OpenDropdown => IsOpen ? dropdowns.Find(dropdown => dropdown != null && dropdown.IsExpanded) : null;
 
-    global::UI.PopupMenu? menu;
-    internal bool ListOpen => DropdownOpen || menu?.IsOpen == true;
+    readonly List<Func<bool>> menus = new();
+    internal bool ListOpen => DropdownOpen || menus.Exists(isOpen => isOpen());
 
     internal bool FieldEdited => IsOpen && WindowInput.FieldHasFocus(Time.frameCount, fieldEditFrame);
 
@@ -1671,7 +1671,20 @@ internal sealed class NativePresentation : IDisposable
         dropdowns.Add(dropdown);
     }
 
-    internal void TrackMenu(global::UI.PopupMenu attached) => menu = attached;
+    sealed class TrackedMenu(List<Func<bool>> menus, Func<bool> isOpen, Action detach) : IDisposable
+    {
+        public void Dispose()
+        {
+            menus.Remove(isOpen);
+            detach();
+        }
+    }
+
+    internal IDisposable TrackMenu(Func<bool> isOpen, Action detach)
+    {
+        menus.Add(isOpen);
+        return new TrackedMenu(menus, isOpen, detach);
+    }
 
     internal bool CloseDropdown()
     {

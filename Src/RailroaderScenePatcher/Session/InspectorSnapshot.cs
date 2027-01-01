@@ -86,6 +86,7 @@ internal sealed class InspectorSnapshot(
                 : null;
         internal readonly WindowLock WindowLock = blocks.WindowLock;
         internal readonly ModFeatureCatalogue? ModFeatures = attachment?.ModFeatures;
+        internal readonly FeatureView? FeatureView = attachment?.FeatureView;
         internal readonly bool Attached = attachment != null,
             SaveAvailable =
                 attachment != null && attachment.Session.SaveRefusal == null && attachment.Session.Blocked == null,

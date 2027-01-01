@@ -43,6 +43,7 @@ internal sealed class ModFeatureRow(ScenePatcherUi ui)
     internal const string SettingsUnreadable =
         "Scene Patcher can't read the settings of this mod. It was tested with Railroader Mod Settings 0.5.0. You can still edit and save, and the mod features in the scene patch file are kept.";
     const string Title = "Mod feature",
+        NoObject = "No object selected",
         Default = "Default (base mod)";
     internal const string Add = "Add mod feature",
         Remove = "Remove mod feature";
@@ -55,17 +56,31 @@ internal sealed class ModFeatureRow(ScenePatcherUi ui)
 
     (object Identity, ModFeature Feature)? chosen;
 
-    sealed class MenuLifetime(PopupMenu menu) : IDisposable
-    {
-        public void Dispose() => menu.Detach();
-    }
-
-    internal static bool Shown(InspectorSnapshot view) => view.Save.ModFeatures != null && view.Inspected.Selection.Any;
+    internal static bool Shown(InspectorSnapshot view) => view.Save.ModFeatures != null;
 
     internal void Draw(UIPanelBuilder builder, InspectorSnapshot view, InspectorActions act, string? block)
     {
-        if (view.Save.ModFeatures is not { } catalogue || view.Inspected.Selection is not { Any: true } selection)
+        if (view.Save.ModFeatures is not { } catalogue)
             return;
+        void DrawView(UIPanelBuilder row)
+        {
+            if (view.Save.FeatureView is { } shown)
+                FeatureViewList.Draw(ui, row, shown);
+        }
+        if (view.Inspected.Selection is not { Any: true } selection)
+        {
+            ScenePatcherUi.HRow(
+                builder,
+                row =>
+                {
+                    ScenePatcherUi.FieldLabel(row, Title).Width(ScenePatcherUi.ChoiceCaptionWidth);
+                    row.AddLabel(NoObject).EqualFlexibleWidth(0);
+                    DrawView(row);
+                },
+                Height
+            );
+            return;
+        }
         var target = selection.Objects[0].Identity;
         Draw(
             builder,
@@ -80,11 +95,17 @@ internal sealed class ModFeatureRow(ScenePatcherUi ui)
             {
                 Several = selection.Several,
             },
-            block
+            block,
+            DrawView
         );
     }
 
-    internal void Draw(UIPanelBuilder builder, ModFeatureSubject subject, string? block)
+    internal void Draw(
+        UIPanelBuilder builder,
+        ModFeatureSubject subject,
+        string? block,
+        Action<UIPanelBuilder>? drawAfter = null
+    )
     {
         var features = subject.Features;
         var current =
@@ -122,6 +143,7 @@ internal sealed class ModFeatureRow(ScenePatcherUi ui)
                         Remove
                     )
                 );
+                drawAfter?.Invoke(row);
             },
             Height
         );
@@ -177,8 +199,7 @@ internal sealed class ModFeatureRow(ScenePatcherUi ui)
             .EqualFlexibleWidth(0);
         var opener = list.GetComponent<DropdownMenu>();
         var menu = PopupMenu.Attach(opener, items, "Scene Patcher");
-        row.AddObserver(new MenuLifetime(menu));
-        ui.LivePresentation.TrackMenu(menu);
+        row.AddObserver(ui.LivePresentation.TrackMenu(() => menu.IsOpen, menu.Detach));
         opener.interactable = block == null;
         list.Tooltip(() =>
             menu.IsOpen

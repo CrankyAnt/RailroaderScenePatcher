@@ -60,6 +60,11 @@ internal static class HelpCatalog
                 },
                 new[]
                 {
+                    "Feature view",
+                    "The button with the eye shows and hides the track of mod features for the whole map, as a player with those settings gets it. It changes only the view, not the map or a file. To see all of it again, click Show everything in that list, or open the map again.",
+                },
+                new[]
+                {
                     "Save & Undo",
                     "Save writes the scene patch file and updates Info.json without reloading. Undo reverses one edit at a time. If you're still in a field, both apply its value first, so Save includes it and Undo reverses it.",
                 },

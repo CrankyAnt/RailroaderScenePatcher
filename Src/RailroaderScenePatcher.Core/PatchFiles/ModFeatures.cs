@@ -65,16 +65,35 @@ public sealed class ModFeature : IEquatable<ModFeature>
 
 public sealed class ModFeatureCatalogue
 {
-    public static readonly ModFeatureCatalogue Empty = new(Array.Empty<(ModFeature, string)>());
+    public static readonly ModFeatureCatalogue Empty = new(
+        Array.Empty<(ModFeature, string)>(),
+        Enumerable.Empty<JObject>()
+    );
     readonly Dictionary<ModFeature, string> names;
+    readonly ModFeatureRules rules;
 
-    ModFeatureCatalogue(IReadOnlyList<(ModFeature Feature, string Name)> features)
+    ModFeatureCatalogue(IReadOnlyList<(ModFeature Feature, string Name)> features, IEnumerable<JObject> settings)
     {
         Features = features.Select(named => named.Feature).ToArray();
         names = features.ToDictionary(named => named.Feature, named => named.Name);
+        rules = new ModFeatureRules(Features, settings);
     }
 
     public IReadOnlyList<ModFeature> Features { get; }
+
+    public bool CanBeOnTogether(IEnumerable<ModFeature> features) => rules.CanBeOnTogether(features);
+
+    public ModFeaturesOn? Toggled(ModFeature feature, ModFeaturesOn on)
+    {
+        var shown = Features.Where(on.Contains).ToArray();
+        if (
+            on.Contains(feature)
+            && feature.Option != null
+            && shown.Count(other => other.Setting == feature.Setting) == 1
+        )
+            return null;
+        return rules.Closest(feature, !on.Contains(feature), shown) is { } closest ? ModFeaturesOn.Of(closest) : null;
+    }
 
     public string NameOf(ModFeature feature) =>
         names.TryGetValue(feature, out var name) ? name
@@ -94,7 +113,8 @@ public sealed class ModFeatureCatalogue
                 .SelectMany(FeaturesOf)
                 .GroupBy(named => named.Feature)
                 .Select(same => same.First())
-                .ToArray()
+                .ToArray(),
+            settings.OfType<JObject>()
         );
     }
 

@@ -25,6 +25,8 @@ Applies to Railroader 0.6.3.
 - `TryGetLocationFromGamePoint` skips segments in disabled track groups.
 - Only the Map Editor's `TrackAnchorReposer` reapplies `TrackRelativePosition` after node changes.
 - Track edits never clear the `TrackSpan.Length` points cache.
+- `TrackDescriptorBuilder` draws the track of the graph view that it gets, so a switch with two legs in that view is plain track. For bumpers it ignores that view and asks `Graph.Current` and the whole graph.
+- `TurntableModels.GroupEnabled` decides whether a turntable has a model. The model includes the pit.
 - Enabling a track group raises no `OnConstructionStateChanged` for segments without build phases. `TrackSegment.ConstructionState` means nothing while `GroupEnabled` is false.
 - The values of `TrackConstructionState` aren't in build order. `TrackMaintenanceProfile.constructionRequirements` is.
 - `SetConstructionState` also overwrites a segment's wear and class. Completing it sets both for the target class; any other state clears them.
@@ -74,6 +76,7 @@ Applies to Railroader 0.6.3.
 - `TabView.UpdateToggleSorting` reorders the sibling toggles at every tab selection.
 - UI tooltips need `UI`-layer hits; native UI builders leave rows on `Default`.
 - The blocker behind an open `DropdownMenu` closes it on a click but isn't on the `UI` layer. `GameInput.IsMouseOverUI` misses it, so the same click also reaches `MapEditorController`.
+- `DropdownMenu.Configure` on an open menu drops its height limit. `DropdownMenuItem.Configure` on one row keeps the menu open and in place, but moves the texts of a row with an icon 3 px to the right each time.
 - Mod logger `Debug` lines need the flag `-logLevelDebug`.
 - `MessageLog` rows also reach `Player.log`, except `RelayDiagnosticLog.Collect`.
 

@@ -54,6 +54,7 @@ internal sealed class MapEditorAttachment : IDisposable, IMapEditorEvents
     internal readonly string PatchPath;
     internal readonly ModFeatureCatalogue? ModFeatures;
     internal readonly string? SettingsProblem;
+    internal readonly FeatureView? FeatureView;
     internal readonly EditingFault Fault = new EditingFault();
     readonly PendingExit pendingExit = new PendingExit();
     Action? dismissExit;
@@ -92,9 +93,15 @@ internal sealed class MapEditorAttachment : IDisposable, IMapEditorEvents
             ModScenePatchFiles.PatcherId,
             ModScenePatchFiles.EditedModId()
         );
-        (ModFeatures, SettingsProblem) = PackSettings.Of(ModScenePatchFiles.EditedPack());
+        var pack = ModScenePatchFiles.EditedPack();
+        (ModFeatures, SettingsProblem) = PackSettings.Of(pack);
         if (SettingsProblem != null)
             PatcherLog.Warning("Couldn't read the settings of the edited mod: " + SettingsProblem);
+        if (ModFeatures != null)
+            FeatureView = new FeatureView(
+                ModFeatures,
+                DividedMap.Read(ModFeatures, file => PackSettings.TextOf(pack, file))
+            );
         nativeDirty = new NativeDirtyTracker(history, ChangeCount, ChangeCount != cleanCount, cleanCount);
         Session.OutstandingMayHaveChanged = RefreshChrome;
         handler = () =>
@@ -370,6 +377,7 @@ internal sealed class MapEditorAttachment : IDisposable, IMapEditorEvents
     public void Dispose()
     {
         Manager.DidChange -= handler;
+        FeatureView?.Dispose();
         WithdrawExit();
     }
 }

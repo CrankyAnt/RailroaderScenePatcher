@@ -206,6 +206,14 @@ internal sealed class MessageAreaView(
                 false
             );
 
+        if (save.FeatureView is { Hides: true } featureView)
+            ScenePatcherUi.MessageSlot(
+                lines,
+                FeatureViewList.Title,
+                ScenePatcherUi.Tint(ScenePatcherUi.Amber, FeatureViewList.Notice(featureView)),
+                false
+            );
+
         void ReportSlot(int i)
         {
             var message = messages[i];
