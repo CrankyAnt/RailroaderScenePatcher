@@ -58,25 +58,28 @@ internal sealed class MilestonesPanel(
     static readonly ModFeatureWords MarkWords = new(
         "Choose which mod features to tie this mark to. The mark applies while the player has at least one of them on. If you choose none, it always applies.",
         "This mark is tied to mod features and doesn't apply by default",
-        "Untie this mark from the selected mod feature. If you remove the last mod feature, the mark always applies.",
+        "The mark applies while at least one of them is on",
+        "Untie this mark from the mod features shown here. To remove only one of several, select it in the list first. If you remove the last mod feature, the mark always applies.",
         "This mark isn't tied to any mod feature."
     );
     static readonly ModFeatureWords LinkWords = new(
         "Choose a mod feature or the base mod to view and edit that version of the milestone link. Players get the version tied to the active mod feature. If none of the object's mod features are on, they get the base mod version.",
         "No milestone link of its own",
+        ModFeatureRow.EditsTogether,
         "Untie this object from the selected mod features and remove a milestone link tied only to them. If you remove the last mod feature, its milestone link always applies unless the base mod has its own link.",
         "This object isn't tied to any mod feature."
     );
     static readonly ModFeatureWords SeveralLinksWords = new(
         "Choose a mod feature or the base mod to view and edit that version of the milestone links. Players get the version tied to the active mod feature. Objects that aren't tied to your choice show their base mod version.",
         LinkWords.DefaultNote,
+        ModFeatureRow.EditsTogether,
         "Untie all selected objects from the chosen mod features and remove milestone links tied only to them. If you remove an object's last mod feature, its milestone link always applies unless the base mod has its own link.",
         "None of these objects is tied to a mod feature."
     );
     static readonly LogOnce failures = new();
 
     readonly ModFeatureRow modFeatures = new(ui);
-    (MilestoneMark Mark, string Name, ModFeature Feature)? chosenFeature;
+    (string? Change, MilestoneMark Mark, string Name, ModFeature Feature)? markFeature;
 
     string? chosenGroup;
     MilestoneObject? chosen,
@@ -114,6 +117,7 @@ internal sealed class MilestonesPanel(
         session.CancelPick();
         chosenGroup = group;
         chosen = item;
+        markFeature = null;
         replacement = null;
         milestoneFocus = null;
     }
@@ -531,10 +535,11 @@ internal sealed class MilestonesPanel(
         if (attachment()?.ModSettings is not { } settings || !settings.Any && named.Count == 0)
             return;
         var catalogue = settings.Catalogue;
+        var change = session.ChangeStamp();
         var chosen =
-            chosenFeature is { } last && last.Mark == mark && last.Name == name && named.Contains(last.Feature)
-                ? new[] { last.Feature }
-                : catalogue.InOrder(named).Take(1).ToArray();
+            markFeature is { } one && one.Equals((change, mark, name, one.Feature)) && named.Contains(one.Feature)
+                ? new[] { one.Feature }
+                : catalogue.InOrder(named).ToArray();
         modFeatures.Draw(
             builder,
             new ModFeatureSubject(
@@ -544,25 +549,18 @@ internal sealed class MilestonesPanel(
                 false,
                 (
                     Add: feature =>
-                    {
-                        chosenFeature = (mark, name, feature);
                         Submit(
                             ModFeatureRow.Add,
                             editing => editing.AddModFeature(mark, name, feature),
                             "This mark is now tied to " + catalogue.NameOf(feature)
-                        );
-                    },
+                        ),
                     Remove: features =>
                         Submit(
                             ModFeatureRow.Remove,
-                            editing => editing.RemoveModFeature(mark, name, features[0]),
-                            "This mark is no longer tied to " + catalogue.NameOf(features[0])
+                            editing => editing.RemoveModFeatures(mark, name, features),
+                            "This mark is no longer tied to " + catalogue.NameOf(features)
                         ),
-                    Choose: features =>
-                    {
-                        if (features.Count != 0)
-                            chosenFeature = (mark, name, features[0]);
-                    },
+                    Choose: features => markFeature = features.Count == 1 ? (change, mark, name, features[0]) : null,
                     Repair: (missing, by) =>
                         SubmitRepair(
                             (Now: "This mark is now tied to ", NoLonger: "This mark is no longer tied to "),
@@ -575,6 +573,7 @@ internal sealed class MilestonesPanel(
             ),
             block
         );
+        builder.Spacer(6f);
     }
 
     void DrawModFeatures(

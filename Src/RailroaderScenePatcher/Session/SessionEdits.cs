@@ -19,14 +19,20 @@ internal delegate void EditSubmit(
     FeedbackPlace place,
     FeedbackText action,
     SessionEdit change,
-    bool guarded = true,
-    string[]? submitted = null,
-    string? result = null,
-    Action<bool>? completed = null,
-    PlacementEffect effect = PlacementEffect.None,
-    ObjectSelection? targets = null,
-    bool keepsSelecting = false
+    EditOptions options = default
 );
+
+internal record struct EditOptions
+{
+    internal ObjectSelection? Targets { get; set; }
+    internal string[]? Submitted { get; set; }
+    internal bool DropsDrafts { get; set; }
+    internal PlacementEffect Effect { get; set; }
+    internal bool Unguarded { get; set; }
+    internal bool KeepsSelecting { get; set; }
+    internal string? Result { get; set; }
+    internal Action<bool>? Completed { get; set; }
+}
 
 internal sealed class InspectedObjects(IReadOnlyList<(SceneObservation Entry, InspectedTarget Inspected)> all)
 {
@@ -41,7 +47,6 @@ internal enum PlacementEffect
     None,
     Fixes,
     Follows,
-    Replaces,
 }
 
 internal delegate void QueueRun(
@@ -245,7 +250,7 @@ internal sealed class InspectorActions(
             PatcherBehaviour.SnapPlace,
             "Physical snap",
             (_, objects) => controller.Snap(target, objects.One, picked),
-            effect: PlacementEffect.Fixes
+            new() { Effect = PlacementEffect.Fixes }
         );
     }
 

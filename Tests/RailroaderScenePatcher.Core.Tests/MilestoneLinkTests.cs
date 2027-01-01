@@ -1672,9 +1672,9 @@ static class MilestoneLinkTests
             Assert(Milestones().AddModFeature(mark, name, Yard).Unchanged, "Adding one again changes nothing");
             Holds(BothMark, "with two", YardAndLargeStation);
             Assert(map.Session.MinimumPatcherVersion == "1.3.0", "A mark with a mod feature needs the newer version");
-            Assert(Milestones().RemoveModFeature(mark, name, LargeStation).Applied, "One is removed");
+            Assert(Milestones().RemoveModFeatures(mark, name, new[] { LargeStation }).Applied, "One is removed");
             Holds(YardMark, "with one left", Yard);
-            Assert(Milestones().RemoveModFeature(mark, name, Yard).Applied, "The last is removed");
+            Assert(Milestones().RemoveModFeatures(mark, name, new[] { Yard }).Applied, "The last is removed");
             Holds("true", "without mod features");
             var combined = ModFeature.Combining(new[] { Yard, ModFeature.OfTrack("S1") });
             Assert(Milestones().AddModFeature(mark, name, combined).Applied, "A combination is added");
@@ -1694,6 +1694,8 @@ static class MilestoneLinkTests
             Assert(map.MapEditor.Save() == null, "Save succeeds");
             map.Repeat();
             Holds(BothMark, "after Save and reading", YardAndLargeStation);
+            Assert(Milestones().RemoveModFeatures(mark, name, YardAndLargeStation).Applied, "Both are removed at once");
+            Holds("true", "without both");
             Assert(
                 !Milestones().AddModFeature(mark, "unmarked", Yard).Applied,
                 "What this mod doesn't mark takes no mod feature"

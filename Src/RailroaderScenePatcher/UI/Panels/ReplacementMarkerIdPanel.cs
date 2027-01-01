@@ -343,7 +343,7 @@ internal sealed class ReplacementMarkerIdPanel(
             MarkerIdPlace,
             ReplacementMarkerIdState.SetMarkerId + " " + id,
             SessionEdits.SetMarkerId(identity, id),
-            submitted: markerIdFields
+            new() { Submitted = markerIdFields }
         );
     }
 }

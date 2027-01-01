@@ -457,10 +457,8 @@ public sealed class MilestoneEditing
     public Outcome AddModFeature(MilestoneMark mark, string name, ModFeature feature) =>
         ChangeModFeatures("Add mod feature", mark, name, features => ModFeature.Adding(features, feature));
 
-    public Outcome RemoveModFeature(MilestoneMark mark, string name, ModFeature feature) =>
-        ChangeModFeatures("Remove mod feature", mark, name, features =>
-            ModFeature.Removing(features, new[] { feature })
-        );
+    public Outcome RemoveModFeatures(MilestoneMark mark, string name, IReadOnlyList<ModFeature> removed) =>
+        ChangeModFeatures("Remove mod feature", mark, name, features => ModFeature.Removing(features, removed));
 
     public Outcome RepairModFeature(MilestoneMark mark, string name, ModFeature missing, ModFeature? by) =>
         ChangeModFeatures(PatchEditingSession.RepairStep(by), mark, name, features =>

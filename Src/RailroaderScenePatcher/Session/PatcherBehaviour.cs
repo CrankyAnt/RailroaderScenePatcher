@@ -400,9 +400,12 @@ internal sealed class PatcherBehaviour : MonoBehaviour, IDisposable
                         place,
                         action,
                         change,
-                        completed: completed,
-                        result: result,
-                        targets: ObjectSelection.Of(entry)
+                        new()
+                        {
+                            Targets = ObjectSelection.Of(entry),
+                            Result = result,
+                            Completed = completed,
+                        }
                     ),
                 Edited: OwnChange,
                 OpenInOutliner: entry =>
@@ -1797,10 +1800,13 @@ internal sealed class PatcherBehaviour : MonoBehaviour, IDisposable
                 place,
                 action,
                 change,
-                submitted: submitted,
-                completed: done => applied = done,
-                effect: effect,
-                targets: targets
+                new()
+                {
+                    Targets = targets,
+                    Submitted = submitted,
+                    Effect = effect,
+                    Completed = done => applied = done,
+                }
             );
             if (Requests.EditPending)
             {
@@ -1866,7 +1872,7 @@ internal sealed class PatcherBehaviour : MonoBehaviour, IDisposable
         if (Selected is not { } pad || EnteredEditValues.TrackLocation(EnteredEdits.Binding) is not { } location)
             return;
         var (action, change) = EnteredEdits.AtTrackLocation(pad, location);
-        Edit(BindingPlace, action, change, submitted: EnteredEdits.Binding);
+        Edit(BindingPlace, action, change, new() { Submitted = EnteredEdits.Binding });
     }
 
     void CheckFileVersion()
@@ -3459,38 +3465,27 @@ internal sealed class PatcherBehaviour : MonoBehaviour, IDisposable
         RequestKind kind
     ) => Queue(place, action, (_, pin) => run(pin), refused, kind: kind);
 
-    void Edit(
-        FeedbackPlace place,
-        FeedbackText action,
-        SessionEdit change,
-        bool guarded = true,
-        string[]? submitted = null,
-        string? result = null,
-        Action<bool>? completed = null,
-        PlacementEffect effect = PlacementEffect.None,
-        ObjectSelection? targets = null,
-        bool keepsSelecting = false
-    )
+    void Edit(FeedbackPlace place, FeedbackText action, SessionEdit change, EditOptions options = default)
     {
-        if (keepsSelecting)
+        if (options.KeepsSelecting)
             presentation?.ClearFocus();
         else if (landing)
             Interaction.StopSelecting();
         else
             BeginEdit();
-        if (submitted == null && effect == PlacementEffect.Fixes)
-            submitted = EnteredEdits.Placement;
+        var fixesPlacement = options.Effect == PlacementEffect.Fixes;
+        var submitted = options.Submitted ?? (fixesPlacement ? EnteredEdits.Placement : null);
         Queue(
             place,
             action,
             (attached, pin) =>
             {
                 var completion = PadBindingWindow.Completion(
-                    IsPad && effect is PlacementEffect.Fixes or PlacementEffect.Follows,
+                    IsPad && options.Effect != PlacementEffect.None,
                     action,
-                    result
+                    options.Result
                 );
-                var edited = targets?.Updated(entry => SelectedObjects.Now(entry) ?? entry) ?? Selection;
+                var edited = options.Targets?.Updated(entry => SelectedObjects.Now(entry) ?? entry) ?? Selection;
                 SceneObservation? refused = null;
                 string? incomplete = null;
                 Outcome? Guard()
@@ -3515,7 +3510,7 @@ internal sealed class PatcherBehaviour : MonoBehaviour, IDisposable
                     incomplete = outcome?.Incomplete;
                     return outcome;
                 }
-                var drafts = effect == PlacementEffect.Replaces ? null : ReadEditDrafts(submitted);
+                var drafts = options.DropsDrafts ? null : ReadEditDrafts(submitted);
                 var applied = feedback.Run(
                     place,
                     action,
@@ -3525,19 +3520,19 @@ internal sealed class PatcherBehaviour : MonoBehaviour, IDisposable
                     Change,
                     pin,
                     completion.Text,
-                    guarded ? Guard : null,
+                    options.Unguarded ? null : Guard,
                     completion.Tone
                 );
                 if (applied)
                 {
                     OwnChange();
-                    RefreshAfterEdit(drafts, edited, effect == PlacementEffect.Fixes ? place : null);
+                    RefreshAfterEdit(drafts, edited, fixesPlacement ? place : null);
                 }
                 else if (edited.Several)
                     ReportNoneChanged(place, refused, incomplete);
-                completed?.Invoke(applied);
+                options.Completed?.Invoke(applied);
             },
-            () => completed?.Invoke(false)
+            () => options.Completed?.Invoke(false)
         );
     }
 

@@ -806,7 +806,7 @@ internal sealed class InspectorLayout(
                         PatcherBehaviour.ModificationPlace,
                         "Taking over",
                         SessionEdits.TakeOver(inspected.Identity),
-                        result: managed.TakeOverResult
+                        new() { Result = managed.TakeOverResult }
                     );
             });
         });
@@ -1256,7 +1256,7 @@ internal sealed class InspectorLayout(
                 PatcherBehaviour.FollowPlace,
                 FeedbackText.PlaceName,
                 SessionEdits.Follow(selected.Identity, () => act.AnchorFor(picked, selected)),
-                effect: PlacementEffect.Follows
+                new() { Effect = PlacementEffect.Follows }
             )
         );
     }
@@ -1314,7 +1314,7 @@ internal sealed class InspectorLayout(
                     PatcherBehaviour.FollowPlace,
                     "Stop following",
                     SessionEdits.StopFollowing(identity),
-                    effect: PlacementEffect.Fixes
+                    new() { Effect = PlacementEffect.Fixes }
                 ),
             "Stop following"
         );
@@ -1964,7 +1964,7 @@ internal sealed class InspectorLayout(
                             if (removed?.Applied == true)
                                 crossingPanel.CloseForm();
                         }),
-                        result: result
+                        new() { Result = result }
                     )
             )
         );

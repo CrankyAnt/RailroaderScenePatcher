@@ -11,6 +11,7 @@ using Model.Database;
 using RailroaderScenePatcher.Core.PatchFiles;
 using RailroaderScenePatcher.Core.Runtime;
 using Relay;
+using Relay.Exceptions;
 using Relay.Native;
 using Track;
 
@@ -19,7 +20,8 @@ namespace RailroaderScenePatcher.Railroader;
 internal static class PackSettings
 {
     const string FileName = "ModSettings.json",
-        ScriptModule = "scenepatcher";
+        ScriptModule = "scenepatcher",
+        ModSettingsMod = "sgtmoloch/mod-settings";
 
     internal static EditedModSettings Of(AssetPackManager.PackEntry pack)
     {
@@ -92,6 +94,9 @@ internal static class PackSettings
         return key => values.TryGetValue(key, out var value) ? value : null;
     }
 
+    static bool HasModSettings =>
+        AssetPackManager.Shared.OrderedPacks.Any(loaded => loaded.Store.Identifier == ModSettingsMod);
+
     static Dictionary<string, object?> Ask(
         AssetPackManager.PackEntry pack,
         string function,
@@ -128,7 +133,14 @@ internal static class PackSettings
                         $"{ScriptModule}.answer({index}, modsettings.{function}({ScriptModule}.key({index})))\n"
                 )
             );
-        using var script = builder.BuildScriptInstance(source, pack.Store.Identifier + "/ScenePatcherSettings.rl");
+        try
+        {
+            using var script = builder.BuildScriptInstance(source, pack.Store.Identifier + "/ScenePatcherSettings.rl");
+        }
+        catch (ScriptException) when (!HasModSettings)
+        {
+            throw new InvalidOperationException("Railroader Mod Settings isn't installed or is turned off");
+        }
         return answers;
     }
 }

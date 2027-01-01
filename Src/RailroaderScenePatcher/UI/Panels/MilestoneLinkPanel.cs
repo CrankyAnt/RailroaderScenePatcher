@@ -188,10 +188,13 @@ internal sealed class MilestoneLinkPanel(
             LinkPlace,
             chosen == null ? ClearLink : SupportedEdits.NameOf(EditKind.MilestoneLink),
             SessionEdits.SetMilestoneLink(chosen),
-            completed: applied =>
+            new()
             {
-                if (applied && chosen != null)
-                    RememberMilestone(chosen);
+                Completed = applied =>
+                {
+                    if (applied && chosen != null)
+                        RememberMilestone(chosen);
+                },
             }
         );
 

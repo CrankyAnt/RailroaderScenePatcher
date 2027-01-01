@@ -3,6 +3,7 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using Newtonsoft.Json;
 using Newtonsoft.Json.Linq;
 
 namespace RailroaderScenePatcher.Core.PatchFiles;
@@ -45,7 +46,16 @@ internal sealed class MapModSetting
 
     internal static IReadOnlyList<MapModSetting> ReadAll(string json)
     {
-        if (JObject.Parse(json)["settings"] is not JArray settings)
+        JObject file;
+        try
+        {
+            file = JObject.Parse(json);
+        }
+        catch (JsonReaderException e)
+        {
+            throw new FormatException("ModSettings.json has an error near line " + Math.Max(e.LineNumber, 1));
+        }
+        if (file["settings"] is not JArray settings)
             throw new FormatException("ModSettings.json has no list of settings");
         return settings
             .OfType<JObject>()

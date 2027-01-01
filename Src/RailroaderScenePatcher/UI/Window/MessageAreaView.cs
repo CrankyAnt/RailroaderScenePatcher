@@ -293,7 +293,12 @@ internal sealed class MessageAreaView(
                 if (identity == null)
                     return;
                 act.Inspect();
-                act.Edit(PatcherBehaviour.ModificationPlace, "Recheck", SessionEdits.Recheck(identity), guarded: false);
+                act.Edit(
+                    PatcherBehaviour.ModificationPlace,
+                    "Recheck",
+                    SessionEdits.Recheck(identity),
+                    new() { Unguarded = true }
+                );
             }
         );
     }
