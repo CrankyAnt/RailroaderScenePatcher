@@ -29,10 +29,12 @@ internal static class FeatureViewList
         "Some mod features are hidden only in this view. To show them all, click the eye button, then click "
         + ShowEverything
         + "."
-        + TrackNotice(view);
+        + MapNotice(view);
 
-    static string TrackNotice(ShownFeatures view) =>
-        view.TrackProblem is { } problem ? " All track stays visible because " + problem + "." : "";
+    static string MapNotice(ShownFeatures view) =>
+        view.MapProblem is { } problem
+            ? " All track, objects and ground of the Map Editor stay visible because " + problem + "."
+            : "";
 
     internal static void Draw(ScenePatcherUi ui, UIPanelBuilder row, ShownFeatures shown, InspectorActions act)
     {
@@ -98,7 +100,7 @@ internal static class FeatureViewList
         rect.Tooltip(() =>
             open
                 ? TooltipInfo.Empty
-                : new TooltipInfo(Title, EditReasons.Tooltip(Tip + TrackNotice(view), view.Unavailable))
+                : new TooltipInfo(Title, EditReasons.Tooltip(Tip + MapNotice(view), view.Unavailable))
         );
 
         Image AddIcon(RectTransform parent)

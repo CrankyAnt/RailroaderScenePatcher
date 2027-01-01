@@ -8,10 +8,15 @@ using Newtonsoft.Json.Linq;
 
 namespace RailroaderScenePatcher.Core.PatchFiles;
 
-public sealed class HiddenParts(IReadOnlyCollection<string> segments, IReadOnlyCollection<string> turntables)
+public sealed class HiddenParts(
+    IReadOnlyCollection<string> segments,
+    IReadOnlyCollection<string> turntables,
+    IReadOnlyCollection<string> objects
+)
 {
     public IReadOnlyCollection<string> Segments => segments;
     public IReadOnlyCollection<string> Turntables => turntables;
+    public IReadOnlyCollection<string> Objects => objects;
 }
 
 public sealed class DividedMap
@@ -53,7 +58,8 @@ public sealed class DividedMap
     readonly ModFeatureCatalogue catalogue;
     readonly Dictionary<string, Part> parts = new(StringComparer.Ordinal);
     readonly Section segments,
-        turntables;
+        turntables,
+        objects;
     readonly HashSet<string> changedInPlace = new(StringComparer.Ordinal);
 
     DividedMap(ModFeatureCatalogue catalogue, JObject? split, string? problem = null)
@@ -61,6 +67,7 @@ public sealed class DividedMap
         this.catalogue = catalogue;
         segments = new Section("graph.segments", split);
         turntables = new Section("graph.turntables", split);
+        objects = new Section("objects", split);
         Problem = problem;
     }
 
@@ -125,7 +132,7 @@ public sealed class DividedMap
     public HiddenParts Hidden(ModFeaturesOn on, Func<string, bool> isTrackOnMap)
     {
         if (catalogue.Features.All(on.Contains))
-            return new HiddenParts(Array.Empty<string>(), Array.Empty<string>());
+            return new HiddenParts(Array.Empty<string>(), Array.Empty<string>(), Array.Empty<string>());
         var loaded = parts
             .Where(part =>
                 part.Value.Conditions.All(condition => IsUnknown(condition) || condition.Holds(on, isTrackOnMap))
@@ -133,7 +140,8 @@ public sealed class DividedMap
             .ToDictionary(part => part.Key, part => part.Value.Order, StringComparer.Ordinal);
         return new HiddenParts(
             segments.Hidden(parts.ContainsKey, loaded, changedInPlace.Contains),
-            turntables.Hidden(parts.ContainsKey, loaded, _ => false)
+            turntables.Hidden(parts.ContainsKey, loaded, _ => false),
+            objects.Hidden(parts.ContainsKey, loaded, _ => false)
         );
     }
 

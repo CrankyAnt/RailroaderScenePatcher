@@ -4,6 +4,7 @@ using System;
 using System.Linq;
 using RailroaderScenePatcher.Core.PatchFiles;
 using RailroaderScenePatcher.Core.Runtime;
+using RailroaderScenePatcher.Families;
 using RailroaderScenePatcher.Railroader;
 
 namespace RailroaderScenePatcher.Session;
@@ -11,12 +12,12 @@ namespace RailroaderScenePatcher.Session;
 internal sealed class ShownFeatures(
     ModFeatureCatalogue catalogue,
     ModFeaturesOn on,
-    string? trackProblem,
+    string? mapProblem,
     string? unavailable
 )
 {
     internal ModFeatureCatalogue Catalogue => catalogue;
-    internal string? TrackProblem => trackProblem;
+    internal string? MapProblem => mapProblem;
     internal string? Unavailable => unavailable;
     internal bool Hides => !catalogue.Features.All(on.Contains);
 
@@ -37,15 +38,18 @@ internal sealed class FeatureView : IDisposable
         this.map = map;
         on = Everything;
         HiddenTrack.Install();
-        if (HiddenTrack.Installation.HasFailed)
-            PatcherLog.Warning(
-                HiddenTrack.Installation.Reason + ". The feature view is unavailable.",
-                ReportTo.PatcherAuthor
-            );
+        HiddenMapObjects.Install(new HiddenMembers());
+        if (HidingFailure is { } failure)
+            PatcherLog.Warning(failure + ". The feature view is unavailable.", ReportTo.PatcherAuthor);
         Shown = Read();
     }
 
     internal ShownFeatures Shown { get; private set; }
+
+    static string? HidingFailure =>
+        new[] { HiddenTrack.Installation, HiddenMapObjects.Installation }
+            .FirstOrDefault(installation => installation.HasFailed)
+            ?.Reason;
 
     ModFeaturesOn Everything => ModFeaturesOn.Of(settings.Catalogue.Features);
 
@@ -54,7 +58,7 @@ internal sealed class FeatureView : IDisposable
             settings.Catalogue,
             on,
             map.Problem,
-            HiddenTrack.Installation.HasFailed ? HiddenTrack.Installation.Reason + "."
+            HidingFailure is { } failure ? failure + "."
                 : settings.State == ModSettingsState.Unreadable ? "Scene Patcher can't read this mod's settings."
                 : null
         );
@@ -73,7 +77,12 @@ internal sealed class FeatureView : IDisposable
         Shown = Read();
         var hidden = map.Hidden(on, HiddenTrack.IsOnMap);
         HiddenTrack.Hide(hidden.Segments, hidden.Turntables);
+        HiddenMapObjects.Hide(hidden.Objects);
     }
 
-    public void Dispose() => HiddenTrack.Remove();
+    public void Dispose()
+    {
+        HiddenTrack.Remove();
+        HiddenMapObjects.Remove();
+    }
 }

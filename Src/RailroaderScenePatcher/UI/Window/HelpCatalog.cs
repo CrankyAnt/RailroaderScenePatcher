@@ -61,7 +61,7 @@ internal static class HelpCatalog
                 new[]
                 {
                     "Feature view",
-                    "Use the eye button to show or hide track across the map by mod feature. Clicking an eye automatically adjusts other choices as needed so the view always matches settings players can use. The map and files stay unchanged. If a mod feature moved the end of base-game track, hiding it leaves a gap. The Map Editor no longer has the original track. Players without that mod feature still have it. To restore the full view, click Show everything in the list or reopen the map.",
+                    "Use the eye button to show or hide track, objects and ground across the map by mod feature. Clicking an eye automatically adjusts other choices as needed so the view always matches settings players can use. The map and files stay unchanged. If a mod feature moved a base-game object or the end of base-game track, hiding it leaves a gap. The Map Editor no longer has the original. Players without that mod feature still have it. To restore the full view, click Show everything in the list or reopen the map.",
                 },
                 new[]
                 {

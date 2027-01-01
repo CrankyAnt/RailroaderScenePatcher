@@ -1927,7 +1927,10 @@ internal sealed class PatcherBehaviour : MonoBehaviour, IDisposable
             prepared.Runtime.UpdateLinkedObjects();
             prepared.Runtime.CompleteMarkedMilestones();
             if (attachment != null)
+            {
                 MissingObjectWarnings.FollowEdits();
+                HiddenMapObjects.Refresh();
+            }
             FollowMilestoneView();
         }
         var focused = Application.isFocused;

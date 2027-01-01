@@ -46,6 +46,8 @@ internal sealed class HiddenMembers(bool drawingOnly = false) : IObjectVisibilit
         if (!hidden.TryGetValue(root, out var members))
             hidden.Add(root, members = new HashSet<Component>());
         var native = root.TryGetComponent<MapObjectActivation>(out _);
+        if (native)
+            growing.Add(root);
         bool Separate(Component component) =>
             !native && NativeSceneObjects.SeparateFrom(root.transform, component.transform);
         foreach (var component in members.Where(component => component == null || Separate(component)).ToArray())
