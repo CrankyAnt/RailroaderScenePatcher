@@ -163,7 +163,9 @@ internal sealed class ApplyingPatches
     }
 
     static ModFeaturesOn OnAt(VariantPlace place, IReadOnlyList<VariantPlace> places, ModFeaturesOn on) =>
-        on.Without(places.Where(other => other != place).SelectMany(other => other.Features).Except(place.Features));
+        on.Without(places.Where(other => other != place).SelectMany(PartsOf).Except(PartsOf(place)).ToArray());
+
+    static IEnumerable<ModFeature> PartsOf(VariantPlace place) => place.Features.SelectMany(feature => feature.Parts);
 
     internal static bool CanStandInSeveralPlaces(JObject item)
     {

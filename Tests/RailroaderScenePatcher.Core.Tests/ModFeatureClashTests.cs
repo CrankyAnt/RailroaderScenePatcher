@@ -22,6 +22,8 @@ static class ModFeatureClashTests
         DepotAndYard =  { Depot, Yard };
     const string YardItem = "{\"setting\":\"yard\"}",
         DepotItem = "{\"setting\":\"depot\"}",
+        BothItem = "{\"all\":[" + YardItem + "," + DepotItem + "]}",
+        TrackItem = "{\"track\":\"S1\"}",
         Disabled = ",\"active\":false",
         Enabled = ",\"active\":true",
         StarterPath = "Setups/Starter Equipment Setup/starter-ewh-int2";
@@ -128,8 +130,19 @@ static class ModFeatureClashTests
         var shared = Doc(Starter("a", YardItem + "," + DepotItem, 92));
         var moved = ",\"placement\":" + FixedPlacement(new[] { 12460.0, 560, 4700 }, "[0,0,0,1]");
         var disabled = Doc(Starter("a", YardItem, 92, moved), Starter("b", DepotItem, 95, Disabled));
+        var combined = Doc(Starter("a", YardItem, 92), Starter("b", DepotItem, 95), Starter("c", BothItem, 97));
+        var beside = Doc(
+            Starter("a", "{\"setting\":\"shed\"}", 92),
+            Starter("b", DepotItem, 95),
+            Starter("c", BothItem, 97)
+        );
+        ModFeature shed = new ModFeature("shed");
         var cases = new (string Name, string File, ModFeature[] On, double Expected, bool Logged)[]
         {
+            ("a combination, all on", combined, YardAndDepot, 97, false),
+            ("a combination, one on", combined, ForDepot, 95, false),
+            ("a combination before a later mod feature", beside, new[] { Yard, Depot, shed }, 92, true),
+            ("a combination after an earlier mod feature", beside, new[] { Yard, shed, Depot }, 97, true),
             ("none on", different, None, 90, false),
             ("the yard", different, ForYard, 92, false),
             ("the depot", different, ForDepot, 95, false),
@@ -314,6 +327,11 @@ static class ModFeatureClashTests
     static void TheSettingsDecideWhetherThereIsAProblem()
     {
         var file = Doc(Starter("a", YardItem, 92), Starter("b", DepotItem, 95));
+        var replacing = Doc(
+            Starter("a", YardItem, 92),
+            Starter("b", "{\"setting\":\"shed\"}", 95),
+            Starter("c", BothItem, 95)
+        );
         const string SmallItem = "{\"setting\":\"station\",\"equals\":\"small\"}",
             LargeItem = "{\"setting\":\"station\",\"equals\":\"large\"}";
         var cases = new (string Name, string File, ModFeatureCatalogue Catalogue, bool Expected)[]
@@ -332,6 +350,31 @@ static class ModFeatureClashTests
                 false
             ),
             ("settings that can't be read", file, ModFeatureCatalogue.Empty, false),
+            (
+                "a combination that holds both",
+                Doc(Starter("a", YardItem, 92), Starter("b", DepotItem, 95), Starter("c", BothItem, 97)),
+                Independent,
+                false
+            ),
+            (
+                "a combination and a mod feature beside it",
+                Doc(Starter("a", BothItem, 92), Starter("b", "{\"setting\":\"shed\"}", 95)),
+                Catalogue(Setting("yard"), Setting("depot"), Setting("shed")),
+                true
+            ),
+            (
+                "a combination that always replaces one of the two",
+                replacing,
+                Catalogue(Setting("yard", ",\"dependsOn\":\"depot\""), Setting("depot"), Setting("shed")),
+                false
+            ),
+            (
+                "a combination that only sometimes replaces it",
+                replacing,
+                Catalogue(Setting("yard"), Setting("depot"), Setting("shed")),
+                true
+            ),
+            ("track and a setting", Doc(Starter("a", YardItem, 92), Starter("b", TrackItem, 95)), Independent, true),
         };
         foreach (var (name, json, catalogue, expected) in cases)
         {

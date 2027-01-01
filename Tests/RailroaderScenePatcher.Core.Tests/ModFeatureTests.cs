@@ -330,7 +330,17 @@ static class ModFeatureTests
     static void ContentOfANewerVersionIsNotApplied()
     {
         foreach (
-            var item in new[] { "{\"track\":\"T1\"}", "{\"all\":[" + YardItem + "]}", "{\"setting\":5}", "\"yard\"" }
+            var item in new[]
+            {
+                "{\"later\":\"T1\"}",
+                "{\"setting\":5}",
+                "{\"track\":\"\"}",
+                "{\"track\":\"T1\",\"equals\":\"a\"}",
+                "{\"all\":[" + YardItem + "]}",
+                "{\"all\":[" + YardItem + "," + YardItem + "]}",
+                "{\"all\":[" + LargeStationItem + ",{\"all\":[" + YardItem + ",{\"track\":\"T1\"}]}]}",
+                "\"yard\"",
+            }
         )
         {
             var (scene, first, second) = World();

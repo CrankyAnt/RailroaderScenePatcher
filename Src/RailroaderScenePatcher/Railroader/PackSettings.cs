@@ -12,6 +12,7 @@ using RailroaderScenePatcher.Core.PatchFiles;
 using RailroaderScenePatcher.Core.Runtime;
 using Relay;
 using Relay.Native;
+using Track;
 
 namespace RailroaderScenePatcher.Railroader;
 
@@ -25,15 +26,13 @@ internal static class PackSettings
         ModFeatureCatalogue? catalogue;
         try
         {
-            catalogue = CatalogueOf(pack);
+            catalogue = CatalogueOf(pack) is { Features.Count: > 0 } settings ? WithComposition(settings, pack) : null;
         }
         catch (Exception e)
         {
             return EditedModSettings.Unreadable(PatcherLog.Reason(e, useBaseException: true));
         }
-        return catalogue is { Features.Count: > 0 }
-            ? EditedModSettings.Of(catalogue, On(pack).Problem)
-            : EditedModSettings.Absent;
+        return catalogue != null ? EditedModSettings.Of(catalogue, On(pack).Problem) : EditedModSettings.Absent;
     }
 
     internal static ModFeaturesOn On(AssetPackManager.PackEntry pack)
@@ -42,8 +41,8 @@ internal static class PackSettings
         {
             var catalogue = CatalogueOf(pack) ?? ModFeatureCatalogue.Empty;
             return catalogue.Features.Count == 0
-                ? ModFeaturesOn.Of(catalogue.Features)
-                : catalogue.On(ValuesOf(pack, catalogue));
+                ? ModFeaturesOn.Of(catalogue.Features, IsTrackOnMap)
+                : catalogue.On(ValuesOf(pack, catalogue), IsTrackOnMap);
         }
         catch (Exception e)
         {
@@ -56,6 +55,27 @@ internal static class PackSettings
         return TextOf(pack, FileName) is { } settings ? ModFeatureCatalogue.Read(settings) : null;
     }
 
+    static ModFeatureCatalogue WithComposition(ModFeatureCatalogue catalogue, AssetPackManager.PackEntry pack)
+    {
+        try
+        {
+            return TextOf(pack, DividedMap.CompositionFile) is { } composition
+                ? catalogue.WithComposition(composition)
+                : catalogue;
+        }
+        catch (Exception e)
+        {
+            PatcherLog.Warning(
+                "Couldn't read which feature combinations and track conditions the map of the edited mod uses: "
+                    + PatcherLog.Reason(e, useBaseException: true)
+            );
+            return catalogue;
+        }
+    }
+
+    internal static bool IsTrackOnMap(string id) =>
+        Graph.Shared is { } graph && (graph.GetSegment(id) != null || graph.GetNode(id) != null);
+
     internal static string? TextOf(AssetPackManager.PackEntry pack, string file)
     {
         var path = Path.Combine(pack.Store.BasePath, file);
@@ -65,8 +85,9 @@ internal static class PackSettings
     [MethodImpl(MethodImplOptions.NoInlining)]
     static Func<string, object?> ValuesOf(AssetPackManager.PackEntry pack, ModFeatureCatalogue catalogue)
     {
-        var keys = catalogue.Features.Select(feature => feature.Setting).Distinct(StringComparer.Ordinal);
-        var known = Ask(pack, "has", keys).Where(setting => setting.Value is true).Select(setting => setting.Key);
+        var known = Ask(pack, "has", catalogue.Settings)
+            .Where(setting => setting.Value is true)
+            .Select(setting => setting.Key);
         var values = Ask(pack, "read", known.ToArray());
         return key => values.TryGetValue(key, out var value) ? value : null;
     }

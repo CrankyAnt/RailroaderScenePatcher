@@ -357,14 +357,18 @@ internal sealed class ObjectVariants
 
     internal IReadOnlyList<VariantPlace> Applying(ModFeaturesOn on)
     {
-        var applying = variants
-            .Where(variant => !IsBase(variant) && on.Applies(variant.Features))
-            .OrderBy(variant => on.LastOf(variant.Features))
-            .ToArray();
-        return (applying.Length != 0 ? applying : variants.Where(IsBase))
-            .Select(variant => new VariantPlace(variant.Key ?? Key, variant.Value, variant.Features))
+        var deciding = on.Deciding(variants.SelectMany(variant => variant.Features)).ToList();
+        if (deciding.Count == 0)
+            return variants.Where(IsBase).Select(variant => PlaceOf(variant, Base)).ToArray();
+        return variants
+            .Select(variant => PlaceOf(variant, deciding.Where(variant.Features.Contains).ToArray()))
+            .Where(variant => variant.Features.Count != 0)
+            .OrderBy(variant => deciding.IndexOf(variant.Features[variant.Features.Count - 1]))
             .ToArray();
     }
+
+    VariantPlace PlaceOf(Variant variant, IReadOnlyList<ModFeature> features) =>
+        new(variant.Key ?? Key, variant.Value, features);
 
     internal JObject? Applied(ModFeaturesOn on) =>
         Applying(on) is { Count: > 0 } applying ? applying[applying.Count - 1].Item : null;
@@ -373,7 +377,7 @@ internal sealed class ObjectVariants
     {
         var applying = Applying(on);
         return applying.Any(variant => !variant.SameAs(applying[0].Item) || !variant.SameValuesAs(applying[0].Item))
-            ? new LastDecides(Key, on.Among(applying.SelectMany(variant => variant.Features)))
+            ? new LastDecides(Key, on.Deciding(applying.SelectMany(variant => variant.Features)))
             : null;
     }
 
@@ -381,6 +385,7 @@ internal sealed class ObjectVariants
     {
         var clashes = new List<VariantClash>();
         var differing = variants.Where(variant => !IsBase(variant)).ToArray();
+        var named = differing.SelectMany(variant => variant.Features).ToArray();
         for (var i = 0; i < differing.Length; i++)
         for (var j = i + 1; j < differing.Length; j++)
         {
@@ -391,9 +396,9 @@ internal sealed class ObjectVariants
                 continue;
             foreach (var a in differing[i].Features)
             foreach (var b in differing[j].Features)
-                if (catalogue.CanBeOnTogether(new[] { a, b }))
+                if (catalogue.CanBothDecide(a, b, named))
                 {
-                    var ordered = catalogue.Features.Where(feature => feature.Equals(a) || feature.Equals(b)).ToArray();
+                    var ordered = catalogue.InOrder(new[] { a, b }).ToArray();
                     clashes.Add(new VariantClash(ordered[0], ordered[1], inOnePlace));
                 }
         }

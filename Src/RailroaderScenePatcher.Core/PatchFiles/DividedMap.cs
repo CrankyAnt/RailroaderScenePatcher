@@ -21,8 +21,8 @@ public sealed class HiddenParts(
 
 public sealed class DividedMap
 {
+    public const string CompositionFile = "MapComposition.json";
     const string SplitFile = "MapSplit.json",
-        CompositionFile = "MapComposition.json",
         MapFile = "Data/Map.json";
 
     record struct Part(int Order, IReadOnlyList<MapCondition> Conditions);
@@ -112,14 +112,23 @@ public sealed class DividedMap
         static string NameOf(JToken? file) =>
             Path.GetFileNameWithoutExtension((string?)file ?? throw new FormatException("a map part has no file name"));
         parts[NameOf(composition["base"])] = new Part(0, Array.Empty<MapCondition>());
-        foreach (var feature in composition["features"]?.Children<JObject>() ?? Enumerable.Empty<JObject>())
-            parts[NameOf(feature["file"])] = new Part(
-                parts.Count,
-                (feature["when"]?.Children<JObject>() ?? Enumerable.Empty<JObject>())
-                    .Select(MapCondition.Read)
-                    .ToArray()
-            );
+        foreach (var (file, conditions) in FeaturesOf(composition))
+            parts[NameOf(file)] = new Part(parts.Count, conditions);
     }
+
+    static IEnumerable<(JToken? File, IReadOnlyList<MapCondition> Conditions)> FeaturesOf(JObject composition) =>
+        (composition["features"]?.Children<JObject>() ?? Enumerable.Empty<JObject>()).Select(feature =>
+            (
+                feature["file"],
+                (IReadOnlyList<MapCondition>)
+                    (feature["when"]?.Children<JObject>() ?? Enumerable.Empty<JObject>())
+                        .Select(MapCondition.Read)
+                        .ToArray()
+            )
+        );
+
+    internal static IEnumerable<IReadOnlyList<MapCondition>> ConditionsIn(string composition) =>
+        FeaturesOf(Content(composition)).Select(feature => feature.Conditions);
 
     void ReadChangedInPlace(JObject map)
     {
@@ -129,14 +138,12 @@ public sealed class DividedMap
                     changedInPlace.Add(segment.Name);
     }
 
-    public HiddenParts Hidden(ModFeaturesOn on, Func<string, bool> isTrackOnMap)
+    public HiddenParts Hidden(ModFeaturesOn on)
     {
         if (catalogue.Features.All(on.Contains))
             return new HiddenParts(Array.Empty<string>(), Array.Empty<string>(), Array.Empty<string>());
         var loaded = parts
-            .Where(part =>
-                part.Value.Conditions.All(condition => IsUnknown(condition) || condition.Holds(on, isTrackOnMap))
-            )
+            .Where(part => part.Value.Conditions.All(condition => IsUnknown(condition) || condition.Holds(on)))
             .ToDictionary(part => part.Key, part => part.Value.Order, StringComparer.Ordinal);
         return new HiddenParts(
             segments.Hidden(parts.ContainsKey, loaded, changedInPlace.Contains),
@@ -146,6 +153,7 @@ public sealed class DividedMap
     }
 
     bool IsUnknown(MapCondition condition) =>
-        condition is MapCondition.AnyOn { Features: var named }
-        && named.Any(feature => catalogue.Features.All(known => known.Setting != feature.Setting));
+        condition.Features.Any(feature =>
+            feature.Track == null && catalogue.Features.All(known => known.Setting != feature.Setting)
+        );
 }

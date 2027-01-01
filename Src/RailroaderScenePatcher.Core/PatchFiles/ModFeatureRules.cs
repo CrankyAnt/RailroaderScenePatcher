@@ -23,7 +23,7 @@ internal sealed class ModFeatureRules
         this.settings = settings.ToDictionary(setting => setting.Key, StringComparer.Ordinal);
     }
 
-    static Subject Own(string setting) => new(null, setting, null);
+    static Subject Own(string? setting) => new(null, setting, null);
 
     Need NeedOf(SettingCondition condition) =>
         condition is { Mod: null, Setting: { } setting } && settings.ContainsKey(setting)
@@ -48,13 +48,32 @@ internal sealed class ModFeatureRules
             : free;
     }
 
-    static Need Wanted(ModFeature feature, bool on = true) => new(Own(feature.Setting), SettingValue.Of(feature), on);
+    static Need Wanted(ModFeature feature, bool on = true) =>
+        new(
+            feature.Track is { } id ? new Subject(null, id, SettingValue.On) : Own(feature.Setting),
+            SettingValue.Of(feature),
+            on
+        );
 
-    internal bool CanBeOnTogether(IEnumerable<ModFeature> together)
+    bool Exists(ModFeature part) => part.Track != null || features.Contains(part);
+
+    internal bool CanBeOnTogether(IEnumerable<ModFeature> together, IReadOnlyList<ModFeature> notWhole)
     {
-        var wanted = together.ToArray();
-        return wanted.All(features.Contains) && Meet(wanted.Select(feature => Wanted(feature))) != null;
+        var wanted = together.SelectMany(feature => feature.Parts).Distinct().ToArray();
+        return wanted.All(Exists)
+            && CanMeet(
+                wanted.Select(feature => Wanted(feature)).ToArray(),
+                notWhole.Where(combination => combination.Parts.All(Exists)).ToArray()
+            );
     }
+
+    bool CanMeet(Need[] needs, ModFeature[] notWhole) =>
+        Meet(needs) != null
+        && (
+            notWhole.Length == 0
+            || notWhole[0]
+                .Parts.Any(part => CanMeet(needs.Append(Wanted(part, false)).ToArray(), notWhole.Skip(1).ToArray()))
+        );
 
     internal IEnumerable<ModFeature>? Closest(ModFeature feature, bool on, IReadOnlyList<ModFeature> others)
     {

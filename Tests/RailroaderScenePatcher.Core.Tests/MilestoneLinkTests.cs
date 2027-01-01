@@ -1567,7 +1567,9 @@ static class MilestoneLinkTests
         LargeStation = new ModFeature("station", "large");
     static readonly ModFeature[] YardAndLargeStation = { Yard, LargeStation };
     const string YardMark = "{\"modFeatures\":[{\"setting\":\"yard\"}]}",
-        BothMark = "{\"modFeatures\":[{\"setting\":\"yard\"},{\"setting\":\"station\",\"equals\":\"large\"}]}";
+        BothMark = "{\"modFeatures\":[{\"setting\":\"yard\"},{\"setting\":\"station\",\"equals\":\"large\"}]}",
+        YardAndTrackItem = "{\"all\":[{\"setting\":\"yard\"},{\"track\":\"S1\"}]}",
+        CombinedMark = "{\"modFeatures\":[" + YardAndTrackItem + "]}";
 
     static string Marks(string mark) =>
         "\"nativeObjects\":{\"old\":{\"removed\":"
@@ -1591,6 +1593,8 @@ static class MilestoneLinkTests
                 ("both", BothMark, ModFeaturesOn.Of(YardAndLargeStation), true, 0),
                 ("another option", BothMark, ModFeaturesOn.Of(new[] { new ModFeature("station", "small") }), false, 0),
                 ("no mod feature named and none", "true", ModFeaturesOn.Of(Array.Empty<ModFeature>()), true, 0),
+                ("half of its combination", CombinedMark, ModFeaturesOn.Of(new[] { Yard }, _ => false), false, 0),
+                ("all of its combination", CombinedMark, ModFeaturesOn.Of(new[] { Yard }, id => id == "S1"), true, 0),
                 ("unreadable settings", BothMark, ModFeaturesOn.Unreadable("the module is gone"), false, 1),
                 ("no mod feature named and unreadable settings", "true", ModFeaturesOn.Unreadable("gone"), true, 0),
             }
@@ -1670,6 +1674,10 @@ static class MilestoneLinkTests
             Holds(YardMark, "with one left", Yard);
             Assert(Milestones().RemoveModFeature(mark, name, Yard).Applied, "The last is removed");
             Holds("true", "without mod features");
+            var combined = ModFeature.Combining(new[] { Yard, ModFeature.OfTrack("S1") });
+            Assert(Milestones().AddModFeature(mark, name, combined).Applied, "A combination is added");
+            Holds(CombinedMark, "with a combination", combined);
+            map.MapEditor.Undo();
             Assert(map.MapEditor.UndoGroups.Count == steps + 4, "Each action is one Undo step");
             map.MapEditor.Undo();
             Holds(YardMark, "after one Undo", Yard);
@@ -1729,7 +1737,8 @@ static class MilestoneLinkTests
             largeAndYard =  { LargeStation, Yard };
         string yardTies = Variant(YardItem, Ties),
             largeWood = Variant(LargeItem, Wood),
-            shared = Variant(YardItem + "," + LargeItem, Ties);
+            shared = Variant(YardItem + "," + LargeItem, Ties),
+            withTrack = Tied(null, yardTies, Variant(YardAndTrackItem, Wood));
         foreach (
             var (what, natives, on, shown, lines) in new[]
             {
@@ -1751,6 +1760,8 @@ static class MilestoneLinkTests
                 ),
                 ("both, with one shared link", Tied(null, shared), YardAndLargeStation, false, 0),
                 ("both, with equal links", Tied(null, yardTies, Variant(LargeItem, Ties)), largeAndYard, false, 0),
+                ("half of a combination", withTrack, yard, false, 0),
+                ("all of a combination", withTrack, new[] { Yard, ModFeature.OfTrack("S1") }, true, 0),
             }
         )
         {
@@ -1882,6 +1893,15 @@ static class MilestoneLinkTests
         Holds("an object without a link", Tied(null, Variant(YardItem, null)), yard, true);
         Assert(Milestones().RemoveModFeatures("n", yard).Applied, "And gives it back");
         Holds("nothing stays in the file", "", none, true);
+
+        var combined = ModFeature.Combining(new[] { Yard, ModFeature.OfTrack("S1") });
+        Assert(Milestones().AddModFeature("n", combined).Applied, "A combination is added");
+        Assert(Milestones().SetNativeLink("n", Link("ties")).Applied, "It gets a link");
+        Assert(map.MapEditor.Save() == null, "Save succeeds");
+        map.Repeat();
+        Milestones().ChooseModFeatures("n", new[] { combined });
+        var saved = Tied(null, Variant(YardAndTrackItem, Ties));
+        Holds("a combination after Save and reading", saved, new[] { combined }, false);
     }
 
     static void LinksOfModFeaturesThatCanBeOnTogetherAreAProblem()
@@ -1894,6 +1914,7 @@ static class MilestoneLinkTests
                     + "}]}"
             );
         const string conflict = ",\"disabledValue\":\"small\",\"conflictsWith\":\"yard\"";
+        const string bothItem = "{\"all\":[" + YardItem + "," + LargeItem + "]}";
         string yardTies = Variant(YardItem, Ties);
         foreach (
             var (what, natives, rules, expected) in new[]
@@ -1902,6 +1923,12 @@ static class MilestoneLinkTests
                 ("one without a link", Tied(null, yardTies, Variant(LargeItem, null)), "", true),
                 ("equal links", Tied(null, yardTies, Variant(LargeItem, Ties)), "", false),
                 ("one that differs from the base mod", Tied(Wood, yardTies), "", false),
+                (
+                    "a combination that holds both",
+                    Tied(null, yardTies, Variant(LargeItem, Wood), Variant(bothItem, Wood)),
+                    "",
+                    false
+                ),
                 ("settings that conflict", Tied(null, yardTies, Variant(LargeItem, Wood)), conflict, false),
             }
         )

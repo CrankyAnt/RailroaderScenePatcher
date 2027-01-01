@@ -51,7 +51,7 @@ internal sealed class FeatureView : IDisposable
             .FirstOrDefault(installation => installation.HasFailed)
             ?.Reason;
 
-    ModFeaturesOn Everything => ModFeaturesOn.Of(settings.Catalogue.Features);
+    ModFeaturesOn Everything => ModFeaturesOn.Of(settings.Catalogue.Features, PackSettings.IsTrackOnMap);
 
     ShownFeatures Read() =>
         new(
@@ -75,7 +75,7 @@ internal sealed class FeatureView : IDisposable
     {
         on = next;
         Shown = Read();
-        var hidden = map.Hidden(on, HiddenTrack.IsOnMap);
+        var hidden = map.Hidden(on);
         HiddenTrack.Hide(hidden.Segments, hidden.Turntables);
         HiddenMapObjects.Hide(hidden.Objects);
     }

@@ -48,6 +48,8 @@ internal static class ScenePatchSchema
     {
         PatchFiles.ModFeature.SettingMember,
         PatchFiles.ModFeature.OptionMember,
+        PatchFiles.ModFeature.TrackMember,
+        PatchFiles.ModFeature.CombinationMember,
     };
     internal static readonly string[] Mark = { PatchFiles.ModFeature.Member };
     internal static readonly string[] LinkVariant = { PatchFiles.ModFeature.Member, Editing.MilestoneLink.Member };

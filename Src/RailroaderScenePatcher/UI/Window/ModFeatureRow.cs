@@ -10,6 +10,7 @@ using RailroaderScenePatcher.Session;
 using UI;
 using UI.Builder;
 using UI.Common;
+using UnityEngine;
 
 namespace RailroaderScenePatcher.UI.Window;
 
@@ -36,19 +37,13 @@ internal sealed class ModFeatureSubject(
     internal Action<ModFeature> Add => edits.Add;
     internal Action<IReadOnlyList<ModFeature>> Remove => edits.Remove;
     internal Action<IReadOnlyList<ModFeature>> Choose => edits.Choose;
-    internal ModFeature[] Features { get; } = InOrder(catalogue, held.All);
-
-    internal static ModFeature[] InOrder(ModFeatureCatalogue catalogue, IEnumerable<ModFeature> named)
-    {
-        var features = named.ToArray();
-        return catalogue.Features.Where(features.Contains).Concat(features.Except(catalogue.Features)).ToArray();
-    }
+    internal ModFeature[] Features { get; } = catalogue.InOrder(held.All).ToArray();
 
     internal IEnumerable<IReadOnlyList<ModFeature>> Entries()
     {
         foreach (var feature in Features)
         {
-            var variant = InOrder(Catalogue, Held.Variants.First(variant => variant.Contains(feature)));
+            var variant = Catalogue.InOrder(Held.Variants.First(variant => variant.Contains(feature))).ToArray();
             if (variant.Length > 1 && variant[0].Equals(feature))
                 yield return variant;
             yield return new[] { feature };
@@ -60,7 +55,7 @@ internal sealed class ModFeatureSubject(
     internal static string NameOf(ModFeatureCatalogue catalogue, IReadOnlyList<ModFeature> features) =>
         features.Count == 0
             ? ModFeatureRow.Default
-            : String.Join(", ", InOrder(catalogue, features).Select(catalogue.NameOf));
+            : String.Join(", ", catalogue.InOrder(features).Select(catalogue.NameOf));
 }
 
 internal sealed class ModFeatureRow(ScenePatcherUi ui)
@@ -73,6 +68,7 @@ internal sealed class ModFeatureRow(ScenePatcherUi ui)
         SeveralObjects = "Several objects";
     internal const string Default = "Default (base mod)",
         Add = "Add mod feature",
+        AddCombination = "Add combination",
         Remove = "Remove mod feature",
         Choose = "Choose mod feature";
     static readonly ModFeatureWords ObjectWords = new(
@@ -160,7 +156,7 @@ internal sealed class ModFeatureRow(ScenePatcherUi ui)
             builder,
             row =>
             {
-                DrawMenu(row, Array.Empty<MenuItem>(), SeveralObjects, ObjectWords.Tip, block);
+                DrawMenu(row, _ => Array.Empty<MenuItem>(), SeveralObjects, ObjectWords.Tip, block);
                 DrawRemove(row, ObjectWords.RemoveTip, block, () => { });
             },
             drawAfter
@@ -181,7 +177,13 @@ internal sealed class ModFeatureRow(ScenePatcherUi ui)
             builder,
             row =>
             {
-                DrawMenu(row, ItemsOf(subject), subject.NameOf(current), subject.Words.Tip, block);
+                DrawMenu(
+                    row,
+                    list => ItemsOf(subject, CombinationList.Attach(ui, row, list, subject)),
+                    subject.NameOf(current),
+                    subject.Words.Tip,
+                    block
+                );
                 DrawRemove(
                     row,
                     subject.Words.RemoveTip,
@@ -198,7 +200,7 @@ internal sealed class ModFeatureRow(ScenePatcherUi ui)
         );
     }
 
-    List<MenuItem> ItemsOf(ModFeatureSubject subject)
+    List<MenuItem> ItemsOf(ModFeatureSubject subject, Action addCombination)
     {
         var current = subject.Held.Chosen;
         void Show(IReadOnlyList<ModFeature> features)
@@ -208,7 +210,7 @@ internal sealed class ModFeatureRow(ScenePatcherUi ui)
         }
 
         var others = subject
-            .Catalogue.Features.Except(subject.Features)
+            .Catalogue.Choices.Except(subject.Features)
             .Select(feature =>
                 MenuItem.Action(
                     ScenePatcherUi.Literal(subject.Catalogue.NameOf(feature)),
@@ -240,10 +242,24 @@ internal sealed class ModFeatureRow(ScenePatcherUi ui)
                 )
         );
         items.Add(MenuItem.Submenu(Add, others, disabled: others.Length == 0));
+        items.Add(
+            MenuItem.Action(
+                AddCombination,
+                addCombination,
+                "Applies while all of its mod features are on",
+                subject.Catalogue.Choices.Count(feature => !feature.IsCombination) < 2
+            )
+        );
         return items;
     }
 
-    void DrawMenu(UIPanelBuilder row, IReadOnlyList<MenuItem> items, string caption, string tip, string? block)
+    void DrawMenu(
+        UIPanelBuilder row,
+        Func<RectTransform, IReadOnlyList<MenuItem>> itemsOf,
+        string caption,
+        string tip,
+        string? block
+    )
     {
         var list = row.AddOptionsDropdownValue(
                 Array.Empty<DropdownMenu.RowData>(),
@@ -254,9 +270,11 @@ internal sealed class ModFeatureRow(ScenePatcherUi ui)
             .Height(Height)
             .EqualFlexibleWidth(0);
         var opener = list.GetComponent<DropdownMenu>();
-        var menu = PopupMenu.Attach(opener, items, "Scene Patcher");
+        var menu = PopupMenu.Attach(opener, itemsOf(list), "Scene Patcher");
         row.AddObserver(ui.LivePresentation.TrackMenu(() => menu.IsOpen, menu.Detach));
         opener.interactable = block == null;
-        list.Tooltip(() => menu.IsOpen ? TooltipInfo.Empty : new TooltipInfo(caption, EditReasons.Tooltip(tip, block)));
+        list.Tooltip(() =>
+            ui.LivePresentation.ListOpen ? TooltipInfo.Empty : new TooltipInfo(caption, EditReasons.Tooltip(tip, block))
+        );
     }
 }

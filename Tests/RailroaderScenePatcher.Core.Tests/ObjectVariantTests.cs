@@ -504,7 +504,7 @@ static class ObjectVariantTests
             ("one mod feature in two", new[] { Item("a", 101, YardItem), Item("b", 102, YardItem + "," + DepotItem) }),
             (
                 "one with a condition of a newer version",
-                new[] { Item("a", 101, YardItem), Item("b", 102, "{\"track\":\"T1\"}") }
+                new[] { Item("a", 101, YardItem), Item("b", 102, "{\"later\":\"T1\"}") }
             ),
         };
         foreach (var (name, items) in cases)

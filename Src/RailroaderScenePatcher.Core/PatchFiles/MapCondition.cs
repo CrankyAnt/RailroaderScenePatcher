@@ -7,42 +7,29 @@ using Newtonsoft.Json.Linq;
 
 namespace RailroaderScenePatcher.Core.PatchFiles;
 
-internal abstract class MapCondition
+internal sealed class MapCondition(IReadOnlyList<ModFeature> features, bool wanted)
 {
-    const string SegmentPrefix = "seg:",
-        NodePrefix = "node:";
+    static readonly string[] TrackPrefixes = { "seg:", "node:" };
 
-    internal sealed class TrackOnMap(string id) : MapCondition
-    {
-        internal string Id => id;
+    internal IReadOnlyList<ModFeature> Features => features;
+    internal bool Wanted => wanted;
 
-        internal override bool Holds(ModFeaturesOn on, Func<string, bool> isTrackOnMap) => isTrackOnMap(id);
-    }
-
-    internal sealed class AnyOn(IReadOnlyList<ModFeature> features, bool wanted) : MapCondition
-    {
-        internal IReadOnlyList<ModFeature> Features => features;
-
-        internal override bool Holds(ModFeaturesOn on, Func<string, bool> isTrackOnMap) =>
-            features.Any(on.Contains) == wanted;
-    }
-
-    internal abstract bool Holds(ModFeaturesOn on, Func<string, bool> isTrackOnMap);
+    internal bool Holds(ModFeaturesOn on) => features.Any(on.Contains) == wanted;
 
     internal static MapCondition Read(JObject when)
     {
         var setting = (string?)when["setting"] ?? throw new FormatException("a condition has no setting");
-        foreach (var prefix in new[] { SegmentPrefix, NodePrefix })
+        foreach (var prefix in TrackPrefixes)
             if (setting.StartsWith(prefix, StringComparison.Ordinal))
-                return new TrackOnMap(setting.Substring(prefix.Length));
+                return new MapCondition(new[] { ModFeature.OfTrack(setting.Substring(prefix.Length)) }, true);
         return (when["oneOf"] ?? when["equals"]) switch
         {
-            null or JValue { Value: bool } => new AnyOn(
+            null or JValue { Value: bool } => new MapCondition(
                 new[] { new ModFeature(setting) },
                 when["equals"] is not JValue { Value: false }
             ),
-            JArray options => new AnyOn(options.Select(option => Option(setting, option)).ToArray(), true),
-            var option => new AnyOn(new[] { Option(setting, option) }, true),
+            JArray options => new MapCondition(options.Select(option => Option(setting, option)).ToArray(), true),
+            var option => new MapCondition(new[] { Option(setting, option) }, true),
         };
     }
 

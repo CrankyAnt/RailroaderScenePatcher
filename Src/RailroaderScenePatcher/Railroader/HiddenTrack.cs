@@ -109,9 +109,6 @@ internal static class HiddenTrack
         }
     }
 
-    internal static bool IsOnMap(string id) =>
-        Graph.Shared is { } graph && (graph.GetSegment(id) != null || graph.GetNode(id) != null);
-
     internal static void Hide(IEnumerable<string> hiddenSegments, IEnumerable<string> hiddenTurntables)
     {
         var changedSegments = Replace(segments, hiddenSegments);

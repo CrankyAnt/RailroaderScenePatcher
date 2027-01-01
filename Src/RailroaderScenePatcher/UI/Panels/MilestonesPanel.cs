@@ -515,7 +515,7 @@ internal sealed class MilestonesPanel(
         var chosen =
             chosenFeature is { } last && last.Mark == mark && last.Name == name && named.Contains(last.Feature)
                 ? new[] { last.Feature }
-                : ModFeatureSubject.InOrder(catalogue, named).Take(1).ToArray();
+                : catalogue.InOrder(named).Take(1).ToArray();
         modFeatures.Draw(
             builder,
             new ModFeatureSubject(
