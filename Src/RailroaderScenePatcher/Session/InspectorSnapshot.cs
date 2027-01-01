@@ -178,7 +178,7 @@ internal sealed class InspectorSnapshot(
     }
 
     internal sealed class InspectedState(
-        SceneObservation? selected,
+        ObjectSelection selection,
         SceneInventory? inventory,
         MapEditorAttachment? attachment,
         (bool ScenePatchFilesStale, bool Editable, bool HoldsSegments) facts,
@@ -187,7 +187,9 @@ internal sealed class InspectorSnapshot(
             Func<string?> FocusUnavailable,
             Func<double[]?> TrackPoint,
             Func<SceneObservation?, ObjectMarkingGroupPiece?> GroupPiece,
-            Func<SceneObservation, SupportedEdits.Live> EditFacts
+            Func<SceneObservation, SupportedEdits.Live> EditFacts,
+            Func<SceneObservation, bool> IsEditable,
+            Func<SceneObservation, string?> EditBlock
         ) reads
     )
     {
@@ -208,19 +210,21 @@ internal sealed class InspectorSnapshot(
             keptInactiveBy;
         Deferred<FollowingPlacement?> following;
         Deferred<(string? Sound, Refusal? Problem)> bell;
-        Deferred<Refusal?> activityRefusal;
         Deferred<IReadOnlyList<CrossingBellOption>> bellOptions;
         Deferred<bool> hasPadLength,
             holdsInactive,
             hasStarterTrack,
             hasConstructionSegments,
             cleanupNeedsReload;
-        internal readonly SceneObservation? Selected = selected;
+        internal readonly ObjectSelection Selection = selection;
+        internal readonly SceneObservation? Selected = selection.Single;
         internal readonly SceneInventory? Inventory = inventory;
         internal readonly bool ScenePatchFilesStale = facts.ScenePatchFilesStale,
             Editable = facts.Editable,
             HoldsConstructionSegments = facts.HoldsSegments;
         internal readonly Func<SceneObservation, SupportedEdits.Live> EditFacts = reads.EditFacts;
+        internal readonly Func<SceneObservation, bool> IsEditable = reads.IsEditable;
+        internal readonly Func<SceneObservation, string?> EditBlock = reads.EditBlock;
         internal readonly string? SeveralModificationsText = severalModifications;
         internal ManagedObject? Managed =>
             managed.Get(this, static s => s.Selected == null ? null : s.attachment?.Session.Managed(s.Selected));
@@ -276,10 +280,10 @@ internal sealed class InspectorSnapshot(
             });
         internal (string? Sound, Refusal? Problem) Bell =>
             bell.Get(this, static s => BellOf(s.attachment, s.Selected?.Identity));
-        internal Refusal? ActivityRefusal =>
-            activityRefusal.Get(this, static s =>
-                s.Selected == null ? null : s.attachment?.Session.ActivityRefusal(s.Selected.Identity)
-            );
+
+        internal Refusal? ActivityRefusal(SceneObservation entry) =>
+            attachment?.Session.ActivityRefusal(entry.Identity);
+
         internal IReadOnlyList<CrossingBellOption> BellOptions =>
             bellOptions.Get(this, static s =>
                 s.Selected == null || s.attachment == null

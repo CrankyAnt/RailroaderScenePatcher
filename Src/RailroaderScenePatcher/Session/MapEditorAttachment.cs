@@ -15,6 +15,11 @@ namespace RailroaderScenePatcher.Session;
 
 internal delegate Outcome? SessionEdit(PatchEditingSession session, InspectedTarget inspection);
 
+internal delegate Outcome SelectionEdit(
+    PatchEditingSession session,
+    IReadOnlyList<(SceneObservation Entry, InspectedTarget Inspected)> objects
+);
+
 internal sealed class NativeHistory : INativeHistory, INativeHistoryActions
 {
     readonly UndoManager manager;

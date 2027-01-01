@@ -83,6 +83,8 @@ static class PatchEditingTests
         NumericEditReachesWorldAndScenePatchFile();
         ActivityFollowsTheSameRoute();
         UndoAndRedoAreOneCoherentChange();
+        SeveralObjectsChangeInOneStep();
+        ARefusalForOneObjectChangesNone();
         MixedHistoryKeepsSavedIdentity();
         RemovalRecomputesUnderlyingState();
         SaveWritesEveryParticipant();
@@ -656,6 +658,67 @@ static class PatchEditingTests
         w.MapEditor.Redo();
         Assert(w.Box.X == 30, "Redo uses current origin");
         w.Scene.Origin = 100;
+    }
+
+    static readonly (TargetIdentity Target, InspectedTarget? Inspected)[] Both = { (P, null), (Q, null) };
+
+    static void SeveralObjectsChangeInOneStep()
+    {
+        var w = NewWorld(Doc(Mod("kept", "q", "\"active\":false")));
+        var original = NotNull(w.Session.ScenePatchFileText);
+        Assert(
+            w.Session.SetActivity(Both, false).Applied
+                && !w.Box.Active
+                && !w.Other.Active
+                && Modifications(w.ScenePatchFile).Count() == 2
+                && w.MapEditor.UndoGroups.Count == 1,
+            "Disabling several objects is one Undo step"
+        );
+        var disabled = NotNull(w.Session.ScenePatchFileText);
+        Assert(
+            w.Session.SetActivity(Both, true).Applied
+                && w.Box.Active
+                && w.Other.Active
+                && !Modifications(w.ScenePatchFile).Any()
+                && w.MapEditor.UndoGroups.Count == 2,
+            "Enabling several objects is one Undo step"
+        );
+        w.MapEditor.Undo();
+        Assert(
+            !w.Box.Active && !w.Other.Active && w.Session.ScenePatchFileText == disabled,
+            "Undo disables all of them again"
+        );
+        w.MapEditor.Undo();
+        Assert(
+            w.Box.Active && !w.Other.Active && w.Session.ScenePatchFileText == original,
+            "Undo returns each object to its own earlier state"
+        );
+        w.MapEditor.Redo();
+        Assert(
+            !w.Box.Active && !w.Other.Active && w.Session.ScenePatchFileText == disabled,
+            "Redo disables all of them"
+        );
+    }
+
+    static void ARefusalForOneObjectChangesNone()
+    {
+        var w = NewWorld();
+        w.Session.Edit(P, PlacementAt(112), null);
+        w.MapEditor.Undo();
+        var text = w.Session.ScenePatchFileText;
+        w.Scene.Objects.Remove("q");
+        var outcome = w.Session.SetActivity(Both, false);
+        Assert(
+            !outcome.Applied && outcome.Error != null && ReferenceEquals(outcome.Target, Q),
+            "The refusal names the object that caused it"
+        );
+        Assert(
+            w.AtUnderlying
+                && w.Session.ScenePatchFileText == text
+                && w.MapEditor.UndoGroups.Count == 0
+                && w.MapEditor.RedoGroups.Count == 1,
+            "No object, file content or history step changes"
+        );
     }
 
     static void MixedHistoryKeepsSavedIdentity()

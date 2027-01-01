@@ -769,10 +769,10 @@ internal sealed class WorldSelectionOverlay(
         return hits.ToArray();
     }
 
-    internal bool HoldsUnfolded(object? selected, IReadOnlyList<GameObject>? selectedParts) =>
+    internal bool HoldsUnfolded(IReadOnlyList<SceneObservation> selected, IReadOnlyList<GameObject>? selectedParts) =>
         inventoryGroups.FirstOrDefault(group => unfolded.Is(group.Key)) is { } open
         && open.Members.Any(member =>
-            ReferenceEquals(member.Row.Handle, selected)
+            selected.Any(entry => ReferenceEquals(member.Row.Handle, entry.Handle))
             || selectedParts?.Any(part => ReferenceEquals(part, member.Row.Handle)) == true
         );
 
@@ -1857,7 +1857,8 @@ internal sealed class WorldSelectionOverlay(
         CoverageRoutes? routes = null,
         bool quietBound = false,
         IReadOnlyList<(SpatialCandidate? Mark, bool Linked)>? links = null,
-        bool highlightCandidates = false
+        bool highlightCandidates = false,
+        IReadOnlyList<SpatialCandidate>? selected = null
     )
     {
         covered = uiBounds;
@@ -2052,6 +2053,17 @@ internal sealed class WorldSelectionOverlay(
                         hovered && !open ? new MarkLabel(group.Text) : null
                     )
                 );
+            }
+            foreach (var entry in selected ?? Array.Empty<SpatialCandidate>())
+            {
+                if (entry.Points.Length == 0 || marks.Rows.Any(row => row.Candidate.Choice.Matches(entry.Choice)))
+                    continue;
+                var shape = Project(entry, pass, origin);
+                foreach (var moved in groups.Beside)
+                    if (Same(candidates[moved.Key], entry.Choice))
+                        shape = shape?.MovedTo(moved.Value);
+                if (shape != null)
+                    marks.Drawn.Add(new CandidateMark(entry, shape, Gold, Emphasis.Detailed, null));
             }
             if (source != null && source.Points.Length > 0)
             {

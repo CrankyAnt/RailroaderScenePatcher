@@ -138,7 +138,7 @@ internal static class NamedTargets
             "Draw",
             MethodShape.Instance(
                 "System.Void",
-                $"{CoreType}Scene.SceneObservation",
+                $"System.Collections.Generic.IReadOnlyList`1<{CoreType}Scene.SceneObservation>",
                 $"System.Collections.Generic.IReadOnlyList`1<{UnityType}Rect>",
                 $"{ModType}World.Overlay.OverlayCanvas",
                 "System.Double[]",
@@ -169,7 +169,8 @@ internal static class NamedTargets
                 $"{ModType}World.CoverageRoutes",
                 "System.Boolean",
                 $"System.Collections.Generic.IReadOnlyList`1<System.ValueTuple`2<{ModType}World.SpatialCandidate, System.Boolean>>",
-                "System.Boolean"
+                "System.Boolean",
+                $"System.Collections.Generic.IReadOnlyList`1<{ModType}World.SpatialCandidate>"
             )
         ),
         NamedTarget.Mod(
@@ -467,7 +468,7 @@ internal static class NamedTargets
             MethodShape.Instance(
                 "System.Boolean",
                 $"{CoreType}Scene.SceneInventory",
-                $"{CoreType}Scene.SceneObservation",
+                $"{CoreType}Scene.ObjectSelection",
                 "System.String",
                 $"{CoreType}Scene.OutlinerFilter",
                 "System.String"
@@ -834,7 +835,8 @@ internal static class NamedTargets
                 $"{UnityType}Vector2",
                 $"System.Collections.Generic.IReadOnlyList`1<{UnityType}Rect>",
                 "System.Boolean",
-                "System.Boolean"
+                "System.Boolean",
+                $"{CoreType}Scene.SelectionKeys"
             )
         ),
         NamedTarget.Mod(

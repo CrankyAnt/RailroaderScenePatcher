@@ -130,7 +130,7 @@ internal sealed class MessageAreaView(
         {
             state = null;
         }
-        else if (inspected.Selected != null && save.FooterEditBlock is string block)
+        else if (inspected.Selection.Any && save.FooterEditBlock is string block)
         {
             source = "Editing";
             state = ScenePatcherUi.Tint(ScenePatcherUi.Amber, EditReasons.EditingLine(block));
@@ -314,7 +314,7 @@ internal sealed class MessageAreaView(
 
     UiAct RetryTerrainAct(InspectorSnapshot.SaveState save, InspectorSnapshot.InspectedState inspected, bool hasTerrain)
     {
-        var block = inspected.Selected == null ? EditReasons.InspectFirst : save.EditBlock;
+        var block = EditReasons.NeedsOneObject(inspected.Selection) ?? save.EditBlock;
         var (retried, _) = PendingTerrain(inspected, hasTerrain);
         var idle = block ?? (retried == null ? "No terrain output is pending." : null);
         return ScenePatcherUi.Slot(

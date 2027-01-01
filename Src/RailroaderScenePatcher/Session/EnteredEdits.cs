@@ -71,15 +71,29 @@ internal sealed class EnteredEdits
     {
         if (target == null || target.Position.Count != 3 || target.Rotation.Count != 4)
             return null;
-        var angles = new Quaternion(
+        var angles = Angles(target);
+        var root = new Placement(target.Position.ToArray(), target.Rotation.ToArray());
+        var position = (groupCenter(target) is { } middle ? GizmoDrag.AtMiddle(root, middle) : root).Position;
+        return new[] { position[0], position[1], position[2], angles.x, angles.y, angles.z };
+    }
+
+    static Vector3 Angles(SceneObservation target) =>
+        new Quaternion(
             (float)target.Rotation[0],
             (float)target.Rotation[1],
             (float)target.Rotation[2],
             (float)target.Rotation[3]
         ).eulerAngles;
-        var root = new Placement(target.Position.ToArray(), target.Rotation.ToArray());
-        var position = (groupCenter(target) is { } middle ? GizmoDrag.AtMiddle(root, middle) : root).Position;
-        return new[] { position[0], position[1], position[2], angles.x, angles.y, angles.z };
+
+    internal static string[] PivotValues(SceneObservation target)
+    {
+        if (target.Position.Count != 3 || target.Rotation.Count != 4)
+            return Blank;
+        var angles = Angles(target);
+        return target
+            .Position.Concat(new double[] { angles.x, angles.y, angles.z })
+            .Select(DisplayText.Number)
+            .ToArray();
     }
 
     static double[] EnteredRotation(double x, double y, double z)

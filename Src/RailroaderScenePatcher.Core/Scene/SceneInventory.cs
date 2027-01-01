@@ -637,6 +637,11 @@ public sealed class SceneObservation
         && StandsAt(current.Position, current.Rotation)
         && SameContent(current);
 
+    internal bool IsSameObject(SceneObservation other) =>
+        ReferenceEquals(Handle, other.Handle)
+        && TargetIdentity.SameObject(Identity, other.Identity)
+        && Identity.Structure == other.Identity.Structure;
+
     public bool MatchesItself(string? text) =>
         String.IsNullOrEmpty(text) || SearchText.IndexOf(text, StringComparison.OrdinalIgnoreCase) >= 0;
 

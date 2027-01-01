@@ -78,7 +78,8 @@ internal static class MilestoneRows
                 .Distinct()
                 .Count()
             + " linked objects";
-        listed.Click = key => !targets.TryGetValue(key, out var target) || milestones.Toggle(target.Group, target.Item);
+        listed.Click = (key, _) =>
+            !targets.TryGetValue(key, out var target) || milestones.Toggle(target.Group, target.Item);
         return listed;
     }
 

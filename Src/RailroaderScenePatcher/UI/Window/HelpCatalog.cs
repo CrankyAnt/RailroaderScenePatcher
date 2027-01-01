@@ -66,7 +66,7 @@ internal static class HelpCatalog
                 new[]
                 {
                     "Select in world",
-                    "Click Select in world to keep it on, or hold left Alt to turn it on until you release the key. Change that key in Preferences > Mods or the game's Bindings window. Double-click a group marker to show its parts. For the selected group, this also works when Select in world is off. Crowded markers thin out, and shared markers open a choice list. The button, Escape, an edit, or the Map Editor's deselect key, O by default, turns Select in world off. That key also clears the selection.",
+                    "Click Select in world to keep it on, or hold left Alt to turn it on until you release the key. Change that key in Preferences > Mods or the game's Bindings window. Shift+click an object to add it to the selection, or Alt+click a selected object to remove it. Double-click a group marker to show its parts. For the selected group, this also works when Select in world is off. Crowded markers thin out, and shared markers open a choice list. The button, Escape, an edit, or the Map Editor's deselect key, O by default, turns Select in world off. That key also clears the selection.",
                 },
                 new[]
                 {
@@ -102,6 +102,11 @@ internal static class HelpCatalog
                 {
                     "Search",
                     "Type in the search field to list only the objects whose name, number, category, kind, place, path, marker ID, or \"inspection only\" label contains the text.",
+                },
+                new[]
+                {
+                    "Several objects",
+                    "Ctrl+click a row to add it to the selection or remove it. Shift+click a row to select it and every row between it and the last one you added. Disable and Enable then change all selected objects together, and one Undo reverses it. Select one object to use the other edits.",
                 },
                 new[]
                 {

@@ -293,6 +293,8 @@ internal sealed class SpatialSelection
     readonly SelectionSession session;
     readonly UnfoldedComplex unfolded = new();
     IReadOnlyList<PickedComplex> pickedComplexes = Array.Empty<PickedComplex>();
+    SelectionKeys clickKeys;
+    bool unfolding;
     SpatialCandidate[] candidates = Array.Empty<SpatialCandidate>();
     SpatialCandidate? source;
     SelectionIdentity? followed;
@@ -432,23 +434,24 @@ internal sealed class SpatialSelection
     internal void StopSelecting()
     {
         unfolded.ForgetClicks();
+        unfolding = false;
         if (Selecting == null)
             return;
         session.StopSelecting();
         ClearMarks();
     }
 
-    internal (SceneObservation Row, bool StandsForGroup)? TakeSelected()
+    internal (SceneObservation Row, bool StandsForGroup, SelectionKeys Keys)? TakeSelected()
     {
         var candidate = Selecting?.Candidate;
         var part = pickedComplexes.FirstOrDefault(complex => ReferenceEquals(complex.Choice, candidate))?.PartInstead;
         var row = part ?? Find(candidate)?.Observation;
-        return session.TakeSelected() == null || row == null ? null : (row, part != null);
+        return session.TakeSelected() == null || row == null ? null : (row, part != null, clickKeys);
     }
 
-    internal void KeepUnfolded(SceneObservation? selected, SpatialCandidate? crossingNode)
+    internal void KeepUnfolded(IReadOnlyList<SceneObservation> selected, SpatialCandidate? crossingNode)
     {
-        if (unfolded.Key != null && !overlay.HoldsUnfolded(selected?.Handle, crossingNode?.Parts))
+        if (unfolded.Key != null && !unfolding && !overlay.HoldsUnfolded(selected, crossingNode?.Parts))
             unfolded.Fold();
     }
 
@@ -520,14 +523,15 @@ internal sealed class SpatialSelection
             pending.Offer(Array.Empty<SelectionCandidate>());
             return;
         }
-        AcceptPick(pending, camera, pointer, ResolvePick(pending, camera, pointer, covered));
+        AcceptPick(pending, camera, pointer, ResolvePick(pending, camera, pointer, covered), SelectionKeys.None);
     }
 
     internal (bool Hit, Action? Apply) ResolveInspectionClick(
         Vector2 pointer,
         IReadOnlyList<Rect> covered,
         bool onlyUnfolds,
-        bool reportsMiss
+        bool reportsMiss,
+        SelectionKeys keys
     )
     {
         var pending = Selecting;
@@ -544,12 +548,15 @@ internal sealed class SpatialSelection
         var pick = ResolvePick(pending, camera, pointer, covered);
         var complex = pick is { Hits.Length: 1, Complexes.Count: 1 } ? pick.Complexes[0].Key : null;
         if (unfolded.Click(complex, Time.unscaledTime, new ScreenPoint(pointer.x, pointer.y), partsShown: true))
-            return (true, null);
+        {
+            unfolding = keys.HasFlag(SelectionKeys.Remove);
+            return (true, unfolding ? () => AcceptPick(pending, camera, pointer, pick, SelectionKeys.Add) : null);
+        }
         if (onlyUnfolds)
             return default;
         if (pick.Hits.Length == 0 && !reportsMiss)
             return (false, pending.ClearOffers);
-        return (pick.Hits.Length != 0, () => AcceptPick(pending, camera, pointer, pick));
+        return (pick.Hits.Length != 0, () => AcceptPick(pending, camera, pointer, pick, keys));
     }
 
     readonly struct PickResult
@@ -589,8 +596,9 @@ internal sealed class SpatialSelection
         return new PickResult(current, hits, listRow, complexes);
     }
 
-    void AcceptPick(PendingSelection pending, Camera camera, Vector2 pointer, PickResult pick)
+    void AcceptPick(PendingSelection pending, Camera camera, Vector2 pointer, PickResult pick, SelectionKeys keys)
     {
+        unfolding = false;
         if (!ReferenceEquals(Choice, pending))
             return;
         if (pick.HitChoiceListRow && pick.Hits.Length == 1)
@@ -598,10 +606,12 @@ internal sealed class SpatialSelection
             var offered = pending.Offers.FirstOrDefault(offer => offer.Matches(pick.Hits[0]));
             if (offered != null)
             {
+                clickKeys |= keys;
                 pending.Choose(offered);
                 return;
             }
         }
+        clickKeys = keys;
         candidates = pick.Candidates;
         pickedComplexes = pick.Complexes;
         overlay.PlaceChoiceListAt(pointer);
@@ -728,8 +738,28 @@ internal sealed class SpatialSelection
         candidates = OfferedObjects();
     }
 
+    readonly Dictionary<SceneObservation, SpatialCandidate> selectedMarks = new();
+
+    SpatialCandidate[] SelectedMarks(IReadOnlyList<SceneObservation> selected)
+    {
+        if (selected.Count < 2)
+        {
+            selectedMarks.Clear();
+            return Array.Empty<SpatialCandidate>();
+        }
+        if (selectedMarks.Count > 2 * selected.Count)
+            selectedMarks.Clear();
+        return selected
+            .Select(entry =>
+                selectedMarks.TryGetValue(entry, out var mark)
+                    ? mark
+                    : selectedMarks[entry] = SpatialSelectionScene.Observe(entry)
+            )
+            .ToArray();
+    }
+
     internal void Draw(
-        SceneObservation? inspected,
+        IReadOnlyList<SceneObservation> selected,
         IReadOnlyList<Rect> covered,
         OverlayCanvas canvas,
         double[]? trackPoint = null,
@@ -740,12 +770,13 @@ internal sealed class SpatialSelection
         IReadOnlyList<(string Segment, bool Linked)>? links = null
     )
     {
-        if (Choice == null && inspected == null && node == null && links is not { Count: not 0 })
+        if (Choice == null && selected.Count == 0 && node == null && links is not { Count: not 0 })
             return;
         var camera = Camera.main;
         if (camera == null)
             return;
         ReadSelectable();
+        var inspected = selected.Count == 1 ? selected[0] : null;
         var original = source ?? (inspected == null ? node : SpatialSelectionScene.Observe(inspected));
         var point =
             inspected != null && trackPoint != null && trackPoint.Length == 3
@@ -779,7 +810,8 @@ internal sealed class SpatialSelection
             routes,
             quietBound: ObjectOperations.EditsCoverage(inspected?.Identity),
             links: links?.Zip(linkMarks, (link, marked) => (Mark: marked.Of(link.Segment), link.Linked)).ToArray(),
-            highlightCandidates: limitedTo != null
+            highlightCandidates: limitedTo != null,
+            selected: SelectedMarks(selected)
         );
     }
 

@@ -441,7 +441,8 @@ public sealed class PatchEditingSession : IPlacementEditor, IModificationReadout
     public const string DetectionIdCodeLetter = "P";
     public const string SeveralModifications =
         "This scene patch file has more than one modification for this object. Combine them into one modification in the file.";
-    const string RemoveAllName = "Remove all modifications",
+    const string EditName = "Edit scene object",
+        RemoveAllName = "Remove all modifications",
         DiscardedStep = "This Undo or Redo step has no effect because you discarded the edit.";
 
     readonly PatchEngine engine;
@@ -453,6 +454,7 @@ public sealed class PatchEditingSession : IPlacementEditor, IModificationReadout
     readonly HistoryIdentity? nativeIdentity;
     readonly PatchFileVersionAndRecovery versionRecovery;
     readonly PatchImportCoordinator imports;
+    readonly EditBatch batch = new EditBatch();
     readonly EmptyFileCleanupCoordinator cleanup;
     readonly InfoDependencies dependency;
     bool historyExecuting,
@@ -489,7 +491,7 @@ public sealed class PatchEditingSession : IPlacementEditor, IModificationReadout
     void RegisterPatchAction(Action action, string name, Action<StepEffect> effect)
     {
         patchActions.Add(action, effect);
-        if (cleanup.TryCaptureAction(action))
+        if (batch.TryCapture(action))
             return;
         history.Register(action, name);
     }
@@ -501,6 +503,18 @@ public sealed class PatchEditingSession : IPlacementEditor, IModificationReadout
                 if (patchActions.TryGetValue(part, out var effect))
                     effect(step);
         });
+
+    Outcome RunTogether(string name, Func<Outcome> edits)
+    {
+        var priorSteps = imports.SnapshotStepKeys();
+        var (outcome, steps) = batch.Run(edits, () => imports.RestoreStepKeys(priorSteps));
+        if (steps.Count != 0)
+            RegisterTogether(name, steps);
+        return outcome;
+    }
+
+    void RegisterTogether(string name, IReadOnlyList<Action> steps) =>
+        RegisterPatchBatch(() => RegisterTogether(name, batch.Reverse(steps)), name, steps);
 
     void RecordStep(string name, string key, Action<int, int> replay, Action<StepEffect, int, int> effect)
     {
@@ -866,11 +880,11 @@ public sealed class PatchEditingSession : IPlacementEditor, IModificationReadout
             outcome.Notice = KeptNotice(kept) ?? outcome.Notice;
             return outcome;
         }
-        var priorSteps = imports.SnapshotStepKeys();
         if (choice.HasValue)
         {
             if (CleanupForRemoval(targets) == null)
                 return new Outcome { Error = CleanupReviewChanged };
+            var priorSteps = imports.SnapshotStepKeys();
             return cleanup.ApplyRemoval(
                 choice.Value,
                 "Remove scene modification",
@@ -880,9 +894,7 @@ public sealed class PatchEditingSession : IPlacementEditor, IModificationReadout
                 () => imports.RestoreStepKeys(priorSteps)
             );
         }
-        return cleanup.RunBatch("Remove scene modification", RemoveEach, RegisterPatchBatch, () =>
-            imports.RestoreStepKeys(priorSteps)
-        );
+        return RunTogether("Remove scene modification", RemoveEach);
     }
 
     public Outcome ChooseEmptyFileCleanup(EmptyFileChoice choice, string? shownVersion)
@@ -913,18 +925,17 @@ public sealed class PatchEditingSession : IPlacementEditor, IModificationReadout
             || choice != null && (ManagedEntries().Count != 0 || ContentCount != ModificationCount)
         )
             return new Outcome { Error = CleanupReviewChanged };
+        if (choice is not { } chosen)
+            return RunTogether(RemoveAllName, RemoveAllEntries);
         var priorSteps = imports.SnapshotStepKeys();
-        void RestoreSteps() => imports.RestoreStepKeys(priorSteps);
-        return choice is { } chosen
-            ? cleanup.ApplyRemoval(
-                chosen,
-                RemoveAllName,
-                RemoveAllEntries,
-                () => versionRecovery.VersionGeneration,
-                RegisterPatchBatch,
-                RestoreSteps
-            )
-            : cleanup.RunBatch(RemoveAllName, RemoveAllEntries, RegisterPatchBatch, RestoreSteps);
+        return cleanup.ApplyRemoval(
+            chosen,
+            RemoveAllName,
+            RemoveAllEntries,
+            () => versionRecovery.VersionGeneration,
+            RegisterPatchBatch,
+            () => imports.RestoreStepKeys(priorSteps)
+        );
     }
 
     Dictionary<string, TargetIdentity> ManagedEntries()
@@ -1586,7 +1597,7 @@ public sealed class PatchEditingSession : IPlacementEditor, IModificationReadout
         versionRecovery = new PatchFileVersionAndRecovery(engine, storage, this.scenePatchFileKey);
         imports = new PatchImportCoordinator(engine, this.scenePatchFileKey, versionRecovery);
         dependency = new InfoDependencies(storage, patcherId);
-        cleanup = new EmptyFileCleanupCoordinator(storage, dependency);
+        cleanup = new EmptyFileCleanupCoordinator(storage, dependency, batch);
         identity = new HistoryIdentity(history);
         savedIdentity = identity.Current;
         if (history is INativeHistoryActions)
@@ -1896,12 +1907,77 @@ public sealed class PatchEditingSession : IPlacementEditor, IModificationReadout
         Action? validateBeforeMutation = null
     ) =>
         Change(
-            "Edit scene object",
+            EditName,
             target,
             inspected,
             existing => Edited(target, placement, active, existing),
             validateBeforeMutation
         );
+
+    public Outcome SetActivity(IReadOnlyList<(TargetIdentity Target, InspectedTarget? Inspected)> objects, bool active)
+    {
+        static int Depth(string path) => path.Count(c => c == '/');
+        var ordered = active
+            ? objects.OrderBy(entry => Depth(entry.Target.Path))
+            : objects.OrderByDescending(entry => Depth(entry.Target.Path));
+        return EditTogether(objects.Count == 1 ? EditName : "Edit scene objects", ordered.ToArray(), target =>
+            Edit(target, null, active)
+        );
+    }
+
+    public Outcome EditTogether(
+        string name,
+        IReadOnlyList<(TargetIdentity Target, InspectedTarget? Inspected)> objects,
+        Func<TargetIdentity, Outcome> edit
+    )
+    {
+        var incomplete = IncompleteOperation;
+        var outcome = RunTogether(name, () =>
+        {
+            foreach (var (target, inspected) in objects)
+                if (CheckInspected(target, inspected) is { } changed)
+                    return changed;
+            var together = new Outcome
+            {
+                Applied = true,
+                Unchanged = true,
+                Reverted = objects.Count == 1,
+            };
+            foreach (var (target, _) in objects)
+            {
+                var edited = edit(target);
+                if (!edited.Applied)
+                {
+                    edited.Target = target;
+                    return edited;
+                }
+                together.Unchanged &= edited.Unchanged;
+                together.Reverted &= edited.Reverted;
+                together.Notice ??= edited.Notice;
+            }
+            return together;
+        });
+        if (!outcome.Applied && !ReferenceEquals(incomplete, IncompleteOperation))
+            outcome.Notice = IncompleteOperation;
+        return outcome;
+    }
+
+    Outcome? CheckInspected(TargetIdentity target, InspectedTarget? inspected)
+    {
+        if (inspected == null)
+            return null;
+        try
+        {
+            inspected.Validate(scene, target, engine.ResolveUnique(target));
+            return null;
+        }
+        catch (Exception e)
+        {
+            var refused = new Outcome { Target = target };
+            Fail(refused, e);
+            return refused;
+        }
+    }
 
     JObject Edited(TargetIdentity target, Placement? placement, bool? active, JObject? existing)
     {

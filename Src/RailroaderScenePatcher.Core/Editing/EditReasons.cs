@@ -1,6 +1,7 @@
 // SPDX-FileCopyrightText: 2026 CrankyAnt
 // SPDX-License-Identifier: MIT
 using System;
+using RailroaderScenePatcher.Core.Scene;
 
 namespace RailroaderScenePatcher.Core.Editing;
 
@@ -186,6 +187,7 @@ internal static class EditReasons
     internal const string InspectFirst = "Inspect an object first.",
         SelectionUnavailable = "World selection is unavailable.",
         PickPending = "Finish or cancel the track or node pick first.";
+    internal const string SeveralSelected = "Several objects are selected. Select one object to use this.";
     internal const string NothingToSelect =
         "The loaded map has no objects that the patcher can edit, so there is nothing to select in the world.";
 
@@ -196,12 +198,18 @@ internal static class EditReasons
             ? "Clicking in the world places the mod object, so you can't select anything. Place the object, click Release or press Esc to stop placing, or click Cancel to discard it."
         : null;
 
-    internal static string? Focus(bool inspected, string? noTarget = null) =>
-        !inspected ? InspectFirst
+    internal static string? NeedsOneObject(ObjectSelection selection) =>
+        selection.Several ? SeveralSelected
+        : selection.Any ? null
+        : InspectFirst;
+
+    internal static string NotPossibleFor(string name, string? reason) =>
+        "Not possible for " + name + ". " + Sentence(reason);
+
+    internal static string? Focus(ObjectSelection selection, string? noTarget = null) =>
+        NeedsOneObject(selection) is { } needed ? needed
         : String.IsNullOrEmpty(noTarget) ? null
         : noTarget;
-
-    internal static string? CopyId(bool inspected, string? refusal = null) => inspected ? refusal : InspectFirst;
 
     internal static string? Clear(bool inspected, bool pending) =>
         inspected || pending ? null : "There is no selection to clear.";

@@ -26,6 +26,8 @@ internal delegate void EditSubmit(
     PlacementEffect effect = PlacementEffect.None
 );
 
+internal delegate void EditTogether(FeedbackPlace place, FeedbackText action, SelectionEdit change);
+
 internal enum PlacementEffect
 {
     None,
@@ -53,6 +55,16 @@ internal static class SessionEdits
 {
     internal static SessionEdit Edit(TargetIdentity target, Placement? placement, bool? active) =>
         (session, inspection) => session.Edit(target, placement, active, inspection);
+
+    internal static SelectionEdit SetActivity(bool active) =>
+        (session, objects) =>
+            session.SetActivity(
+                objects
+                    .Where(item => LiveSceneReads.OwnActivity(item.Entry) != active)
+                    .Select(item => (item.Entry.Identity, (InspectedTarget?)item.Inspected))
+                    .ToArray(),
+                active
+            );
 
     internal static SessionEdit Bind(TargetIdentity target, MarkerBinding? binding) =>
         (session, inspection) => session.Bind(target, binding, inspection);
@@ -122,6 +134,7 @@ internal sealed class InspectorActions(
     Func<SceneInventory?> inventory,
     Func<bool?> wreck,
     EditSubmit edit,
+    EditTogether editTogether,
     PickStart beginPick,
     Func<PickedTrack, TrackLocation?> locationOf,
     (
@@ -142,6 +155,7 @@ internal sealed class InspectorActions(
     internal readonly Func<SceneInventory?> Inventory = inventory;
     internal readonly Func<bool?> Wreck = wreck;
     internal readonly EditSubmit Edit = edit;
+    internal readonly EditTogether EditTogether = editTogether;
     internal readonly PickStart BeginPick = beginPick;
     internal readonly Func<PickedTrack, TrackLocation?> LocationOf = locationOf;
     internal readonly Action Refresh = commands.Refresh,
