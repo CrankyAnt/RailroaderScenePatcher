@@ -167,15 +167,23 @@ internal static class ModObjectOperations
             holder = origin;
         }
         var parts = ModObjects.Host(scene)?.PartMarkers(holder) ?? Array.Empty<object>();
-        if (isMarker || parts.Count != 0)
+        var whistleSigns = ModObjects.HasCrossingPads(identity.Structure)
+            ? ModObjects.Host(scene)?.WhistleSigns(holder) ?? Array.Empty<object>()
+            : Array.Empty<object>();
+        if (isMarker || parts.Count != 0 || whistleSigns.Count != 0)
         {
             var file = fileMarkerIds();
             var other = engine.OtherMarkerIdClaims(scenePatchFileKey);
             if (isMarker)
                 value[ReplacementMarkerIds.Member] = NewMarkerId(scene, holder, next, drawn, file, other);
             if (parts.Count != 0)
-                value[ModObjects.PartMarkerIdsMember] = new JArray(
-                    parts.Select(part => (object)NewMarkerId(scene, part, next, drawn, file, other)).ToArray()
+                value[ModObjects.PartMarkerIdsMember] = NewMarkerIds(parts);
+            if (whistleSigns.Count != 0)
+                value[ModObjects.WhistleSignMarkerIdsMember] = NewMarkerIds(whistleSigns);
+
+            JArray NewMarkerIds(IReadOnlyList<object> markers) =>
+                new JArray(
+                    markers.Select(marker => (object)NewMarkerId(scene, marker, next, drawn, file, other)).ToArray()
                 );
         }
         IReadOnlyList<int> padsOnTakenTrack = Array.Empty<int>();

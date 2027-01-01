@@ -7,6 +7,7 @@ using System.Linq;
 using RailroaderScenePatcher.Core.Families;
 using RailroaderScenePatcher.Core.Families.Crossings;
 using RailroaderScenePatcher.Core.Runtime;
+using RailroaderScenePatcher.Core.Scene;
 
 namespace RailroaderScenePatcher.Core.Editing;
 
@@ -31,6 +32,8 @@ public abstract class ModObjectHost : IModObjectScene
     public virtual IReadOnlyList<SourceInstance> Instances(TargetIdentity source) => Array.Empty<SourceInstance>();
 
     public virtual IReadOnlyList<object> PartMarkers(object source) => Array.Empty<object>();
+
+    public virtual IReadOnlyList<object> WhistleSigns(object crossing) => Array.Empty<object>();
 
     public virtual string? PartPath(object holder, object part) => null;
 
@@ -60,7 +63,8 @@ public abstract class ModObjectHost : IModObjectScene
         object source,
         Placement placement,
         IReadOnlyList<string> ids,
-        IReadOnlyList<TrackLocation> locations
+        IReadOnlyList<TrackLocation>? locations,
+        IReadOnlyList<string> whistleSignIds
     ) => throw new InvalidOperationException(ModObjects.Unavailable);
 
     public virtual bool SupportsMasts => false;
@@ -244,6 +248,29 @@ public static class ModObjects
         + " pads, and partMarkerIds has "
         + ids
         + " IDs.";
+
+    public const string WhistleSignMarkerIdsMember = "whistleSignMarkerIds";
+    public const string WhistleSignsRequiredVersion = "1.3.0";
+    public const string WhistleSignMarkerIdsShape =
+        "Invalid mod object: whistleSignMarkerIds must be a list of marker IDs that differ from each other and from the crossing pads' marker IDs.";
+    public const string WhistleSignMarkerIdsOnlyCrossings =
+        "Invalid modification: only a mod object made from a crossing can have whistleSignMarkerIds.";
+
+    public static string WhistleSignMarkerIdCount(int signs, int ids) =>
+        "Invalid mod object: whistleSignMarkerIds must contain a marker ID for each whistle sign of the source. The source has "
+        + signs
+        + " whistle signs, and whistleSignMarkerIds has "
+        + ids
+        + " IDs.";
+
+    internal static InspectionProblem WhistleSignOffTrack(string name) =>
+        new InspectionProblem(
+            "The whistle sign "
+                + name
+                + " isn't on track yet, so it has no effect. Select the sign, and then set its track location on the Connections tab.",
+            InspectionProblemKind.WhistleSign,
+            readsWhenDisabled: true
+        );
 
     public static string? OwnGlobalId(string? sourceId, string path)
     {

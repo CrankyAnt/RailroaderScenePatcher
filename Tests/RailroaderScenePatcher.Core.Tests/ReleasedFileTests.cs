@@ -222,13 +222,14 @@ static class ReleasedFileTests
             object source,
             Placement placement,
             IReadOnlyList<string> ids,
-            IReadOnlyList<TrackLocation> locations
+            IReadOnlyList<TrackLocation>? locations,
+            IReadOnlyList<string> whistleSignIds
         ) =>
             Made(
                 identity,
                 source,
                 placement,
-                " with " + String.Join(", ", ids.Zip(locations, (id, at) => id + " at " + World.Text(at)))
+                " with " + String.Join(", ", ids.Zip(NotNull(locations), (id, at) => id + " at " + World.Text(at)))
             );
 
         public override void Name(object modObject, string? value)

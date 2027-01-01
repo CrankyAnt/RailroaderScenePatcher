@@ -154,7 +154,7 @@ internal sealed class DuplicateState
         }
         yield return "The mod object doesn't include props that were placed near this object in the Map Editor. To add props at the new location, use the Map Editor.";
         if (IsCrossingSource(source))
-            yield return "The mod object starts without detection.";
+            yield return "The mod object starts without detection, and any whistle signs start without a track location.";
     }
 
     static readonly FamilyId[] Copied =

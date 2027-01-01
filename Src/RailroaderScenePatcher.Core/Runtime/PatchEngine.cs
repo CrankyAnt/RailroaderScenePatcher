@@ -569,7 +569,9 @@ public sealed class PatchEngine
         internal readonly List<UnderlyingModification> Underlying = new();
         internal JObject? StandsAs;
         internal List<(object Pad, TargetIdentity Identity, int Index)>? Pads;
-        internal readonly HashSet<string> SkippedPads = new HashSet<string>(StringComparer.Ordinal);
+        internal string[] WhistleSignIds = Array.Empty<string>();
+        internal List<(object Part, TargetIdentity Identity, int Index)>? WhistleSigns;
+        internal readonly HashSet<string> SkippedParts = new HashSet<string>(StringComparer.Ordinal);
         internal bool AwaitingRelease,
             AwaitingRemoval,
             Placed;
@@ -638,6 +640,7 @@ public sealed class PatchEngine
         internal string? TeleportName;
         internal string[] PartMarkerIds = Array.Empty<string>();
         internal TrackLocation[]? PartTrackLocations;
+        internal string[] WhistleSignMarkerIds = Array.Empty<string>();
         internal OverriddenEdit? OverriddenEdit;
     }
 
@@ -1647,6 +1650,16 @@ public sealed class PatchEngine
             throw Invalid(ModObjects.PartMarkerIdCount(partSources.Count, parsed.PartMarkerIds.Length));
         for (var i = 0; i < partSources.Count; i++)
             CheckNewMarkerId(partSources[i], parsed.PartMarkerIds[i]);
+        if (parsed.WhistleSignMarkerIds.Length != 0)
+        {
+            var signSources = modHost?.WhistleSigns(template) ?? Array.Empty<object>();
+            if (signSources.Count != parsed.WhistleSignMarkerIds.Length)
+                throw Invalid(
+                    ModObjects.WhistleSignMarkerIdCount(signSources.Count, parsed.WhistleSignMarkerIds.Length)
+                );
+            for (var i = 0; i < signSources.Count; i++)
+                CheckNewMarkerId(signSources[i], parsed.WhistleSignMarkerIds[i]);
+        }
         var parent =
             parsed.DestinationController != null
                 ? Standing(parsed.DestinationController).Path
@@ -1678,10 +1691,17 @@ public sealed class PatchEngine
             var pads = ModObjects.PadScene(scene) ?? throw new InvalidOperationException(ModObjects.Unavailable);
             built = pads.BuildPad(target, template, placement, sceneMarkerId, padLocation);
         }
-        else if (parsed.PartTrackLocations is { } partLocations)
+        else if (parsed.PartTrackLocations != null || parsed.WhistleSignMarkerIds.Length != 0)
         {
             var pads = ModObjects.PadScene(scene) ?? throw new InvalidOperationException(ModObjects.Unavailable);
-            built = pads.BuildCrossing(target, template, placement, parsed.PartMarkerIds, partLocations);
+            built = pads.BuildCrossing(
+                target,
+                template,
+                placement,
+                parsed.PartMarkerIds,
+                parsed.PartTrackLocations,
+                parsed.WhistleSignMarkerIds
+            );
         }
         else
             built =
@@ -1694,6 +1714,7 @@ public sealed class PatchEngine
         BuiltFor(scenePatchFileKey)[parsed.Id] = built;
         Track(parsed.Identity, built);
         Record(built).Source = copy.Identity;
+        Record(built).WhistleSignIds = parsed.WhistleSignMarkerIds;
         try
         {
             Prepare(parsed, built, template);
@@ -1951,37 +1972,85 @@ public sealed class PatchEngine
             return Array.Empty<(object, TargetIdentity, int)>();
         if (record.Pads != null)
             return record.Pads;
-        var pads = new List<(object, TargetIdentity, int)>();
         if (ModObjects.Host(scene) is not { } host)
-            return record.Pads = pads;
+            return record.Pads = new();
         var parts = host.PartMarkers(crossing);
+        var resolved = ResolvedParts(record, host, crossing, parts, "Crossing pad", (_, path) =>
+            ModObjects.PadOf(identity, path)
+        );
+        if (resolved.Count == parts.Count)
+            record.Pads = resolved;
+        return resolved;
+    }
+
+    internal IReadOnlyList<string> WhistleSignsOffTrack(object crossing)
+    {
+        if (
+            !TryRecord(crossing, out var record)
+            || record.WhistleSignIds.Length == 0
+            || record.Identity is not { } identity
+            || ModObjects.Host(scene) is not { } host
+        )
+            return Array.Empty<string>();
+        if (record.WhistleSigns is not { } signs)
+        {
+            var parts = host.WhistleSigns(crossing);
+            var paths = parts.Select(part => host.PartPath(crossing, part)).ToArray();
+            signs = ResolvedParts(record, host, crossing, parts, "Whistle sign", (index, path) =>
+                TargetKeys.For(
+                    identity.Scene,
+                    identity.Path + "/" + path,
+                    TargetKeys.MarkerComponent,
+                    record.WhistleSignIds[index],
+                    null,
+                    paths.Count(other => other == path),
+                    TrackMarkerScene.Structure
+                )
+            );
+            if (signs.Count == parts.Count)
+                record.WhistleSigns = signs;
+        }
+        return signs
+            .Where(sign => scene.Read(sign.Part) is { Marker: not { Location: not null }, Active: not false })
+            .Select(sign => ModObjects.NameOf(sign.Identity.Path))
+            .ToArray();
+    }
+
+    List<(object Part, TargetIdentity Identity, int Index)> ResolvedParts(
+        TargetRecord record,
+        ModObjectHost host,
+        object crossing,
+        IReadOnlyList<object> parts,
+        string kind,
+        Func<int, string, TargetIdentity> identityOf
+    )
+    {
+        var found = new List<(object, TargetIdentity, int)>();
         for (var i = 0; i < parts.Count; i++)
         {
             if (host.PartPath(crossing, parts[i]) is not { } relative)
             {
-                Skip("Crossing pad " + i + " of " + identity.Path + " has no path");
+                Skip(kind + " " + i + " of " + record.Identity?.Path + " has no path");
                 continue;
             }
-            var pad = ModObjects.PadOf(identity, relative);
+            var part = identityOf(i, relative);
             try
             {
-                if (ReferenceEquals(ResolveUnique(pad), parts[i]))
-                    pads.Add((parts[i], pad, i));
+                if (ReferenceEquals(ResolveUnique(part), parts[i]))
+                    found.Add((parts[i], part, i));
                 else
-                    Skip("Crossing pad " + pad.Path + " resolves to another object");
+                    Skip(kind + " " + part.Path + " resolves to another object");
             }
             catch (InvalidOperationException e)
             {
-                Skip("Crossing pad " + pad.Path + " doesn't resolve: " + PatcherLog.Reason(e));
+                Skip(kind + " " + part.Path + " doesn't resolve: " + PatcherLog.Reason(e));
             }
         }
-        if (pads.Count == parts.Count)
-            record.Pads = pads;
-        return pads;
+        return found;
 
         void Skip(string reason)
         {
-            if (record.SkippedPads.Add(reason))
+            if (record.SkippedParts.Add(reason))
                 PatcherLog.Debug(reason);
         }
     }
@@ -3383,6 +3452,20 @@ public sealed class PatchEngine
                 )
                 .ToArray();
         }
+        var whistleSignMarkerIds = Array.Empty<string>();
+        if (item[ModObjects.WhistleSignMarkerIdsMember] is JToken signIdsToken)
+        {
+            if (source == null || !ModObjects.HasCrossingPads(identity.Structure))
+                throw Invalid(ModObjects.WhistleSignMarkerIdsOnlyCrossings);
+            if (signIdsToken is not JArray list || list.Any(x => x.Type != JTokenType.String))
+                throw Invalid(ModObjects.WhistleSignMarkerIdsShape);
+            whistleSignMarkerIds = list.Select(ParseMarkerId).ToArray();
+            if (
+                whistleSignMarkerIds.Concat(partMarkerIds).Distinct(StringComparer.Ordinal).Count()
+                != whistleSignMarkerIds.Length + partMarkerIds.Length
+            )
+                throw Invalid(ModObjects.WhistleSignMarkerIdsShape);
+        }
         if (
             checkedPlacement == null
             && following == null
@@ -3410,6 +3493,7 @@ public sealed class PatchEngine
             TeleportName = teleportName,
             PartMarkerIds = partMarkerIds,
             PartTrackLocations = partTrackLocations,
+            WhistleSignMarkerIds = whistleSignMarkerIds,
             OverriddenEdit = overriddenEdit,
         };
     }

@@ -1684,6 +1684,8 @@ public sealed class PatchEditingSession : IPlacementEditor, IModificationReadout
                     minimum = Max(minimum, "0.2.0");
                 if (item[ModObjects.SourceMember] != null)
                     minimum = Max(minimum, ModObjects.RequiredVersion);
+                if (item[ModObjects.WhistleSignMarkerIdsMember] != null)
+                    minimum = Max(minimum, ModObjects.WhistleSignsRequiredVersion);
                 if (targetObj?[TargetIdentity.PadMarkerMember] != null)
                     minimum = Max(minimum, SceneObjects.RequiredVersion);
                 if (
@@ -4088,6 +4090,7 @@ public sealed class PatchEditingSession : IPlacementEditor, IModificationReadout
     {
         ModObjects.PartMarkerIdsMember,
         ModObjects.PartTrackLocationsMember,
+        ModObjects.WhistleSignMarkerIdsMember,
     };
 
     Outcome Change(
@@ -4212,12 +4215,8 @@ public sealed class PatchEditingSession : IPlacementEditor, IModificationReadout
         outcome.Reverted =
             !ReferenceEquals(normal, value)
             || (value != null && normal != null && !PreservingJson.SameModification(normal, value));
-        value = ModObjectOperations.WithModObjectDependency(
-            file,
-            WithIdDependencies(normal, resolved, existing),
-            target
-        );
-        value = WithMarkerGroupDependency(value, resolved, existing);
+        value = WithMarkerGroupDependency(WithIdDependencies(normal, resolved, existing), resolved, existing);
+        value = ModObjectOperations.WithModObjectDependency(file, value, target);
         if (value != null && ineffective is { Reason: { } reason } blocked)
             throw new InvalidOperationException(
                 "Modification " + blocked.Key + " is not effective because " + reason + ". Correct that first"
@@ -4942,6 +4941,11 @@ public sealed class PatchEditingSession : IPlacementEditor, IModificationReadout
                 if (Lost(parsed.State.Following) is { } reason && !Replaced(parsed))
                     Add(InspectionProblemKind.FollowAnchor, "This mod's placement can't follow its track: " + reason);
             }
+            if (
+                item[ModObjects.WhistleSignMarkerIdsMember] != null
+                && engine.StandingModObject(scenePatchFileKey, ScenePatchFile.Key(item)) is { } crossing
+            )
+                found.AddRange(engine.WhistleSignsOffTrack(crossing).Select(ModObjects.WhistleSignOffTrack));
         }
         foreach (var follower in engine.UnderlyingFollowers)
         {

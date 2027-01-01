@@ -18,6 +18,7 @@ internal sealed class ModObjectChanges
         ModObjects.DestinationControllerMember,
         ModObjects.PartMarkerIdsMember,
         ModObjects.PartTrackLocationsMember,
+        ModObjects.WhistleSignMarkerIdsMember,
     };
 
     readonly PatchEngine engine;

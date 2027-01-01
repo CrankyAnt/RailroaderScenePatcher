@@ -310,7 +310,7 @@ internal sealed class CrossingEquipmentWorld : GroupWorldAdapter
         Groups.SetPlacement(RequireGroup(group), placement);
 
     public override IReadOnlyList<object> Stays(object group) =>
-        GroupMarkingGeometry.StayingTrackObjects(RequireGroup(group), includeSpans: true);
+        Groups.StaysBelowCrossing(RequireGroup(group), includeSpans: true);
 
     internal static bool AnimatedPart(Transform part, Transform root)
     {

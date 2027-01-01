@@ -1298,6 +1298,7 @@ public enum InspectionProblemKind
     MissingObject,
     Modification,
     DuplicateMarkerId,
+    WhistleSign,
 }
 
 public sealed class InspectionProblem

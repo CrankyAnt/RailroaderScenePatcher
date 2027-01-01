@@ -573,6 +573,8 @@ public static class SceneObjectRules
         return own.Contains(Marker) && node.MarkerType == "Generic" ? MarkerSign(node) : null;
     }
 
+    public static bool WhistleSign(IHierarchyNode node) => !Pad(node) && OwnSign(node)?.Kind == SceneKind.WhistleSigns;
+
     internal static SceneClass? MarkerSign(IHierarchyNode node)
     {
         var types = SerializedTypes(node);
