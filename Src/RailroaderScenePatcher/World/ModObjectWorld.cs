@@ -39,6 +39,7 @@ internal sealed class ModObjectWorld : ModObjectHost
     {
         internal readonly HashSet<GameObject> Standing = new HashSet<GameObject>();
         internal readonly HashSet<GameObject> BridgeCopies = new HashSet<GameObject>();
+        internal readonly HashSet<TrackMarker> CrossingSigns = new HashSet<TrackMarker>();
         internal readonly Dictionary<GameObject, GameObject> Sources = new Dictionary<GameObject, GameObject>();
         internal readonly Dictionary<GameObject, string> PathNames = new Dictionary<GameObject, string>();
     }
@@ -62,6 +63,10 @@ internal sealed class ModObjectWorld : ModObjectHost
     internal static bool IsModObject(GameObject go) => go != null && loaded?.Standing.Contains(go) == true;
 
     internal static bool IsBridgeCopy(GameObject go) => IsModObject(go) && loaded?.BridgeCopies.Contains(go) == true;
+
+    internal static bool IsCrossingSignWithoutTrack(TrackMarker marker) =>
+        loaded?.CrossingSigns.Contains(marker) == true
+        && String.IsNullOrEmpty(TrackMarkerAccess.SerializedLocation(marker).segmentId);
 
     internal static GameObject? SourceOf(GameObject go) =>
         go != null && loaded != null && loaded.Sources.TryGetValue(go, out var source) && source != null
@@ -375,6 +380,9 @@ internal sealed class ModObjectWorld : ModObjectHost
             var bell = SourceBell(from, made);
             Prepare(from, made);
             StandAlone(made, bell, partMarkerIds ?? Array.Empty<string>(), whistleSignIds);
+            index.CrossingSigns.RemoveWhere(sign => sign == null);
+            if (whistleSignIds.Count != 0)
+                index.CrossingSigns.UnionWith(Signs(made));
             var boundPads = new List<TrackMarker>();
             if (locations != null)
             {
