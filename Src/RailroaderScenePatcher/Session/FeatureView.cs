@@ -8,45 +8,69 @@ using RailroaderScenePatcher.Railroader;
 
 namespace RailroaderScenePatcher.Session;
 
+internal sealed class ShownFeatures(
+    ModFeatureCatalogue catalogue,
+    ModFeaturesOn on,
+    string? trackProblem,
+    string? unavailable
+)
+{
+    internal ModFeatureCatalogue Catalogue => catalogue;
+    internal string? TrackProblem => trackProblem;
+    internal string? Unavailable => unavailable;
+    internal bool Hides => !catalogue.Features.All(on.Contains);
+
+    internal bool Shows(ModFeature feature) => on.Contains(feature);
+
+    internal bool CanToggle(ModFeature feature) => catalogue.Toggled(feature, on) != null;
+}
+
 internal sealed class FeatureView : IDisposable
 {
+    readonly EditedModSettings settings;
     readonly DividedMap map;
+    ModFeaturesOn on;
 
-    internal FeatureView(ModFeatureCatalogue catalogue, DividedMap map)
+    internal FeatureView(EditedModSettings settings, DividedMap map)
     {
-        Catalogue = catalogue;
+        this.settings = settings;
         this.map = map;
-        On = ModFeaturesOn.Of(catalogue.Features);
+        on = Everything;
         HiddenTrack.Install();
         if (HiddenTrack.Installation.HasFailed)
             PatcherLog.Warning(
                 HiddenTrack.Installation.Reason + ". The feature view is unavailable.",
                 ReportTo.PatcherAuthor
             );
+        Shown = Read();
     }
 
-    internal ModFeatureCatalogue Catalogue { get; }
-    internal ModFeaturesOn On { get; private set; }
-    internal bool Hides => !Catalogue.Features.All(On.Contains);
-    internal string? TrackProblem => map.Problem;
-    internal string? Unavailable =>
-        HiddenTrack.Installation.HasFailed ? HiddenTrack.Installation.Reason + "."
-        : Catalogue.Features.Count == 0 ? "Scene Patcher can't read the settings of this mod."
-        : null;
+    internal ShownFeatures Shown { get; private set; }
 
-    internal bool CanToggle(ModFeature feature) => Catalogue.Toggled(feature, On) != null;
+    ModFeaturesOn Everything => ModFeaturesOn.Of(settings.Catalogue.Features);
+
+    ShownFeatures Read() =>
+        new(
+            settings.Catalogue,
+            on,
+            map.Problem,
+            HiddenTrack.Installation.HasFailed ? HiddenTrack.Installation.Reason + "."
+                : settings.State == ModSettingsState.Unreadable ? "Scene Patcher can't read the settings of this mod."
+                : null
+        );
 
     internal void Toggle(ModFeature feature)
     {
-        if (Catalogue.Toggled(feature, On) is { } on)
-            Show(on);
+        if (settings.Catalogue.Toggled(feature, on) is { } next)
+            Show(next);
     }
 
-    internal void ShowEverything() => Show(ModFeaturesOn.Of(Catalogue.Features));
+    internal void ShowEverything() => Show(Everything);
 
-    void Show(ModFeaturesOn on)
+    void Show(ModFeaturesOn next)
     {
-        On = on;
+        on = next;
+        Shown = Read();
         var hidden = map.Hidden(on, HiddenTrack.IsOnMap);
         HiddenTrack.Hide(hidden.Segments, hidden.Turntables);
     }

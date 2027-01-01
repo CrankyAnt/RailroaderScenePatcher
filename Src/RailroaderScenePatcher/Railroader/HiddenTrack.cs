@@ -97,10 +97,16 @@ internal static class HiddenTrack
 
     internal static void Remove()
     {
-        Hide(Array.Empty<string>(), Array.Empty<string>());
-        harmony?.Dispose();
-        harmony = null;
-        Installation = Installation.Removed();
+        try
+        {
+            Hide(Array.Empty<string>(), Array.Empty<string>());
+        }
+        finally
+        {
+            harmony?.Dispose();
+            harmony = null;
+            Installation = Installation.Removed();
+        }
     }
 
     internal static bool IsOnMap(string id) =>

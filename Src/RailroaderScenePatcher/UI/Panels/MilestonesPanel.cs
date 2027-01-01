@@ -64,6 +64,7 @@ internal sealed class MilestonesPanel(
     static readonly LogOnce failures = new();
 
     readonly ModFeatureRow modFeatures = new(ui);
+    (MilestoneMark Mark, string Name, ModFeature Feature)? chosenFeature;
 
     string? chosenGroup;
     MilestoneObject? chosen,
@@ -454,7 +455,7 @@ internal sealed class MilestonesPanel(
             builder.AddLabel(ScenePatcherUi.Tint(ScenePatcherUi.Red, problem.Text));
         var block = session.EditBlock();
         var completed = group.Marked || group.MarkedByAnotherMod;
-        var stays = attachment()?.ModFeatures == null ? StaysCompleted : StaysCompletedWithSettings;
+        var stays = attachment()?.ModSettings is not { Any: true } ? StaysCompleted : StaysCompletedWithSettings;
         if (group.Unreadable)
             DrawRemoveEntry(builder, "this milestone", group.Name, editing => editing.ClearCompleted(milestone), block);
         else
@@ -502,31 +503,42 @@ internal sealed class MilestonesPanel(
         string? block
     )
     {
-        if (attachment()?.ModFeatures is not { } catalogue)
+        if (attachment()?.ModSettings is not { Any: true } settings)
             return;
+        var catalogue = settings.Catalogue;
+        var chosen =
+            chosenFeature is { } last && last.Mark == mark && last.Name == name && named.Contains(last.Feature)
+                ? new[] { last.Feature }
+                : ModFeatureSubject.InOrder(catalogue, named).Take(1).ToArray();
         modFeatures.Draw(
             builder,
             new ModFeatureSubject(
-                (mark, name),
                 catalogue,
-                new ObjectModFeatures(
-                    named.Select(feature => new[] { feature }).ToArray(),
-                    Array.Empty<ModFeature>(),
-                    named.Count == 0
-                ),
+                new ObjectModFeatures(named.Select(feature => new[] { feature }).ToArray(), chosen, named.Count == 0),
                 MarkWords,
-                feature =>
-                    Submit(
-                        ModFeatureRow.Add,
-                        editing => editing.AddModFeature(mark, name, feature),
-                        "Mod feature added: " + catalogue.NameOf(feature)
-                    ),
-                features =>
-                    Submit(
-                        ModFeatureRow.Remove,
-                        editing => editing.RemoveModFeature(mark, name, features[0]),
-                        "Mod feature removed: " + catalogue.NameOf(features[0])
-                    )
+                false,
+                (
+                    Add: feature =>
+                    {
+                        chosenFeature = (mark, name, feature);
+                        Submit(
+                            ModFeatureRow.Add,
+                            editing => editing.AddModFeature(mark, name, feature),
+                            "Mod feature added: " + catalogue.NameOf(feature)
+                        );
+                    },
+                    Remove: features =>
+                        Submit(
+                            ModFeatureRow.Remove,
+                            editing => editing.RemoveModFeature(mark, name, features[0]),
+                            "Mod feature removed: " + catalogue.NameOf(features[0])
+                        ),
+                    Choose: features =>
+                    {
+                        if (features.Count != 0)
+                            chosenFeature = (mark, name, features[0]);
+                    }
+                )
             ),
             block
         );

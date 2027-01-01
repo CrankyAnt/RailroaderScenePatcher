@@ -2002,7 +2002,7 @@ public sealed class PatchEditingSession : IPlacementEditor, IModificationReadout
             return together;
         });
         if (!outcome.Applied && !ReferenceEquals(incomplete, IncompleteOperation))
-            outcome.Notice = IncompleteOperation;
+            outcome.Incomplete = IncompleteOperation;
         return outcome;
     }
 

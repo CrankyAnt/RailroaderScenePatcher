@@ -20,7 +20,7 @@ internal static class PackSettings
     const string FileName = "ModSettings.json",
         ScriptModule = "scenepatcher";
 
-    internal static (ModFeatureCatalogue? Catalogue, string? Problem) Of(AssetPackManager.PackEntry pack)
+    internal static EditedModSettings Of(AssetPackManager.PackEntry pack)
     {
         ModFeatureCatalogue? catalogue;
         try
@@ -29,9 +29,11 @@ internal static class PackSettings
         }
         catch (Exception e)
         {
-            return (ModFeatureCatalogue.Empty, PatcherLog.Reason(e, useBaseException: true));
+            return EditedModSettings.Unreadable(PatcherLog.Reason(e, useBaseException: true));
         }
-        return catalogue is { Features.Count: > 0 } ? (catalogue, On(pack).Problem) : (null, null);
+        return catalogue is { Features.Count: > 0 }
+            ? EditedModSettings.Of(catalogue, On(pack).Problem)
+            : EditedModSettings.Absent;
     }
 
     internal static ModFeaturesOn On(AssetPackManager.PackEntry pack)

@@ -160,7 +160,6 @@ internal sealed class PatcherBehaviour : MonoBehaviour, IDisposable
     double[]? trackPoint;
     string? trackPointMissing;
     IReadOnlyList<double[]>? cut;
-    ObjectSelection selection = ObjectSelection.None;
     IReadOnlyList<SceneObservation> refreshTargets = Array.Empty<SceneObservation>();
     IReadOnlyList<SceneObservation> lookAgainAt = Array.Empty<SceneObservation>();
     SceneObservation? groupMarkingRead;
@@ -189,6 +188,7 @@ internal sealed class PatcherBehaviour : MonoBehaviour, IDisposable
     EditorToolsEdits? editorToolsEdits;
 
     sealed class Collaborators(
+        SelectedObjects selectedObjects,
         WorldInteraction interaction,
         ScenePatcherUi ui,
         OutlinerPanel outliner,
@@ -208,6 +208,7 @@ internal sealed class PatcherBehaviour : MonoBehaviour, IDisposable
         (EnteredEdits Edits, EnteredValues Values, EnteredFields Fields) entered
     )
     {
+        internal SelectedObjects SelectedObjects { get; } = selectedObjects;
         internal WorldInteraction Interaction { get; } = interaction;
         internal ScenePatcherUi Ui { get; } = ui;
         internal OutlinerPanel Outliner { get; } = outliner;
@@ -232,6 +233,7 @@ internal sealed class PatcherBehaviour : MonoBehaviour, IDisposable
     Collaborators? collaborators;
     Collaborators Parts =>
         collaborators ?? throw new InvalidOperationException("The patcher behaviour isn't awake yet.");
+    SelectedObjects SelectedObjects => Parts.SelectedObjects;
     WorldInteraction Interaction => Parts.Interaction;
     ScenePatcherUi Ui => Parts.Ui;
     OutlinerPanel Outliner => Parts.Outliner;
@@ -263,6 +265,25 @@ internal sealed class PatcherBehaviour : MonoBehaviour, IDisposable
 
     Collaborators BuildCollaborators()
     {
+        var selectedObjects = new SelectedObjects(
+            () => inventory,
+            TakeSelection,
+            (
+                LeaveCircuitEditor: next => CrossingConnections.LeaveCircuitEditor(next),
+                ClearCrossingNode: () => Outliner.ClearCrossingNode(),
+                Clear: ClearInspection,
+                Selecting: () =>
+                {
+                    CancelGizmo();
+                    CrossingConnections.ResetPreview();
+                },
+                Selected: () =>
+                {
+                    ReadPlacement();
+                    presentation?.RequestRefresh();
+                }
+            )
+        );
         var interaction = new WorldInteraction(
             () => trackPoses,
             (
@@ -292,14 +313,13 @@ internal sealed class PatcherBehaviour : MonoBehaviour, IDisposable
             row => InspectedGroupPiece(row)?.Center,
             row => ReferenceEquals(row?.Handle, Selected?.Handle) ? CurrentSegments() : Array.Empty<string>(),
             (target, location) => PadBinding.StoredBinding(target, location),
-            LandEntered,
-            LandEnteredTogether
+            Land
         );
         var enteredValues = new EnteredValues(
             enteredEdits.Groups,
             () => Selection,
             () => Requests.Busy,
-            targets => targets.Updated(row => InventoryPresentationState.CurrentSelection(inventory, row) ?? row),
+            targets => targets.Updated(row => selectedObjects.Now(row) ?? row),
             targets =>
                 feedback.KeepRefusal(
                     targets.Single is { } row
@@ -339,7 +359,7 @@ internal sealed class PatcherBehaviour : MonoBehaviour, IDisposable
         var milestoneLinks = new MilestoneLinkPanel(
             ui,
             () => attachment,
-            SubmitEdit,
+            Edit,
             (
                 (linkable, use) =>
                     BeginPick(
@@ -370,7 +390,14 @@ internal sealed class PatcherBehaviour : MonoBehaviour, IDisposable
                 BeginEdit: BeginEdit,
                 Queue: QueueRun,
                 EditEntry: (entry, place, action, change, result, completed) =>
-                    Edit(place, action, change, completed: completed, result: result, entry: entry),
+                    Edit(
+                        place,
+                        action,
+                        change,
+                        completed: completed,
+                        result: result,
+                        targets: ObjectSelection.Of(entry)
+                    ),
                 Edited: OwnChange,
                 OpenInOutliner: entry =>
                 {
@@ -386,7 +413,7 @@ internal sealed class PatcherBehaviour : MonoBehaviour, IDisposable
         );
         var outliner = new OutlinerPanel(
             ui,
-            () => Selection,
+            selectedObjects,
             () => inventory,
             feedback,
             () => UiAccess.HasLastShownTooltip(global::UI.Tooltips.UITooltipController.Shared),
@@ -396,8 +423,6 @@ internal sealed class PatcherBehaviour : MonoBehaviour, IDisposable
                 AskBeforeSelecting: (target, name, select) =>
                     Duplicate.AskBeforeOutlinerSelection(target, name, select),
                 ClearInspection: ClearInspection,
-                Select: SelectTogether,
-                ReadPlacement: ReadPlacement,
                 TrackPoints: TrackPoints
             ),
             milestones,
@@ -459,7 +484,7 @@ internal sealed class PatcherBehaviour : MonoBehaviour, IDisposable
                     Outliner.ClearCrossingNode();
                     OwnChange();
                     fullRefresh = true;
-                    RefreshAfterEdit(drafts);
+                    RefreshAfterEdit(drafts, Selection);
                 }
             )
         );
@@ -471,7 +496,7 @@ internal sealed class PatcherBehaviour : MonoBehaviour, IDisposable
             () => crossingCoverageScene,
             feedback,
             (
-                Edit: SubmitEdit,
+                Edit: Edit,
                 ChangeStamp: ChangeStamp,
                 EditBlock: EditBlock,
                 FileLocked: () => FilePanel.Locked,
@@ -507,14 +532,14 @@ internal sealed class PatcherBehaviour : MonoBehaviour, IDisposable
             () => inventory,
             () => attachment,
             feedback,
-            SubmitEdit,
+            Edit,
             blocks,
             (
                 Select: entry =>
                 {
                     CancelGizmo();
                     CrossingConnections.CloseForm();
-                    Selected = InventoryPresentationState.CurrentSelection(inventory, entry);
+                    selectedObjects.Set(ObjectSelection.Of(selectedObjects.Now(entry)));
                     ReadPlacement();
                 },
                 ShowTab: tab => Inspector.ShowTab(tab)
@@ -598,6 +623,7 @@ internal sealed class PatcherBehaviour : MonoBehaviour, IDisposable
         );
         var compactWindow = new CompactWindowView(ui, inspector, outliner, () => Selected, interaction);
         return new Collaborators(
+            selectedObjects,
             interaction,
             ui,
             outliner,
@@ -674,8 +700,7 @@ internal sealed class PatcherBehaviour : MonoBehaviour, IDisposable
             selected: () => Selected,
             inventory: () => inventory,
             wreck: InspectedWreck,
-            edit: SubmitEdit,
-            editTogether: (place, action, change) => EditTogether(place, action, change),
+            edit: Edit,
             beginPick: (kind, purpose, use) => BeginPick(kind, purpose, use),
             locationOf: LocationOf,
             commands: (
@@ -714,60 +739,34 @@ internal sealed class PatcherBehaviour : MonoBehaviour, IDisposable
     void InspectOn(SceneObservation entry, InspectorTab tab)
     {
         CrossingConnections.ResetPreview();
-        Selected = entry;
+        SelectedObjects.Set(ObjectSelection.Of(entry));
         Inspector.ShowTab(tab);
         feedback.Inspecting(entry.Handle);
         feedback.View(Inspector.FeedbackView());
     }
 
-    void SelectEntry(SceneObservation? entry)
-    {
-        CancelGizmo();
-        CrossingConnections.ResetPreview();
-        if (inventory != null)
-            Selected = InventoryPresentationState.CurrentSelection(inventory, entry);
-        ReadPlacement();
-    }
+    void SelectEntry(SceneObservation? entry) => SelectedObjects.Select(ObjectSelection.Of(entry));
 
     internal bool Initialized { get; private set; }
-    internal SceneObservation? Selected
-    {
-        get => selection.Single;
-        set => Selection = ObjectSelection.Of(value);
-    }
+    ObjectSelection Selection => SelectedObjects.Current;
+    internal SceneObservation? Selected => Selection.Single;
 
-    ObjectSelection Selection
+    void TakeSelection(ObjectSelection next, Action take)
     {
-        get => selection;
-        set
+        if (next.Any)
         {
-            if (value.Any)
-            {
-                if (!ReferenceEquals(value.Subject, selection.Subject))
-                    DropSelectionProblem();
-                Milestones.Close();
-            }
-            if (value.Several)
-            {
-                Outliner.ClearCrossingNode();
-                MarkerIds.CloseRepair();
-            }
-            var typing = EnteredValues.Typing;
-            EnteredValues.Select(value, () =>
-                selection = typing
-                    ? value.Updated(entry => InventoryPresentationState.CurrentSelection(inventory, entry) ?? entry)
-                    : value
-            );
-            EnteredFields.Show();
-            Interaction.Selection?.Inspect(value.Single);
+            if (!ReferenceEquals(next.Subject, Selection.Subject))
+                DropSelectionProblem();
+            Milestones.Close();
         }
-    }
-
-    void SelectTogether(ObjectSelection next)
-    {
-        CancelGizmo();
-        CrossingConnections.ResetPreview();
-        Selection = next.Updated(entry => InventoryPresentationState.CurrentSelection(inventory, entry));
+        if (next.Several)
+        {
+            Outliner.ClearCrossingNode();
+            MarkerIds.CloseRepair();
+        }
+        EnteredValues.Select(next, take);
+        EnteredFields.Show();
+        Interaction.Selection?.Inspect(next.Single);
     }
 
     internal RequestQueue Requests => requests ?? (requests = new RequestQueue(feedback));
@@ -1165,7 +1164,7 @@ internal sealed class PatcherBehaviour : MonoBehaviour, IDisposable
                 placed.Contains(entry.Handle) && NativeInventory.Moved(entry)
             )
         )
-            KeepSelection(current, before, now);
+            SelectedObjects.Follow(before, now);
     }
 
     void EditorToolsActed(EditorToolsKind kind)
@@ -1523,16 +1522,12 @@ internal sealed class PatcherBehaviour : MonoBehaviour, IDisposable
         inventory?.CancelFreshnessCheck();
     }
 
-    void RefreshAfterEdit(
-        EditDrafts? drafts,
-        FeedbackPlace? placementPlace = null,
-        IReadOnlyList<SceneObservation>? entries = null
-    )
+    void RefreshAfterEdit(EditDrafts? drafts, ObjectSelection edited, FeedbackPlace? placementPlace = null)
     {
         refreshFrame = Time.frameCount + 2;
-        refreshTargets = entries ?? Selection.Objects;
+        refreshTargets = edited.Objects;
         pendingEditDrafts = drafts;
-        placementFeedbackPlace = placementPlace;
+        placementFeedbackPlace = edited.Several ? null : placementPlace;
         Requests.WaitForRefresh();
         inventory?.CancelFreshnessCheck();
     }
@@ -1587,11 +1582,11 @@ internal sealed class PatcherBehaviour : MonoBehaviour, IDisposable
             if (entry != null)
             {
                 CrossingConnections.ResetPreview();
-                Selected = entry;
+                SelectedObjects.Set(ObjectSelection.Of(entry));
             }
             else
             {
-                Selected = observation;
+                SelectedObjects.Set(ObjectSelection.Of(observation));
                 Inspect();
             }
             ReadPlacement();
@@ -1642,20 +1637,8 @@ internal sealed class PatcherBehaviour : MonoBehaviour, IDisposable
                 continue;
             var updated = inventory.ReobserveRelated(holder);
             if (updated != null)
-                KeepSelection(inventory, holder, updated);
+                SelectedObjects.Follow(holder, updated);
         }
-    }
-
-    void KeepSelection(SceneInventory current, SceneObservation before, SceneObservation updated)
-    {
-        var listed = new HashSet<SceneObservation>(current.Entries);
-        var kept = Selection.Updated(entry =>
-            ReferenceEquals(entry, before) ? updated
-            : listed.Contains(entry) ? entry
-            : InventoryPresentationState.CurrentSelection(current, entry)
-        );
-        if (!kept.IsSame(Selection))
-            Selection = kept;
     }
 
     void FollowMilestoneView()
@@ -1782,34 +1765,34 @@ internal sealed class PatcherBehaviour : MonoBehaviour, IDisposable
             || current.ReobserveRelated(edited) is not { } updated
         )
             return false;
-        KeepSelection(current, edited, updated);
+        SelectedObjects.Follow(edited, updated);
         ReobserveMarkerIdHolders(edited, updated);
         return true;
     }
 
-    bool LandEntered(
-        SceneObservation target,
+    bool Land(
+        ObjectSelection targets,
         FeedbackPlace place,
         FeedbackText action,
         SessionEdit change,
         string[] submitted,
         PlacementEffect effect
-    ) =>
-        Land(ObjectSelection.Of(target), place, completed =>
-            Edit(place, action, change, completed, submitted: submitted, effect: effect, entry: target)
-        );
-
-    bool LandEnteredTogether(ObjectSelection targets, FeedbackPlace place, FeedbackText action, SelectionEdit change) =>
-        Land(targets, place, completed => EditTogether(place, action, change, targets, completed));
-
-    bool Land(ObjectSelection targets, FeedbackPlace place, Action<Action<bool>> edit)
+    )
     {
         var applied = false;
         landing = true;
         HoldPress();
         try
         {
-            edit(done => applied = done);
+            Edit(
+                place,
+                action,
+                change,
+                submitted: submitted,
+                completed: done => applied = done,
+                effect: effect,
+                targets: targets
+            );
             if (Requests.EditPending)
             {
                 while (!RequestReady(Double.PositiveInfinity)) { }
@@ -1982,7 +1965,7 @@ internal sealed class PatcherBehaviour : MonoBehaviour, IDisposable
                     var updated = inventory.ReobserveRelated(entry);
                     if (updated != null)
                     {
-                        KeepSelection(inventory, entry, updated);
+                        SelectedObjects.Follow(entry, updated);
                         ReobserveMarkerIdHolders(entry, updated);
                     }
                 }
@@ -1995,7 +1978,7 @@ internal sealed class PatcherBehaviour : MonoBehaviour, IDisposable
                         continue;
                     var updated = inventory.ReobserveRelated(entry);
                     if (updated != null)
-                        KeepSelection(inventory, entry, updated);
+                        SelectedObjects.Follow(entry, updated);
                 }
             if (inventory != null && placedByEditorTools.Count != 0)
                 TakePlacesOfEditorTools(inventory);
@@ -2612,7 +2595,7 @@ internal sealed class PatcherBehaviour : MonoBehaviour, IDisposable
             inventory = NewInventory(parts.Native);
             staleLogged = true;
         }
-        Selected = null;
+        SelectedObjects.Set(ObjectSelection.None);
         selectionProblem = null;
         scenePatchFileInspection = "";
         lastReadFiles.Reset();
@@ -2781,7 +2764,7 @@ internal sealed class PatcherBehaviour : MonoBehaviour, IDisposable
         prepared = null;
         crossingCoverageScene = null;
         inventory = null;
-        Selected = null;
+        SelectedObjects.Set(ObjectSelection.None);
         logWindow?.Abandon();
         logWindow = null;
         overlapNotices = null;
@@ -3019,31 +3002,12 @@ internal sealed class PatcherBehaviour : MonoBehaviour, IDisposable
                     InspectObservation(observation);
                 break;
             case SelectionClick.Add when row != null:
-                ChangeSelection(current => current.With(row));
+                SelectedObjects.Change(current => current.With(row), Outliner.ScrollToNextSelection);
                 break;
             case SelectionClick.Remove when row != null:
-                ChangeSelection(current => current.Without(row));
+                SelectedObjects.Change(current => current.Without(row), Outliner.ScrollToNextSelection);
                 break;
         }
-    }
-
-    void ChangeSelection(Func<ObjectSelection, ObjectSelection> change)
-    {
-        if (change(Selection).IsSame(Selection))
-            return;
-        CrossingConnections.LeaveCircuitEditor(() =>
-        {
-            var next = change(Selection);
-            if (!next.Any)
-            {
-                ClearInspection();
-                return;
-            }
-            Outliner.ScrollToNextSelection();
-            SelectTogether(next);
-            ReadPlacement();
-            presentation?.RequestRefresh();
-        });
     }
 
     void EndWorldChoice()
@@ -3087,7 +3051,7 @@ internal sealed class PatcherBehaviour : MonoBehaviour, IDisposable
                 CancelGizmo();
                 CrossingConnections.CloseForm();
                 MarkerIds.CloseRepair();
-                Selected = null;
+                SelectedObjects.Set(ObjectSelection.None);
             },
             "the inspection was cleared before the request ran"
         );
@@ -3468,27 +3432,16 @@ internal sealed class PatcherBehaviour : MonoBehaviour, IDisposable
         RequestKind kind
     ) => Queue(place, action, (_, pin) => run(pin), refused, kind: kind);
 
-    void SubmitEdit(
-        FeedbackPlace place,
-        FeedbackText action,
-        SessionEdit change,
-        bool guarded,
-        string[]? submitted,
-        string? result,
-        Action<bool>? completed,
-        PlacementEffect effect
-    ) => Edit(place, action, change, completed, guarded, submitted, result, effect);
-
     void Edit(
         FeedbackPlace place,
         FeedbackText action,
         SessionEdit change,
-        Action<bool>? completed = null,
         bool guarded = true,
         string[]? submitted = null,
         string? result = null,
+        Action<bool>? completed = null,
         PlacementEffect effect = PlacementEffect.None,
-        SceneObservation? entry = null
+        ObjectSelection? targets = null
     )
     {
         if (landing)
@@ -3502,59 +3455,12 @@ internal sealed class PatcherBehaviour : MonoBehaviour, IDisposable
             action,
             (attached, pin) =>
             {
-                var fixedPlacement = effect == PlacementEffect.Fixes;
                 var completion = PadBindingWindow.Completion(
                     IsPad && effect is PlacementEffect.Fixes or PlacementEffect.Follows,
                     action,
                     result
                 );
-                var current = InventoryPresentationState.CurrentSelection(inventory, entry) ?? entry;
-                var edited = current ?? Selected;
-                var target = edited?.Identity;
-                Func<Outcome?>? guard = guarded && target != null ? () => attached.Session.GuardOutcome(target) : null;
-                var drafts = effect == PlacementEffect.Replaces ? null : ReadEditDrafts(submitted);
-                var applied = feedback.Run(
-                    place,
-                    action,
-                    null,
-                    inventory,
-                    edited,
-                    inspection => change(attached.Session, inspection),
-                    pin,
-                    completion.Text,
-                    guard,
-                    completion.Tone
-                );
-                if (applied)
-                {
-                    OwnChange();
-                    RefreshAfterEdit(drafts, fixedPlacement ? place : null, current == null ? null : new[] { current });
-                }
-                completed?.Invoke(applied);
-            },
-            () => completed?.Invoke(false)
-        );
-    }
-
-    void EditTogether(
-        FeedbackPlace place,
-        FeedbackText action,
-        SelectionEdit change,
-        ObjectSelection? targets = null,
-        Action<bool>? completed = null
-    )
-    {
-        if (landing)
-            Interaction.StopSelecting();
-        else
-            BeginEdit();
-        Queue(
-            place,
-            action,
-            (attached, pin) =>
-            {
-                var edited = targets ?? Selection;
-                var drafts = ReadEditDrafts();
+                var edited = targets?.Updated(entry => SelectedObjects.Now(entry) ?? entry) ?? Selection;
                 SceneObservation? refused = null;
                 string? incomplete = null;
                 Outcome? Guard()
@@ -3567,16 +3473,19 @@ internal sealed class PatcherBehaviour : MonoBehaviour, IDisposable
                         }
                     return null;
                 }
-                Outcome Change(InspectedTarget first)
+                Outcome? Change(InspectedTarget first)
                 {
                     var outcome = change(
                         attached.Session,
-                        edited.Objects.Select((entry, i) => (entry, i == 0 ? first : pin(entry))).ToArray()
+                        new InspectedObjects(
+                            edited.Objects.Select((entry, i) => (entry, i == 0 ? first : pin(entry))).ToArray()
+                        )
                     );
-                    refused = edited.Objects.FirstOrDefault(entry => ReferenceEquals(entry.Identity, outcome.Target));
-                    incomplete = outcome.Notice;
+                    refused = edited.Objects.FirstOrDefault(entry => ReferenceEquals(entry.Identity, outcome?.Target));
+                    incomplete = outcome?.Incomplete;
                     return outcome;
                 }
+                var drafts = effect == PlacementEffect.Replaces ? null : ReadEditDrafts(submitted);
                 var applied = feedback.Run(
                     place,
                     action,
@@ -3585,12 +3494,14 @@ internal sealed class PatcherBehaviour : MonoBehaviour, IDisposable
                     edited.Any ? edited.Objects[0] : null,
                     Change,
                     pin,
-                    guard: Guard
+                    completion.Text,
+                    guarded ? Guard : null,
+                    completion.Tone
                 );
                 if (applied)
                 {
                     OwnChange();
-                    RefreshAfterEdit(drafts, entries: edited.Objects);
+                    RefreshAfterEdit(drafts, edited, effect == PlacementEffect.Fixes ? place : null);
                 }
                 else if (edited.Several)
                     ReportNoneChanged(place, refused, incomplete);
@@ -3873,10 +3784,10 @@ internal sealed class PatcherBehaviour : MonoBehaviour, IDisposable
                         ReportNoneChanged(
                             GizmoPlace,
                             edited.Objects.FirstOrDefault(entry => ReferenceEquals(entry.Identity, outcome.Target)),
-                            outcome.Notice
+                            outcome.Incomplete
                         );
                     OwnChange();
-                    RefreshAfterEdit(drafts, outcome?.Applied == true && !edited.Several ? GizmoPlace : null);
+                    RefreshAfterEdit(drafts, Selection, outcome?.Applied == true ? GizmoPlace : null);
                     WaitForEditTerrain(terrainBeforeGizmo);
                     attachment?.RefreshChrome();
                 }
@@ -4033,8 +3944,7 @@ internal sealed class PatcherBehaviour : MonoBehaviour, IDisposable
         urgentCheck = false;
         nextInventoryCheck = Time.unscaledTime + 5f;
         var inspectedBefore = Selection.Any;
-        if (inspectedBefore)
-            Selection = Selection.Updated(entry => InventoryPresentationState.CurrentSelection(read, entry));
+        SelectedObjects.FollowInventory();
         lastReadFiles.Read(ModScenePatchFiles.DiscoverEditedMod());
         var activeSession = attachment?.Session is { Blocked: null } s ? s : null;
         scenePatchFileInspection = lastReadFiles.SessionDetails(

@@ -519,6 +519,7 @@ public sealed class Outcome
     internal bool UnderlyingMarkerIdConflict { get; set; }
     public IReadOnlyList<string> Remaining { get; internal set; } = Array.Empty<string>();
     public string? Notice { get; internal set; }
+    internal string? Incomplete { get; set; }
 }
 
 public sealed class ReentryResult

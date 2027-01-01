@@ -78,31 +78,14 @@ internal sealed class SelectionView(
     {
         var refusal = MoveRefusal(selection, view);
         var block = refusal ?? view.Save.EditBlock;
-        builder.AddSegmentedControlCompact(
-            segments =>
-            {
-                foreach (var mode in SupportedEdits.AllObjectModes)
-                {
-                    var chosen = mode;
-                    var blocked = SupportedEdits.UsesGizmo(chosen) ? refusal : EditReasons.SeveralSelected;
-                    segments
-                        .AddSegment(
-                            InspectorLayout.ObjectModeLabel(chosen),
-                            refusal == null && shownMode == chosen,
-                            ui.LivePresentation.Action(() =>
-                            {
-                                if (blocked == null)
-                                    act.ChangeObjectMode(chosen);
-                            })
-                        )
-                        .Inactive(blocked != null)
-                        .Tooltip(
-                            InspectorLayout.ObjectModeLabel(chosen),
-                            SupportedEdits.ObjectModeTip(chosen, ModeDescription(chosen), blocked, block) ?? ""
-                        );
-                }
-            },
-            true
+        ObjectModeControl.Draw(
+            ui,
+            builder,
+            act,
+            refusal == null ? shownMode : null,
+            ModeDescription,
+            mode => SupportedEdits.UsesGizmo(mode) ? refusal : EditReasons.SeveralSelected,
+            block
         );
         void Change(string caption, int first, string tip) =>
             ui.ValueRow(
@@ -166,7 +149,7 @@ internal sealed class SelectionView(
         var enabled = selection.Objects.Count(LiveSceneReads.OwnActivity);
         UiAct Act(string label, string tip, bool active, string? refusal) =>
             ScenePatcherUi.Slot(label, tip, view.Save.EditBlock ?? refusal, () =>
-                act.EditTogether(PatcherBehaviour.ActivityPlace, label, SessionEdits.SetActivity(active))
+                act.Edit(PatcherBehaviour.ActivityPlace, label, SessionEdits.SetActivity(active))
             );
         return new[]
         {

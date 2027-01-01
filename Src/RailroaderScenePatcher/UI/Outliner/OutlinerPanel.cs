@@ -174,18 +174,26 @@ internal sealed class OutlineRowLock : OutlineRowSetup
 internal sealed class OutlineSelection : MonoBehaviour
 {
     const string RowNameStart = "Row ";
-    internal Func<string, bool> Holds = _ => false;
+    internal Func<ObjectSelection> Selection = () => ObjectSelection.None;
+    internal Func<string, SceneObservation?> RowOf = _ => null;
 
     void LateUpdate()
     {
+        var selection = Selection();
+        if (!selection.Several)
+            return;
         foreach (Transform row in transform)
         {
             var highlight = row.Find("Highlight");
+            if (highlight == null)
+                continue;
+            var background = highlight.GetComponent<Image>();
             if (
-                highlight == null
+                background == null
+                || background.enabled
                 || !row.name.StartsWith(RowNameStart, StringComparison.Ordinal)
-                || highlight.GetComponent<Image>() is not { enabled: false } background
-                || !Holds(row.name.Substring(RowNameStart.Length))
+                || RowOf(row.name.Substring(RowNameStart.Length)) is not { } entry
+                || !selection.Contains(entry)
             )
                 continue;
             background.enabled = true;
@@ -203,7 +211,7 @@ internal sealed class OutlineRows
     internal string Summary = "";
     internal string? EmptyReason;
     internal Func<string, IEnumerable<string>, bool> Click = (_, _) => true;
-    internal Func<string, bool>? Holds;
+    internal Func<string, SceneObservation?>? RowOf;
 
     internal string? SelectedKey { get; private set; }
     internal string[] SelectedPath { get; private set; } = Array.Empty<string>();
@@ -217,7 +225,7 @@ internal sealed class OutlineRows
 
 internal sealed class OutlinerPanel(
     ScenePatcherUi ui,
-    Func<ObjectSelection> selection,
+    SelectedObjects selection,
     Func<SceneInventory?> inventory,
     EditFeedback feedback,
     Func<bool> tooltipShowsAtOnce,
@@ -226,8 +234,6 @@ internal sealed class OutlinerPanel(
         Action<Action> LeaveCircuitEditor,
         Func<object, string, Action, bool> AskBeforeSelecting,
         Action ClearInspection,
-        Action<ObjectSelection> Select,
-        Action ReadPlacement,
         Func<SceneObservation, double[][]?> TrackPoints
     ) session,
     MilestonesPanel milestones,
@@ -388,9 +394,9 @@ internal sealed class OutlinerPanel(
         session.LeaveCircuitEditor(() =>
         {
             milestones.Close();
-            if (selection().Any)
+            if (selection.Current.Any)
                 session.ClearInspection();
-            if (selection().Any)
+            if (selection.Current.Any)
                 return;
             crossingNodeKey = key;
             crossingNode = node;
@@ -617,8 +623,12 @@ internal sealed class OutlinerPanel(
                         afterReveal
                     )
                 );
-            if (listing.Holds is { } holds)
-                scrollRect.content.Ensure<OutlineSelection>().Holds = holds;
+            if (listing.RowOf is { } rowOf)
+            {
+                var held = scrollRect.content.Ensure<OutlineSelection>();
+                held.Selection = () => selection.Current;
+                held.RowOf = rowOf;
+            }
             var fileLock = session.FileLock();
             if (fileLock.Locked)
                 scrollRect.content.Ensure<OutlineRowLock>().Reason = fileLock.Reason;
@@ -639,7 +649,7 @@ internal sealed class OutlinerPanel(
 
     OutlineRows ListObjects()
     {
-        var selected = selection();
+        var selected = selection.Current;
         var listing = new OutlineRows { EmptyReason = InventoryPresentationState.EmptyListReason(inventory()) };
         var rows = listing.Rows;
         var byKey = new Dictionary<string, SceneObservation>();
@@ -744,8 +754,7 @@ internal sealed class OutlinerPanel(
             foreach (var top in tree.Tops)
                 Nest(tree, null, top, Array.Empty<string>(), named);
         }
-        listing.Holds = key =>
-            selection() is { Several: true } several && byKey.TryGetValue(key, out var row) && several.Contains(row);
+        listing.RowOf = key => byKey.TryGetValue(key, out var row) ? row : null;
         listing.Click = (key, visible) =>
         {
             var several = GameInput.IsControlDown || GameInput.IsShiftDown;
@@ -778,18 +787,18 @@ internal sealed class OutlinerPanel(
                     .Select(shownKey => byKey.TryGetValue(shownKey, out var shownRow) ? shownRow : null)
                     .OfType<SceneObservation>()
                     .ToArray();
-                select = _ => ChangeSelection(current => current.Through(observation, listedRows));
+                select = _ => selection.Change(current => current.Through(observation, listedRows));
             }
             else if (GameInput.IsControlDown)
-                select = _ => ChangeSelection(current => current.Toggled(observation));
+                select = _ => selection.Change(current => current.Toggled(observation));
             ui.LivePresentation.Action(() =>
             {
                 if (!session.AskBeforeSelecting(observation, OutlinerGrouping.RowName(observation), () => select(true)))
                     select(false);
             })();
-            if (!several && !ReferenceEquals(selection().Single, observation))
+            if (!several && !ReferenceEquals(selection.Current.Single, observation))
                 return false;
-            clickedSelection = selection();
+            clickedSelection = selection.Current;
             return !several;
         };
         return listing;
@@ -827,33 +836,12 @@ internal sealed class OutlinerPanel(
     {
         if (!InventoryPresentationState.CanSelect(inventory(), observation))
             return;
-        session.LeaveCircuitEditor(() =>
-        {
-            ClearCrossingNode();
-            if (WindowInput.ClearsInspection(selection().Single, observation))
-            {
-                if (!afterDuplicate)
-                    session.ClearInspection();
-                return;
-            }
-            session.Select(ObjectSelection.Of(observation));
-            session.ReadPlacement();
-        });
+        selection.Change(current =>
+            !WindowInput.ClearsInspection(current.Single, observation) ? ObjectSelection.Of(observation)
+            : afterDuplicate ? current
+            : ObjectSelection.None
+        );
     }
-
-    void ChangeSelection(Func<ObjectSelection, ObjectSelection> change) =>
-        session.LeaveCircuitEditor(() =>
-        {
-            ClearCrossingNode();
-            var changed = change(selection());
-            if (!changed.Any)
-            {
-                session.ClearInspection();
-                return;
-            }
-            session.Select(changed);
-            session.ReadPlacement();
-        });
 
     FitScope CurrentScope() => (ui.LivePresentation.ContentWidth, width, ShowsMilestones, Filter, SearchText);
 

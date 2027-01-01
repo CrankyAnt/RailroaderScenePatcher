@@ -25,17 +25,18 @@ internal static class FeatureViewList
     static Sprite? shownSprite,
         hiddenSprite;
 
-    internal static string Notice(FeatureView view) =>
+    internal static string Notice(ShownFeatures view) =>
         "Some mod features are hidden, in this view only. To show all of them, open the list with the eye and click "
         + ShowEverything
         + "."
         + TrackNotice(view);
 
-    static string TrackNotice(FeatureView view) =>
+    static string TrackNotice(ShownFeatures view) =>
         view.TrackProblem is { } problem ? " All track stays visible, because " + problem + "." : "";
 
-    internal static void Draw(ScenePatcherUi ui, UIPanelBuilder row, FeatureView view)
+    internal static void Draw(ScenePatcherUi ui, UIPanelBuilder row, ShownFeatures shown, InspectorActions act)
     {
+        var view = shown;
         var features = view.Catalogue.Features;
         var rect = row.AddOptionsDropdownValue(Array.Empty<DropdownMenu.RowData>(), _ => { }, "", Title)
             .Height(ScenePatcherUi.RowHeight)
@@ -53,15 +54,14 @@ internal static class FeatureViewList
                     null,
                     !view.CanToggle(features[index - 1]),
                     keepsOpen: true,
-                    icon: Eye(view.On.Contains(features[index - 1]))
+                    icon: Eye(view.Shows(features[index - 1]))
                 );
 
         void Pick(int index)
         {
-            if (index == 0)
-                view.ShowEverything();
-            else
-                view.Toggle(features[index - 1]);
+            if ((index == 0 ? act.ShowEveryFeature() : act.ToggleFeature(features[index - 1])) is not { } next)
+                return;
+            view = next;
             changed = true;
             icon.sprite = Eye(!view.Hides);
             for (var i = 0; i <= features.Count; i++)

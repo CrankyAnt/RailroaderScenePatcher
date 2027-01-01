@@ -1029,17 +1029,7 @@ internal sealed class InspectorLayout(
         return (partOf, groupPath);
     }
 
-    internal static string ObjectModeLabel(ObjectMode mode) =>
-        mode switch
-        {
-            ObjectMode.Move => "Move",
-            ObjectMode.Rotate => "Rotate",
-            ObjectMode.Snap => "Snap",
-            ObjectMode.Follow => "Follow",
-            _ => throw new ArgumentOutOfRangeException(nameof(mode)),
-        };
-
-    internal static string ObjectModeDescription(ObjectMode mode) =>
+    static string ObjectModeDescription(ObjectMode mode) =>
         mode switch
         {
             ObjectMode.Move =>
@@ -1072,36 +1062,7 @@ internal sealed class InspectorLayout(
         else
         {
             var shownMode = SupportedEdits.ShownObjectMode(placement, objectMode);
-            builder.AddSegmentedControlCompact(
-                segments =>
-                {
-                    foreach (var mode in SupportedEdits.AllObjectModes)
-                    {
-                        var chosen = mode;
-                        segments
-                            .AddSegment(
-                                ObjectModeLabel(chosen),
-                                shownMode == chosen,
-                                ui.LivePresentation.Action(() =>
-                                {
-                                    if (placement.Reason == null)
-                                        act.ChangeObjectMode(chosen);
-                                })
-                            )
-                            .Inactive(placement.Reason != null)
-                            .Tooltip(
-                                ObjectModeLabel(chosen),
-                                SupportedEdits.ObjectModeTip(
-                                    chosen,
-                                    ObjectModeDescription(chosen),
-                                    placement.Reason,
-                                    block
-                                ) ?? ""
-                            );
-                    }
-                },
-                true
-            );
+            ObjectModeControl.Draw(ui, builder, act, shownMode, ObjectModeDescription, _ => placement.Reason, block);
             if (SupportedEdits.UsesGizmo(shownMode))
                 DrawGizmoAndFields(builder, selected, block);
             else if (shownMode == ObjectMode.Snap)
@@ -2022,7 +1983,7 @@ internal sealed class InspectorLayout(
                 () =>
                 {
                     var enable = !enabled;
-                    act.EditTogether(
+                    act.Edit(
                         PatcherBehaviour.ActivityPlace,
                         enable ? "Enable" : "Disable",
                         SessionEdits.SetActivity(enable)

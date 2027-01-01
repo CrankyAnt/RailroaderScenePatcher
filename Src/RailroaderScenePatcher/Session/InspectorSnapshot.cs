@@ -80,13 +80,12 @@ internal sealed class InspectorSnapshot(
             CopyIdRefusal = attachment?.Session.CopyIdRefusal,
             IncompleteOperation = attachment?.Session.IncompleteOperation,
             Fault = attachment?.Fault.Text,
-            SettingsProblem = attachment?.SettingsProblem,
             FileBlock = attachment?.Session.BlockedState is { } blocked
                 ? blocked + " " + WindowGuidance.OpenRecoveryOptions
                 : null;
         internal readonly WindowLock WindowLock = blocks.WindowLock;
-        internal readonly ModFeatureCatalogue? ModFeatures = attachment?.ModFeatures;
-        internal readonly FeatureView? FeatureView = attachment?.FeatureView;
+        internal readonly EditedModSettings ModSettings = attachment?.ModSettings ?? EditedModSettings.Absent;
+        internal readonly ShownFeatures? ShownFeatures = attachment?.FeatureView?.Shown;
         internal readonly bool Attached = attachment != null,
             SaveAvailable =
                 attachment != null && attachment.Session.SaveRefusal == null && attachment.Session.Blocked == null,

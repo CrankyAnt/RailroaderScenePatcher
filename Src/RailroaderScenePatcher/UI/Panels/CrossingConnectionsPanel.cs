@@ -1251,7 +1251,7 @@ internal sealed class CrossingConnectionsPanel(
         session.Edit(
             CoveragePlace,
             key.IsAddition ? RecoveryGuidance.DetectionAddition : FeedbackText.PlaceName,
-            (edit, inspection) => edit.ApplyCircuit(preview, form, Surroundings, inspection),
+            (edit, objects) => edit.ApplyCircuit(preview, form, Surroundings, objects.One),
             completed: applied =>
             {
                 if (!ReferenceEquals(owner, selected()?.Handle))

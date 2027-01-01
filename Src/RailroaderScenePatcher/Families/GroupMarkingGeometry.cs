@@ -22,18 +22,36 @@ namespace RailroaderScenePatcher.Families;
 
 internal static class GroupMarkingGeometry
 {
-    internal static IReadOnlyList<GameObject> StayingTrackObjects(GameObject root, bool includeSpans)
+    internal static IReadOnlyList<GameObject> StaysBelowCrossing(
+        GameObject crossing,
+        bool includeSpans,
+        TrackPlacedObjects? trackPlaced
+    )
     {
         var found = new List<GameObject>();
-        foreach (var marker in root.GetComponentsInChildren<TrackMarker>(true))
-            if (marker != null && marker.gameObject != root)
+        foreach (var marker in crossing.GetComponentsInChildren<TrackMarker>(true))
+            if (marker != null && marker.gameObject != crossing)
                 found.Add(marker.gameObject);
         if (includeSpans)
-            foreach (var span in root.GetComponentsInChildren<TrackSpan>(true))
-                if (span != null && span.gameObject != root)
+            foreach (var span in crossing.GetComponentsInChildren<TrackSpan>(true))
+                if (span != null && span.gameObject != crossing)
                     found.Add(span.gameObject);
-        return found.Distinct().ToArray();
+        return found.Distinct().Except(WhistleSignsMovingAlong(crossing, trackPlaced)).ToArray();
     }
+
+    static IEnumerable<GameObject> WhistleSignsMovingAlong(GameObject crossing, TrackPlacedObjects? trackPlaced) =>
+        ModObjectWorld.IsModObject(crossing)
+            ? crossing
+                .GetComponentsInChildren<TrackMarker>(true)
+                .Select(marker => marker.gameObject)
+                .Where(marker => trackPlaced?.Contains(marker) != true && ModObjectWorld.CrossingOfSign(marker) != null)
+            : Array.Empty<GameObject>();
+
+    static IEnumerable<GameObject> OutsideCrossingFrame(
+        GameObject crossing,
+        bool includeSpans,
+        TrackPlacedObjects trackPlaced
+    ) => StaysBelowCrossing(crossing, includeSpans, trackPlaced).Concat(WhistleSignsMovingAlong(crossing, trackPlaced));
 
     internal static bool Supports(TargetIdentity identity) =>
         identity != null
@@ -65,14 +83,14 @@ internal static class GroupMarkingGeometry
             return null;
 
         var frame = root.transform;
-        var staying = ordinary ? null : new HashSet<GameObject>(StayingTrackObjects(root, crossing));
-        bool Moves(Transform part)
+        var outside = ordinary ? null : new HashSet<GameObject>(OutsideCrossingFrame(root, crossing, trackPlaced));
+        bool InFrame(Transform part)
         {
             if (Transient(part, frame) || NativeSceneObjects.SeparateFrom(frame, part))
                 return false;
             for (var t = part; t != null && t != frame; t = t.parent)
                 if (
-                    staying?.Contains(t.gameObject) == true
+                    outside?.Contains(t.gameObject) == true
                     || trackPlaced.Contains(t.gameObject)
                     || t.GetComponent<TrackCurveMeshBuilder>() != null
                     || t.GetComponent<TrackSpan>() != null
@@ -98,7 +116,7 @@ internal static class GroupMarkingGeometry
             if (
                 renderer == null
                 || !SceneHierarchy.GivesPresence(renderer)
-                || !Moves(renderer.transform)
+                || !InFrame(renderer.transform)
                 || Animated(renderer.transform)
             )
                 continue;
@@ -109,7 +127,7 @@ internal static class GroupMarkingGeometry
             if (
                 component == null
                 || (!(component is Pile) && !(component is LogPond))
-                || !Moves(component.transform)
+                || !InFrame(component.transform)
                 || Animated(component.transform)
             )
                 continue;
@@ -119,7 +137,7 @@ internal static class GroupMarkingGeometry
             );
         }
         foreach (var member in members)
-            if (member != null && !hasBounds.Contains(member.transform) && Moves(member.transform))
+            if (member != null && !hasBounds.Contains(member.transform) && InFrame(member.transform))
                 parts.Add((Local(member.transform.position), null, true));
 
         return ObjectMarkingGeometry.MovingGroupPiece(parts);

@@ -1423,19 +1423,14 @@ internal sealed class GroupWorld : IGroupWorld, IConstructionSegmentWorld, IDisp
         var go = target as GameObject;
         if (go == null || NativeSceneObjects.IsSeparatePart(go))
             return null;
-        var group = NativeSceneObjects.TopObjectOf(go) ?? ModObjectWorld.CrossingOfSign(go);
+        var group = NativeSceneObjects.TopObjectOf(go);
+        if (group == null)
+            group = ModObjectWorld.CrossingOfSign(go);
         return group != null && PlacementRefusal(group) == null ? group : null;
     }
 
-    internal IReadOnlyList<object> StaysBelowCrossing(GameObject crossing, bool includeSpans)
-    {
-        var staying = GroupMarkingGeometry.StayingTrackObjects(crossing, includeSpans);
-        return ModObjectWorld.IsModObject(crossing)
-            ? staying
-                .Where(part => trackPlaced?.Contains(part) == true || ModObjectWorld.CrossingOfSign(part) == null)
-                .ToArray()
-            : staying;
-    }
+    internal IReadOnlyList<object> StaysBelowCrossing(GameObject crossing, bool includeSpans) =>
+        GroupMarkingGeometry.StaysBelowCrossing(crossing, includeSpans, trackPlaced);
 
     public Placement? MarkerParentPlacement(object target)
     {

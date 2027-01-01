@@ -13,19 +13,12 @@ using UnityEngine;
 namespace RailroaderScenePatcher.Session;
 
 internal delegate bool LandEdit(
-    SceneObservation target,
+    ObjectSelection targets,
     FeedbackPlace place,
     FeedbackText action,
     SessionEdit change,
     string[] submitted,
     PlacementEffect effect = PlacementEffect.None
-);
-
-internal delegate bool LandEditTogether(
-    ObjectSelection targets,
-    FeedbackPlace place,
-    FeedbackText action,
-    SelectionEdit change
 );
 
 internal sealed class EnteredEdits
@@ -39,15 +32,13 @@ internal sealed class EnteredEdits
     readonly Func<SceneObservation?, IReadOnlyList<string>> segmentsOf;
     readonly Func<SceneObservation, TrackLocation, TrackLocation> storedBinding;
     readonly LandEdit land;
-    readonly LandEditTogether landTogether;
 
     internal EnteredEdits(
         EditFeedback feedback,
         Func<SceneObservation?, WorldPoint?> groupCenter,
         Func<SceneObservation?, IReadOnlyList<string>> segmentsOf,
         Func<SceneObservation, TrackLocation, TrackLocation> storedBinding,
-        LandEdit land,
-        LandEditTogether landTogether
+        LandEdit land
     )
     {
         this.feedback = feedback;
@@ -55,7 +46,6 @@ internal sealed class EnteredEdits
         this.segmentsOf = segmentsOf;
         this.storedBinding = storedBinding;
         this.land = land;
-        this.landTogether = landTogether;
         EnteredGroup One(
             EnteredKind kind,
             string label,
@@ -133,52 +123,36 @@ internal sealed class EnteredEdits
 
     bool Place(ObjectSelection targets, string[] texts)
     {
-        if (targets.Several)
-            return PlaceTogether(targets, texts);
-        if (targets.Single is not { } target)
-            return false;
-        var entered = EnteredEditValues.Placement(texts, PlacementValues(target), target.Rotation, EnteredRotation);
-        if (entered == null)
+        if ((targets.Single is { } target ? PlacedAt(target, texts) : MovedBy(targets, texts)) is not { } placement)
         {
             feedback.Refuse(PatcherBehaviour.PlacementPlace, FeedbackText.PlaceName, WindowGuidance.EnterPlacement);
             return false;
         }
-        var placement = groupCenter(target) is { } middle ? GizmoDrag.AtRoot(entered, middle) : entered;
         return land(
-            target,
+            targets,
             PatcherBehaviour.PlacementPlace,
             FeedbackText.PlaceName,
-            SessionEdits.Edit(target.Identity, placement, null),
+            SessionEdits.Place(placement),
             Placement,
             PlacementEffect.Fixes
         );
     }
 
-    bool PlaceTogether(ObjectSelection targets, string[] texts)
+    Func<SceneObservation, Placement>? PlacedAt(SceneObservation target, string[] texts)
+    {
+        var entered = EnteredEditValues.Placement(texts, PlacementValues(target), target.Rotation, EnteredRotation);
+        if (entered == null)
+            return null;
+        var placement = groupCenter(target) is { } middle ? GizmoDrag.AtRoot(entered, middle) : entered;
+        return _ => placement;
+    }
+
+    Func<SceneObservation, Placement>? MovedBy(ObjectSelection targets, string[] texts)
     {
         if (EnteredEditValues.Placement(texts, Unmoved, Level, EnteredRotation) is not { } entered)
-        {
-            feedback.Refuse(PatcherBehaviour.PlacementPlace, FeedbackText.PlaceName, WindowGuidance.EnterPlacement);
-            return false;
-        }
-        return landTogether(targets, PatcherBehaviour.PlacementPlace, FeedbackText.PlaceName, (session, objects) =>
-        {
-            var around = GizmoDrag.Middle(objects.Select(item => Shown(item.Entry)).ToArray());
-            return session.EditPlacements(
-                objects
-                    .Select(item =>
-                        (
-                            item.Entry.Identity,
-                            GizmoDrag.Moved(
-                                GizmoDrag.Turned(Root(item.Entry), entered.Rotation, around),
-                                entered.Position
-                            ),
-                            item.Inspected
-                        )
-                    )
-                    .ToArray()
-            );
-        });
+            return null;
+        var around = GizmoDrag.Middle(targets.Objects.Select(Shown).ToArray());
+        return entry => GizmoDrag.Moved(GizmoDrag.Turned(Root(entry), entered.Rotation, around), entered.Position);
     }
 
     static Placement Root(SceneObservation target) => new(target.Position.ToArray(), target.Rotation.ToArray());
@@ -219,7 +193,7 @@ internal sealed class EnteredEdits
             return false;
         }
         var (action, change) = AtTrackLocation(target, location);
-        return land(target, PatcherBehaviour.BindingPlace, action, change, Binding);
+        return land(ObjectSelection.Of(target), PatcherBehaviour.BindingPlace, action, change, Binding);
     }
 
     string[] CurrentSegments(SceneObservation? target) =>
@@ -227,7 +201,7 @@ internal sealed class EnteredEdits
 
     bool SetSegments(SceneObservation target, string[] texts) =>
         land(
-            target,
+            ObjectSelection.Of(target),
             PatcherBehaviour.SegmentsPlace,
             FeedbackText.PlaceName,
             SessionEdits.SetConstructionSegments(target.Identity, ConstructionSegmentEditing.SegmentIds(texts[0])),
@@ -241,7 +215,7 @@ internal sealed class EnteredEdits
     {
         EnteredEditValues.Entered(texts[0], target.PadLength ?? Double.NaN, out var length);
         return land(
-            target,
+            ObjectSelection.Of(target),
             PadLengthPlace,
             "Set pad length",
             SessionEdits.SetPadLength(target.Identity, length),
@@ -260,7 +234,7 @@ internal sealed class EnteredEdits
             return false;
         }
         return land(
-            target,
+            ObjectSelection.Of(target),
             TeleportNamePlace,
             TeleportNameAction,
             SessionEdits.SetTeleportName(target.Identity, texts[0]),

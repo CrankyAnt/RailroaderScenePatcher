@@ -9,17 +9,11 @@ using Game.MapEditor;
 using RailroaderScenePatcher.Core.Editing;
 using RailroaderScenePatcher.Core.PatchFiles;
 using RailroaderScenePatcher.Core.Runtime;
-using RailroaderScenePatcher.Core.Scene;
 using RailroaderScenePatcher.Railroader;
 
 namespace RailroaderScenePatcher.Session;
 
-internal delegate Outcome? SessionEdit(PatchEditingSession session, InspectedTarget inspection);
-
-internal delegate Outcome SelectionEdit(
-    PatchEditingSession session,
-    IReadOnlyList<(SceneObservation Entry, InspectedTarget Inspected)> objects
-);
+internal delegate Outcome? SessionEdit(PatchEditingSession session, InspectedObjects objects);
 
 internal sealed class NativeHistory : INativeHistory, INativeHistoryActions
 {
@@ -52,8 +46,7 @@ internal sealed class MapEditorAttachment : IDisposable, IMapEditorEvents
     internal readonly UndoManager Manager;
     internal readonly PatchEditingSession Session;
     internal readonly string PatchPath;
-    internal readonly ModFeatureCatalogue? ModFeatures;
-    internal readonly string? SettingsProblem;
+    internal readonly EditedModSettings ModSettings;
     internal readonly FeatureView? FeatureView;
     internal readonly EditingFault Fault = new EditingFault();
     readonly PendingExit pendingExit = new PendingExit();
@@ -94,13 +87,13 @@ internal sealed class MapEditorAttachment : IDisposable, IMapEditorEvents
             ModScenePatchFiles.EditedModId()
         );
         var pack = ModScenePatchFiles.EditedPack();
-        (ModFeatures, SettingsProblem) = PackSettings.Of(pack);
-        if (SettingsProblem != null)
-            PatcherLog.Warning("Couldn't read the settings of the edited mod: " + SettingsProblem);
-        if (ModFeatures != null)
+        ModSettings = PackSettings.Of(pack);
+        if (ModSettings.Problem is { } problem)
+            PatcherLog.Warning("Couldn't read the settings of the edited mod: " + problem);
+        if (ModSettings.Any)
             FeatureView = new FeatureView(
-                ModFeatures,
-                DividedMap.Read(ModFeatures, file => PackSettings.TextOf(pack, file))
+                ModSettings,
+                DividedMap.Read(ModSettings.Catalogue, file => PackSettings.TextOf(pack, file))
             );
         nativeDirty = new NativeDirtyTracker(history, ChangeCount, ChangeCount != cleanCount, cleanCount);
         Session.OutstandingMayHaveChanged = RefreshChrome;
