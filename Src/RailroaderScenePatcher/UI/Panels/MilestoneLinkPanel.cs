@@ -38,15 +38,35 @@ internal sealed class MilestoneLinkPanel(
         internal bool Own { get; } = own;
     }
 
+    internal readonly struct PresentLinks
+    {
+        internal PresentLinks(IReadOnlyList<PresentLink?> links)
+        {
+            var first = links[0];
+            Several = links.Count > 1;
+            Mixed = links.Any(link => !MilestoneLink.Same(link?.Link, first?.Link));
+            Shared =
+                Mixed || first is not { } shared
+                    ? null
+                    : new PresentLink(shared.Link, shared.Problem, links.All(link => link is { Own: true }));
+            AnyOwn = links.Any(link => link is { Own: true });
+        }
+
+        internal PresentLink? Shared { get; }
+        internal bool Several { get; }
+        internal bool Mixed { get; }
+        internal bool AnyOwn { get; }
+    }
+
     internal readonly struct LinkSubject(
-        object key,
-        TargetIdentity? target,
+        IReadOnlyList<object> key,
+        IReadOnlyList<TargetIdentity> targets,
         string? listedUnder = null,
         bool unlocked = false
     )
     {
-        internal object Key { get; } = key;
-        internal TargetIdentity? Target { get; } = target;
+        internal IReadOnlyList<object> Key { get; } = key;
+        internal IReadOnlyList<TargetIdentity> Targets { get; } = targets;
         internal string? ListedUnder { get; } = listedUnder;
         internal bool Unlocked { get; } = unlocked;
     }
@@ -81,7 +101,7 @@ internal sealed class MilestoneLinkPanel(
         internal IReadOnlyList<MomentKind> Kinds { get; } = kinds;
     }
 
-    (object Key, MilestoneLink? Present, IReadOnlyList<string> Followed)? started;
+    (IReadOnlyList<object> Key, MilestoneLink? Present, IReadOnlyList<string> Followed)? started;
     readonly MomentChoice appears = new(),
         disappears = new();
     string? lastMilestone;
@@ -90,11 +110,12 @@ internal sealed class MilestoneLinkPanel(
 
     internal void Reset() => lastMilestone = null;
 
-    void Start(MilestoneEditing milestones, LinkSubject subject, MilestoneLink? present, IReadOnlyList<string> followed)
+    void Start(MilestoneEditing milestones, LinkSubject subject, PresentLinks links, IReadOnlyList<string> followed)
     {
+        var present = links.Shared?.Link;
         if (
             started is { } before
-            && ReferenceEquals(before.Key, subject.Key)
+            && before.Key.SequenceEqual(subject.Key)
             && MilestoneLink.Same(before.Present, present)
             && before.Followed.SequenceEqual(followed, StringComparer.Ordinal)
         )
@@ -104,7 +125,7 @@ internal sealed class MilestoneLinkPanel(
         var followedMilestones = followed.Select(milestones.MilestoneIdOf).OfType<string>().Distinct().ToArray();
         Load(appears, present?.Appears);
         Load(disappears, present?.Disappears);
-        if (present == null && followedMilestones.Length == 1)
+        if (present == null && !links.Mixed && followedMilestones.Length == 1)
             MoveTo(milestones, appears, followedMilestones[0]);
 
         void Load(MomentChoice choice, MilestoneMoment? moment)
@@ -151,19 +172,22 @@ internal sealed class MilestoneLinkPanel(
         );
     }
 
-    IReadOnlyList<string> FollowedSegments(TargetIdentity? target)
+    string[] FollowedSegments(IReadOnlyList<TargetIdentity> targets) =>
+        targets.SelectMany(FollowedSegments).Distinct(StringComparer.Ordinal).ToArray();
+
+    IReadOnlyList<string> FollowedSegments(TargetIdentity target)
     {
-        var anchor = target == null ? null : attachment()?.Session.FollowingOf(target)?.Anchor;
+        var anchor = attachment()?.Session.FollowingOf(target)?.Anchor;
         return anchor?.Node is { } node ? segmentsAt(node)
             : anchor?.Location is { } at ? new[] { at.Segment }
             : Array.Empty<string>();
     }
 
-    void Submit(TargetIdentity identity, MilestoneLink? chosen) =>
+    void Submit(MilestoneLink? chosen) =>
         edit(
             LinkPlace,
             chosen == null ? ClearLink : SupportedEdits.NameOf(EditKind.MilestoneLink),
-            SessionEdits.SetMilestoneLink(identity, chosen),
+            SessionEdits.SetMilestoneLink(chosen),
             completed: applied =>
             {
                 if (applied && chosen != null)
@@ -171,26 +195,34 @@ internal sealed class MilestoneLinkPanel(
             }
         );
 
-    PresentLink? PresentLinkOf(TargetIdentity identity) =>
-        attachment()?.Session is { } session && session.MilestoneLinkOf(identity) is { } link
-            ? new PresentLink(link, session.Milestones.LinkProblem(link), session.HasMilestoneLink(identity))
-            : null;
+    static LinkSubject SubjectOf(IReadOnlyList<SceneObservation> inspected) =>
+        new(inspected.Select(entry => entry.Handle).ToArray(), inspected.Select(entry => entry.Identity).ToArray());
 
-    internal UiAct[] TabActions(SceneObservation inspected, string? block)
+    PresentLinks PresentLinksOf(IReadOnlyList<TargetIdentity> targets)
+    {
+        if (attachment()?.Session is not { } session)
+            return new PresentLinks(new PresentLink?[targets.Count]);
+        var links = session.MilestoneLinksOf(targets);
+        var problem = links[0] is { } first ? session.Milestones.LinkProblem(first) : null;
+        return new PresentLinks(
+            links
+                .Zip(targets, (link, target) =>
+                    link == null ? (PresentLink?)null : new(link, problem, session.HasMilestoneLink(target))
+                )
+                .ToArray()
+        );
+    }
+
+    internal UiAct[] TabActions(IReadOnlyList<SceneObservation> inspected, string? block)
     {
         if (attachment()?.Session is not { } session)
             return Array.Empty<UiAct>();
-        var identity = inspected.Identity;
         try
         {
-            var present = PresentLinkOf(identity);
-            Start(
-                session.Milestones,
-                new LinkSubject(inspected.Handle, identity),
-                present?.Link,
-                FollowedSegments(identity)
-            );
-            return EditorActions(session.Milestones, present, (block, null, null), chosen => Submit(identity, chosen));
+            var subject = SubjectOf(inspected);
+            var present = PresentLinksOf(subject.Targets);
+            Start(session.Milestones, subject, present, FollowedSegments(subject.Targets));
+            return EditorActions(session.Milestones, present, (block, null, null), Submit);
         }
         catch
         {
@@ -198,24 +230,29 @@ internal sealed class MilestoneLinkPanel(
         }
     }
 
-    internal ShownLink Draw(UIPanelBuilder builder, SceneObservation inspected, string? block, string? pickBlock)
+    internal ShownLink Draw(
+        UIPanelBuilder builder,
+        IReadOnlyList<SceneObservation> inspected,
+        string? block,
+        string? pickBlock
+    )
     {
         if (attachment()?.Session is not { } session)
         {
             ScenePatcherUi.PlainLabel(builder, EditReasons.EditingLine(block));
             return default;
         }
-        var identity = inspected.Identity;
         ShownLink shown;
         try
         {
+            var subject = SubjectOf(inspected);
             shown = DrawEditor(
                 builder,
                 session.Milestones,
-                new LinkSubject(inspected.Handle, identity),
-                PresentLinkOf(identity),
+                subject,
+                PresentLinksOf(subject.Targets),
                 (block, null, pickBlock),
-                chosen => Submit(identity, chosen),
+                Submit,
                 inlineActions: false
             );
             if (shown.Milestone is { } drawn)
@@ -233,12 +270,19 @@ internal sealed class MilestoneLinkPanel(
             return default;
         }
         if (
-            identity.Structure
-            is StarterPlacementScene.Structure
-                or SpawnPoints.Structure
-                or ConstructionSceneryScene.Structure
+            inspected.All(entry =>
+                entry.Identity.Structure
+                    is StarterPlacementScene.Structure
+                        or SpawnPoints.Structure
+                        or ConstructionSceneryScene.Structure
+            )
         )
-            Note(builder, "This object has nothing to show in the game, so a milestone link has no visible effect.");
+            Note(
+                builder,
+                inspected.Count > 1
+                    ? "These objects have nothing to show in the game, so a milestone link has no visible effect."
+                    : "This object has nothing to show in the game, so a milestone link has no visible effect."
+            );
         return shown;
     }
 
@@ -246,25 +290,31 @@ internal sealed class MilestoneLinkPanel(
         UIPanelBuilder builder,
         MilestoneEditing milestones,
         LinkSubject subject,
-        PresentLink? present,
+        PresentLinks links,
         (string? Edit, string? Set, string? Pick) blocks,
         Action<MilestoneLink?> submit,
         bool inlineActions = true
     )
     {
-        var followed = FollowedSegments(subject.Target);
-        Start(milestones, subject, present?.Link, followed);
+        var present = links.Shared;
+        var followed = FollowedSegments(subject.Targets);
+        Start(milestones, subject, links, followed);
         var from = OfferOf(milestones, appears.Milestone);
         var until = disappears.Milestone == appears.Milestone ? from : OfferOf(milestones, disappears.Milestone);
         var pickBlock = blocks.Edit ?? blocks.Set ?? blocks.Pick;
+        var untouched = links.Mixed && appears.Milestone == null && disappears.Milestone == null;
         DrawSection("Appears", "appears", appears, from, lastMilestone);
         DrawSection("Disappears", "disappears", disappears, until, appears.Milestone ?? lastMilestone);
         if (inlineActions)
-            ui.ActionRow(builder, EditorActions(milestones, present, blocks, submit), null);
+            ui.ActionRow(builder, EditorActions(milestones, links, blocks, submit), null);
         ScenePatcherUi.PlainLabel(
             builder,
             ScenePatcherUi.Breakable(
-                present is { } link ? Sentence("This object", link, milestones)
+                links.Mixed
+                    ? "Mixed: the selected objects have different milestone links. Setting a link replaces all of them."
+                : present is { } link
+                    ? Sentence(links.Several ? "Each selected object" : "This object", link, milestones)
+                : links.Several ? "None of the selected objects is linked to a milestone."
                 : subject.Unlocked
                     ? "This object has no milestone link of its own. Set one only if it should also wait for another moment."
                 : "This object isn't linked to a milestone."
@@ -276,7 +326,8 @@ internal sealed class MilestoneLinkPanel(
                     ScenePatcherUi.Red,
                     (
                         blocks.Set == null
-                            ? "The link has no effect, so the object always shows: "
+                            ? "The link has no effect, so the "
+                                + (links.Several ? "objects always show: " : "object always shows: ")
                             : "The link has no effect: "
                     )
                         + problem
@@ -307,7 +358,7 @@ internal sealed class MilestoneLinkPanel(
         void DrawSection(string title, string moves, MomentChoice choice, Offer offer, string? first)
         {
             ScenePatcherUi.Section(builder, title, divider: false);
-            DrawMilestone(builder, milestones, moves, choice, first, blocks.Edit);
+            DrawMilestone(builder, milestones, moves, choice, first, blocks.Edit, untouched);
             if (choice.Milestone == null)
                 return;
             DrawKind(builder, moves, choice, offer, blocks.Edit);
@@ -318,11 +369,12 @@ internal sealed class MilestoneLinkPanel(
 
     UiAct[] EditorActions(
         MilestoneEditing milestones,
-        PresentLink? present,
+        PresentLinks links,
         (string? Edit, string? Set, string? Pick) blocks,
         Action<MilestoneLink?> submit
     )
     {
+        var present = links.Shared;
         var from = OfferOf(milestones, appears.Milestone);
         var until = disappears.Milestone == appears.Milestone ? from : OfferOf(milestones, disappears.Milestone);
         var (start, end) = (MomentOf(appears, from), MomentOf(disappears, until));
@@ -343,12 +395,16 @@ internal sealed class MilestoneLinkPanel(
         {
             ScenePatcherUi.Slot(
                 SetLink,
-                "Set when the object appears or disappears. The object stays in place.",
+                links.Several
+                    ? "Set when the selected objects appear or disappear. The objects stay in place."
+                    : "Set when the object appears or disappears. The object stays in place.",
                 blocks.Edit
                     ?? blocks.Set
                     ?? (
                         chosen == null ? unfinished
-                        : MilestoneLink.Same(chosen, present?.Link) ? "The object already has this milestone link."
+                        : MilestoneLink.Same(chosen, present?.Link)
+                            ? links.Several ? "All selected objects already have this milestone link."
+                                : "The object already has this milestone link."
                         : milestones.RefusalOf(chosen)
                     ),
                 () => submit(chosen),
@@ -356,8 +412,14 @@ internal sealed class MilestoneLinkPanel(
             ),
             ScenePatcherUi.Slot(
                 "Clear link",
-                "Clear this mod's milestone link and restore the link the object would have without it.",
-                blocks.Edit ?? EditReasons.NothingToClear(present is { Own: true }, "milestone link for this object"),
+                links.Several
+                    ? "Clear this mod's milestone links and restore the links the objects would have without them."
+                    : "Clear this mod's milestone link and restore the link the object would have without it.",
+                blocks.Edit
+                    ?? EditReasons.NothingToClear(
+                        links.AnyOwn,
+                        links.Several ? "milestone link for these objects" : "milestone link for this object"
+                    ),
                 () => submit(null),
                 ClearLink
             ),
@@ -392,7 +454,8 @@ internal sealed class MilestoneLinkPanel(
         string moves,
         MomentChoice choice,
         string? first,
-        string? block
+        string? block,
+        bool mixed
     )
     {
         var listed = milestones.Listed();
@@ -410,13 +473,16 @@ internal sealed class MilestoneLinkPanel(
             "Milestone",
             "The milestone that determines when the object " + moves + ".",
             options,
-            options.FindIndex(option => option is MilestoneOption milestone && milestone.Id == choice.Milestone),
+            mixed
+                ? -1
+                : options.FindIndex(option => option is MilestoneOption milestone && milestone.Id == choice.Milestone),
             block,
             index =>
             {
                 if (options[index] is MilestoneOption picked)
                     MoveTo(milestones, choice, picked.Id);
-            }
+            },
+            unchosen: SelectionView.Mixed
         );
 
         void AddMilestones(IEnumerable<(string Id, string Name, MilestoneKind Kind)> added) =>

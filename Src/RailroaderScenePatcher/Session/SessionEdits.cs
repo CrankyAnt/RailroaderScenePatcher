@@ -32,6 +32,8 @@ internal sealed class InspectedObjects(IReadOnlyList<(SceneObservation Entry, In
 {
     internal IReadOnlyList<(SceneObservation Entry, InspectedTarget Inspected)> All => all;
     internal InspectedTarget One => all.Single().Inspected;
+    internal IReadOnlyList<(TargetIdentity Target, InspectedTarget? Inspected)> Targets =>
+        all.Select(item => (item.Entry.Identity, (InspectedTarget?)item.Inspected)).ToArray();
 }
 
 internal enum PlacementEffect
@@ -91,20 +93,20 @@ internal static class SessionEdits
     internal static SessionEdit SetConstructionSegments(TargetIdentity target, IReadOnlyList<string>? ids) =>
         (session, objects) => session.SetConstructionSegments(target, ids, objects.One);
 
-    internal static SessionEdit SetMilestoneLink(TargetIdentity target, MilestoneLink? link) =>
-        (session, objects) => session.SetMilestoneLink(target, link, objects.One);
+    internal static SessionEdit SetMilestoneLink(MilestoneLink? link) =>
+        (session, objects) => session.SetMilestoneLink(objects.Targets, link);
 
-    internal static SessionEdit AddModFeature(TargetIdentity target, ModFeature feature) =>
-        (session, objects) => session.AddModFeature(target, feature, objects.One);
+    internal static SessionEdit AddModFeature(ModFeature feature) =>
+        (session, objects) => session.AddModFeature(objects.Targets, feature);
 
-    internal static SessionEdit RemoveModFeatures(TargetIdentity target, IReadOnlyList<ModFeature> features) =>
-        (session, objects) => session.RemoveModFeatures(target, features, objects.One);
+    internal static SessionEdit RemoveModFeatures(IReadOnlyList<ModFeature> features) =>
+        (session, objects) => session.RemoveModFeatures(objects.Targets, features);
 
-    internal static SessionEdit RepairModFeature(TargetIdentity target, ModFeature missing, ModFeature? by) =>
-        (session, objects) => session.RepairModFeature(target, missing, by, objects.One);
+    internal static SessionEdit RepairModFeature(ModFeature missing, ModFeature? by) =>
+        (session, objects) => session.RepairModFeature(objects.Targets, missing, by);
 
-    internal static SessionEdit ChooseModFeatures(TargetIdentity target, IReadOnlyList<ModFeature> features) =>
-        (session, objects) => session.ChooseModFeatures(target, features, objects.One);
+    internal static SessionEdit ChooseModFeatures(IReadOnlyList<ModFeature> features) =>
+        (session, objects) => session.ChooseModFeatures(objects.Targets, features);
 
     internal static SessionEdit SetPadLength(TargetIdentity target, double? length) =>
         (session, objects) => session.SetPadLength(target, length, objects.One);

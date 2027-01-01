@@ -501,7 +501,7 @@ static class GizmoTests
                     if (
                         !cancelled.Preview(f.Moved(1025)).Applied
                         || !cancelled.Cancel().Applied
-                        || f.Inventory.Reobserve(f.Entry) == null
+                        || f.Inventory.Reobserved(f.Entry) == null
                     )
                         return false;
                     var next = f.Begin();

@@ -760,11 +760,7 @@ internal static class NamedTargets
         NamedTarget.Mod(
             "RailroaderScenePatcher.UI.Window.InspectorLayout",
             "DrawMilestone",
-            MethodShape.Instance(
-                "System.Void",
-                "[Railroader]UI.Builder.UIPanelBuilder",
-                $"System.Collections.Generic.IReadOnlyList`1<{CoreType}Editing.SupportedEdits+Edit>"
-            )
+            MethodShape.Instance("System.Void", "[Railroader]UI.Builder.UIPanelBuilder", "System.String")
         ),
         NamedTarget.Mod(
             "RailroaderScenePatcher.UI.Window.InspectorLayout",

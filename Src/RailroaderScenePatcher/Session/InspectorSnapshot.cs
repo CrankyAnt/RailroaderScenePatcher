@@ -208,7 +208,7 @@ internal sealed class InspectorSnapshot(
         Deferred<bool?> modObject;
         Deferred<ManagedObject?> managed;
         Deferred<IReadOnlyList<string>> underlyingMods;
-        Deferred<ObjectModFeatures> modFeatures;
+        Deferred<SelectedModFeatures> modFeatures;
         Deferred<PatchSource?> creator,
             keptInactiveBy;
         Deferred<FollowingPlacement?> following;
@@ -260,11 +260,10 @@ internal sealed class InspectorSnapshot(
                         .Select(lines => lines.First().Mod.DisplayName + lines.First().Does)
                         .ToList()
             );
-        internal ObjectModFeatures ModFeatures =>
+        internal SelectedModFeatures ModFeatures =>
             modFeatures.Get(this, static s =>
-                s.Selected == null
-                    ? ObjectModFeatures.None
-                    : s.attachment?.Session.ModFeaturesOf(s.Selected.Identity) ?? ObjectModFeatures.None
+                s.attachment?.Session.ModFeaturesOf(s.Selection.Objects.Select(entry => entry.Identity).ToArray())
+                ?? SelectedModFeatures.None
             );
         internal PatchSource? Creator =>
             creator.Get(this, static s =>

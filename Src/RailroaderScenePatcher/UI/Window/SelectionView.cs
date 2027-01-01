@@ -20,11 +20,28 @@ internal sealed class SelectionView(
     Func<SceneObservation, SupportedEdits.Live> activityFacts
 )
 {
-    const string Mixed = "Mixed";
+    internal const string Mixed = "Mixed";
     const int NamesShown = 20,
         RefusalFrames = 30;
 
-    (ObjectSelection Of, string Change, int Frame, (string? Move, string? Disable, string? Enable) Refusals)? read;
+    readonly struct ActRefusals(
+        string? any,
+        string? move,
+        string? disable,
+        string? enable,
+        string? milestoneTab,
+        string? milestoneLink
+    )
+    {
+        internal string? Any => any;
+        internal string? Move => move;
+        internal string? Disable => disable;
+        internal string? Enable => enable;
+        internal string? MilestoneTab => milestoneTab;
+        internal string? MilestoneLink => milestoneLink;
+    }
+
+    (ObjectSelection Of, string Change, int Frame, ActRefusals Refusals)? read;
 
     static string Shared(IEnumerable<string> values)
     {
@@ -141,14 +158,29 @@ internal sealed class SelectionView(
             _ => null,
         };
 
-    internal string? MoveRefusal(ObjectSelection selection, InspectorSnapshot view) => Refusals(selection, view).Move;
+    internal string? MoveRefusal(ObjectSelection selection, InspectorSnapshot view) =>
+        Refusals(selection, view).Move ?? VersionRefusal(selection, view);
+
+    internal string? AnyRefusal(ObjectSelection selection, InspectorSnapshot view) => Refusals(selection, view).Any;
+
+    internal string? MilestoneTabRefusal(ObjectSelection selection, InspectorSnapshot view) =>
+        Refusals(selection, view).MilestoneTab;
+
+    internal string? MilestoneLinkRefusal(ObjectSelection selection, InspectorSnapshot view) =>
+        Refusals(selection, view).MilestoneLink ?? VersionRefusal(selection, view);
+
+    string? VersionRefusal(ObjectSelection selection, InspectorSnapshot view) =>
+        ModFeatureRow.EditRefusal(view.Save.ModSettings.Catalogue, view.Inspected.ModFeatures, index =>
+            NameOf(selection.Objects[index])
+        );
 
     internal UiAct[] ObjectActs(ObjectSelection selection, InspectorSnapshot view)
     {
         var refusals = Refusals(selection, view);
+        var otherVersion = VersionRefusal(selection, view);
         var enabled = selection.Objects.Count(LiveSceneReads.OwnActivity);
         UiAct Act(string label, string tip, bool active, string? refusal) =>
-            ScenePatcherUi.Slot(label, tip, view.Save.EditBlock ?? refusal, () =>
+            ScenePatcherUi.Slot(label, tip, view.Save.EditBlock ?? refusal ?? otherVersion, () =>
                 act.Edit(PatcherBehaviour.ActivityPlace, label, SessionEdits.SetActivity(active))
             );
         return new[]
@@ -168,7 +200,7 @@ internal sealed class SelectionView(
         };
     }
 
-    (string? Move, string? Disable, string? Enable) Refusals(ObjectSelection selection, InspectorSnapshot view)
+    ActRefusals Refusals(ObjectSelection selection, InspectorSnapshot view)
     {
         if (
             read is { } kept
@@ -177,19 +209,25 @@ internal sealed class SelectionView(
             && Time.frameCount < kept.Frame + RefusalFrames
         )
             return kept.Refusals;
-        string? move = null,
+        string? any = null,
+            move = null,
             disable = null,
-            enable = null;
+            enable = null,
+            milestoneTab = null,
+            milestoneLink = null;
         foreach (var entry in selection.Objects)
         {
             var edits = SupportedEdits.Of(entry, activityFacts(entry));
             var activity = SupportedEdits.Find(edits, EditKind.Activity);
             var block = view.Inspected.EditBlock(entry);
-            if (move == null && (SupportedEdits.Find(edits, EditKind.Move)?.Reason ?? block) is { } stays)
-                move = EditReasons.NotPossibleFor(NameOf(entry), stays);
+            string? Named(string? reason) => reason == null ? null : EditReasons.NotPossibleFor(NameOf(entry), reason);
+            any ??= Named(block);
+            milestoneTab ??= Named(SupportedEdits.TabUnavailable(InspectorTab.Milestone, entry, edits));
+            milestoneLink ??= Named(SupportedEdits.Find(edits, EditKind.MilestoneLink)?.Reason ?? block);
+            move ??= Named(SupportedEdits.Find(edits, EditKind.Move)?.Reason ?? block);
             if ((activity?.Reason ?? block) is not { } reason)
                 continue;
-            var named = EditReasons.NotPossibleFor(NameOf(entry), reason);
+            var named = Named(reason);
             var changes = block == null && activity is { Never: false };
             var enabled = LiveSceneReads.OwnActivity(entry);
             if (!changes || enabled)
@@ -197,7 +235,7 @@ internal sealed class SelectionView(
             if (!changes || !enabled)
                 enable ??= named;
         }
-        var refusals = (move, disable, enable);
+        var refusals = new ActRefusals(any, move, disable, enable, milestoneTab, milestoneLink);
         read = (selection, view.Save.Change.Stamp, Time.frameCount, refusals);
         return refusals;
     }

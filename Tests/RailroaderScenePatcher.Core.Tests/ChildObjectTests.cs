@@ -1521,7 +1521,7 @@ static class ChildObjectTests
                 }
             )
             {
-                Assert(edit() && inventory.ReobserveRelated(Entry(handle)) != null, name);
+                Assert(edit() && inventory.Reobserved(Entry(handle)) != null, name);
                 inventory.CheckFreshness();
                 if (objectOnly)
                 {
@@ -1582,8 +1582,7 @@ static class ChildObjectTests
         hand.Rotation = Turn.Yaw(180);
         Assert(
             session.Edit(GroupId, new Placement(Plus(GroupTarget, new[] { 1.0, 0, 0 }), GroupTurn), null).Applied
-                && inventory.ReobserveRelated(inventory.Entries.Single(e => ReferenceEquals(e.Handle, f.Group)))
-                    != null,
+                && inventory.Reobserved(inventory.Entries.Single(e => ReferenceEquals(e.Handle, f.Group))) != null,
             "Group moves again"
         );
         inventory.CheckFreshness();

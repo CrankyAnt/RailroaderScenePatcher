@@ -37,7 +37,7 @@ internal static class CombinationList
         {
             if (index == 0)
             {
-                var tied = chosen.Count > 1 && subject.Features.Contains(ModFeature.Combining(chosen));
+                var tied = chosen.Count > 1 && subject.IsTiedToAll(ModFeature.Combining(chosen));
                 return new DropdownMenu.RowData(
                     ModFeatureRow.AddCombination,
                     tied ? AlreadyTied : Needs,

@@ -246,7 +246,9 @@ internal sealed class InspectorLayout(
         if (edits == null)
             Fresh();
         var resolved = Inspected.Selection.Several
-            ? InspectorTab.Object
+            ? ActiveTab == InspectorTab.Milestone && Several.MilestoneTabRefusal(Inspected.Selection, View) == null
+                ? InspectorTab.Milestone
+                : InspectorTab.Object
             : SupportedEdits.AvailableTab(ActiveTab, Inspected.Selected, edits ?? InspectedEdits());
         if (resolved != ActiveTab)
             ShowTab(resolved);
@@ -670,7 +672,9 @@ internal sealed class InspectorLayout(
                     section,
                     View,
                     act,
-                    ChoiceBlock ?? ModificationBlock() ?? Inspected.SeveralModificationsText
+                    Inspected.Selection.Several
+                        ? ChoiceBlock ?? Save.EditBlock ?? Several.AnyRefusal(Inspected.Selection, View)
+                        : ChoiceBlock ?? ModificationBlock() ?? Inspected.SeveralModificationsText
                 )
             );
         DrawTabs(builder);
@@ -909,7 +913,15 @@ internal sealed class InspectorLayout(
     TabSpec[] BuildTabs(IReadOnlyList<SupportedEdits.Edit> edits) =>
         Inspected.Selection.Several
             ? SeveralTabs()
-            : new[] { ObjectTab(), ConnectionsTab(edits), MilestoneTab(edits), DetailsTab() };
+            : new[]
+            {
+                ObjectTab(),
+                ConnectionsTab(edits),
+                MilestoneTab(SupportedEdits.TabUnavailable(InspectorTab.Milestone, Inspected.Selected, edits), () =>
+                    Unavailable(EditKind.MilestoneLink) ?? ChoiceBlock ?? Save.EditBlock
+                ),
+                DetailsTab(),
+            };
 
     TabSpec[] SeveralTabs()
     {
@@ -931,7 +943,9 @@ internal sealed class InspectorLayout(
                 () => Several.ObjectActs(Inspected.Selection, View)
             ),
             NeedsOne(InspectorTab.Connections, "Connections"),
-            NeedsOne(InspectorTab.Milestone, "Milestone"),
+            MilestoneTab(Several.MilestoneTabRefusal(Inspected.Selection, View), () =>
+                ChoiceBlock ?? Save.EditBlock ?? Several.MilestoneLinkRefusal(Inspected.Selection, View)
+            ),
             NeedsOne(InspectorTab.Details, "Details"),
         };
     }
@@ -961,17 +975,21 @@ internal sealed class InspectorLayout(
         );
     }
 
-    TabSpec MilestoneTab(IReadOnlyList<SupportedEdits.Edit> edits)
+    TabSpec MilestoneTab(string? unavailable, Func<string?> block)
     {
-        var unavailable = SupportedEdits.TabUnavailable(InspectorTab.Milestone, Inspected.Selected, edits);
+        var available = Inspected.Selection.Any && unavailable == null;
         return new TabSpec(
             InspectorTab.Milestone,
             "Milestone",
-            Inspected.Selected == null || unavailable != null ? null : builder => DrawMilestone(builder, edits),
-            () => unavailable != null ? Array.Empty<UiAct>() : MilestoneActs(InspectedEdits()),
+            available ? builder => DrawMilestone(builder, block()) : null,
+            () =>
+                available ? milestoneLinkPanel.TabActions(Inspected.Selection.Objects, block()) : Array.Empty<UiAct>(),
             unavailable: unavailable
         );
     }
+
+    void DrawMilestone(UIPanelBuilder builder, string? block) =>
+        shownLink = milestoneLinkPanel.Draw(builder, Inspected.Selection.Objects, block, CoveragePickBlock);
 
     TabSpec DetailsTab() =>
         new(InspectorTab.Details, "Details", Inspected.Selected == null ? null : DrawDetails, Array.Empty<UiAct>);
@@ -1741,23 +1759,6 @@ internal sealed class InspectorLayout(
     internal string? CoveragePickBlock =>
         ChoiceBlock ?? Save.EditBlock ?? (World.SelectionAvailable ? null : EditReasons.SelectionUnavailable);
 
-    void DrawMilestone(UIPanelBuilder builder, IReadOnlyList<SupportedEdits.Edit> edits)
-    {
-        if (Inspected.Selected is not { } selected)
-            return;
-        shownLink = milestoneLinkPanel.Draw(builder, selected, MilestoneBlock(edits), CoveragePickBlock);
-    }
-
-    string? MilestoneBlock(IReadOnlyList<SupportedEdits.Edit> edits) =>
-        SupportedEdits.Find(edits, EditKind.MilestoneLink)?.Reason ?? ChoiceBlock ?? Save.EditBlock;
-
-    UiAct[] MilestoneActs(IReadOnlyList<SupportedEdits.Edit> edits)
-    {
-        if (Inspected.Selected is not { } selected)
-            return Array.Empty<UiAct>();
-        return milestoneLinkPanel.TabActions(selected, MilestoneBlock(edits));
-    }
-
     IReadOnlyList<string> ChangeLines(SceneObservation? selected) => Inspected.ChangeLines(selected);
 
     string TerrainLine(SceneObservation selected, out bool failed)
@@ -1916,7 +1917,7 @@ internal sealed class InspectorLayout(
             modObject ? DuplicateState.RemoveTip
             : identity.Structure != CrossingCoverageScene.Structure ? UnderlyingTip
             : "Remove this mod's modification. Each circuit returns to the coverage it would have without this modification. This mod's detection additions are deleted.";
-        if (Inspected.ModFeatures.Variants.Count != 0)
+        if (Inspected.ModFeatures.All.Count != 0)
             removeTip += " This also removes the object's changes tied to any mod feature.";
         if (targets.Count > 1)
             return RemoveModificationSlot(removeTip, unchanged, () => RemoveWithDissolvedGroup(inspected, targets));

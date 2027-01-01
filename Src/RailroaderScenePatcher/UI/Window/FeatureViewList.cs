@@ -89,11 +89,9 @@ internal static class FeatureViewList
             changed = false;
         }
 
-        list.interactable = view.Unavailable == null;
+        InactiveStyle.InactiveList(list, view.Unavailable != null);
         if (view.Unavailable == null)
             list.Configure(Enumerable.Range(0, features.Count + 1).Select(RowOf).ToArray(), Pick);
-        else
-            icon.color = new Color(1, 1, 1, InactiveStyle.Alpha);
         list.Shown += () => open = true;
         list.Hidden += Closed;
         row.AddObserver(ui.LivePresentation.TrackMenu(() => open, () => list.Hidden -= Closed));

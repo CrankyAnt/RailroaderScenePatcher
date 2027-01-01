@@ -57,15 +57,16 @@ internal sealed class SelectedObjects(
         });
     }
 
-    internal void Follow(SceneObservation before, SceneObservation now)
+    internal void Follow(IReadOnlyList<(SceneObservation Before, SceneObservation Now)> updated)
     {
-        if (!Current.Any)
+        if (!Current.Any || updated.Count == 0)
             return;
+        var now = updated.ToDictionary(pair => pair.Before, pair => pair.Now);
         HashSet<SceneObservation>? listed = null;
         bool Listed(SceneObservation entry) =>
             (listed ??= new(inventory()?.Entries ?? Enumerable.Empty<SceneObservation>())).Contains(entry);
         var kept = Current.Updated(entry =>
-            ReferenceEquals(entry, before) ? now
+            now.TryGetValue(entry, out var current) ? current
             : Listed(entry) ? entry
             : Now(entry)
         );

@@ -42,6 +42,8 @@ public sealed class ObjectModFeatures(
         return named.Distinct().Count() == named.Length
             && Holding(part).All(feature => !feature.IsCombination || feature.Replacing(part, by).IsCombination);
     }
+
+    public bool GoesWith(IReadOnlyList<ModFeature> features) => Variants.Any(variant => features.All(variant.Contains));
 }
 
 internal sealed class VariantPlace(string key, JObject item, IReadOnlyList<ModFeature> features)
@@ -312,6 +314,8 @@ internal sealed class ObjectVariants
 
     internal ObjectVariants Removing(IReadOnlyList<ModFeature> features)
     {
+        if (!variants.Any(variant => ModFeature.Removing(variant.Features, features).Count() != variant.Features.Count))
+            return this;
         var kept = new List<Variant>();
         var emptied = new List<Variant>();
         foreach (var variant in variants)

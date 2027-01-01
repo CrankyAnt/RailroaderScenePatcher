@@ -902,59 +902,63 @@ public sealed class SceneInventory
         }
     }
 
-    public SceneObservation? Reobserve(SceneObservation? entry)
+    public IReadOnlyList<(SceneObservation Before, SceneObservation Now)> ReobserveRelated(
+        IReadOnlyList<SceneObservation> observed
+    )
     {
-        if (entry == null)
-            return null;
-        var index = -1;
-        for (var i = 0; i < Entries.Count; i++)
-            if (ReferenceEquals(Entries[i], entry))
+        var listed = new HashSet<object>(Entries, ByIdentity.Instance);
+        var alone = new Dictionary<object, SceneObservation>(ByIdentity.Instance);
+        var related = new Dictionary<object, List<SceneObservation>>(ByIdentity.Instance);
+        var found = new List<SceneObservation>();
+        var updated = new List<(SceneObservation Before, SceneObservation Now)>();
+        SceneObservation? Related(SceneObservation entry) =>
+            related.TryGetValue(entry.Handle, out var at) ? at.Find(now => SameObject(entry, now)) : null;
+        foreach (var entry in observed.Where(listed.Remove))
+        {
+            if (Related(entry) is not { } now)
             {
-                index = i;
-                break;
+                if (scene.ObserveRelated(entry.Handle, entry.Identity) is { } read)
+                {
+                    var current = Inventoried(read).ToArray();
+                    if (current.FirstOrDefault(other => SameObject(entry, other)) is not { } self)
+                        continue;
+                    now = self;
+                    foreach (var added in current.Where(other => Related(other) == null).ToArray())
+                    {
+                        if (!related.TryGetValue(added.Handle, out var at))
+                            related.Add(added.Handle, at = new List<SceneObservation>());
+                        at.Add(added);
+                        found.Add(added);
+                    }
+                }
+                else if (scene.Observe(entry.Handle, entry.Identity) is { } self)
+                    alone[entry] = now = self;
+                else
+                    continue;
             }
-        if (index < 0)
-            return null;
-        var observed = scene.Observe(entry.Handle, entry.Identity);
-        if (observed == null)
-            return null;
-        CancelFreshnessCheck();
-        CancelRefresh();
-        var entries = Entries.ToArray();
-        entries[index] = observed;
-        Entries = Array.AsReadOnly(entries);
-        return observed;
-    }
-
-    public SceneObservation? ReobserveRelated(SceneObservation? entry)
-    {
-        if (entry == null || !Entries.Any(e => ReferenceEquals(e, entry)))
-            return null;
-        var observed0 = scene.ObserveRelated(entry.Handle, entry.Identity);
-        if (observed0 == null)
-            return Reobserve(entry);
-        var current = Inventoried(observed0).ToArray();
-        var observed = current?.FirstOrDefault(o => SameObject(entry, o));
-        if (observed == null)
-            return null;
+            updated.Add((entry, now));
+        }
+        if (updated.Count == 0)
+            return updated;
         CancelFreshnessCheck();
         CancelRefresh();
         var entries = new List<SceneObservation>();
-        var taken = new HashSet<SceneObservation>();
+        var taken = new HashSet<object>(ByIdentity.Instance);
         foreach (var old in Entries)
         {
-            var now = current.FirstOrDefault(o => SameObject(old, o));
-            if (now != null)
+            if (Related(old) is { } now)
             {
                 if (taken.Add(now))
                     entries.Add(now);
             }
-            else if (scene.Present(old.Handle))
+            else if (alone.TryGetValue(old, out var self))
+                entries.Add(self);
+            else if (found.Count == 0 || scene.Present(old.Handle))
                 entries.Add(old);
         }
-        entries.AddRange(current.Where(o => !taken.Contains(o)));
+        entries.AddRange(found.Where(now => !taken.Contains(now)));
         Entries = entries.AsReadOnly();
-        return observed;
+        return updated;
     }
 
     public IReadOnlyList<(SceneObservation Before, SceneObservation Now)> TakePlaces(

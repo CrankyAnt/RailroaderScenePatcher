@@ -72,13 +72,47 @@ public interface IMilestoneScene
     void Complete(string milestone);
 }
 
-public readonly struct NativeSelection(string? name, string? segment = null, string? node = null)
+public readonly record struct NativeSelection
 {
+    readonly IReadOnlyList<string>? together;
+
+    public NativeSelection(string? name, string? segment = null, string? node = null)
+    {
+        Any = true;
+        Name = name;
+        Segment = segment;
+        Node = node;
+    }
+
+    NativeSelection(IReadOnlyList<string> names)
+    {
+        Any = true;
+        together = names;
+    }
+
     public static NativeSelection Nothing => default;
-    public bool Any { get; } = true;
-    public string? Name { get; } = name;
-    public string? Segment { get; } = segment;
-    public string? Node { get; } = node;
+    public bool Any { get; }
+    public string? Name { get; }
+    public string? Segment { get; }
+    public string? Node { get; }
+    public IReadOnlyList<string> Together => together ?? Array.Empty<string>();
+
+    public static NativeSelection Of(IReadOnlyList<string> names) =>
+        names.Count switch
+        {
+            0 => Nothing,
+            1 => new NativeSelection(names[0]),
+            _ => new NativeSelection(names),
+        };
+
+    public bool Equals(NativeSelection other) =>
+        Any == other.Any
+        && Name == other.Name
+        && Segment == other.Segment
+        && Node == other.Node
+        && Together.SequenceEqual(other.Together, StringComparer.Ordinal);
+
+    public override int GetHashCode() => (Any, Name, Segment, Node, Together.Count).GetHashCode();
 }
 
 public interface INativeObjectScene

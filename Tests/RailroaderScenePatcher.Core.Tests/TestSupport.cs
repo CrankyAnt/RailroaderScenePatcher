@@ -97,6 +97,12 @@ static class OneObjectGesture
         gesture.Preview(_ => placement);
 }
 
+static class TestInventory
+{
+    internal static SceneObservation? Reobserved(this SceneInventory inventory, SceneObservation? entry) =>
+        entry == null ? null : inventory.ReobserveRelated(new[] { entry }).SingleOrDefault().Now;
+}
+
 static class TestAssert
 {
     public static void Assert(bool value, string message)

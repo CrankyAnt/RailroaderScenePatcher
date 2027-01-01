@@ -1166,12 +1166,9 @@ internal sealed class PatcherBehaviour : MonoBehaviour, IDisposable
                 .SelectMany(target => target.GetComponentsInChildren<Transform>(true))
                 .Select(part => part.gameObject)
         );
-        foreach (
-            var (before, now) in current.TakePlaces(entry =>
-                placed.Contains(entry.Handle) && NativeInventory.Moved(entry)
-            )
-        )
-            SelectedObjects.Follow(before, now);
+        SelectedObjects.Follow(
+            current.TakePlaces(entry => placed.Contains(entry.Handle) && NativeInventory.Moved(entry))
+        );
     }
 
     void EditorToolsActed(EditorToolsKind kind)
@@ -1598,14 +1595,8 @@ internal sealed class PatcherBehaviour : MonoBehaviour, IDisposable
                 Inspect();
             }
             ReadPlacement();
-            if (otherPlace != null && Selected is { } selected && attachment is { } attached)
-                ModFeatureRow.ShowVariant(
-                    Edit,
-                    attached.ModSettings.Catalogue,
-                    selected.Identity,
-                    otherPlace,
-                    keepsSelecting: true
-                );
+            if (otherPlace != null && Selected != null && attachment is { } attached)
+                ModFeatureRow.ShowVariant(Edit, attached.ModSettings.Catalogue, otherPlace, keepsSelecting: true);
         }
         if (ReferenceEquals(Selected?.Handle, observation.Handle))
             InspectIt();
@@ -1643,18 +1634,22 @@ internal sealed class PatcherBehaviour : MonoBehaviour, IDisposable
         lastReadFiles.Edited();
     }
 
-    void ReobserveMarkerIdHolders(SceneObservation before, SceneObservation after)
+    int Reobserve(SceneInventory current, IReadOnlyList<SceneObservation> entries, bool withMarkerIdHolders = true)
     {
-        if (inventory == null)
-            return;
-        foreach (var holder in InventoryPresentationState.OtherMarkerIdHolders(inventory.Entries, before, after))
-        {
-            if (!inventory.Entries.Any(e => ReferenceEquals(e, holder)))
-                continue;
-            var updated = inventory.ReobserveRelated(holder);
-            if (updated != null)
-                SelectedObjects.Follow(holder, updated);
-        }
+        var updated = current.ReobserveRelated(entries);
+        SelectedObjects.Follow(updated);
+        if (withMarkerIdHolders)
+            SelectedObjects.Follow(
+                current.ReobserveRelated(
+                    updated
+                        .SelectMany(entry =>
+                            InventoryPresentationState.OtherMarkerIdHolders(current.Entries, entry.Before, entry.Now)
+                        )
+                        .Distinct()
+                        .ToArray()
+                )
+            );
+        return updated.Count;
     }
 
     void FollowMilestoneView()
@@ -1750,9 +1745,8 @@ internal sealed class PatcherBehaviour : MonoBehaviour, IDisposable
         placementFeedbackPlace = null;
         try
         {
-            var reobserved = !fullRefresh && inventory != null && targets.Count != 0;
-            foreach (var target in targets)
-                reobserved = reobserved && ReobserveEdited(target);
+            var reobserved =
+                !fullRefresh && inventory != null && targets.Count != 0 && ReobserveEdited(targets) == targets.Count;
             fullRefresh = false;
             if (!reobserved)
                 Inspect(preserveFeedback: true);
@@ -1773,18 +1767,17 @@ internal sealed class PatcherBehaviour : MonoBehaviour, IDisposable
         }
     }
 
-    bool ReobserveEdited(SceneObservation target)
-    {
-        if (
-            inventory is not { } current
-            || InventoryPresentationState.CurrentSelection(current, target) is not { } edited
-            || current.ReobserveRelated(edited) is not { } updated
-        )
-            return false;
-        SelectedObjects.Follow(edited, updated);
-        ReobserveMarkerIdHolders(edited, updated);
-        return true;
-    }
+    int ReobserveEdited(IReadOnlyList<SceneObservation> targets) =>
+        inventory is { } current
+            ? Reobserve(
+                current,
+                targets
+                    .Select(target => InventoryPresentationState.CurrentSelection(current, target))
+                    .OfType<SceneObservation>()
+                    .Distinct()
+                    .ToArray()
+            )
+            : 0;
 
     bool Land(
         ObjectSelection targets,
@@ -1861,10 +1854,7 @@ internal sealed class PatcherBehaviour : MonoBehaviour, IDisposable
         var targets = lookAgainAt;
         lookAgainAt = Array.Empty<SceneObservation>();
         var drafts = ReadEditDrafts();
-        var updated = false;
-        foreach (var target in targets)
-            updated |= ReobserveEdited(target);
-        if (!updated)
+        if (ReobserveEdited(targets) == 0)
             return;
         ReadPlacement();
         RestoreEditDrafts(drafts);
@@ -1976,29 +1966,23 @@ internal sealed class PatcherBehaviour : MonoBehaviour, IDisposable
             replayFrame = 0;
             var inspectedBeforeReplay = Selection;
             if (inventory != null)
-                foreach (var identity in replayed.ToArray())
-                {
-                    var entry = inventory.Entries.FirstOrDefault(e => TargetIdentity.SameObject(e.Identity, identity));
-                    if (entry == null)
-                        continue;
-                    var updated = inventory.ReobserveRelated(entry);
-                    if (updated != null)
-                    {
-                        SelectedObjects.Follow(entry, updated);
-                        ReobserveMarkerIdHolders(entry, updated);
-                    }
-                }
+                Reobserve(
+                    inventory,
+                    replayed
+                        .Select(identity =>
+                            inventory.Entries.FirstOrDefault(e => TargetIdentity.SameObject(e.Identity, identity))
+                        )
+                        .OfType<SceneObservation>()
+                        .Distinct()
+                        .ToArray()
+                );
             var replayRefreshedSelection = !Selection.IsSame(inspectedBeforeReplay);
-            if (inventory != null)
-                foreach (var handle in moved.ToArray())
-                foreach (var entry in inventory.Entries.Where(e => ReferenceEquals(e.Handle, handle)).ToArray())
-                {
-                    if (!inventory.Entries.Any(e => ReferenceEquals(e, entry)))
-                        continue;
-                    var updated = inventory.ReobserveRelated(entry);
-                    if (updated != null)
-                        SelectedObjects.Follow(entry, updated);
-                }
+            if (inventory != null && new HashSet<object>(moved) is { Count: > 0 } followed)
+                Reobserve(
+                    inventory,
+                    inventory.Entries.Where(entry => followed.Contains(entry.Handle)).ToArray(),
+                    withMarkerIdHolders: false
+                );
             if (inventory != null && placedByEditorTools.Count != 0)
                 TakePlacesOfEditorTools(inventory);
             if (!Selection.IsSame(inspectedBeforeReplay))

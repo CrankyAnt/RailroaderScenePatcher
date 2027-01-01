@@ -116,7 +116,7 @@ internal static class HelpCatalog
                 new[]
                 {
                     "Several objects",
-                    "Ctrl+click a row to add it to the selection or remove it. Shift+click a row to select it and every row between it and the last row you added. Move, Rotate, Disable, and Enable apply to all selected objects. One Undo reverses the whole edit. Rotate turns the objects together around their shared center. Select one object to use the other edits.",
+                    "Ctrl+click a row to add it to the selection or remove it. Shift+click a row to select it and every row between it and the last row you added. Move, Rotate, Disable, Enable, mod features, and milestone links apply to all selected objects. One Undo reverses the whole edit. Rotate turns the objects together around their shared center. Mixed means that the selected objects differ. In a mod with settings, an edit changes the version shown in the list above the tabs, so every selected object must be tied to that mod feature. Select one object to use the other edits.",
                 },
                 new[]
                 {
@@ -136,7 +136,7 @@ internal static class HelpCatalog
                 new[]
                 {
                     "Props & structures",
-                    "Click Milestones, and then select a Prop or structure in the list or in the Map Editor to edit its milestone link. The selection is the same in both. In a mod with settings, the list above the link shows which mod features the object is tied to. Each can have its own milestone link. Players get Default (base mod) when none of them are on."
+                    "Click Milestones, and then select a Prop or structure in the list or in the Map Editor to edit its milestone link. The selection is the same in both. If you select several Props or structures in the Map Editor, one edit applies to all of them. In a mod with settings, the list above the link shows which mod features the object is tied to. Each can have its own milestone link. Players get Default (base mod) when none of them are on."
                         + LinkedTrack
                         + Started
                         + BackAndNext,

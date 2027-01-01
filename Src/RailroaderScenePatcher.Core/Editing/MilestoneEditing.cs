@@ -22,18 +22,21 @@ public sealed class MilestoneEditing
     readonly Func<IReadOnlyList<SectionEntry>> ownEntries;
     readonly Func<string, EntrySection, string, string, JToken?, Outcome> change;
     readonly Func<string, string, bool, Func<ObjectVariants, ObjectVariants>, Outcome> changeLinks;
+    readonly Func<string, IReadOnlyList<string>, Func<string, Outcome>, Outcome> changeTogether;
 
     internal MilestoneEditing(
         PatchEngine engine,
         Func<IReadOnlyList<SectionEntry>> ownEntries,
         Func<string, EntrySection, string, string, JToken?, Outcome> change,
-        Func<string, string, bool, Func<ObjectVariants, ObjectVariants>, Outcome> changeLinks
+        Func<string, string, bool, Func<ObjectVariants, ObjectVariants>, Outcome> changeLinks,
+        Func<string, IReadOnlyList<string>, Func<string, Outcome>, Outcome> changeTogether
     )
     {
         this.engine = engine;
         this.ownEntries = ownEntries;
         this.change = change;
         this.changeLinks = changeLinks;
+        this.changeTogether = changeTogether;
     }
 
     internal ModFeatureCatalogue Catalogue { get; set; } = ModFeatureCatalogue.Unreadable;
@@ -381,24 +384,51 @@ public sealed class MilestoneEditing
 
     public Outcome SetNativeLink(string name, MilestoneLink link) =>
         engine.RefusalOf(link)
-        ?? changeLinks("Edit milestone link", name, false, links => LinkVariants.Edited(links, link));
+        ?? changeLinks(PatchEditingSession.LinkStep(link), name, false, links => LinkVariants.Edited(links, link));
 
     public Outcome ClearNativeLink(string name) =>
-        changeLinks("Clear milestone link", name, true, links => LinkVariants.Edited(links, null));
+        changeLinks(PatchEditingSession.LinkStep(null), name, true, links => LinkVariants.Edited(links, null));
+
+    public Outcome SetNativeLinks(IReadOnlyList<string> natives, MilestoneLink? link) =>
+        changeTogether(PatchEditingSession.LinkStep(link), natives, native =>
+            link == null ? ClearNativeLink(native) : SetNativeLink(native, link)
+        );
+
+    public Outcome AddModFeature(IReadOnlyList<string> natives, ModFeature feature) =>
+        changeTogether(PatchEditingSession.AddFeatureStep, natives, native => AddModFeature(native, feature));
+
+    public Outcome RemoveModFeatures(IReadOnlyList<string> natives, IReadOnlyList<ModFeature> features) =>
+        changeTogether(PatchEditingSession.RemoveFeatureStep, natives, native => RemoveModFeatures(native, features));
+
+    public Outcome RepairModFeature(IReadOnlyList<string> natives, ModFeature missing, ModFeature? by) =>
+        changeTogether(PatchEditingSession.RepairStep(by), natives, native => RepairModFeature(native, missing, by));
+
+    public Outcome ChooseModFeatures(IReadOnlyList<string> natives, IReadOnlyList<ModFeature> features) =>
+        changeTogether(
+            PatchEditingSession.ChooseFeatureStep,
+            natives.Where(native => LinkModFeaturesOf(native).Variants.Count != 0).ToArray(),
+            native =>
+                ChooseModFeatures(
+                    native,
+                    LinkModFeaturesOf(native).GoesWith(features) ? features : Array.Empty<ModFeature>()
+                )
+        );
+
+    ObjectModFeatures LinkModFeaturesOf(string native) =>
+        ownEntries().FirstOrDefault(entry => entry.Key == EntrySection.NativeObjects.Key(native))?.Links.ModFeatures
+        ?? ObjectModFeatures.None;
 
     public Outcome AddModFeature(string native, ModFeature feature) =>
-        changeLinks("Add mod feature", native, false, links => links.Adding(feature, new JObject()));
+        changeLinks(PatchEditingSession.AddFeatureStep, native, false, links => links.Adding(feature, new JObject()));
 
     public Outcome RemoveModFeatures(string native, IReadOnlyList<ModFeature> features) =>
-        changeLinks("Remove mod feature", native, false, links => links.Removing(features));
+        changeLinks(PatchEditingSession.RemoveFeatureStep, native, false, links => links.Removing(features));
 
     public Outcome RepairModFeature(string native, ModFeature missing, ModFeature? by) =>
-        changeLinks(RepairName(by), native, false, links => links.Repaired(missing, by));
-
-    static string RepairName(ModFeature? by) => by == null ? "Remove mod feature" : "Replace mod feature";
+        changeLinks(PatchEditingSession.RepairStep(by), native, false, links => links.Repaired(missing, by));
 
     public Outcome ChooseModFeatures(string native, IReadOnlyList<ModFeature> features) =>
-        changeLinks("Choose mod feature", native, false, links => links.Choosing(features));
+        changeLinks(PatchEditingSession.ChooseFeatureStep, native, false, links => links.Choosing(features));
 
     internal void FollowRename(string from, string to)
     {
@@ -433,7 +463,7 @@ public sealed class MilestoneEditing
         );
 
     public Outcome RepairModFeature(MilestoneMark mark, string name, ModFeature missing, ModFeature? by) =>
-        ChangeModFeatures(RepairName(by), mark, name, features =>
+        ChangeModFeatures(PatchEditingSession.RepairStep(by), mark, name, features =>
         {
             var held = ObjectModFeatures.OfMark(features);
             return by == null ? ModFeature.Removing(features, held.Holding(missing))

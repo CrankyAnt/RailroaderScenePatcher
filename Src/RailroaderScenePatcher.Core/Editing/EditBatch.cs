@@ -8,7 +8,8 @@ namespace RailroaderScenePatcher.Core.Editing;
 
 internal sealed class EditBatch
 {
-    List<Action>? captured;
+    List<Action>? captured,
+        restored;
 
     internal bool TryCapture(Action step)
     {
@@ -18,13 +19,26 @@ internal sealed class EditBatch
         return true;
     }
 
+    internal void WhenRefused(Action restore) => restored?.Add(restore);
+
     internal (Outcome Outcome, IReadOnlyList<Action> Steps) Run(Func<Outcome> edits, Action? rolledBack)
     {
         var steps = new List<Action>();
-        var outcome = Capture(steps, edits);
+        var restores = restored = new List<Action>();
+        Outcome outcome;
+        try
+        {
+            outcome = Capture(steps, edits);
+        }
+        finally
+        {
+            restored = null;
+        }
         if (outcome.Applied)
             return (outcome, steps);
         Reverse(steps);
+        foreach (var restore in restores)
+            restore();
         rolledBack?.Invoke();
         return (outcome, Array.Empty<Action>());
     }
