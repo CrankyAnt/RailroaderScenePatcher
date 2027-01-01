@@ -90,10 +90,12 @@ sealed class FakeEditorTools(string? editedMod) : IEditorTools
     public bool KnowsPreview { get; internal set; } = true;
 
     public IReadOnlyList<KeyValuePair<string, object>> Objects(EditorToolsKind kind) =>
-        known
-            .Where(item => item.Kind == kind)
-            .Select(item => new KeyValuePair<string, object>(item.Id, item.Target))
-            .ToArray();
+        kind == EditorToolsKind.Removed
+            ? Removable().Select(item => new KeyValuePair<string, object>(item.Key, item.Value.Target)).ToArray()
+            : known
+                .Where(item => item.Kind == kind)
+                .Select(item => new KeyValuePair<string, object>(item.Id, item.Target))
+                .ToArray();
 
     public IEnumerable<object> Above(object target) =>
         known.FirstOrDefault(item => ReferenceEquals(item.Target, target))?.Above ?? [];
@@ -112,10 +114,85 @@ sealed class FakeEditorTools(string? editedMod) : IEditorTools
         LosesTheObject,
         FailsToPutBack;
 
-    public bool CanRemove(EditorToolsKind kind) => !Unknown;
+    internal readonly SortedSet<string> Removed = new SortedSet<string>(StringComparer.Ordinal);
+    internal readonly SortedSet<string> RemovedBelow = new SortedSet<string>(StringComparer.Ordinal);
+    readonly Dictionary<Known, bool> hidden = new Dictionary<Known, bool>();
+    internal bool RemovalsUnknown,
+        FailsToEndRemoval;
+    internal bool? RemovalsSupported = true;
+    internal bool HidesOnlyRenderers;
+
+    IEnumerable<KeyValuePair<string, Known>> Removable() =>
+        known.SelectMany(item =>
+            EditorToolsFormat
+                .RemovalIds(kind => kind == item.Kind ? item.Id : null)
+                .Select(id => new KeyValuePair<string, Known>(id, item))
+        );
+
+    static void SetActive(Known item, bool active) => item.Write(item.Read().Placement, active);
+
+    internal void ApplyRemovals()
+    {
+        var listed = Removable().Where(item => Removed.Contains(item.Key)).Select(item => item.Value).ToArray();
+        foreach (var released in hidden.Keys.Except(listed).ToArray())
+        {
+            if (!HidesOnlyRenderers)
+                SetActive(released, hidden[released]);
+            _ = hidden.Remove(released);
+        }
+        foreach (var item in listed.Except(hidden.Keys).ToArray())
+            hidden.Add(item, !HidesOnlyRenderers && item.Read().Active != false);
+        HideRemoved();
+    }
+
+    internal void HideRemoved()
+    {
+        if (!HidesOnlyRenderers)
+            foreach (var item in hidden.Keys)
+                SetActive(item, false);
+    }
+
+    internal void RemoveOrRestore(string id)
+    {
+        if (!Removed.Remove(id))
+            _ = Removed.Add(id);
+        ApplyRemovals();
+        NotNull(Acted)(EditorToolsKind.Removed);
+    }
+
+    void EndRemoval(string id, bool ends)
+    {
+        if (ends ? !Removed.Remove(id) : !Removed.Add(id))
+            throw new InvalidOperationException("The removal changed in between");
+        ApplyRemovals();
+        NotNull(Acted)(EditorToolsKind.Removed);
+        NotNull(Registers)(() => EndRemoval(id, !ends), "Restore base scenery");
+    }
+
+    public bool? ActiveBeforeRemoval(object target) =>
+        hidden
+            .Where(item => ReferenceEquals(item.Key.Target, target))
+            .Select(item => (bool?)item.Value)
+            .FirstOrDefault();
+
+    public bool CanRemove(EditorToolsKind kind) => kind == EditorToolsKind.Removed ? !RemovalsUnknown : !Unknown;
 
     public Action Remove(EditorToolsKind kind, string id)
     {
+        if (kind == EditorToolsKind.Removed)
+        {
+            if (FailsToEndRemoval)
+                throw new InvalidOperationException("the removal couldn't be ended");
+            EndRemoval(id, true);
+            if (LosesTheObject)
+                SetActive(Removable().Single(item => item.Key == id).Value, true);
+            return () =>
+            {
+                if (FailsToPutBack)
+                    throw new InvalidOperationException("the removal couldn't be put back");
+                EndRemoval(id, false);
+            };
+        }
         var before = Files[Edited];
         var after = new EditorToolsSection(NotNull(before.Entries).Where(entry => entry.Id != id).ToArray());
         Replace(before, after);
@@ -153,9 +230,27 @@ sealed class FakeEditorTools(string? editedMod) : IEditorTools
     {
         Dictionary<EditorToolsKind, EditorToolsSection> Of(EditorToolsSection section) =>
             new Dictionary<EditorToolsKind, EditorToolsSection> { [Kind] = section };
+        EditorToolsLayer Layer(string mod)
+        {
+            var sections = Files.TryGetValue(mod, out var file) ? Of(file) : new();
+            var removed =
+                mod == Edited ? Removed
+                : mod == LayeredMap.Underlying ? RemovedBelow
+                : null;
+            if (removed != null)
+                sections.Add(
+                    EditorToolsKind.Removed,
+                    new EditorToolsSection(
+                        null,
+                        RemovalsSupported,
+                        new EditorToolsRemovals(removed.ToDictionary(id => id, id => (string?)id), mod == Edited)
+                    )
+                );
+            return new EditorToolsLayer(mod, sections);
+        }
         return new EditorToolsData(
             Order,
-            Order.Where(Files.ContainsKey).Select(mod => new EditorToolsLayer(mod, Of(Files[mod]))).ToArray(),
+            Order.Select(Layer).ToArray(),
             editedMod,
             Railroad == null ? null : Of(Railroad)
         );
@@ -187,6 +282,7 @@ sealed class FakeEditorTools(string? editedMod) : IEditorTools
             if (edit == null)
                 item.Restored?.Invoke();
         }
+        HideRemoved();
     }
 }
 
@@ -242,6 +338,12 @@ static class EditorToolsTests
         AFailedTakeOverChangesNothing();
         ATakeOverThatCannotBeReversedKeepsTheScenePatch();
         TakingOverIsRefusedWithItsReason();
+        TakingOverARemovedObjectKeepsItDisabled();
+        ARestoreInRREditorToolsShowsTheObjectAsTheModsHaveIt();
+        AFailedTakeOverKeepsTheRemoval();
+        ARemovalThatCannotBePutBackLeavesTheObjectDisabledInTheFile();
+        TakingOverARemovedObjectIsRefusedWithItsReason();
+        AnUnreadableListOfRemovedObjectsGivesOneWarning();
         AnOldCopyStaysACopy();
         AnOldCopyStaysACopyBeforeTheMapEditorOpens();
         EveryPlaceOverAnUnderlyingEditRemembersIt();
@@ -256,10 +358,13 @@ static class EditorToolsTests
         tools.LoadWorld();
         tools.PlaceAll();
         map.Runtime.EditorToolsActed(tools.Kind);
+        tools.ApplyRemovals();
+        map.Runtime.EditorToolsActed(EditorToolsKind.Removed);
         tools.PlaceAll();
         tools.Registers = map.MapEditor.Register;
         tools.Acted = kind => map.Session.EditorToolsActed(kind);
         map.Session.EditorToolsActed(tools.Kind);
+        map.Session.EditorToolsActed(EditorToolsKind.Removed);
     }
 
     static void TheModOnTopPlacesTheObject()
@@ -1305,6 +1410,211 @@ static class EditorToolsTests
         Assert(locked.Stores == LayeredMap.Edited + ": other, sign", "The edit stays: " + locked.Stores);
         var free = new TakenOver(null, FakeEditorTools.At("third", 10));
         Assert(!free.Map.Session.TakeOver(Target).Applied, "An object without an edit can't be taken over");
+    }
+
+    sealed class RemovedObject
+    {
+        const string Kept = "pole:kept";
+
+        internal readonly string Id;
+        internal readonly Box Box;
+        internal readonly FakeTrackScene Scene;
+        internal readonly FakeEditorTools Tools = new FakeEditorTools(LayeredMap.Edited);
+        internal readonly LayeredMap Map;
+
+        internal RemovedObject(
+            string? file = null,
+            EditorToolsKind kind = EditorToolsKind.Sign,
+            string? movedBy = null,
+            bool below = false,
+            bool hidesOnlyRenderers = false
+        )
+        {
+            Tools.HidesOnlyRenderers = hidesOnlyRenderers;
+            (Scene, Box) = UnderlyingModTests.BoxScene();
+            Tools.Kind = kind;
+            Tools.Finds("sign", Box);
+            Id = EditorToolsFormat.RemovalIds(known => known == kind ? "sign" : null).Single();
+            if (movedBy != null)
+                Tools.Files[movedBy] = FakeEditorTools.Edits(
+                    FakeEditorTools.At("sign", 10, kind == EditorToolsKind.LightPole ? true : null)
+                );
+            foreach (var list in below ? new[] { Tools.Removed, Tools.RemovedBelow } : new[] { Tools.Removed })
+                list.UnionWith(new[] { Kept, Id });
+            Map = new LayeredMap(Scene, null, file, editorTools: Tools);
+            Opened(Map, Tools);
+        }
+
+        internal void Stands(double x, bool active, bool listed, string when, bool? managed = null)
+        {
+            Tools.HideRemoved();
+            Assert(Box.X == x && Box.Active == active, when + ": " + Box.X + " " + Box.Active);
+            Assert(Map.Session.IsManaged(Target) == (managed ?? listed), when + ": managed is " + !(managed ?? listed));
+            Assert(
+                Tools.Removed.SequenceEqual(listed ? new[] { Kept, Id } : new[] { Kept }),
+                when + ": " + String.Join(", ", Tools.Removed)
+            );
+        }
+    }
+
+    static void TakingOverARemovedObjectKeepsItDisabled()
+    {
+        foreach (
+            var (file, movedBy, x, stored) in new (string?, string?, double, double?)[]
+            {
+                (null, null, 1, null),
+                ("\"active\":true", null, 1, null),
+                ("\"active\":false", null, 1, null),
+                (Fixed(30), null, 30, 30),
+                (Following, null, 20, null),
+                (null, LayeredMap.Edited, 10, 10),
+                (Fixed(30) + ",\"active\":true", LayeredMap.Edited, 10, 10),
+                (null, LayeredMap.Underlying, 10, 10),
+                (Fixed(30), LayeredMap.Underlying, 30, 30),
+            }
+        )
+        foreach (var kind in new[] { EditorToolsKind.Sign, EditorToolsKind.Structure, EditorToolsKind.LightPole })
+        foreach (var below in new[] { false, true })
+        {
+            var what = kind + (below ? " below " : " ") + file + " moved by " + movedBy + ": ";
+            var world = new RemovedObject(file == null ? null : Patch(file), kind, movedBy, below);
+            var (map, session) = (world.Map, world.Map.Session);
+            var (before, underlying) = (session.ScenePatchFileText, String.Join(", ", world.Tools.RemovedBelow));
+            world.Stands(x, false, true, what + "before");
+            Assert(!session.Edit(Target, null, true).Applied, what + "Enable is refused");
+            Assert(!session.Remove(Target).Applied, what + "Remove modification is refused");
+            Assert(session.Managed(Observed(world.Box))?.TakeOverBlock == null, what + "taking over is available");
+            var outcome = session.TakeOver(Target);
+            Assert(outcome.Applied && !outcome.Reverted, what + outcome.Error);
+            world.Stands(x, false, false, what + "after taking over");
+            var entry = NotNull(map.Entry(Target));
+            Assert((bool?)entry["active"] == false, what + "the file disables the object: " + entry);
+            Assert(
+                (double?)entry["placement"]?["position"]?[0] == stored && (entry["placement"] == null) == (x == 1),
+                what + "the file's place: " + entry
+            );
+            Assert(map.MapEditor.UndoGroups.Count == 1, what + "one step");
+            map.MapEditor.Undo();
+            world.Stands(x, false, true, what + "Undo");
+            Assert(
+                session.ScenePatchFileText == before && session.Outstanding(false).Count == 0,
+                what + "Undo restores both stores"
+            );
+            map.MapEditor.Redo();
+            world.Stands(x, false, false, what + "Redo");
+            Assert(map.MapEditor.Save() == null, what + "Save");
+            world.Box.Active = true;
+            map.Repeat();
+            Opened(map, world.Tools);
+            world.Stands(x, false, false, what + "reopening");
+            Assert(map.Session.Edit(Target, null, true).Applied, what + "Enable");
+            world.Stands(x, true, false, what + "Enable");
+            map.MapEditor.Undo();
+            Assert(map.Session.Remove(Target).Applied, what + "Remove modification");
+            var back = movedBy == LayeredMap.Underlying;
+            world.Stands(back ? 10 : 1, true, false, what + "Remove modification", managed: back);
+            Assert(String.Join(", ", world.Tools.RemovedBelow) == underlying, what + "the other mod stays as it is");
+            world.Tools.RemoveOrRestore(world.Id);
+            world.Stands(back ? 10 : 1, false, true, what + "removed again");
+        }
+        var direct = new RemovedObject();
+        Assert(
+            direct.Map.Session.TakeOver(Target).Applied && direct.Map.Session.Remove(Target).Applied,
+            "Remove modification right after taking over"
+        );
+        direct.Stands(1, true, false, "Remove modification right after taking over");
+        var active = new RemovedObject(hidesOnlyRenderers: true);
+        active.Stands(1, true, true, "A removed object that stays active");
+        Assert(active.Map.Session.TakeOver(Target).Applied, "A removed object that stays active is taken over");
+        active.Stands(1, false, false, "after taking over an object that stayed active");
+        Assert(active.Map.Session.Remove(Target).Applied, "Its modification can be removed");
+        active.Stands(1, true, false, "Remove modification of an object that stayed active");
+    }
+
+    static void ARestoreInRREditorToolsShowsTheObjectAsTheModsHaveIt()
+    {
+        foreach (
+            var (file, active) in new (string?, bool)[] { (null, true), (Fixed(30), true), ("\"active\":false", false) }
+        )
+        {
+            var world = new RemovedObject(file == null ? null : Patch(file));
+            Assert(world.Map.Session.TakeOver(Target).Applied, file + ": taken over");
+            world.Map.MapEditor.Undo();
+            world.Tools.HideRemoved();
+            world.Tools.RemoveOrRestore(world.Id);
+            world.Stands(file == Fixed(30) ? 30 : 1, active, false, file + ": restored after Undo");
+        }
+    }
+
+    static void AFailedTakeOverKeepsTheRemoval()
+    {
+        foreach (var ended in new[] { false, true })
+        foreach (var movedBy in new[] { null, LayeredMap.Edited })
+        foreach (var file in new[] { null, Patch(Fixed(30) + ",\"active\":true") })
+        {
+            var world = new RemovedObject(file, movedBy: movedBy);
+            var (session, x) = (world.Map.Session, world.Box.X);
+            var (before, history) = (session.ScenePatchFileText, session.HistoryState);
+            (world.Tools.FailsToEndRemoval, world.Tools.LosesTheObject) = (!ended, ended);
+            var outcome = session.TakeOver(Target);
+            Assert(!outcome.Applied && outcome.Failure == FailureKind.Restored, "Failure: " + outcome.Failure);
+            world.Stands(x, false, true, "A failed take-over of an object moved by " + movedBy);
+            Assert(
+                movedBy == null || NotNull(world.Tools.Files[movedBy].Entries).Count == 1,
+                "The moved place is still in RR Editor Tools"
+            );
+            Assert(
+                session.ScenePatchFileText == before && session.HistoryState == history && !world.Map.MapEditor.IsDirty,
+                "The file, the history and the unsaved status"
+            );
+        }
+    }
+
+    static void ARemovalThatCannotBePutBackLeavesTheObjectDisabledInTheFile()
+    {
+        var world = new RemovedObject();
+        (world.Tools.LosesTheObject, world.Tools.FailsToPutBack) = (true, true);
+        var outcome = world.Map.Session.TakeOver(Target);
+        Assert(!outcome.Applied && outcome.Failure == FailureKind.IncompleteCleanup, "Failure: " + outcome.Failure);
+        Assert((bool?)world.Map.Entry(Target)?["active"] == false, "The file disables the object");
+        Assert(world.Map.Session.Recheck(Target).Applied, "Recheck is available");
+        world.Stands(1, false, false, "after Recheck");
+    }
+
+    static void TakingOverARemovedObjectIsRefusedWithItsReason()
+    {
+        foreach (
+            var (what, below, prepare) in new (string, bool, Action<RemovedObject>)[]
+            {
+                ("open edit", false, world => world.Tools.Previewed = new object()),
+                ("version", false, world => world.Tools.RemovalsUnknown = true),
+                ("version", true, world => world.Tools.RemovalsUnknown = true),
+                ("track markers", false, world =>
+                    world.Scene.Refuses = state =>
+                        state.Active == null
+                            ? null
+                            : new Refusal(RefusalCode.MarkerActivity, SceneObjectRules.MarkerActivityRefusal)
+                ),
+            }
+        )
+        {
+            var world = new RemovedObject(below: below);
+            prepare(world);
+            var block = world.Map.Session.Managed(Observed(world.Box))?.TakeOverBlock;
+            var outcome = world.Map.Session.TakeOver(Target);
+            Assert(!outcome.Applied && outcome.Error == block && block?.Contains(what) == true, what + ": " + block);
+            world.Stands(1, false, true, what);
+        }
+    }
+
+    static void AnUnreadableListOfRemovedObjectsGivesOneWarning()
+    {
+        var world = new RemovedObject();
+        world.Tools.RemovalsSupported = false;
+        world.Map.Repeat();
+        Opened(world.Map, world.Tools);
+        world.Stands(1, false, true, "An unreadable list", managed: false);
+        Assert(world.Map.Warnings.Count == 1, "One warning: " + String.Join(" | ", world.Map.Warnings));
     }
 
     static string Over(double place, double edit) =>

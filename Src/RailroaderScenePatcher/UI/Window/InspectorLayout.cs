@@ -777,7 +777,7 @@ internal sealed class InspectorLayout(
                         PatcherBehaviour.ModificationPlace,
                         "Taking over",
                         SessionEdits.TakeOver(inspected.Identity),
-                        result: ManagedObject.TakeOverResult
+                        result: managed.TakeOverResult
                     );
             });
         });

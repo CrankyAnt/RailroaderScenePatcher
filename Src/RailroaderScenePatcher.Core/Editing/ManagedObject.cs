@@ -15,6 +15,17 @@ internal readonly struct StepText(string text, bool bold)
     public static implicit operator StepText(string text) => new(text, bold: false);
 }
 
+internal sealed class EditorToolsHold
+{
+    EditorToolsHold(EditorToolsEdit? edit, EditorToolsRemoval? removal) => (Edit, Removal) = (edit, removal);
+
+    internal static EditorToolsHold? Of(EditorToolsEdit? edit, EditorToolsRemoval? removal) =>
+        edit == null && removal == null ? null : new EditorToolsHold(edit, removal);
+
+    internal EditorToolsEdit? Edit { get; }
+    internal EditorToolsRemoval? Removal { get; }
+}
+
 public sealed class ManagedObject
 {
     internal const string Title = "Edited with RR Editor Tools";
@@ -25,31 +36,57 @@ public sealed class ManagedObject
         TakeOverTip =
             "Replace the RR Editor Tools edit with a modification in the edited mod so you can edit the object here.",
         TakeOverQuestion = TakeOverButton + "?",
-        TakeOverResult = "Scene Patcher took over this object. Check the object and the ground around it.",
         NotManaged = "RR Editor Tools doesn't place this object",
         OpenPreview = "Apply or cancel the open edit in RR Editor Tools first",
         UnknownStore = "Scene Patcher can't safely change edits from this version of RR Editor Tools";
 
-    readonly bool active;
+    readonly bool activeOnceRestored;
     readonly string? listedName;
+    readonly bool canDisable;
+    readonly EditorToolsEdit? edit;
+    readonly EditorToolsRemoval? removal;
 
-    internal ManagedObject(EditorToolsEdit edit, bool active, string? listedName, string? takeOverBlock)
+    internal ManagedObject(
+        EditorToolsHold hold,
+        bool active,
+        string? listedName,
+        string? takeOverBlock,
+        bool canDisable
+    )
     {
         TakeOverBlock = takeOverBlock;
-        Edit = edit;
-        this.active = active;
+        (edit, removal) = (hold.Edit, hold.Removal);
+        activeOnceRestored = active || removal != null && edit?.Active != false;
         this.listedName = listedName;
+        this.canDisable = canDisable;
     }
 
-    public EditorToolsEdit Edit { get; }
     public string? TakeOverBlock { get; }
 
+    internal string TakeOverResult =>
+        removal == null
+            ? "Scene Patcher took over this object. Check the object and the ground around it."
+            : "Scene Patcher took over this object. It's still disabled. You can now enable it in Scene Patcher.";
+
     internal string TakeOverExplanation =>
+        removal == null ? PlaceExplanation(edit)
+        : edit == null
+            ? "RR Editor Tools will no longer hide this object. Scene Patcher will disable it in the edited mod, so it stays hidden. You can then enable and edit it in Scene Patcher."
+                + OtherMod(removal)
+        : "RR Editor Tools will no longer hide this object. Scene Patcher will keep it where RR Editor Tools moved it and disable it in the edited mod, so it stays hidden. You can then enable and edit it in Scene Patcher."
+            + OtherMod(removal);
+
+    static string OtherMod(EditorToolsRemoval removal) =>
+        removal.Underlying && !String.IsNullOrEmpty(removal.ModName)
+            ? " The files of the mod " + removal.ModName + " won't change."
+            : "";
+
+    static string PlaceExplanation(EditorToolsEdit? edit) =>
         "Scene Patcher rebuilds this edit at the same place"
         + (
-            !Edit.Underlying ? " and removes it from RR Editor Tools."
-            : String.IsNullOrEmpty(Edit.ModName) ? " in the edited mod."
-            : " in the edited mod. The edit in the mod " + Edit.ModName + " stays as it is."
+            edit is not { Underlying: true } ? " and removes it from RR Editor Tools."
+            : String.IsNullOrEmpty(edit.ModName) ? " in the edited mod."
+            : " in the edited mod. The edit in the mod " + edit.ModName + " stays as it is."
         )
         + " Check the result afterward, including the ground around the object.";
 
@@ -57,9 +94,20 @@ public sealed class ManagedObject
     {
         get
         {
-            var text = "RR Editor Tools edited this object.";
-            return Edit.Underlying && !String.IsNullOrEmpty(Edit.ModName)
-                ? text + " The edit is in the mod " + Edit.ModName + "."
+            var text =
+                removal == null
+                    ? "RR Editor Tools edited this object."
+                    : "RR Editor Tools removed this object from the map. It's now hidden.";
+            EditorToolsStored? stored = removal == null ? edit : removal;
+            return stored is { Underlying: true } && !String.IsNullOrEmpty(stored.ModName)
+                ? text
+                    + (
+                        removal == null
+                            ? " The edit is in the mod "
+                            : " The removal comes from a mod that the edited mod builds on, "
+                    )
+                    + stored.ModName
+                    + "."
                 : text;
         }
     }
@@ -67,50 +115,61 @@ public sealed class ManagedObject
     internal string Instruction =>
         RestoreSteps.Count == 0
             ? "RR Editor Tools can't select this object while it's disabled. To edit it, let Scene Patcher take over."
-            : "To edit this object with Scene Patcher, let Scene Patcher take over, or restore the object in RR Editor Tools:";
+        : !canDisable ? "To edit this object with Scene Patcher, you must first restore it in RR Editor Tools."
+        : "To edit this object with Scene Patcher, let Scene Patcher take over, or restore the object in RR Editor Tools:";
 
-    internal IReadOnlyList<IReadOnlyList<StepText>> RestoreSteps
-    {
-        get
+    internal IReadOnlyList<IReadOnlyList<StepText>> RestoreSteps =>
+        (removal == null ? Enumerable.Empty<StepText[]>() : RestoreRemoved(removal))
+            .Concat(edit == null ? Enumerable.Empty<StepText[]>() : RestorePlace(edit))
+            .ToArray();
+
+    static StepText[][] RestoreRemoved(EditorToolsRemoval removal) =>
+        new[]
         {
-            var hidden = Edit.Active == false && !active;
-            return Edit.Kind switch
+            Step("In RR Editor Tools, click ", Button("Base scenery"), "."),
+            Step(
+                "Click ",
+                Button("Removed / disabled"),
+                ", and then select ",
+                ListItem(removal.Name),
+                " in the list. Each name starts after a number and \"Off ·\"."
+            ),
+            Step("Click ", Button("Restore selected"), "."),
+        };
+
+    StepText[][] RestorePlace(EditorToolsEdit place)
+    {
+        var hidden = place.Active == false && !activeOnceRestored;
+        return place.Kind switch
+        {
+            EditorToolsKind.Structure when activeOnceRestored || listedName != null => new[]
             {
-                EditorToolsKind.Structure when active || listedName != null => new[]
-                {
-                    Step("In RR Editor Tools, click ", Button("Structures"), "."),
-                    listedName is { Length: > 0 } building
-                        ? Step("In the list of structures, select ", ListItem(building), ".")
-                        : Step("In the list of structures, select this building."),
-                    Step("Click ", Button("Restore original position"), "."),
-                },
-                EditorToolsKind.LightPole when hidden => new[]
-                {
-                    LightPoles,
-                    Step(
-                        "Click ",
-                        Button("Restore hidden poles"),
-                        ". This shows every light pole that RR Editor Tools hides."
-                    ),
-                    SelectPole,
-                    RestorePole,
-                },
-                _ when !active => Array.Empty<StepText[]>(),
-                EditorToolsKind.LightPole => new[] { LightPoles, SelectPole, RestorePole },
-                _ => new[]
-                {
-                    Step("In RR Editor Tools, click ", Button("Signs"), "."),
-                    Step("Click ", Button("Select a sign in the world"), ", and then click this sign."),
-                    Step(
-                        "Click ",
-                        Button("Cancel"),
-                        ", and then click ",
-                        Button("Restore selected sign position"),
-                        "."
-                    ),
-                },
-            };
-        }
+                Step("In RR Editor Tools, click ", Button("Structures"), "."),
+                listedName is { Length: > 0 } building
+                    ? Step("In the list of structures, select ", ListItem(building), ".")
+                    : Step("In the list of structures, select this building."),
+                Step("Click ", Button("Restore original position"), "."),
+            },
+            EditorToolsKind.LightPole when hidden => new[]
+            {
+                LightPoles,
+                Step(
+                    "Click ",
+                    Button("Restore hidden poles"),
+                    ". This shows every light pole that RR Editor Tools hides."
+                ),
+                SelectPole,
+                RestorePole,
+            },
+            _ when !activeOnceRestored => Array.Empty<StepText[]>(),
+            EditorToolsKind.LightPole => new[] { LightPoles, SelectPole, RestorePole },
+            _ => new[]
+            {
+                Step("In RR Editor Tools, click ", Button("Signs"), "."),
+                Step("Click ", Button("Select a sign in the world"), ", and then click this sign."),
+                Step("Click ", Button("Cancel"), ", and then click ", Button("Restore selected sign position"), "."),
+            },
+        };
     }
 
     static readonly StepText[] LightPoles = Step("In RR Editor Tools, click ", Button("Light poles"), "."),

@@ -2208,6 +2208,8 @@ public sealed class PatchEngine
     {
         if (EditorTools is not { } tools)
             return Array.Empty<object>();
+        if (kind == EditorToolsKind.Removed)
+            return SettleRemovals(tools, edited);
         var changed = tools.Acted(kind);
         underlyingTrackUsers = null;
         underlyingLinks = null;
@@ -2225,10 +2227,38 @@ public sealed class PatchEngine
         foreach (var (target, _) in resolutionOrder.ToArray())
             if (objects.Contains(target) || tools.Above(target).Any(objects.Contains))
                 PutBack(target, () =>
-                    Settle(target, edited(target), kind == EditorToolsKind.LightPole && objects.Contains(target))
+                    Settle(
+                        target,
+                        edited(target),
+                        kind == EditorToolsKind.LightPole && objects.Contains(target) && tools.RemovalOf(target) == null
+                    )
                 );
         KeepEditorToolsParts(edited);
         return changed;
+    }
+
+    IReadOnlyList<object> SettleRemovals(EditorToolsEdits tools, Func<object, IReadOnlyList<Modification>> edited)
+    {
+        var changed = tools.ActedOnRemovals();
+        foreach (var target in changed)
+            if (
+                tools.RemovalOf(target) == null
+                && TryRecord(target, out var record)
+                && record.Unpatched != null
+                && !unsafeTargets.Contains(target)
+            )
+                PutBack(target, () => SettleActivity(target, edited(target)));
+        return changed;
+    }
+
+    void SettleActivity(object target, IReadOnlyList<Modification> own)
+    {
+        var wanted = new ObjectState(null, Combined(own, target).Active);
+        if (StillApplied(wanted, scene.Read(target)))
+            return;
+        scene.Apply(target, wanted);
+        if (!StillApplied(wanted, scene.Read(target)))
+            throw new InvalidOperationException("The object isn't enabled or disabled as it was written");
     }
 
     internal void KeepEditorToolsParts(Func<object, IReadOnlyList<Modification>> edited)
@@ -2338,6 +2368,8 @@ public sealed class PatchEngine
     ObjectState ReadUnpatched(object target)
     {
         var state = scene.Read(target);
+        if (state.Active == false && EditorTools?.ActiveBeforeRemoval(target) is { } active)
+            state = Overlay(state, new ObjectState(null, active));
         if (EditorTools?.OriginalWhileMoved(target) is not { } original || state.Placement is not { } now)
             return state;
         var unpatched = state.At(

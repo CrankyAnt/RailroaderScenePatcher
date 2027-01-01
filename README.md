@@ -16,7 +16,7 @@ In Railroader's Map Editor, map modders can move, rotate, disable, or duplicate 
 - **Platform.** Railroader's [Steam page](https://store.steampowered.com/app/1683150/Railroader/) lists 64-bit Windows. The installation steps below are for Windows.
 - **Dependencies.** The patcher requires no other mods. Mods that ship scene patches list Railroader Scene Patcher as a required dependency.
 - **Multiplayer.** The host and each player apply scene changes locally when they load the scene target map or a layered map that includes it. Everyone needs the same version of the map mod, and a version of Scene Patcher that is new enough for it. The game checks both when you join. It's best if everyone also uses the same version of Scene Patcher, because the game doesn't always check that. Each player must also enable DLL mods on their own computer. Multiplayer has been tested with a host and one client. See [how each peer applies changes](https://github.com/CrankyAnt/RailroaderScenePatcher/wiki/Scene-patch-file-v1#application-on-each-peer).
-- **RR Editor Tools.** Scene Patcher works together with RR Editor Tools, tested with version 0.26.1. There is one known limitation with removed objects, which a later version of Scene Patcher will fix. See [Use Scene Patcher with RR Editor Tools](https://github.com/CrankyAnt/RailroaderScenePatcher/wiki/Use-RR-Editor-Tools).
+- **RR Editor Tools.** Scene Patcher works together with RR Editor Tools, tested with version 0.26.1. See [Use Scene Patcher with RR Editor Tools](https://github.com/CrankyAnt/RailroaderScenePatcher/wiki/Use-RR-Editor-Tools).
 
 Scene Patcher works on the base-game map and on maps built on it. Maps with their own terrain usually have no built-in objects for Scene Patcher to change.
 
