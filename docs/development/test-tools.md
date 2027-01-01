@@ -2,7 +2,7 @@
 <!-- SPDX-License-Identifier: MIT -->
 # Development tools
 
-Testing and profiling helpers under `Tools/`; keys in parentheses toggle a window. Build against `GameManaged` with `-p:BuildArtifactsRoot`; install only in a separate test home.
+Testing and profiling helpers under `Tools/`; keys in parentheses toggle a window. Build against `GameManaged` with `-p:BuildArtifactsRoot`; install only in a separate test home. The scripts need Windows and PowerShell 7.5 or later; the start of each script explains its parameters.
 
 ## Helper mods
 
@@ -15,13 +15,30 @@ Testing and profiling helpers under `Tools/`; keys in parentheses toggle a windo
   - Needs a `-p:SceneFaults=true` patcher build, output under `faults/`.
   - Mutations before a fault change live state; **Recheck** can trip `between-addition-steps`.
   - `after-taking-over` trips once Scene Patcher has taken an object over from RR Editor Tools, before the check of the result.
-- **SceneFactsDump** captures scene objects to `facts.jsonl.gz` via `Run-SceneFacts.ps1`.
-  - Needs PowerShell 7.5+, `py -3.13` and a disposable GameTest home.
+- **SceneFactsDump** captures the scene objects around the camera to `facts.jsonl.gz`.
+  - `SceneFactsDump.config.json` beside the mod names two existing folders outside the test home: `requestDirectory` and `outputDirectory`.
+  - The output folder needs the index `scene-identity.jsonl`. `py -3.13 Export-SceneIdentity.py <database> <index>` makes it from the offline extraction of the base map.
+  - An empty file `<label>.request` in the request folder starts a capture once the camera stands still. `<label>.result.json` in the output folder reports the result.
 - **TerrainHeightReadout** (`F10`) reads terrain height at points **A**, **B** or the cursor.
   - Wait for `Terrain updated` on **Details**; only built tiles sample.
 - **VisualPartsViewer** (`Ctrl+F7`, Map Editor) lists renderers below a path, bounds in map coordinates.
 - **PerformanceProbe** measures frame, latency, geometry, audio and UI metrics via `Request-*.ps1`.
-  - Requests that read results with `ConvertFrom-Json -DateKind` need PowerShell 7.5+ (`Request-Camera`, `-Counters`, `-Geometry`, `-Handlers`, `-FlightCheck`, `-LagCheck`, `-MilePost`, `-PassengerStops`, `-TrackMarker`, `-UiStyle`); the others need 7.2+.
+
+    | Script | What it reads |
+    | --- | --- |
+    | `Request-Window.ps1` | Frame times, and with `-Mode timed` the patcher's methods, for a number of seconds |
+    | `Request-FlightCheck.ps1` | The same while the camera flies a route file |
+    | `Request-LagCheck.ps1` | Frame times during one turn and zoom at the current view |
+    | `Request-Counters.ps1` | The names of the game's own counters |
+    | `Request-Geometry.ps1` | Meshes, bounds and culling of an object, also compared with an earlier result |
+    | `Request-Handlers.ps1` | Event handlers that are still attached, to find leaks |
+    | `Request-Watch.ps1` | Every moment that an object becomes active or inactive |
+    | `Request-Audio.ps1` | State, time and volume of each sound of a crossing |
+    | `Request-TrackMarker.ps1` | Where `Track.Graph` has a track marker registered |
+    | `Request-MilePost.ps1` | The origin that the game keeps for a milepost prefix |
+    | `Request-PassengerStops.ps1` | Spans, named locations and agents of passenger stops |
+    | `Request-UiStyle.ps1` | Place, text, font, colors and state of the parts of a window |
+
   - p50 and p95 are nearest rank over the sorted samples: the value at index `ceiling(q × count) − 1`.
   - `Request-FlightCheck.ps1 -FrameLimit off` lifts the frame limit and VSync for one window. It also records main thread, render thread and GPU time per frame, and focus.
     - These counters lag a few frames behind the frame times: compare them over a flight, not frame by frame. A missing value is `null`, and so is GPU time whose median exceeds 1.5 times the frame time, the limit of the game's own overlay.
@@ -31,12 +48,21 @@ Testing and profiling helpers under `Tools/`; keys in parentheses toggle a windo
   - `-Mode timed` gives per method the calls, the total time and the own time (`selfTicks`, without the timed methods it calls), also per second of the window (`perSecond`). Timing costs frame time, mostly in methods that call many timed methods.
   - `Request-FlightCheck.ps1` plays a route file. A recording of `Request-Camera.ps1 -Record` is one too: it repeats the view and pointer place of every frame.
   - A window takes at most 130 seconds, so a recording of 120 seconds fits.
-- **AudioCapture** records game audio via `Request-AudioCapture.ps1`.
+- **AudioCapture** records what the player hears to a WAV file via `Request-AudioCapture.ps1`. `Request-Audio.ps1` of PerformanceProbe reads the state of the sounds instead.
 - **CameraHelper** (`F8`) and its MCP server **CameraMcp** set exact camera views; see [its README](../../Tools/CameraHelper/README.md).
+- **GamePilot** does in the running game what `Request-Game.ps1` asks, without clicks: opens, saves and loads railroads and the Map Editor, drives trains, fills cars, plays milestones, and reports the state of the world. `Get-Help Request-Game.ps1 -Full` lists the actions.
+  - It works only in the test home `C:\TMP\RailroaderMapResearch\RuntimeHome`.
+  - A dialog of the game ends an action that takes time, and the error has the text of the dialog.
+
+## Mouse, keyboard and pictures
+
+- **GameInput** sends mouse and keyboard steps to the test game and takes pictures of its window, many steps in one call of `Send-Input.ps1`. It needs no mod.
 
 ## Shared support
 
-- **GameTestRuns** finds the `Runs` folder for every `Request-*.ps1` from `-RunsRoot` or `GAMETEST_DATAROOT`.
+- **GameTestRuns** has the functions in `GameTestRequests.ps1` with which every `Request-*.ps1` finds the current run, sends a request and waits for the answer.
+  - `current.json` in the `Runs` folder names the folder of the run. `deploy.json` there names the folder of each helper mod, and the process of the game under `launch`.
+  - The `Runs` folder comes from `-RunsRoot`, else from `GAMETEST_DATAROOT`, else from `C:\TMP\RailroaderGameTest`.
 - **ProbeTargetCheck** fails a PerformanceProbe build unless every patcher target resolves to one method.
 
 ## Release package
