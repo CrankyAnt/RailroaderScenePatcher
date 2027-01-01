@@ -1103,7 +1103,7 @@ internal static class NamedTargets
                 $"{CoreType}Scene.InspectedTarget",
                 "System.String",
                 "[Newtonsoft.Json]Newtonsoft.Json.Linq.JObject",
-                "[Newtonsoft.Json]Newtonsoft.Json.Linq.JObject",
+                $"{CoreType}PatchFiles.ObjectVariants",
                 "System.Action",
                 $"{CoreType}Editing.PatchEditingSession+BeforeCommit",
                 "System.Collections.Generic.ICollection`1<System.String>"

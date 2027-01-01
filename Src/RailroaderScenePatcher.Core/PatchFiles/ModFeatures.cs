@@ -163,11 +163,11 @@ public sealed class ModFeatureCatalogue
 
 public sealed class ModFeaturesOn
 {
-    readonly HashSet<ModFeature> on;
+    readonly List<ModFeature> on;
 
     ModFeaturesOn(IEnumerable<ModFeature> on, string? problem)
     {
-        this.on = new HashSet<ModFeature>(on);
+        this.on = on.ToList();
         Problem = problem;
     }
 
@@ -179,42 +179,37 @@ public sealed class ModFeaturesOn
 
     public bool Contains(ModFeature feature) => on.Contains(feature);
 
-    internal IReadOnlyCollection<string> LeftOut(JObject modifications)
+    internal int LastOf(IReadOnlyList<ModFeature> features) => features.Max(on.IndexOf);
+
+    internal bool LeaveOut(ScenePatchFile file)
     {
-        var items = modifications
-            .Properties()
-            .Select(property => (Key: property.Name, Item: property.Value as JObject))
-            .ToArray();
-        var left = new HashSet<string>(
-            items.Where(entry => entry.Item != null && !Applies(entry.Item)).Select(entry => entry.Key),
-            StringComparer.Ordinal
-        );
-        bool found;
-        do
+        var left = new HashSet<string>(StringComparer.Ordinal);
+        var changed = false;
+        foreach (var held in file.Objects.ToArray())
+        {
+            var applying = held.Applying(this);
+            if (ReferenceEquals(applying, held))
+                continue;
+            file.Hold(applying);
+            changed = true;
+            if (!applying.Any)
+                left.Add(held.Key);
+        }
+        for (var found = left.Count != 0; found; )
         {
             found = false;
-            foreach (var (key, item) in items)
+            foreach (var property in file.Modifications.Properties().ToArray())
                 if (
-                    !left.Contains(key)
-                    && item?["dependsOn"] is JArray needed
+                    property.Value["dependsOn"] is JArray needed
                     && needed.Any(id => id.Type == JTokenType.String && left.Contains((string?)id ?? ""))
                 )
-                    found = left.Add(key);
-        } while (found);
-        return left;
+                {
+                    found = left.Add(property.Name);
+                    file.Replace(property.Name, null);
+                }
+        }
+        return changed;
     }
 
     internal bool Applies(IReadOnlyList<ModFeature> features) => features.Count == 0 || features.Any(on.Contains);
-
-    bool Applies(JObject item)
-    {
-        try
-        {
-            return Applies(ModFeature.Of(item));
-        }
-        catch (InvalidPatchDefinitionException)
-        {
-            return true;
-        }
-    }
 }

@@ -56,7 +56,7 @@ internal static class HelpCatalog
                 new[]
                 {
                     "Mod feature",
-                    "In a mod with settings, the list above the tabs shows the mod features that the selected object goes with. While at least one of them is on for a player, the change applies. Without mod features, it always applies. To add one, open the list and point to Add mod feature. Everything that this mod sets for the object goes with all of its mod features.",
+                    "In a mod with settings, the list above the tabs holds the mod features that the selected object goes with. What you choose there is what the window shows and edits on every tab. To add a mod feature, open the list and point to Add mod feature. It starts with what the window shows and shares it, until you edit the object for only one of them. Default (base mod) is the object for players who have none of its mod features on.",
                 },
                 new[]
                 {

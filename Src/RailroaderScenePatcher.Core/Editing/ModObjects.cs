@@ -337,6 +337,11 @@ public static class ModObjects
         return name.Substring(name.LastIndexOf(Open, StringComparison.Ordinal) + 1);
     }
 
+    internal static string? KeyIn(string path) =>
+        IsRootPath(path) && MarkOf(path) is { } mark
+            ? mark.Substring(mark.LastIndexOf(' ') + 1, mark.Length - mark.LastIndexOf(' ') - 1 - Close.Length)
+            : null;
+
     public static readonly IComparer<string> PlacementOrder = Comparer<string>.Create(
         (a, b) =>
         {

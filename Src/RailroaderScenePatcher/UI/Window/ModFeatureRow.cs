@@ -13,28 +13,54 @@ using UI.Common;
 
 namespace RailroaderScenePatcher.UI.Window;
 
+internal sealed class ModFeatureWords(string tip, string defaultNote, string removeTip, string goesWithNone)
+{
+    internal string Tip => tip;
+    internal string DefaultNote => defaultNote;
+    internal string RemoveTip => removeTip;
+    internal string GoesWithNone => goesWithNone;
+}
+
 internal sealed class ModFeatureSubject(
     object identity,
     ModFeatureCatalogue catalogue,
-    IReadOnlyList<ModFeature> named,
-    (string Subject, string Applying, string Default) words,
+    ObjectModFeatures held,
+    ModFeatureWords words,
     Action<ModFeature> add,
-    Action<ModFeature> remove
+    Action<IReadOnlyList<ModFeature>> remove
 )
 {
-    internal object Identity { get; } = identity;
-    internal ModFeatureCatalogue Catalogue { get; } = catalogue;
-    internal ModFeature[] Features { get; } =
-        catalogue.Features.Where(named.Contains).Concat(named.Except(catalogue.Features)).ToArray();
-    internal (string Subject, string Applying, string Default) Words { get; } = words;
-    internal Action<ModFeature> Add { get; } = add;
-    internal Action<ModFeature> Remove { get; } = remove;
+    internal object Identity => identity;
+    internal ModFeatureCatalogue Catalogue => catalogue;
+    internal ObjectModFeatures Held => held;
+    internal ModFeatureWords Words => words;
+    internal Action<ModFeature> Add => add;
+    internal Action<IReadOnlyList<ModFeature>> Remove => remove;
+    internal Action<IReadOnlyList<ModFeature>>? Choose { get; set; }
     internal bool Several { get; set; }
+    internal ModFeature[] Features { get; } = InOrder(catalogue, held.All);
 
-    internal bool Is(object other) =>
-        Identity is TargetIdentity target
-            ? other is TargetIdentity known && TargetIdentity.SameObject(target, known)
-            : Identity.Equals(other);
+    static ModFeature[] InOrder(ModFeatureCatalogue catalogue, IEnumerable<ModFeature> named)
+    {
+        var features = named.ToArray();
+        return catalogue.Features.Where(features.Contains).Concat(features.Except(catalogue.Features)).ToArray();
+    }
+
+    internal IEnumerable<IReadOnlyList<ModFeature>> Entries()
+    {
+        foreach (var feature in Features)
+        {
+            var variant = InOrder(Catalogue, Held.Variants.First(variant => variant.Contains(feature)));
+            if (variant.Length > 1 && variant[0].Equals(feature))
+                yield return variant;
+            yield return new[] { feature };
+        }
+    }
+
+    internal string NameOf(IReadOnlyList<ModFeature> features) =>
+        features.Count == 0
+            ? ModFeatureRow.Default
+            : String.Join(", ", InOrder(Catalogue, features).Select(Catalogue.NameOf));
 }
 
 internal sealed class ModFeatureRow(ScenePatcherUi ui)
@@ -43,14 +69,16 @@ internal sealed class ModFeatureRow(ScenePatcherUi ui)
     internal const string SettingsUnreadable =
         "Scene Patcher can't read the settings of this mod. It was tested with Railroader Mod Settings 0.5.0. You can still edit and save, and the mod features in the scene patch file are kept.";
     const string Title = "Mod feature",
-        NoObject = "No object selected",
-        Default = "Default (base mod)";
-    internal const string Add = "Add mod feature",
+        Choose = "Choose mod feature",
+        NoObject = "No object selected";
+    internal const string Default = "Default (base mod)",
+        Add = "Add mod feature",
         Remove = "Remove mod feature";
-    static readonly (string, string, string) ObjectWords = (
-        "object",
-        "change",
-        "No changes, because this object goes with mod features"
+    static readonly ModFeatureWords ObjectWords = new(
+        "Choose what the window shows and edits: the object for one of its mod features, or for the base mod. For a player, the object is as the mod feature that is on has it, or as the base mod has it when none of them is on.",
+        "No changes of its own",
+        "Remove this object from the chosen mod feature, with the changes that only this mod feature has. After the last one is removed, its changes always apply, unless the base mod has changes of its own.",
+        "This object goes with no mod feature."
     );
     static readonly FeedbackPlace Place = new(Title);
 
@@ -82,22 +110,32 @@ internal sealed class ModFeatureRow(ScenePatcherUi ui)
             return;
         }
         var target = selection.Objects[0].Identity;
-        Draw(
-            builder,
-            new ModFeatureSubject(
-                target,
-                catalogue,
-                view.Inspected.ModFeatures,
-                ObjectWords,
-                feature => act.Edit(Place, Add, SessionEdits.AddModFeature(target, feature)),
-                feature => act.Edit(Place, Remove, SessionEdits.RemoveModFeature(target, feature))
-            )
-            {
-                Several = selection.Several,
-            },
-            block,
-            DrawView
-        );
+        var subject = new ModFeatureSubject(
+            target,
+            catalogue,
+            view.Inspected.ModFeatures,
+            ObjectWords,
+            feature => act.Edit(Place, Add, SessionEdits.AddModFeature(target, feature)),
+            features =>
+                act.Edit(
+                    Place,
+                    Remove,
+                    SessionEdits.RemoveModFeatures(target, features),
+                    effect: PlacementEffect.Replaces
+                )
+        )
+        {
+            Several = selection.Several,
+        };
+        subject.Choose = features =>
+            act.Edit(
+                Place,
+                Choose,
+                SessionEdits.ChooseModFeatures(target, features),
+                result: "The window now shows the object for " + subject.NameOf(features) + ".",
+                effect: PlacementEffect.Replaces
+            );
+        Draw(builder, subject, block, DrawView);
     }
 
     internal void Draw(
@@ -107,39 +145,29 @@ internal sealed class ModFeatureRow(ScenePatcherUi ui)
         Action<UIPanelBuilder>? drawAfter = null
     )
     {
-        var features = subject.Features;
         var current =
-            chosen is { } last && subject.Is(last.Identity) && features.Contains(last.Feature)
-                ? last.Feature
-                : features.FirstOrDefault();
+            subject.Choose != null ? subject.Held.Chosen
+            : chosen is { } last && subject.Identity.Equals(last.Identity) && subject.Features.Contains(last.Feature)
+                ? new[] { last.Feature }
+            : subject.Features.Take(1).ToArray();
         ScenePatcherUi.HRow(
             builder,
             row =>
             {
                 ScenePatcherUi.FieldLabel(row, Title).Width(ScenePatcherUi.ChoiceCaptionWidth);
-                var caption =
-                    subject.Several ? "Several objects"
-                    : current == null ? Default
-                    : subject.Catalogue.NameOf(current);
-                DrawList(row, subject, caption, block);
+                DrawList(row, subject, current, subject.Several ? "Several objects" : subject.NameOf(current), block);
                 ui.ActButton(
                     row,
                     ScenePatcherUi.Slot(
                         "Remove",
-                        "Remove this "
-                            + subject.Words.Subject
-                            + " from the chosen mod feature. After the last one is removed, the "
-                            + subject.Words.Applying
-                            + " always applies.",
+                        subject.Words.RemoveTip,
                         block
                             ?? (
-                                current == null ? "This " + subject.Words.Subject + " goes with no mod feature." : null
+                                current.Count != 0 ? null
+                                : subject.Features.Length != 0 ? "Choose a mod feature in the list first."
+                                : subject.Words.GoesWithNone
                             ),
-                        () =>
-                        {
-                            if (current != null)
-                                subject.Remove(current);
-                        },
+                        () => subject.Remove(current),
                         Remove
                     )
                 );
@@ -149,43 +177,58 @@ internal sealed class ModFeatureRow(ScenePatcherUi ui)
         );
     }
 
-    void DrawList(UIPanelBuilder row, ModFeatureSubject subject, string caption, string? block)
+    void DrawList(
+        UIPanelBuilder row,
+        ModFeatureSubject subject,
+        IReadOnlyList<ModFeature> current,
+        string caption,
+        string? block
+    )
     {
-        var (catalogue, features) = (subject.Catalogue, subject.Features);
-        string Name(ModFeature feature) => ScenePatcherUi.Literal(catalogue.NameOf(feature));
-        void Choose(ModFeature feature) => chosen = (subject.Identity, feature);
+        void Show(IReadOnlyList<ModFeature> features)
+        {
+            if (subject.Choose == null)
+                chosen = (subject.Identity, features[0]);
+            else if (features.Count != current.Count || features.Except(current).Any())
+                subject.Choose(features);
+        }
 
-        var others = catalogue
-            .Features.Except(features)
+        var others = subject
+            .Catalogue.Features.Except(subject.Features)
             .Select(feature =>
                 MenuItem.Action(
-                    Name(feature),
+                    ScenePatcherUi.Literal(subject.Catalogue.NameOf(feature)),
                     ui.LivePresentation.Action(() =>
                     {
-                        Choose(feature);
+                        if (subject.Choose == null)
+                            chosen = (subject.Identity, feature);
                         subject.Add(feature);
                     })
                 )
             )
             .ToArray();
+        var alone = subject.Features.Length == 0;
         var items = new List<MenuItem>
         {
             MenuItem.Action(
                 Default,
-                () => { },
-                features.Length == 0 ? null : subject.Words.Default,
-                features.Length != 0,
-                DropdownMenu.CheckFor(features.Length == 0)
+                subject.Choose == null ? () => { } : ui.LivePresentation.Action(() => Show(Array.Empty<ModFeature>())),
+                alone || subject.Held.HasBaseVariant ? null : subject.Words.DefaultNote,
+                !alone && subject.Choose == null,
+                DropdownMenu.CheckFor(alone || subject.Held.HasBaseVariant)
             ),
         };
         items.AddRange(
-            features.Select(feature =>
-                MenuItem.Action(
-                    Name(feature),
-                    ui.LivePresentation.Action(() => Choose(feature)),
-                    check: DropdownMenu.CheckState.Checked
+            subject
+                .Entries()
+                .Select(features =>
+                    MenuItem.Action(
+                        ScenePatcherUi.Literal(subject.NameOf(features)),
+                        ui.LivePresentation.Action(() => Show(features)),
+                        features.Count > 1 ? "An edit here counts for all of them" : null,
+                        check: DropdownMenu.CheckState.Checked
+                    )
                 )
-            )
         );
         items.Add(MenuItem.Submenu(Add, others, disabled: others.Length == 0));
 
@@ -202,19 +245,7 @@ internal sealed class ModFeatureRow(ScenePatcherUi ui)
         row.AddObserver(ui.LivePresentation.TrackMenu(() => menu.IsOpen, menu.Detach));
         opener.interactable = block == null;
         list.Tooltip(() =>
-            menu.IsOpen
-                ? TooltipInfo.Empty
-                : new TooltipInfo(
-                    caption,
-                    EditReasons.Tooltip(
-                        "Choose the mod features that this "
-                            + subject.Words.Subject
-                            + " goes with. While at least one of them is on for a player, the "
-                            + subject.Words.Applying
-                            + " applies. Without mod features, it always applies.",
-                        block
-                    )
-                )
+            menu.IsOpen ? TooltipInfo.Empty : new TooltipInfo(caption, EditReasons.Tooltip(subject.Words.Tip, block))
         );
     }
 }

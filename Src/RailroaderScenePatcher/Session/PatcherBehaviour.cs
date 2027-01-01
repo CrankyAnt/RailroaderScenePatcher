@@ -3503,12 +3503,16 @@ internal sealed class PatcherBehaviour : MonoBehaviour, IDisposable
             (attached, pin) =>
             {
                 var fixedPlacement = effect == PlacementEffect.Fixes;
-                var completion = PadBindingWindow.Completion(IsPad && effect != PlacementEffect.None, action, result);
+                var completion = PadBindingWindow.Completion(
+                    IsPad && effect is PlacementEffect.Fixes or PlacementEffect.Follows,
+                    action,
+                    result
+                );
                 var current = InventoryPresentationState.CurrentSelection(inventory, entry) ?? entry;
                 var edited = current ?? Selected;
                 var target = edited?.Identity;
                 Func<Outcome?>? guard = guarded && target != null ? () => attached.Session.GuardOutcome(target) : null;
-                var drafts = ReadEditDrafts(submitted);
+                var drafts = effect == PlacementEffect.Replaces ? null : ReadEditDrafts(submitted);
                 var applied = feedback.Run(
                     place,
                     action,

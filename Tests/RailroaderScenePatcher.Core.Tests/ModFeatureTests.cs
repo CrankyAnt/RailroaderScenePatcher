@@ -315,7 +315,7 @@ static class ModFeatureTests
         var before = w.Session.ScenePatchFileText;
         Assert(w.Session.AddModFeature(P, Yard).Applied && w.Box.X == 12, "The object stays in the map editor");
         Assert(
-            w.Session.ModFeaturesOf(P).SequenceEqual(new[] { Yard })
+            w.Session.ModFeaturesOf(P).All.SequenceEqual(new[] { Yard })
                 && !AppliesWith(w.Session)
                 && AppliesWith(w.Session, Yard),
             "What was set belongs to the mod feature, and the base mod has no change"
@@ -325,8 +325,11 @@ static class ModFeatureTests
         Assert(w.Session.AddModFeature(P, LargeStation).Unchanged, "Adding it again changes nothing");
         var both = w.Session.ScenePatchFileText;
 
-        Assert(w.Session.RemoveModFeature(P, Yard).Applied && !AppliesWith(w.Session, Yard), "One is removed");
-        Assert(w.Session.RemoveModFeature(P, LargeStation).Applied, "The last one is removed");
+        Assert(
+            w.Session.RemoveModFeatures(P, new[] { Yard }).Applied && !AppliesWith(w.Session, Yard),
+            "One is removed"
+        );
+        Assert(w.Session.RemoveModFeatures(P, new[] { LargeStation }).Applied, "The last one is removed");
         Assert(
             w.Session.ScenePatchFileText == before && AppliesWith(w.Session) && w.Box.X == 12,
             "Without mod features the change always applies again"
@@ -352,19 +355,19 @@ static class ModFeatureTests
         var before = session.ScenePatchFileText;
         Assert(session.AddModFeature(made, Yard).Applied && world.ModObject != null, "A mod object takes one");
         Assert(
-            session.Edit(made, At(5), null).Applied && session.ModFeaturesOf(made).SequenceEqual(new[] { Yard }),
+            session.Edit(made, At(5), null).Applied && session.ModFeaturesOf(made).All.SequenceEqual(new[] { Yard }),
             "Moving a mod object keeps its mod feature"
         );
         editor.Undo();
         Assert(
-            session.RemoveModFeature(made, Yard).Applied
+            session.RemoveModFeatures(made, new[] { Yard }).Applied
                 && session.ScenePatchFileText == before
                 && world.ModObject is { } kept
                 && Near(world.At(kept), AtBryson),
             "Removing the last mod feature keeps the mod object"
         );
         editor.Undo();
-        Assert(session.ModFeaturesOf(made).Count == 1 && world.ModObject != null, "Undo adds it again");
+        Assert(session.ModFeaturesOf(made).All.Count() == 1 && world.ModObject != null, "Undo adds it again");
     }
 
     static void EditsKeepTheModFeatures()
@@ -381,7 +384,7 @@ static class ModFeatureTests
             w.Session.Edit(P, At(112), null);
             w.Session.AddModFeature(P, Yard);
             Assert(
-                run(w.Session).Applied && w.Session.ModFeaturesOf(P).SequenceEqual(new[] { Yard }),
+                run(w.Session).Applied && w.Session.ModFeaturesOf(P).All.SequenceEqual(new[] { Yard }),
                 "The mod feature stays after: " + name
             );
         }
@@ -403,7 +406,7 @@ static class ModFeatureTests
         var played = Play(scene, Mod(NotNull(w.Session.ScenePatchFileText), ModFeaturesOn.Of(new[] { Yard })));
         Assert(box.X == 5 && played.Player.Length == 0, "Such a change does nothing in play, without a message");
         Assert(
-            w.Session.RemoveModFeature(P, Yard).Applied && Entry(w.Session) == null,
+            w.Session.RemoveModFeatures(P, new[] { Yard }).Applied && Entry(w.Session) == null,
             "Nothing stays in the file after the mod feature is removed"
         );
     }
@@ -428,13 +431,13 @@ static class ModFeatureTests
         Assert(w.Store.Info.Contains("crankyant/scene-patcher >=1.3.0"), "Save raises the required version");
         var again = new EditSessionWorld(w.Store.Patch, w.Store.Info);
         Assert(
-            again.Session.ModFeaturesOf(P).SequenceEqual(new[] { Yard, LargeStation }) && again.Box.X == 12,
+            again.Session.ModFeaturesOf(P).All.SequenceEqual(new[] { Yard, LargeStation }) && again.Box.X == 12,
             "Reading the saved file gives the same mod features, and the change applies in the map editor"
         );
         Assert(
             again.Session.Edit(P, At(113), null).Applied
                 && again.MapEditor.Save() == null
-                && again.Session.ModFeaturesOf(P).Count == 2,
+                && again.Session.ModFeaturesOf(P).All.Count() == 2,
             "A later edit and Save keep them, also when the settings no longer have them"
         );
     }

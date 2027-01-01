@@ -51,7 +51,7 @@ internal static class MarkerIdClaims
                 continue;
             foreach (
                 var id in file
-                    .Items.SelectMany(Declarations)
+                    .Variants.SelectMany(held => Declarations(held.Item))
                     .Where(id => ReplacementMarkerIds.Problem(id) == null)
                     .Distinct(StringComparer.Ordinal)
             )

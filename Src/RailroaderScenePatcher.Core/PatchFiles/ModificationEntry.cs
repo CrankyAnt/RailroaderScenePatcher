@@ -19,6 +19,6 @@ public sealed class ModificationEntry
     }
 
     internal bool HeldBy(ScenePatchFile file) =>
-        (section == null ? file.Modifications[id] : file.Entry(section, id)) is { } now
+        (section == null ? file.Stored[id] : file.Entry(section, id)) is { } now
         && PreservingJson.SameModification(now, content);
 }

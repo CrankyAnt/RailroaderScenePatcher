@@ -750,14 +750,22 @@ static class PatchEditingTests
     static void SeveralObjectsMoveTheSameDistanceInOneStep()
     {
         var (w, objects) = TwoToMove();
-        Assert(w.Session.AddModFeature(Q, new ModFeature("yard")).Applied, "One object goes with a mod feature");
+        ModFeature yard = new("yard"),
+            depot = new("depot");
+        Assert(
+            w.Session.AddModFeature(Q, yard).Applied
+                && w.Session.AddModFeature(Q, depot).Applied
+                && w.Session.ChooseModFeatures(Q, new[] { depot }).Applied,
+            "One object goes with two mod features and is shown for one"
+        );
+        var steps = w.MapEditor.UndoGroups.Count;
         var gesture = new PlacementGesture(w.Engine, w.Session, objects);
         foreach (var distance in new[] { 3.0, 5 })
             Assert(
                 gesture.Preview(start => GizmoDrag.Moved(start, new[] { distance, 0, 2 })).Applied
                     && w.Box.X == -93 + distance
                     && w.Other.X == -50 + distance
-                    && w.MapEditor.UndoGroups.Count == 1,
+                    && w.MapEditor.UndoGroups.Count == steps,
                 "The preview shifts both objects"
             );
         Assert(
@@ -766,11 +774,17 @@ static class PatchEditingTests
                 && w.Box.Position[2] == 11
                 && w.Other.X == -45
                 && w.Other.Position[2] == 2
-                && w.MapEditor.UndoGroups.Count == 2
-                && Modifications(w.ScenePatchFile).Count() == 2
-                && w.Session.ModFeaturesOf(P).Count == 0
-                && w.Session.ModFeaturesOf(Q).Single().Equals(new ModFeature("yard")),
+                && w.MapEditor.UndoGroups.Count == steps + 1
+                && w.Session.ModFeaturesOf(P).Variants.Count == 0
+                && w.Session.ModFeaturesOf(Q).Variants.Count == 2,
             "One step moves both objects the same distance, and each keeps its own mod features"
+        );
+        Assert(
+            w.Session.ChooseModFeatures(Q, new[] { yard }).Applied
+                && w.Other.X == -50
+                && w.Session.ChooseModFeatures(Q, new[] { depot }).Applied
+                && w.Other.X == -45,
+            "Only the shown variant moved"
         );
         w.MapEditor.Undo();
         Assert(

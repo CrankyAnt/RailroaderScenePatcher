@@ -217,10 +217,10 @@ internal sealed class PatchImportCoordinator(
         JToken? savedRoot
     )
     {
-        var file = loaded.Modifications;
+        var file = loaded.Stored;
         var read = ModificationsOf(savedRoot);
         var start = ModificationsOf(startContent);
-        var editor = document.Modifications;
+        var editor = document.Stored;
         var changes = new List<ImportChange>();
         var groups = new List<List<string>>();
         var cases = new List<ImportConflictCase>();
@@ -565,14 +565,14 @@ internal sealed class PatchImportCoordinator(
             );
             foreach (var conflict in overview.Conflicts.Where(c => c.UseFile == true))
                 fileKeys.UnionWith(conflict.Keys);
-            foreach (var key in UnionKeys(editor, merged.Modifications).ToList())
-            {
-                if (fileKeys.Contains(key))
-                    continue;
-                var mine = Entry(editor, key);
-                if (!SameEntry(mine, Entry(merged.Modifications, key)))
-                    merged.Replace(key, mine == null ? null : PreservingJson.Copy(mine));
-            }
+            merged.ReplaceStored(
+                UnionKeys(kept.Stored, merged.Stored)
+                    .Where(key =>
+                        !fileKeys.Contains(key) && !SameEntry(Entry(kept.Stored, key), Entry(merged.Stored, key))
+                    )
+                    .Select(key => (key, PreservingJson.Copy(Entry(kept.Stored, key))))
+            );
+            merged.ShownAs(kept);
             foreach (var section in EntrySection.All)
             foreach (
                 var name in UnionKeys(

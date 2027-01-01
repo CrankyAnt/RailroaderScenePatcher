@@ -33,6 +33,7 @@ internal enum PlacementEffect
     None,
     Fixes,
     Follows,
+    Replaces,
 }
 
 internal delegate void QueueRun(
@@ -87,8 +88,11 @@ internal static class SessionEdits
     internal static SessionEdit AddModFeature(TargetIdentity target, ModFeature feature) =>
         (session, inspection) => session.AddModFeature(target, feature, inspection);
 
-    internal static SessionEdit RemoveModFeature(TargetIdentity target, ModFeature feature) =>
-        (session, inspection) => session.RemoveModFeature(target, feature, inspection);
+    internal static SessionEdit RemoveModFeatures(TargetIdentity target, IReadOnlyList<ModFeature> features) =>
+        (session, inspection) => session.RemoveModFeatures(target, features, inspection);
+
+    internal static SessionEdit ChooseModFeatures(TargetIdentity target, IReadOnlyList<ModFeature> features) =>
+        (session, inspection) => session.ChooseModFeatures(target, features, inspection);
 
     internal static SessionEdit SetPadLength(TargetIdentity target, double? length) =>
         (session, inspection) => session.SetPadLength(target, length, inspection);

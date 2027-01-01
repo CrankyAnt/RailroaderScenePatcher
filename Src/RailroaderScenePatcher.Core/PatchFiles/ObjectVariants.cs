@@ -1,0 +1,343 @@
+// SPDX-FileCopyrightText: 2026 CrankyAnt
+// SPDX-License-Identifier: MIT
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using Newtonsoft.Json.Linq;
+using RailroaderScenePatcher.Core.Editing;
+using RailroaderScenePatcher.Core.Runtime;
+
+namespace RailroaderScenePatcher.Core.PatchFiles;
+
+public sealed class ObjectModFeatures(
+    IReadOnlyList<IReadOnlyList<ModFeature>> variants,
+    IReadOnlyList<ModFeature> chosen,
+    bool hasBaseVariant
+)
+{
+    public static readonly ObjectModFeatures None = new(
+        Array.Empty<IReadOnlyList<ModFeature>>(),
+        Array.Empty<ModFeature>(),
+        false
+    );
+    public IReadOnlyList<IReadOnlyList<ModFeature>> Variants => variants;
+    public IReadOnlyList<ModFeature> Chosen => chosen;
+    public bool HasBaseVariant => hasBaseVariant;
+    public IEnumerable<ModFeature> All => Variants.SelectMany(variant => variant);
+}
+
+internal sealed class ObjectVariants
+{
+    sealed class Variant(string? key, JObject value, IReadOnlyList<ModFeature> features)
+    {
+        internal string? Key => key;
+        internal JObject Value => value;
+        internal IReadOnlyList<ModFeature> Features => features;
+    }
+
+    static readonly string[] BaseRelationships = { "trackMarker" };
+    static readonly IReadOnlyList<ModFeature> Base = Array.Empty<ModFeature>();
+    readonly IReadOnlyList<Variant> variants;
+    readonly Variant? chosenVariant;
+
+    ObjectVariants(string key, IReadOnlyList<Variant> variants, IReadOnlyList<ModFeature>? chosen = null)
+    {
+        Key = key;
+        this.variants = variants;
+        Chosen = chosen ?? (variants.Count == 0 || variants.Any(IsBase) ? Base : variants[0].Features);
+        chosenVariant = Holding(Chosen);
+        Shown = chosenVariant?.Value ?? AbsentModObject();
+    }
+
+    internal string Key { get; }
+    internal IReadOnlyList<ModFeature> Chosen { get; }
+    internal JObject? Shown { get; }
+    internal bool Any => variants.Count != 0;
+    internal IEnumerable<JObject> Values => variants.Select(variant => variant.Value);
+    internal IEnumerable<string> StoredKeys => variants.Select(variant => variant.Key).OfType<string>();
+    internal bool NamesModFeatures => variants.Any(variant => !IsBase(variant));
+    internal ObjectVariants None => new(Key, Array.Empty<Variant>());
+    internal bool StoredAsShown =>
+        variants.Count == 0
+        || variants.Count == 1 && variants[0].Key == Key && ReferenceEquals(variants[0].Value, Shown);
+
+    internal ObjectModFeatures ModFeatures =>
+        new(
+            variants.Where(variant => !IsBase(variant)).Select(variant => variant.Features).ToArray(),
+            Chosen,
+            variants.Any(IsBase)
+        );
+
+    static bool IsBase(Variant variant) => variant.Features.Count == 0;
+
+    static bool SameFeatures(IReadOnlyCollection<ModFeature> a, IReadOnlyCollection<ModFeature> b) =>
+        a.Count == b.Count && a.All(b.Contains);
+
+    Variant? Holding(IReadOnlyList<ModFeature> features) =>
+        features.Count == 0
+            ? variants.FirstOrDefault(IsBase)
+            : variants.FirstOrDefault(variant => features.All(variant.Features.Contains));
+
+    JObject? AbsentModObject()
+    {
+        if (variants.Count == 0 || variants[0].Value[ModObjects.SourceMember] == null)
+            return null;
+        var absent = Naming(variants[0].Value, Base);
+        absent["active"] = false;
+        if (absent["relationships"] is JObject relationships)
+        {
+            foreach (var property in relationships.Properties().ToList())
+                if (!BaseRelationships.Contains(property.Name))
+                    property.Remove();
+            if (!relationships.HasValues)
+                absent.Remove("relationships");
+        }
+        return absent;
+    }
+
+    static JObject Naming(JObject value, IReadOnlyList<ModFeature> features)
+    {
+        var named = PreservingJson.Copy(value);
+        if (features.Count == 0)
+            named.Remove(ModFeature.Member);
+        else
+            named[ModFeature.Member] = new JArray(features.Select(feature => (object)feature.ToJson()).ToArray());
+        return named;
+    }
+
+    static IReadOnlyList<ModFeature> FeaturesOf(JObject value)
+    {
+        try
+        {
+            return ModFeature.Of(value);
+        }
+        catch (InvalidPatchDefinitionException)
+        {
+            return Base;
+        }
+    }
+
+    internal static ObjectVariants Of(string key, JObject? value) =>
+        new(key, value == null ? Array.Empty<Variant>() : new[] { new Variant(key, value, FeaturesOf(value)) });
+
+    internal JObject? Like(JObject value)
+    {
+        var features = FeaturesOf(value);
+        return variants.FirstOrDefault(variant => SameFeatures(variant.Features, features))?.Value;
+    }
+
+    internal bool SameVariants(ObjectVariants other) =>
+        variants.Count == other.variants.Count
+        && variants.All(variant =>
+            other.Like(variant.Value) is { } value && PreservingJson.SameModification(value, variant.Value)
+        );
+
+    ObjectVariants Replacing(Variant old, IEnumerable<Variant> by, IReadOnlyList<ModFeature> chosen) =>
+        new(Key, variants.SelectMany(variant => variant == old ? by : new[] { variant }).ToArray(), chosen);
+
+    internal ObjectVariants Rewritten(JObject value)
+    {
+        var features = FeaturesOf(value);
+        return variants.FirstOrDefault(variant => SameFeatures(variant.Features, features)) is { } held
+            ? Replacing(held, new[] { new Variant(held.Key, value, features) }, Chosen)
+            : this;
+    }
+
+    internal ObjectVariants Edited(JObject? value)
+    {
+        if (value == null)
+            return chosenVariant == null ? this : Replacing(chosenVariant, Array.Empty<Variant>(), Base);
+        if (chosenVariant == null)
+            return variants.Count == 0
+                ? Of(Key, value)
+                : new ObjectVariants(
+                    Key,
+                    variants.Append(new Variant(null, WithTarget(Naming(value, Base)), Base)).ToArray(),
+                    Base
+                );
+        if (SameFeatures(Chosen, chosenVariant.Features))
+            return Replacing(
+                chosenVariant,
+                new[] { new Variant(chosenVariant.Key, value, FeaturesOf(value)) },
+                FeaturesOf(value)
+            );
+        var others = chosenVariant.Features.Except(Chosen).ToArray();
+        return Replacing(
+            chosenVariant,
+            new[]
+            {
+                new Variant(chosenVariant.Key, Naming(chosenVariant.Value, others), others),
+                new Variant(null, Naming(value, Chosen), Chosen),
+            },
+            Chosen
+        );
+    }
+
+    JObject WithTarget(JObject value)
+    {
+        if (variants.Count != 0 && variants[0].Value["target"] is { } target)
+            value["target"] = target.DeepClone();
+        return value;
+    }
+
+    internal ObjectVariants Choosing(IReadOnlyList<ModFeature> features) =>
+        features.Count == 0 || Holding(features) != null
+            ? new ObjectVariants(Key, variants, features)
+            : throw new InvalidOperationException("This object doesn't go with that mod feature");
+
+    internal ObjectVariants ShowingAs(ObjectVariants other) =>
+        other.Chosen.Count == 0 || Holding(other.Chosen) != null ? Choosing(other.Chosen) : this;
+
+    internal ObjectVariants Adding(ModFeature feature, JObject untouched)
+    {
+        var chosen = new[] { feature };
+        if (Holding(chosen) != null)
+            return Choosing(chosen);
+        if (chosenVariant != null && (Chosen.Count != 0 || !NamesModFeatures))
+        {
+            var features = chosenVariant.Features.Append(feature).ToArray();
+            return Replacing(
+                chosenVariant,
+                new[] { new Variant(chosenVariant.Key, Naming(chosenVariant.Value, features), features) },
+                chosen
+            );
+        }
+        var start = Naming(Shown ?? WithTarget(untouched), chosen);
+        return new ObjectVariants(Key, variants.Append(new Variant(null, start, chosen)).ToArray(), chosen);
+    }
+
+    internal ObjectVariants Removing(IReadOnlyList<ModFeature> features)
+    {
+        var kept = new List<Variant>();
+        Variant? last = null;
+        foreach (var variant in variants)
+        {
+            var rest = variant.Features.Except(features).ToArray();
+            if (rest.Length == variant.Features.Count)
+                kept.Add(variant);
+            else if (rest.Length != 0)
+                kept.Add(new Variant(variant.Key, Naming(variant.Value, rest), rest));
+            else
+                last = variant;
+        }
+        if (kept.Count == 0 && last != null && Naming(last.Value, Base) is var always)
+        {
+            if (!PatchEditingSession.Empty(always))
+                kept.Add(new Variant(last.Key, always, Base));
+        }
+        var stays = Chosen.Except(features).ToArray();
+        var beside = (chosenVariant?.Features ?? Base).Except(features).ToArray();
+        return new ObjectVariants(
+            Key,
+            kept,
+            stays.Length != 0 ? stays
+                : beside.Length != 0 ? beside
+                : null
+        );
+    }
+
+    internal ObjectVariants Applying(ModFeaturesOn on)
+    {
+        var applying = variants
+            .Where(variant => !IsBase(variant) && on.Applies(variant.Features))
+            .OrderBy(variant => on.LastOf(variant.Features))
+            .LastOrDefault()
+            ?? variants.FirstOrDefault(IsBase);
+        return variants.Count == (applying == null ? 0 : 1)
+            ? this
+            : new ObjectVariants(Key, applying == null ? Array.Empty<Variant>() : new[] { applying });
+    }
+
+    internal ObjectVariants Keyed(Func<string, bool> taken)
+    {
+        if (variants.Count == 0)
+            return this;
+        var keys = variants.Select(variant => variant.Key).ToArray();
+        var holder = Array.FindIndex(variants.ToArray(), IsBase);
+        if (holder < 0)
+            holder = Math.Max(0, Array.IndexOf(keys, Key));
+        if (keys[holder] != Key)
+        {
+            var other = Array.IndexOf(keys, Key);
+            if (other >= 0)
+                keys[other] = keys[holder];
+            keys[holder] = Key;
+        }
+        for (var i = 0; i < keys.Length; i++)
+        for (var n = 2; keys[i] == null; n++)
+            if (Key + "-" + n is var next && !keys.Contains(next) && !taken(next))
+                keys[i] = next;
+        return variants.Select((variant, i) => variant.Key == keys[i]).All(same => same)
+            ? this
+            : new ObjectVariants(
+                Key,
+                variants.Select((variant, i) => new Variant(keys[i], variant.Value, variant.Features)).ToArray(),
+                Chosen
+            );
+    }
+
+    internal static IEnumerable<ObjectVariants> In(JObject modifications)
+    {
+        var items = modifications
+            .Properties()
+            .Where(property => property.Value is JObject)
+            .Select(property => (Key: property.Name, Value: (JObject)property.Value))
+            .ToArray();
+        if (!items.Any(item => item.Value[ModFeature.Member] != null))
+            yield break;
+        var objects = new List<(TargetIdentity Target, List<Variant> Variants)>();
+        var atPath = new Dictionary<(string, string), List<(TargetIdentity Target, List<Variant> Variants)>>();
+        foreach (var (key, value) in items)
+        {
+            TargetIdentity target;
+            IReadOnlyList<ModFeature> features;
+            try
+            {
+                target = PatchEngine.ParseTarget(value["target"] as JObject);
+                features = ModFeature.Of(value);
+            }
+            catch (InvalidOperationException)
+            {
+                continue;
+            }
+            var place = (target.Scene, ModObjects.Canonical(target.Path));
+            if (!atPath.TryGetValue(place, out var here))
+                atPath[place] = here = new List<(TargetIdentity, List<Variant>)>();
+            var index = here.FindIndex(known =>
+                TargetIdentity.SameObject(known.Target, target)
+                && (
+                    known.Target.Structure == null
+                    || target.Structure == null
+                    || known.Target.Structure == target.Structure
+                )
+            );
+            if (index < 0)
+            {
+                index = here.Count;
+                here.Add((target, new List<Variant>()));
+                objects.Add(here[index]);
+            }
+            here[index].Variants.Add(new Variant(key, value, features));
+        }
+        foreach (var (target, found) in objects)
+            if (ObjectKey(target, found, modifications) is { } key)
+                yield return new ObjectVariants(key, found);
+    }
+
+    static string? ObjectKey(TargetIdentity target, List<Variant> found, JObject modifications)
+    {
+        var all = found.SelectMany(variant => variant.Features).ToArray();
+        if (all.Length == 0 || all.Distinct().Count() != all.Length || found.Count(IsBase) > 1)
+            return null;
+        var sources = found.Count(variant => variant.Value[ModObjects.SourceMember] != null);
+        if (sources == 0)
+            return found
+                .Select(variant => variant.Key)
+                .OfType<string>()
+                .OrderBy(key => key, StringComparer.Ordinal)
+                .First();
+        if (sources != found.Count || ModObjects.KeyIn(target.Path) is not { } marked)
+            return null;
+        return modifications[marked] == null || found.Any(variant => variant.Key == marked) ? marked : null;
+    }
+}

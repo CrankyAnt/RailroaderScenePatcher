@@ -274,17 +274,16 @@ internal static class ModObjectOperations
     {
         var below = path + "/";
         return document
-            .Modifications.Properties()
-            .Where(p =>
-                p.Name != key
-                && p.Value is JObject item
-                && item["target"] is JObject target
+            .Variants.Where(held =>
+                held.Key != key
+                && held.Item["target"] is JObject target
                 && target["path"]?.Type == JTokenType.String
                 && (string?)target["path"] is string child
                 && child.StartsWith(below, StringComparison.Ordinal)
                 && ModObjects.MarkOf(child) == ModObjects.MarkOf(path)
             )
-            .Select(p => p.Name)
+            .Select(held => held.Key)
+            .Distinct(StringComparer.Ordinal)
             .OrderBy(n => n, StringComparer.Ordinal)
             .ToList();
     }

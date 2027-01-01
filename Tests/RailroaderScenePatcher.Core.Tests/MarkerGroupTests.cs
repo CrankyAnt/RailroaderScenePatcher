@@ -310,6 +310,62 @@ static class MarkerGroupTests
         );
     }
 
+    static void EveryVariantOfAMarkerWaitsForEveryVariantOfItsGroup()
+    {
+        ModFeature yard = new ModFeature("yard"),
+            depot = new ModFeature("depot");
+        double[] first =  { 4451, 11, 5256 },
+            second =  { 4461, 11, 5256 };
+        static void Done(Outcome outcome, string what) => Assert(outcome.Applied, what + ": " + outcome.Error);
+        var f = new Fixture();
+        var session = f.Session(out _, out var editor);
+        var (group, marker) = (GroupId(), MarkerId(SpeedPath));
+        Done(session.Edit(marker, new Placement(first, Identity), null), "Move the marker");
+        Done(session.AddModFeature(marker, yard), "Marker with the yard");
+        Done(session.AddModFeature(marker, depot), "Marker with the depot");
+        Done(session.Edit(marker, new Placement(second, Identity), null), "Move the marker for the depot");
+        var before = session.ScenePatchFileText;
+        Done(session.Edit(group, new Placement(Shifted, Identity), null), "Move the group");
+        Done(session.AddModFeature(group, yard), "Group with the yard");
+        Done(session.AddModFeature(group, depot), "Group with the depot");
+        Done(session.Edit(group, new Placement(Home, Turn.Yaw(20)), null), "Turn the group for the depot");
+        string[] Waiting() =>
+            NotNull((JObject?)JObject.Parse(NotNull(session.ScenePatchFileText))["modifications"])
+                .PropertyValues()
+                .Where(item => NotNull(item["dependsOn"]).HasValues)
+                .Select(item => NotNull((string?)item.SelectToken("modFeatures[0].setting")))
+                .OrderBy(name => name, StringComparer.Ordinal)
+                .ToArray();
+        Assert(Waiting().Length == 2, "Both variants of the marker wait for the group");
+        foreach (var on in new[] { yard, depot })
+        {
+            Done(session.ChooseModFeatures(group, new[] { on }), "Show the group");
+            Done(session.ChooseModFeatures(marker, new[] { on }), "Show the marker");
+            using var playing = new Fixture();
+            var mod = LoadedMod
+                .Read("author/pack", Store.ListedInfo, session.ScenePatchFileText)
+                .Following(() => ModFeaturesOn.Of(new[] { on }));
+            var played = playing.Engine.Apply(NotNull(mod.Json), "author/pack");
+            Assert(
+                played.Outcomes.Count == 2
+                    && played.Outcomes.Values.All(outcome => outcome.Applied)
+                    && Near(playing.At(playing.Speed), f.At(f.Speed))
+                    && SameTurn(playing.Speed.Rotation, f.Speed.Rotation),
+                "In play the marker stands in the moved group as the map editor shows it for " + on.Setting
+            );
+        }
+        Done(session.RemoveModFeatures(group, new[] { depot }), "The group leaves the depot");
+        Assert(Waiting().Length == 2, "The marker still waits while a variant moves the group");
+        var moved = session.ScenePatchFileText;
+        Done(session.Remove(group), "Remove the group's modification");
+        Assert(
+            Waiting().Length == 0 && session.ScenePatchFileText == before,
+            "No variant of the marker waits any more"
+        );
+        editor.Undo();
+        Assert(session.ScenePatchFileText == moved, "Undo lets both wait again");
+    }
+
     static void AHandWrittenGroupModificationChangesOnlyTheGroup()
     {
         foreach (
@@ -807,6 +863,7 @@ static class MarkerGroupTests
         TheGroupsActivityStaysRefused();
         AMarkerThatFollowsItsTrackStaysOnItsTrackPoint();
         AHandWrittenGroupModificationChangesOnlyTheGroup();
+        EveryVariantOfAMarkerWaitsForEveryVariantOfItsGroup();
         Console.WriteLine("PASS: marker groups");
     }
 

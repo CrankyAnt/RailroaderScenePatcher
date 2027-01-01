@@ -565,6 +565,7 @@ static class ModObjectCrossingTests
             InFixture(CrossingPath + "/" + pad, FamilyId.CrossingPad);
         ADuplicatedCrossingStartsWithItsOwnEmptyDetection();
         DetectionOfTheDuplicateTriggersOnlyTheDuplicate();
+        EachModFeatureHasItsOwnDetectionOfTheDuplicate();
         EditsOfTheDuplicatePreviewAsTheyApply();
         AnEditOfTheOriginalLeavesTheDuplicate();
         EachPadOfTheDuplicateBindsOnPlace();
@@ -702,6 +703,45 @@ static class ModObjectCrossingTests
                 && world.Crossings.Graph.Count == 6,
             "Deleting detection leaves copy without spans"
         );
+    }
+
+    static void EachModFeatureHasItsOwnDetectionOfTheDuplicate()
+    {
+        ModFeature yard = new ModFeature("yard"),
+            depot = new ModFeature("depot");
+        var world = new World();
+        var session = world.Session(out _, out _);
+        var target = NotNull(Place(world, session).Target);
+        var signals = new[] { session.AddModFeature(target, yard), session.AddModFeature(target, depot) };
+        Assert(signals.All(added => added.Applied), "The duplicate goes with two mod features");
+        var id = session.NewDetectionId() ?? "";
+        Assert(session.AddDetection(target, id, NewTrack("Snew")).Applied, "Detection for the depot");
+        Assert(world.Triggers(NotNull(world.Copy(target)), "Snew", 300), "It detects for the depot");
+        var chosen = session.ChooseModFeatures(target, new[] { yard });
+        Assert(
+            chosen.Applied && !world.Triggers(NotNull(world.Copy(target)), "Snew", 300),
+            "It doesn't for the yard: " + chosen.Error
+        );
+        Assert(
+            session.AddDetection(target, id, NewTrack("Snew")).Applied
+                && !session.AddDetection(CrossingId(CrossingPath), id, NewTrack("Snew")).Applied,
+            "Variants of one crossing can have the same addition ID, and another crossing can't"
+        );
+        foreach (var on in new[] { yard, depot, new ModFeature("mine") })
+        {
+            var next = new World();
+            var mod = LoadedMod
+                .Read("author/pack", Store.ListedInfo, session.ScenePatchFileText)
+                .Following(() => ModFeaturesOn.Of(new[] { on }));
+            var played = next.Engine.Apply(NotNull(mod.Json), "author/pack");
+            Assert(played.Outcomes.Values.All(outcome => outcome.Applied), "What applies is applied");
+            Assert(
+                on.Setting == "mine"
+                    ? next.Copy(target) == null
+                    : next.Triggers(NotNull(next.Copy(target)), "Snew", 300),
+                "In play the crossing stands and detects with " + on.Setting
+            );
+        }
     }
 
     static void EditsOfTheDuplicatePreviewAsTheyApply()

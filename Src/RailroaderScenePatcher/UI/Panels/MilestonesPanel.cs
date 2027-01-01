@@ -55,10 +55,11 @@ internal sealed class MilestonesPanel(
             "It stays completed in their save, even without the mod or after they switch off a mod feature that the mark goes with.",
         NotListed = "This object isn't in the outliner. " + WindowGuidance.ClickRefresh;
     static readonly FeedbackPlace Place = new(Title, general: true);
-    static readonly (string, string, string) MarkWords = (
-        "mark",
-        "mark",
-        "Doesn't apply, because this mark goes with mod features"
+    static readonly ModFeatureWords MarkWords = new(
+        "Choose the mod features that this mark goes with. While at least one of them is on for a player, the mark applies. Without mod features, it always applies.",
+        "Doesn't apply, because this mark goes with mod features",
+        "Remove this mark from the chosen mod feature. After the last one is removed, the mark always applies.",
+        "This mark goes with no mod feature."
     );
     static readonly LogOnce failures = new();
 
@@ -508,7 +509,11 @@ internal sealed class MilestonesPanel(
             new ModFeatureSubject(
                 (mark, name),
                 catalogue,
-                named,
+                new ObjectModFeatures(
+                    named.Select(feature => new[] { feature }).ToArray(),
+                    Array.Empty<ModFeature>(),
+                    named.Count == 0
+                ),
                 MarkWords,
                 feature =>
                     Submit(
@@ -516,11 +521,11 @@ internal sealed class MilestonesPanel(
                         editing => editing.AddModFeature(mark, name, feature),
                         "Mod feature added: " + catalogue.NameOf(feature)
                     ),
-                feature =>
+                features =>
                     Submit(
                         ModFeatureRow.Remove,
-                        editing => editing.RemoveModFeature(mark, name, feature),
-                        "Mod feature removed: " + catalogue.NameOf(feature)
+                        editing => editing.RemoveModFeature(mark, name, features[0]),
+                        "Mod feature removed: " + catalogue.NameOf(features[0])
                     )
             ),
             block
