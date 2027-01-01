@@ -88,21 +88,25 @@ internal static class PadBindingWindow
     internal const string SegmentLengthTip =
         "This is the length of the segment you entered. Measure from the end you chose. You can enter any distance from 0 to the full segment length.";
 
-    internal static string PadPlacement(string action) =>
-        action
-        + " moved only the pad object. To move the pad geometry, change the pad's track binding on the Connections tab.";
+    internal static FeedbackText PadPlacement(FeedbackText action) =>
+        action.Then(
+            "moved only the pad object. To move the pad geometry, change the pad's track binding on the Connections tab."
+        );
 
-    internal static (string? Text, StatusTone Tone) Completion(bool padPlacement, string action, string? result) =>
-        padPlacement ? (PadPlacement(action), StatusTone.Plain) : (result, StatusTone.Good);
+    internal static (FeedbackText? Text, StatusTone Tone) Completion(
+        bool padPlacement,
+        FeedbackText action,
+        string? result
+    ) =>
+        padPlacement
+            ? (PadPlacement(action), StatusTone.Plain)
+            : (result is { } text ? (FeedbackText?)text : null, StatusTone.Good);
 
     internal static string PadGizmoState(bool dragging) =>
         dragging ? PadGizmoDragging : "Drag the gizmo to move the pad along the track.";
 
-    internal static bool ShowsPadGizmo(bool pad, bool connections, bool editable, bool choicePending, bool guided) =>
-        pad && connections && editable && !choicePending && !guided;
-
-    internal static bool PadGizmoBlocks(bool handleUnderPointer, bool dragging, bool fieldEdited) =>
-        handleUnderPointer || dragging || fieldEdited;
+    internal static bool ShowsPadGizmo(bool pad, bool connections, bool editable, bool choicePending) =>
+        pad && connections && editable && !choicePending;
 
     internal static bool ReleasePad(
         string[] fields,

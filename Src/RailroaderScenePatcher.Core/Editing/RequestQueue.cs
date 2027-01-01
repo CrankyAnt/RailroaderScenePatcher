@@ -9,7 +9,6 @@ internal enum RequestKind
 {
     Other,
     Gizmo,
-    Snap,
 }
 
 internal sealed class RequestQueue
@@ -20,9 +19,9 @@ internal sealed class RequestQueue
         kind == RequestKind.Gizmo ? FeedbackKind.Gizmo : FeedbackKind.Normal;
 
     readonly EditFeedback feedback;
-    (RequestKind Kind, FeedbackPlace Place, string Action, Action Run)? pending;
+    (RequestKind Kind, FeedbackPlace Place, FeedbackText Action, Action Run)? pending;
     bool running;
-    readonly List<(FeedbackPlace Place, string Action)> busyRefusals = new List<(FeedbackPlace, string)>();
+    readonly List<(FeedbackPlace Place, FeedbackText Action)> busyRefusals = new List<(FeedbackPlace, FeedbackText)>();
     internal bool Refreshing { get; private set; }
     internal bool WaitingForTerrain { get; private set; }
 
@@ -31,10 +30,10 @@ internal sealed class RequestQueue
         this.feedback = feedback ?? throw new ArgumentNullException(nameof(feedback));
     }
 
-    internal RequestKind? Kind => pending?.Kind;
-    internal FeedbackPlace? Place => pending?.Place;
     internal bool Pending => pending != null;
-    internal bool Busy => Pending || running || Refreshing || WaitingForTerrain;
+    internal bool EditPending => pending is { Kind: not RequestKind.Gizmo };
+    internal FeedbackPlace? EditPlace => EditPending ? pending?.Place : null;
+    internal bool Busy => EditPending || running || Refreshing || WaitingForTerrain;
 
     internal void WaitForRefresh()
     {
@@ -57,7 +56,7 @@ internal sealed class RequestQueue
             WaitingForTerrain = false;
     }
 
-    internal bool RefuseBusyInput(FeedbackPlace place, string action)
+    internal bool RefuseBusyInput(FeedbackPlace place, FeedbackText action)
     {
         if (!Busy)
             return false;
@@ -69,13 +68,13 @@ internal sealed class RequestQueue
     {
         if (Busy)
             return;
-        const string reason = " refused. Another edit is still running.";
+        const string reason = "refused. Another edit is still running.";
         foreach (var refusal in busyRefusals)
-            feedback.AddNotice(refusal.Place, refusal.Action + reason, StatusTone.Bad);
+            feedback.AddNotice(refusal.Place, refusal.Action.Then(reason), StatusTone.Bad);
         busyRefusals.Clear();
     }
 
-    internal void Enqueue(FeedbackPlace place, string action, Action run, RequestKind kind = RequestKind.Other)
+    internal void Enqueue(FeedbackPlace place, FeedbackText action, Action run, RequestKind kind = RequestKind.Other)
     {
         if (Busy)
             throw new InvalidOperationException("Another edit is still running");
@@ -115,19 +114,29 @@ internal sealed class RequestQueue
 
     internal bool Cancel(string reason)
     {
-        if (pending is not { } request)
+        if (pending is not { Kind: not RequestKind.Gizmo } request)
             return false;
         pending = null;
-        feedback.Refuse(request.Place, request.Action, reason, FeedbackKindFor(request.Kind));
+        feedback.Refuse(request.Place, request.Action, reason);
         return true;
     }
 
     internal bool Interrupt(string reason)
     {
-        if (pending is not { Kind: not RequestKind.Gizmo } request)
-            return Cancel(reason);
+        if (WithdrawGizmo())
+            return true;
+        if (pending is not { } request)
+            return false;
         pending = null;
         feedback.RefuseInterrupted(request.Place, request.Action, reason);
+        return true;
+    }
+
+    internal bool WithdrawGizmo()
+    {
+        if (pending is not { Kind: RequestKind.Gizmo })
+            return false;
+        pending = null;
         return true;
     }
 }

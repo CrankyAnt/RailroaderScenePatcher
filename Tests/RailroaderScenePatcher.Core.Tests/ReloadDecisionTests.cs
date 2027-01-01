@@ -320,19 +320,19 @@ static class ReloadDecisionTests
 
     static void APartialSaveNamesEveryWrite()
     {
-        const string patch = PatchEditingSession.PatchData,
-            map = PatchEditingSession.NativeData,
-            metadata = PatchEditingSession.Metadata,
-            ground = PatchEditingSession.TerrainData;
-        var oneTile = PatchEditingSession.TerrainTiles(1);
-        var none = Array.Empty<string>();
+        SaveItem patch = SaveItem.PatchFile,
+            map = SaveItem.MapData,
+            metadata = SaveItem.PatcherDependency,
+            ground = SaveItem.Terrain;
+        var oneTile = SaveItem.TerrainTiles(1);
+        var none = Array.Empty<SaveItem>();
         foreach (
             var (name, fail, written, left, unknown, tiles) in new (
                 string,
                 Action<EditSessionWorld, Terrain, bool>,
-                string[],
-                string[],
-                string[],
+                SaveItem[],
+                SaveItem[],
+                SaveItem[],
                 int
             )[]
             {
@@ -402,7 +402,7 @@ static class ReloadDecisionTests
             );
         }
 
-        static bool Same(IReadOnlyList<string> found, string[] expected) =>
+        static bool Same(IReadOnlyList<SaveItem> found, SaveItem[] expected) =>
             found.Count == expected.Length && found.ToHashSet().SetEquals(expected);
     }
 

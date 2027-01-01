@@ -13,7 +13,9 @@ using Game;
 using Game.MapEditor;
 using Game.State;
 using HarmonyLib;
+using RailroaderScenePatcher.Core.Editing;
 using Track.Data;
+using UI;
 using UI.Common;
 using UI.Gizmos;
 using UnityEngine;
@@ -53,6 +55,17 @@ internal static class MapEditorAccess
         && MemberCheck.Field<TransformGizmo>("_controller", typeof(TransformGizmoController));
     static readonly bool hasBoxSelect = CheckBoxSelect();
     static readonly bool hasWorldTools = CheckWorldTools();
+    static readonly Type? editorInput = typeof(MapEditorController).Assembly.GetType("UI.EditorInput", false);
+    static readonly bool hasKeyboardBlocks =
+        hasBoxSelect
+        && MemberCheck.Method(editorInput, "IsTextFieldFocused", typeof(bool))
+        && MemberCheck.Property(
+            MemberCheck.FieldType<MapEditorController>("_terrainPaintTool"),
+            "IsStroking",
+            typeof(bool)
+        );
+    static readonly bool hasDeselectKey =
+        hasKeyboardBlocks && MemberCheck.Property(editorInput, "DeselectPressed", typeof(bool));
     static readonly bool hasRestoreState = CheckRestoreState();
     static readonly bool hasEnablePriority = MemberCheck.Property<GameBehaviour>("EnablePriority", typeof(int));
     static readonly bool hasWindowField = MemberCheck.Field<MapEditorController>("_window", typeof(MapEditorWindow));
@@ -201,14 +214,13 @@ internal static class MapEditorAccess
     static TransformGizmoController? ReadGizmoController(TransformGizmo visual) => visual._controller;
 
     [MethodImpl(MethodImplOptions.NoInlining)]
-    internal static bool PicksNodeOnly(MapEditorController controller, Vector2 screenPosition)
+    internal static ClickTarget TargetAt(MapEditorController controller, Vector2 screenPosition)
     {
-        var picker = controller._picker;
-        return picker != null
-            && controller.PickHandle(screenPosition) == null
-            && controller.PickSegment(screenPosition) == null
-            && picker.PickBest(screenPosition) is GizmoTarget target
-            && target.Selectable?.AsNode != null;
+        if (controller.PickHandle(screenPosition) != null || controller.PickSegment(screenPosition) != null)
+            return ClickTarget.Other;
+        return controller._picker?.PickBest(screenPosition) is not GizmoTarget target ? ClickTarget.Nothing
+            : target.Selectable?.AsNode != null ? ClickTarget.TrackNode
+            : ClickTarget.Other;
     }
 
     internal static bool BoxOwnsPointer(MapEditorController controller)
@@ -240,6 +252,29 @@ internal static class MapEditorAccess
             return false;
         box.Cancel();
         return true;
+    }
+
+    internal static bool DeselectPressed() =>
+        hasDeselectKey && MapEditorController.Shared != null && !IgnoresKeys() && ReadDeselectPressed();
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    static bool ReadDeselectPressed() => EditorInput.DeselectPressed;
+
+    internal static bool IgnoresKeys()
+    {
+        var controller = MapEditorController.Shared;
+        return hasKeyboardBlocks && controller != null && ReadIgnoresKeys(controller);
+    }
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    static bool ReadIgnoresKeys(MapEditorController controller)
+    {
+        if (EditorInput.IsTextFieldFocused() || DtoFieldEditSession.AnySessionActive)
+            return true;
+        var gizmo = controller.TransformGizmo;
+        return gizmo != null && gizmo.IsGizmoDragging
+            || controller._terrainPaintTool is { IsStroking: true }
+            || controller._boxSelectTool is { IsDragging: true };
     }
 
     internal static bool RefreshesWindowSelection => hasRefreshWindowSelection;
@@ -378,6 +413,7 @@ internal static class MapEditorAccess
         MethodInfo IsDirty,
         MethodInfo Undo,
         MethodInfo Redo,
+        MethodInfo Chrome,
         MethodInfo ConfirmExit
     ) EditingHookTargets()
     {
@@ -389,7 +425,7 @@ internal static class MapEditorAccess
         var chrome = HarmonyHost.FindMethod(typeof(MapEditorWindow), nameof(MapEditorWindow.RefreshChrome));
         if (save == null || dirty == null || undo == null || redo == null || exit == null || chrome == null)
             throw new MissingMethodException("Native map editor Save, history or exit functions unavailable");
-        return (save, dirty, undo, redo, exit);
+        return (save, dirty, undo, redo, chrome, exit);
     }
 
     internal static (

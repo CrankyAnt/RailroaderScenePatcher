@@ -170,7 +170,7 @@ static class ConstructionSegmentTests
         var mapEditor = new NativeMapEditor();
         var session = new PatchEditingSession(f.Engine, mapEditor, store);
         mapEditor.Session = session;
-        bool Outstanding() => session.Outstanding(false).Contains(PatchEditingSession.PatchData);
+        bool Outstanding() => session.Outstanding(false).Contains(SaveItem.PatchFile);
         Assert(!Outstanding(), "An unsorted list is Saved as read");
         Assert(
             session
@@ -484,7 +484,7 @@ static class ConstructionSegmentTests
             session
                 .Changes(GroupId(Bryson))
                 .Any(c => c.Contains("S-bryson") && c.Contains("S-bryson-a") && c.Contains("S-bryson-b")),
-            "Changes tab names repair"
+            "Details tab names repair"
         );
         Assert(
             session

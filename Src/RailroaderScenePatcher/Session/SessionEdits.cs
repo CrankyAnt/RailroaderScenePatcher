@@ -17,13 +17,11 @@ namespace RailroaderScenePatcher.Session;
 
 internal delegate void EditSubmit(
     FeedbackPlace place,
-    string action,
+    FeedbackText action,
     SessionEdit change,
-    bool consumes = false,
     bool guarded = true,
     string[]? submitted = null,
     string? result = null,
-    RequestKind kind = RequestKind.Other,
     Action<bool>? completed = null,
     PlacementEffect effect = PlacementEffect.None
 );
@@ -37,17 +35,13 @@ internal enum PlacementEffect
 
 internal delegate void QueueRun(
     FeedbackPlace place,
-    string action,
+    FeedbackText action,
     Action<Func<SceneObservation, InspectedTarget>> run,
     Action? refused = null,
     RequestKind kind = RequestKind.Other
 );
 
-internal delegate void SelectionStart(
-    SelectionKind kind,
-    SceneObservation? origin,
-    TrackPickPurpose trackPurpose = TrackPickPurpose.Other
-);
+internal delegate void PickStart(SelectionKind kind, TrackPickPurpose purpose, Action<PickedTrack> use);
 
 internal sealed class EditDrafts(SceneObservation target, (string Label, string[] Fields, string[] Draft)[] groups)
 {
@@ -59,9 +53,6 @@ internal static class SessionEdits
 {
     internal static SessionEdit Edit(TargetIdentity target, Placement? placement, bool? active) =>
         (session, inspection) => session.Edit(target, placement, active, inspection);
-
-    internal static SessionEdit ClearActivity(TargetIdentity target) =>
-        (session, inspection) => session.ClearActivity(target, inspection);
 
     internal static SessionEdit Bind(TargetIdentity target, MarkerBinding? binding) =>
         (session, inspection) => session.Bind(target, binding, inspection);
@@ -129,61 +120,41 @@ internal sealed class InspectorActions(
     Func<Func<Outcome>, Outcome> trackTerrain,
     Func<SceneObservation?> selected,
     Func<SceneInventory?> inventory,
-    Func<string[]?> currentPlacement,
-    Func<string[]> currentBinding,
-    Func<double[]?> placementValues,
     Func<bool?> wreck,
-    Func<SceneObservation?, ObjectMarkingGroupPiece?> groupPiece,
     EditSubmit edit,
-    SelectionStart beginSelection,
+    PickStart beginPick,
+    Func<PickedTrack, TrackLocation?> locationOf,
     (
         Action Refresh,
         Action RefreshSeveralModifications,
         Action Inspect,
-        Action ConfirmSelection,
         Action CancelSelection,
-        Action ClearInspection,
-        Action ConsumeChoice,
-        Action CancelPickedBinding,
-        Action DiscardSnap,
-        Action ReadNumericPlacement
+        Action ToggleSelecting,
+        Action ClearInspection
     ) commands,
-    Action<SceneObservation> inspectCandidate,
     (Action<SceneObservation> Entry, Action<double[]> Point) focus,
     Action<SceneObservation?> select,
-    Action<SelectionKind> beginSnap,
-    Action<int> changePlacementMode,
-    Action<string> reportSelectionProblem,
-    Func<global::UI.Gizmos.TransformGizmoMode, bool> setGizmoTool
+    Action<Action> chooseInWorld,
+    Action<ObjectMode> changeObjectMode
 )
 {
     internal readonly Func<SceneObservation?> Selected = selected;
     internal readonly Func<SceneInventory?> Inventory = inventory;
-    internal readonly Func<string[]?> CurrentPlacement = currentPlacement;
-    internal readonly Func<string[]> CurrentBinding = currentBinding;
-    internal readonly Func<double[]?> PlacementValues = placementValues;
     internal readonly Func<bool?> Wreck = wreck;
-    internal readonly Func<SceneObservation?, ObjectMarkingGroupPiece?> GroupPiece = groupPiece;
     internal readonly EditSubmit Edit = edit;
-    internal readonly SelectionStart BeginSelection = beginSelection;
+    internal readonly PickStart BeginPick = beginPick;
+    internal readonly Func<PickedTrack, TrackLocation?> LocationOf = locationOf;
     internal readonly Action Refresh = commands.Refresh,
         RefreshSeveralModifications = commands.RefreshSeveralModifications,
         Inspect = commands.Inspect,
-        ConfirmSelection = commands.ConfirmSelection,
         CancelSelection = commands.CancelSelection,
-        ClearInspection = commands.ClearInspection,
-        ConsumeChoice = commands.ConsumeChoice,
-        CancelPickedBinding = commands.CancelPickedBinding,
-        DiscardSnap = commands.DiscardSnap,
-        ReadNumericPlacement = commands.ReadNumericPlacement;
-    internal readonly Action<SceneObservation> InspectCandidate = inspectCandidate,
-        Focus = focus.Entry;
+        ToggleSelecting = commands.ToggleSelecting,
+        ClearInspection = commands.ClearInspection;
+    internal readonly Action<SceneObservation> Focus = focus.Entry;
     internal readonly Action<double[]> FocusPoint = focus.Point;
     internal readonly Action<SceneObservation?> Select = select;
-    internal readonly Action<SelectionKind> BeginSnap = beginSnap;
-    internal readonly Action<int> ChangePlacementMode = changePlacementMode;
-    internal readonly Action<string> ReportSelectionProblem = reportSelectionProblem;
-    internal readonly Func<global::UI.Gizmos.TransformGizmoMode, bool> SetGizmoTool = setGizmoTool;
+    internal readonly Action<Action> ChooseInWorld = chooseInWorld;
+    internal readonly Action<ObjectMode> ChangeObjectMode = changeObjectMode;
 
     internal string CopyIdText(SceneObservation entry) =>
         attachment() is { } current
@@ -218,16 +189,14 @@ internal sealed class InspectorActions(
 
     internal static ReferenceStatus FollowStatus(FollowAnchor anchor) => NativeTrackPoses.FollowAnchorStatus(anchor);
 
-    internal void ApplySnap()
+    internal void Snap(TargetIdentity target, PickedTrack picked)
     {
-        if (worldInteraction.Snap is not { } controller || worldInteraction.PreparedSnap is not { } request)
+        if (worldInteraction.Snap is not { } controller)
             return;
         Edit(
             PatcherBehaviour.SnapPlace,
             "Physical snap",
-            (session, inspection) => controller.Apply(request),
-            true,
-            kind: RequestKind.Snap,
+            (_, inspection) => controller.Snap(target, inspection, picked),
             effect: PlacementEffect.Fixes
         );
     }
@@ -235,9 +204,9 @@ internal sealed class InspectorActions(
     internal bool TryGizmoPlacement(out Vector3 map, out Quaternion rotation) =>
         worldInteraction.TryGizmoPlacement(out map, out rotation);
 
-    internal FollowAnchor AnchorFor(ConfirmedSelection picked, string[] maps, SceneObservation inspected)
+    internal FollowAnchor AnchorFor(PickedTrack picked, SceneObservation inspected)
     {
-        if (capabilities() is not { } current || !maps.SequenceEqual(current.MapIds))
+        if (capabilities() is not { } current || !picked.MapIds.SequenceEqual(current.MapIds))
             throw new InvalidOperationException(
                 "The map context changed after the track was selected. Select the track again."
             );

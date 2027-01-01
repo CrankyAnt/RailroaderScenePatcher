@@ -913,13 +913,9 @@ public static class SceneObjectRules
         );
     }
 
-    public const string PadMarkerUnshared =
-        "This crossbuck's path identifies it uniquely, so its target doesn't accept padMarkerId. "
-        + WindowGuidance.RemovePadMarkerId;
-
-    public static string? PadMarkerRefusal(int crossbucksAtPath) =>
-        crossbucksAtPath == 0 ? TargetIdentity.PadMarkerNotAccepted
-        : crossbucksAtPath == 1 ? PadMarkerUnshared
+    public static PadMarkerProblem? PadMarkerRefusal(int crossbucksAtPath) =>
+        crossbucksAtPath == 0 ? PadMarkerProblem.NotAccepted
+        : crossbucksAtPath == 1 ? PadMarkerProblem.Unshared
         : null;
 
     static bool Protected(IHierarchyNode node) => node.Components.Contains(CrossingController);
@@ -1352,8 +1348,7 @@ public static class SceneObjectRules
     public static string CullingUpdateFailure(string? group) =>
         "The patcher couldn't update visibility for "
         + (String.IsNullOrEmpty(group) ? "moved parts" : "moved parts of " + group)
-        + ". "
-        + PatcherLog.ReportToAuthor;
+        + ".";
 
     public static string LeftoverWrapper(string culler) =>
         "Released visibility rules for game culler "

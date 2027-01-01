@@ -79,24 +79,23 @@ public sealed class EditingFault
         }
     }
 
-    public void Fail(EditingFailure failure, string detail = "", string? subject = null)
+    public void Fail(EditingFailure failure, ReportableText detail = default, string? subject = null)
     {
-        var line = Record(failure, detail, subject) + " " + PatcherLog.ReportToAuthor;
-        written.Error(line, line);
+        var line = new ReportableText(Record(failure, detail, subject), ReportTo.PatcherAuthor);
+        written.Error(line.Shown, line.Text, line.ReportTo);
     }
 
-    public void Refuse(EditingFailure failure, string detail)
+    public void Refuse(EditingFailure failure, ReportableText detail)
     {
         var line = Record(failure, detail, null);
         written.Warning(line, line);
     }
 
-    string Record(EditingFailure failure, string detail, string? subject)
+    string Record(EditingFailure failure, ReportableText detail, string? subject)
     {
-        var text = Describe(failure, detail);
         if (failure != EditingFailure.HistoryError)
-            Text = text;
-        var sentence = PatcherLog.WithoutReportToAuthor(text.TrimEnd());
+            Text = Describe(failure, detail.Shown);
+        var sentence = Describe(failure, detail.Embedded).TrimEnd();
         if (
             !sentence.EndsWith(".", StringComparison.Ordinal)
             && !sentence.EndsWith("!", StringComparison.Ordinal)
@@ -167,7 +166,7 @@ public sealed class DragFault
 
     public void Begin() => written = false;
 
-    public bool Fail(EditingFailure failure, string detail, string subject)
+    public bool Fail(EditingFailure failure, ReportableText detail, string subject)
     {
         if (written)
             return false;

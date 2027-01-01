@@ -46,14 +46,25 @@ public sealed class PatchSource
     public string? Author { get; }
     public string? Website { get; }
     public bool Underlying { get; }
+
+    internal string PublishedWebsite =>
+        Uri.TryCreate(Website, UriKind.Absolute, out var site) && (site.Scheme == "https" || site.Scheme == "http")
+            ? " Published website: " + Website + "."
+            : "";
 }
 
 public static class ScenePatchFileReport
 {
-    public static string Line(PatchSource mod, string? message, string patcherVersion, bool toMaintainer)
+    public static ReportableText Line(
+        PatchSource mod,
+        ReportableText message,
+        string patcherVersion,
+        ReportTo reportTo = ReportTo.Nobody
+    )
     {
-        var reason = PatcherLog.WithoutReportToAuthor((message ?? "").TrimEnd());
-        return (mod.Name ?? mod.Identifier)
+        var reason = message.Embedded.TrimEnd();
+        var line =
+            (mod.Name ?? mod.Identifier)
             + " ["
             + mod.Identifier
             + " "
@@ -63,13 +74,16 @@ public static class ScenePatchFileReport
             + (reason.EndsWith(".", StringComparison.Ordinal) ? "" : ".")
             + " Patcher "
             + patcherVersion
-            + "."
+            + ".";
+        if (reportTo != ReportTo.Nobody)
+            return new ReportableText(line, reportTo);
+        return line
             + (
-                toMaintainer ? " " + PatcherLog.ReportToAuthor
-                : mod.Underlying ? " " + PatchSource.UnderlyingFailure
-                : " Mod author: "
-                    + (mod.Author ?? "not supplied")
-                    + (String.IsNullOrWhiteSpace(mod.Website) ? "" : "; website: " + mod.Website)
+                mod.Underlying
+                    ? " " + PatchSource.UnderlyingFailure
+                    : " Mod author: "
+                        + (mod.Author ?? "not supplied")
+                        + (String.IsNullOrWhiteSpace(mod.Website) ? "" : "; website: " + mod.Website)
             );
     }
 }
@@ -80,12 +94,11 @@ public sealed class PatchFailure
         PatchSource mod,
         string operation,
         TargetIdentity? target,
-        string? error,
+        ReportableText error,
         FailureCause cause,
         string patcherVersion,
         string gameVersion,
         string diagnosticKey,
-        string? withoutReport = null,
         bool wholeFile = false
     )
     {
@@ -94,13 +107,10 @@ public sealed class PatchFailure
         Operation = operation;
         ObjectPath = target?.Path;
         Cause = cause;
-        ReportTo =
-            cause == FailureCause.NotApplicable || mod.Underlying && cause == FailureCause.InvalidDefinition ? null
-            : cause == FailureCause.InvalidDefinition ? "mod author"
-            : "Scene Patcher author";
-        error = PatcherLog.WithoutReportToAuthor(mod.Underlying ? withoutReport ?? error : error);
-        var endOfReason = error?.EndsWith(".", StringComparison.Ordinal) == true ? " " : ". ";
-        Message =
+        var asksModAuthor = cause == FailureCause.InvalidDefinition && error.ReportTo == ReportTo.ModAuthorOtherwise;
+        var reason = asksModAuthor && mod.Underlying ? error.Text : error.Embedded;
+        var endOfReason = reason.EndsWith(".", StringComparison.Ordinal) ? " " : ". ";
+        var text =
             (mod.Name ?? mod.Identifier)
             + " ["
             + mod.Identifier
@@ -116,7 +126,7 @@ public sealed class PatchFailure
                         + (target == null ? "not resolved" : target.Label)
                         + ". "
             )
-            + error
+            + reason
             + endOfReason
             + "Patcher "
             + patcherVersion
@@ -124,28 +134,16 @@ public sealed class PatchFailure
             + gameVersion
             + ".";
         if (mod.Underlying)
+            text += " " + PatchSource.UnderlyingFailure;
+        Report = cause switch
         {
-            Message += " " + PatchSource.UnderlyingFailure;
-            if (cause is FailureCause.InvalidDefinition or FailureCause.NotApplicable)
-                return;
-        }
-        var author = String.IsNullOrWhiteSpace(mod.Author) ? null : mod.Author;
-        if (cause == FailureCause.InvalidDefinition && withoutReport != null)
-            return;
-        if (cause is FailureCause.Unknown or FailureCause.PatcherFault)
-            Message += " " + PatcherLog.ReportToAuthor;
-        else
-        {
-            Message +=
-                ReportTo == null
-                    ? (author == null ? "" : " Mod author: " + author + ".")
-                    : " Report this to the mod author" + (author == null ? "." : ": " + author + ".");
-            if (
-                Uri.TryCreate(mod.Website, UriKind.Absolute, out var site)
-                && (site.Scheme == "https" || site.Scheme == "http")
-            )
-                Message += " Published website: " + mod.Website + ".";
-        }
+            FailureCause.Unknown or FailureCause.PatcherFault => new ReportableText(text, ReportTo.PatcherAuthor),
+            _ when mod.Underlying || asksModAuthor => text,
+            FailureCause.InvalidDefinition => new ReportableText(text, ReportTo.ModAuthor, mod),
+            _ => text
+                + (String.IsNullOrWhiteSpace(mod.Author) ? "" : " Mod author: " + mod.Author + ".")
+                + mod.PublishedWebsite,
+        };
     }
 
     public string Source { get; } = "Railroader Scene Patcher";
@@ -154,8 +152,8 @@ public sealed class PatchFailure
     public string Operation { get; }
     public string? ObjectPath { get; }
     public FailureCause Cause { get; }
-    public string? ReportTo { get; }
-    public string Message { get; private set; }
+    public ReportableText Report { get; }
+    public string Message => Report.Shown;
 }
 
 public interface IPatchDiagnostics
@@ -295,10 +293,8 @@ public sealed class PatchRuntime
             {
                 markedMilestones.Remove(milestone);
                 PatcherLog.Warning(
-                    "The patcher couldn't complete milestone "
-                        + milestone
-                        + ", which a mod marks as completed. "
-                        + PatcherLog.ReportToAuthor,
+                    "The patcher couldn't complete milestone " + milestone + ", which a mod marks as completed.",
+                    ReportTo.PatcherAuthor,
                     e
                 );
             }
@@ -366,7 +362,7 @@ public sealed class PatchRuntime
                     claim.Value.Select(source => source.Identifier).OrderBy(id => id, StringComparer.Ordinal)
                 );
             if (reportedMarkerConflicts.Add(signature))
-                PatcherLog.Warning(underlying ? message : message + " Report this to the author of each listed mod.");
+                PatcherLog.Warning(message, underlying ? ReportTo.Nobody : ReportTo.ListedModAuthors);
         }
         return conflicts;
     }
@@ -440,8 +436,9 @@ public sealed class PatchRuntime
             }
             catch (Exception e)
             {
-                scenePatchFile.PresentationError =
-                    "Couldn't show a scene patch failure report: " + PatcherLog.Reason(e);
+                scenePatchFile.PresentationError = PatcherLog
+                    .Cause(e)
+                    .After("Couldn't show a scene patch failure report: ");
             }
         }
         milestoneEffectsSuspended = false;
@@ -591,10 +588,12 @@ public sealed class PatchRuntime
             catch (Exception e)
             {
                 var file = contribution.Files.Last().File;
-                file.PresentationError =
-                    (file.PresentationError == null ? "" : file.PresentationError + "; ")
-                    + "Couldn't show an overlap notice: "
-                    + PatcherLog.Reason(e);
+                file.PresentationError = PatcherLog
+                    .Cause(e)
+                    .After(
+                        (file.PresentationError is { } earlier ? earlier.Shown + "; " : "")
+                            + "Couldn't show an overlap notice: "
+                    );
             }
         }
     }
@@ -683,23 +682,16 @@ public sealed class PatchRuntime
             }
         }
         if (result.Error != null && !result.MapEditorOnly)
-            Deliver(() => Report(source, "document", null, result.Error, FailureCause.Unknown, scenePatchFile: true));
+            Deliver(() =>
+                Report(source, "document", null, result.Problem ?? default, FailureCause.Unknown, scenePatchFile: true)
+            );
         foreach (var item in result.Outcomes)
             if (
                 !item.Value.Applied
                 && !item.Value.MapEditorOnly
                 && (!item.Value.GroupedMarkerIdConflict || source.Underlying)
             )
-                Deliver(() =>
-                    Report(
-                        source,
-                        item.Key,
-                        item.Value.Target,
-                        WithRemaining(item.Value),
-                        item.Value.Cause,
-                        withoutReport: item.Value.ErrorWithoutReport
-                    )
-                );
+                Deliver(() => Report(source, item.Key, item.Value.Target, WithRemaining(item.Value), item.Value.Cause));
         foreach (var entry in result.Entries)
             if (entry.Error is { } error)
                 Deliver(() =>
@@ -709,21 +701,20 @@ public sealed class PatchRuntime
             throw fault;
     }
 
-    static string? WithRemaining(Outcome outcome) =>
+    static ReportableText WithRemaining(Outcome outcome) =>
         outcome.Remaining.Count == 0
         || outcome.Failure != FailureKind.IncompleteCleanup
         || outcome.Error is not { } error
-            ? outcome.Error
+            ? outcome.Problem ?? default
             : error.TrimEnd('.') + ". Remaining state: " + String.Join("; ", outcome.Remaining);
 
     void Report(
         PatchSource source,
         string operation,
         TargetIdentity? target,
-        string? error,
+        ReportableText error,
         FailureCause cause,
-        bool scenePatchFile = false,
-        string? withoutReport = null
+        bool scenePatchFile = false
     )
     {
         var key = (scenePatchFile ? "document/" : "operation/") + Key(source, operation);
@@ -739,7 +730,6 @@ public sealed class PatchRuntime
                 patcherVersion,
                 gameVersion,
                 key,
-                withoutReport,
                 wholeFile: scenePatchFile
             )
         );

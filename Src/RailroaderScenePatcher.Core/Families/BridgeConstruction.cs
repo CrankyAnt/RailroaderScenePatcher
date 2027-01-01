@@ -245,13 +245,8 @@ internal static class ConstructionSegmentEditing
     internal const string ConstructionSegmentsEffect =
         "The game shows or hides parts of this bridge, such as its steel and abutments, based on the construction "
         + "state of these track segments. Setting other segments changes which parts the game shows. The bridge stays in place.";
-    internal const string RepairConstructionSegments = "Repair construction segments";
-    internal const string RepairConstructionSegmentsTip =
-        "Open the Connections tab to select the segments of the bridge's track.";
-    internal const string SegmentDetachReason =
-        "A construction controller can't be detached. It needs its construction segments to show or hide parts of the bridge.";
     const string ConstructionRecovery =
-        " On the Connections tab, select the segments of the bridge's track and click Set.";
+        " On the Connections tab, click Track to add each segment of the bridge's track, or enter segment IDs.";
     static readonly char[] SegmentSeparators = { ',', ' ', '\t' };
 
     internal static (IReadOnlyList<InspectionProblem> Problems, string? Note) ConstructionSegmentFindings(
@@ -297,9 +292,6 @@ internal static class ConstructionSegmentEditing
             ? ConstructionSegmentFindings(ids, known, graphError)
             : (Array.Empty<InspectionProblem>(), null);
 
-    internal static bool OffersConstructionRepair(IEnumerable<InspectionProblem> problems) =>
-        problems.Any(problem => problem.Kind == InspectionProblemKind.ConstructionSegments);
-
     internal static IReadOnlyList<string> SegmentIds(string? text) =>
         (text ?? "")
             .Split(SegmentSeparators, StringSplitOptions.RemoveEmptyEntries)
@@ -318,18 +310,6 @@ internal static class ConstructionSegmentEditing
         if (picked is { Length: > 0 } && !ids.Contains(picked, StringComparer.Ordinal))
             ids.Add(picked);
         return String.Join(", ", ids);
-    }
-
-    internal static string? SegmentsReason(string? block, string? text, IReadOnlyList<string>? current)
-    {
-        if (block != null)
-            return block;
-        var ids = SegmentIds(text);
-        if (ids.Count == 0)
-            return "Enter at least one segment ID.";
-        return current != null && new HashSet<string>(ids, StringComparer.Ordinal).SetEquals(current)
-            ? "The field already lists the current construction segments."
-            : null;
     }
 
     internal static string? ClearSegmentsReason(bool hasValue) =>

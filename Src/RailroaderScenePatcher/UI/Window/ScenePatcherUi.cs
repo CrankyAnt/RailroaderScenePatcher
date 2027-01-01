@@ -2,7 +2,6 @@
 // SPDX-License-Identifier: MIT
 using System;
 using System.Collections.Generic;
-using System.Globalization;
 using System.Linq;
 using System.Text.RegularExpressions;
 using RailroaderScenePatcher.Core.Editing;
@@ -16,25 +15,6 @@ using UnityEngine;
 using UnityEngine.UI;
 
 namespace RailroaderScenePatcher.UI.Window;
-
-internal sealed class ProblemButtonText : MonoBehaviour
-{
-    internal (RectTransform Frame, TMP_Text Text, string Label)? shown;
-    float lastWidth;
-
-    void LateUpdate()
-    {
-        if (shown is not { } set)
-            return;
-        var width = set.Frame.rect.width;
-        if (width <= 0 || width == lastWidth)
-            return;
-        lastWidth = width;
-        set.Text.text = ScenePatcherUi.ProblemButtonLabel(set.Label, width, value =>
-            set.Text.GetPreferredValues(value).x
-        );
-    }
-}
 
 internal sealed class ListHeading(string text) : TMP_Dropdown.OptionData("— " + text + " —");
 
@@ -72,28 +52,13 @@ internal sealed class ListHeadingRows : MonoBehaviour
 internal struct UiAct
 {
     internal string Label;
-    internal string? Tip,
+    internal string? Shorter,
+        Tip,
         Reason,
         Title,
         Other;
     internal Action Run;
     internal Func<string?>? Live;
-}
-
-internal struct TrackLocationRow
-{
-    internal UiAct Set,
-        Detach,
-        Clear,
-        Pick;
-
-    internal TrackLocationRow(UiAct set, UiAct detach, UiAct clear, UiAct pick)
-    {
-        Set = set;
-        Detach = detach;
-        Clear = clear;
-        Pick = pick;
-    }
 }
 
 internal sealed class ScenePatcherUi
@@ -102,33 +67,31 @@ internal sealed class ScenePatcherUi
         tab switch
         {
             InspectorTab.Object => "object",
-            InspectorTab.Placement => "placement",
             InspectorTab.Connections => "connections",
-            InspectorTab.Changes => "changes",
+            InspectorTab.Milestone => "milestone",
+            InspectorTab.Details => "details",
             _ => throw new ArgumentOutOfRangeException(nameof(tab)),
         };
 
     internal static InspectorTab TabOf(string? id) =>
         id switch
         {
-            "placement" => InspectorTab.Placement,
             "connections" => InspectorTab.Connections,
-            "changes" => InspectorTab.Changes,
+            "milestone" => InspectorTab.Milestone,
+            "details" => InspectorTab.Details,
             _ => InspectorTab.Object,
         };
 
     internal const float InspectorMinimumWidth = 350,
         TabBodyMinimumHeight = 100,
         RowHeight = 24,
+        ValueRowHeight = 30,
         ChoiceHeight = 26,
         ChoiceCaptionWidth = 74,
         LineHeight = 20,
         TabStripHeight = 30,
-        InspectorMessageHeight = 124,
-        FilePanelMessageHeight = 84,
         LampRaise = 4,
         LampDot = 10;
-    internal const float MessageAreaMaximumScale = 2f;
     internal const string Red = "#FF8080",
         Amber = "#E8A33D",
         Green = "#7FB86B",
@@ -136,24 +99,6 @@ internal sealed class ScenePatcherUi
     internal const float ButtonPadding = 6,
         ActionRowBudget = 340,
         ActionRowSpacing = 4;
-
-    internal static string ProblemButtonLabel(string label, float buttonWidth, Func<string, float> measure)
-    {
-        var width = buttonWidth - 2 * ButtonPadding;
-        if (measure(label) <= width)
-            return label;
-        label = ShortLabel(label);
-        if (measure(label) <= width)
-            return label;
-        var starts = StringInfo.ParseCombiningCharacters(label);
-        for (var i = starts.Length - 1; i >= 0; i--)
-        {
-            var candidate = label.Substring(0, starts[i]).TrimEnd() + "…";
-            if (measure(candidate) <= width)
-                return candidate;
-        }
-        return String.Empty;
-    }
 
     internal static float ButtonWidth(params float[]? labelWidths)
     {
@@ -168,16 +113,6 @@ internal sealed class ScenePatcherUi
         widths.Aggregate(0f, (total, width) => total + width) + Math.Max(0, widths.Count - 1) * ActionRowSpacing
         <= ActionRowBudget;
 
-    internal static string ShortLabel(string label) =>
-        label switch
-        {
-            InspectorLayout.RemoveModification => "Remove",
-            FilePanelState.Copy => "Copy",
-            ReplacementMarkerIdState.RepairDuplicateId => "Repair ID",
-            ReplacementMarkerIdState.SetIdOnConnections => "Set ID on Connections",
-            _ => label,
-        };
-
     static readonly Regex AxisValue = new Regex(@"\b[XYZ] [^\s<>]+(?: \((?:m|deg)\))?");
     static readonly Regex PathToken = new Regex(@"(?<!<)[^\s<>""']*[\\/][^\s<>""']+");
     static Sprite? lampSprite;
@@ -186,13 +121,7 @@ internal sealed class ScenePatcherUi
     readonly Func<SceneObservation?> selectedRow;
     readonly Func<bool> inventoryStale;
     readonly ITrackBindingScene trackBindings;
-    readonly (
-        string[] Placement,
-        string[] Binding,
-        Action BindingChanged,
-        Action<int, TMP_InputField> BindInput,
-        Action<TMP_InputField> BeginNumericEdit
-    ) edits;
+    readonly Func<EnteredFields> entered;
     readonly List<Action> typed = new List<Action>();
 
     internal ScenePatcherUi(
@@ -200,25 +129,22 @@ internal sealed class ScenePatcherUi
         Func<SceneObservation?> selected,
         Func<bool> inventoryStale,
         ITrackBindingScene trackBindings,
-        (
-            string[] Placement,
-            string[] Binding,
-            Action BindingChanged,
-            Action<int, TMP_InputField> BindInput,
-            Action<TMP_InputField> BeginNumericEdit
-        ) edits
+        Func<EnteredFields> entered
     )
     {
         this.presentation = presentation;
         selectedRow = selected;
         this.inventoryStale = inventoryStale;
         this.trackBindings = trackBindings;
-        this.edits = edits;
+        this.entered = entered;
     }
 
     internal NativePresentation? Presentation => presentation();
     internal NativePresentation LivePresentation =>
         presentation() ?? throw new InvalidOperationException("The patcher window has no presentation.");
+
+    internal float TabBodyMinimum =>
+        LivePresentation.Compact ? CompactWindowLayout.TabBodyMinimum : TabBodyMinimumHeight;
 
     internal void ClearTyped() => typed.Clear();
 
@@ -242,7 +168,8 @@ internal sealed class ScenePatcherUi
         string? reason,
         Action run,
         string? title = null,
-        string? other = null
+        string? other = null,
+        string? shorter = null
     ) =>
         new UiAct
         {
@@ -252,6 +179,7 @@ internal sealed class ScenePatcherUi
             Run = run,
             Title = title,
             Other = other,
+            Shorter = shorter,
         };
 
     internal static UiAct Typed(UiAct act, Func<string?> live)
@@ -343,6 +271,7 @@ internal sealed class ScenePatcherUi
                 LivePresentation.Action(() => choose(index))();
         });
         var dropdown = picker.GetComponent<TMP_Dropdown>();
+        LivePresentation.TrackDropdown(dropdown);
         picker.Tooltip(() =>
             dropdown.IsExpanded ? TooltipInfo.Empty : new TooltipInfo(title, EditReasons.Tooltip(tip, block))
         );
@@ -545,8 +474,7 @@ internal sealed class ScenePatcherUi
         string secondLabel,
         bool secondActive,
         Action secondClick,
-        string? secondTip,
-        bool compact = false
+        string? secondTip
     )
     {
         builder.AddSegmentedControlCompact(
@@ -559,7 +487,7 @@ internal sealed class ScenePatcherUi
                 if (secondTip != null)
                     b.Tooltip(secondLabel, secondTip);
             },
-            compact
+            false
         );
     }
 
@@ -672,70 +600,21 @@ internal sealed class ScenePatcherUi
         UIPanelBuilder builder,
         IEnumerable<ObservedReference> references,
         IEnumerable<ObservedBinding> lines,
-        bool showNoneIfEmpty = false,
-        Action? beforeReferences = null,
-        InteractiveBindings? interactive = null
+        InteractiveBindings interactive
     )
     {
         var refs = references.ToArray();
         var items = lines.ToArray();
-        var fields = (interactive ?? InteractiveBindings.None).Fields.ToArray();
-        var empty = refs.Length == 0 && items.Length == 0 && fields.Length == 0 && beforeReferences == null;
-        if (!showNoneIfEmpty && empty)
+        var fields = interactive.Fields.ToArray();
+        if (refs.Length == 0 && items.Length == 0 && fields.Length == 0)
             return;
         Section(builder, "Observed bindings");
-        if (showNoneIfEmpty && empty)
-            Line(builder, "None observed", null, null);
-        beforeReferences?.Invoke();
         foreach (var reference in refs)
             ReferenceField(builder, reference);
         foreach (var line in items)
             BindingFields(builder, line);
         foreach (var field in fields)
             Field(builder, field.Key, Breakable(field.Value));
-    }
-
-    internal string StoredBindingReadout()
-    {
-        var selected = selectedRow();
-        var at = selected?.MarkerLocation;
-        if (selected == null || at == null)
-            return "Unknown";
-        if (String.IsNullOrWhiteSpace(at.Segment))
-            return "Detached";
-        return ReferenceReadout.Location(at, ReferenceReadout.Current(selected.MarkerLocationStatus, inventoryStale()));
-    }
-
-    internal ReferenceStatus MarkerIdReadoutStatus() =>
-        selectedRow() is { } selected
-            ? ReferenceReadout.Current(selected.MarkerIdStatus, inventoryStale())
-            : ReferenceStatus.Unverified;
-
-    internal void CurrentMarkerBinding(UIPanelBuilder builder, string? caption)
-    {
-        if (selectedRow() is not { } selected)
-            return;
-        var binding = Breakable(StoredBindingReadout());
-        if (caption == null)
-            builder.AddLabel(Literal(binding));
-        else
-            Field(builder, caption, binding);
-        Field(
-            builder,
-            "Marker ID",
-            Breakable(
-                ReferenceReadout.Id(
-                    ReferenceKind.Marker,
-                    selected.MarkerId,
-                    MarkerIdReadoutStatus(),
-                    captionNamesKind: true
-                )
-            )
-        );
-        if (selected.MarkerType != null)
-            Field(builder, "Marker type", selected.MarkerType);
-        if (selected.MarkerNote != null)
-            Field(builder, ObservedBinding.MarkerNoteCaption, Breakable(selected.MarkerNote));
     }
 
     internal TMP_Text? ValueRow(
@@ -776,23 +655,23 @@ internal sealed class ScenePatcherUi
                 EnteredEditValues.RunningLine(labels, values.Skip(first).Take(labels.Length).ToArray(), unit)
             );
             if (valueActions == null)
-                return Line(builder, running, caption, EditReasons.BlockedValueTip(block), 30)
+                return Line(builder, running, caption, EditReasons.BlockedValueTip(block), ValueRowHeight)
                     .GetComponentInChildren<TMP_Text>(true);
             RectTransform? shown = null;
             HRow(
                 builder,
                 row =>
                 {
-                    shown = Line(row, running, caption, EditReasons.BlockedValueTip(block), 30);
+                    shown = Line(row, running, caption, EditReasons.BlockedValueTip(block), ValueRowHeight);
                     shown.EqualFlexibleWidth(0);
                     foreach (var act in valueActions)
                         FitButton(ActButton(row, act), act.Label, act.Other);
                 },
-                30
+                ValueRowHeight
             );
             return shown == null ? null : shown.GetComponentInChildren<TMP_Text>(true);
         }
-        builder.HStack(row =>
+        var fields = builder.HStack(row =>
         {
             row.ConfigureLayout(4f);
             for (var column = 0; column < labels.Length; column++)
@@ -806,17 +685,9 @@ internal sealed class ScenePatcherUi
                         .MinWidth(0f);
                 var input = row.AddInputField(values[index], value => values[index] = value);
                 var field = input.GetComponent<TMP_InputField>();
-                field.onValueChanged.AddListener(value =>
-                {
-                    values[index] = value;
-                    if (ReferenceEquals(values, edits.Binding))
-                        edits.BindingChanged();
-                    FieldsChanged();
-                });
-                if (ReferenceEquals(values, edits.Placement))
-                    field.onSelect.AddListener(_ => edits.BeginNumericEdit(field));
-                if (ReferenceEquals(values, edits.Binding))
-                    edits.BindInput(index, field);
+                if (!BindEntered(values, index, field))
+                    field.onValueChanged.AddListener(value => values[index] = value);
+                field.onValueChanged.AddListener(_ => FieldsChanged());
                 if (numeric(column))
                     AlignNumeric(input);
                 input.Tooltip(EnteredEditValues.HasBoxLabels(labels) ? caption + " " + label : caption, tip);
@@ -832,8 +703,14 @@ internal sealed class ScenePatcherUi
                 foreach (var act in valueActions)
                     FitButton(ActButton(row, act), act.Label, act.Other);
         });
+        if (valueActions != null)
+            fields.Height(ValueRowHeight);
         return null;
     }
+
+    internal bool BindEntered(string[] values, int index, TMP_InputField field) => entered().Bind(values, index, field);
+
+    internal void ShowEntered() => entered().Show();
 
     internal void IdRow(
         UIPanelBuilder builder,
@@ -940,36 +817,36 @@ internal sealed class ScenePatcherUi
         return fit;
     }
 
-    internal IConfigurableElement ProblemButton(UIPanelBuilder builder, string label, Action action)
-    {
-        var button = Button(builder, label, action);
-        var frame = button.RectTransform;
-        var text = frame.GetComponentInChildren<TMP_Text>(true);
-        FitButton(button, label);
-        button.Height(RowHeight);
-        var shorter = ShortLabel(label);
-        frame.GetComponent<LayoutElement>().minWidth =
-            shorter == label ? 0 : ButtonWidth(text.GetPreferredValues(shorter).x);
-        text.textWrappingMode = TextWrappingModes.NoWrap;
-        frame.gameObject.AddComponent<ProblemButtonText>().shown = (frame, text, label);
-        return button;
-    }
-
     internal RectTransform HelpButton(UIPanelBuilder row, HelpRegion region, string scope)
     {
         var open = LivePresentation.HelpRegion == region;
         var button = Button(row, "?", () => LivePresentation.ToggleHelp(region));
         if (FitButton(button, "?") == 0)
             button.Width(28);
-        button.Tooltip(
-            scope + " help",
-            open ? "Close the " + scope.ToLowerInvariant() + " help."
-                : HelpCatalog.ForInspectorTab(region) && region != HelpRegion.CircuitEditor
-                    ? "Explain the " + scope + " tab."
-                : "Explain the " + scope.ToLowerInvariant() + "."
-        );
+        button.Tooltip(scope + " help", HelpButtonTip(region, scope, open));
         return button.RectTransform;
     }
+
+    internal RectTransform TabHelpButton(UIPanelBuilder row, Func<(HelpRegion Region, string Scope)> current)
+    {
+        var button = Button(row, "?", () => LivePresentation.ToggleHelp(current().Region));
+        if (FitButton(button, "?") == 0)
+            button.Width(28);
+        button.RectTransform.Ensure<global::UI.Tooltips.UITooltipProvider>().DynamicTooltipInfo = () =>
+        {
+            var (region, scope) = current();
+            return new TooltipInfo(
+                scope + " help",
+                HelpButtonTip(region, scope, LivePresentation.HelpRegion == region)
+            );
+        };
+        return button.RectTransform;
+    }
+
+    static string HelpButtonTip(HelpRegion region, string scope, bool open) =>
+        open ? "Close the " + scope.ToLowerInvariant() + " help."
+        : HelpCatalog.ForInspectorTab(region) && region != HelpRegion.CircuitEditor ? "Explain the " + scope + " tab."
+        : "Explain the " + scope.ToLowerInvariant() + ".";
 
     internal const int FullLabelRowLimit = 3;
 
@@ -1008,8 +885,7 @@ internal sealed class ScenePatcherUi
             if (widths.Count != 0 && widths.All(width => width > 0) && !RowFits(widths))
                 for (var i = 0; i < shown.Length; i++)
                 {
-                    var shorter = ShortLabel(shown[i].Label);
-                    if (shorter == shown[i].Label)
+                    if (shown[i].Shorter is not { } shorter)
                         continue;
                     foreach (var text in buttons[i].RectTransform.GetComponentsInChildren<TMP_Text>(true))
                         text.text = shorter;
@@ -1047,18 +923,13 @@ internal sealed class ScenePatcherUi
     internal static void ToneLabel(UIPanelBuilder builder, string text, StatusTone tone) =>
         builder.AddLabel(ToneMarkup(text, tone));
 
-    internal void LiveToneLabel(UIPanelBuilder builder, Func<(string Text, StatusTone Tone)> read)
+    internal void LiveLabel(UIPanelBuilder builder, Func<string> markup)
     {
-        string Markup()
-        {
-            var (text, tone) = read();
-            return ToneMarkup(text, tone);
-        }
-        var label = builder.AddLabel(Markup()).GetComponentInChildren<TMP_Text>(true);
+        var label = builder.AddLabel(markup()).GetComponentInChildren<TMP_Text>(true);
         AddTyped(() =>
         {
             if (label != null)
-                label.text = Markup();
+                label.text = markup();
         });
     }
 
@@ -1118,33 +989,45 @@ internal sealed class ScenePatcherUi
         return (RectTransform)dot.transform;
     }
 
-    internal void DrawBindingProposal(UIPanelBuilder builder, string[] fields, string? block)
+    internal bool DrawBindingProposal(
+        UIPanelBuilder builder,
+        Action<TrackLocation> use,
+        string? block,
+        bool divider = true
+    )
     {
         var selected = selectedRow();
-        if (
-            selected?.MarkerLocation is not { } marker
-            || String.IsNullOrWhiteSpace(marker.Segment)
-            || !(selected.Handle is GameObject source)
-            || source == null
-        )
-            return;
+        if (selected?.MarkerLocation is not { } marker || !(selected.Handle is GameObject source) || source == null)
+            return false;
+        var emptyRequired =
+            String.IsNullOrWhiteSpace(marker.Segment)
+            && selected.ProblemDetails.Any(problem => problem.Kind == InspectionProblemKind.MarkerBinding);
         var graphAvailable = trackBindings.GraphAvailable;
-        if (graphAvailable)
+        if (!emptyRequired)
         {
-            if (
-                !selected.MarkerOffTrack
-                && !new TrackReading(marker, trackBindings.SegmentLengths(marker.Segment), TrackMargin.File).OffTrack
-            )
-                return;
+            if (String.IsNullOrWhiteSpace(marker.Segment))
+                return false;
+            if (graphAvailable)
+            {
+                if (
+                    !selected.MarkerOffTrack
+                    && !new TrackReading(
+                        marker,
+                        trackBindings.SegmentLengths(marker.Segment),
+                        TrackMargin.File
+                    ).OffTrack
+                )
+                    return false;
+            }
+            else if (selected.MarkerLocationStatus != ReferenceStatus.Missing)
+                return false;
         }
-        else if (selected.MarkerLocationStatus != ReferenceStatus.Missing)
-            return;
 
-        Section(builder, "Track location proposal");
+        Section(builder, "Track location proposal", divider);
         if (!graphAvailable)
         {
             PlainLabel(builder, "The track graph is unavailable. You can enter the track location manually.");
-            return;
+            return true;
         }
         var point = NativeInventory.MapPosition(source.transform);
         BindingProposal proposal;
@@ -1161,7 +1044,7 @@ internal sealed class ScenePatcherUi
                 builder,
                 "The patcher couldn't check the track near this marker. You can enter the track location manually."
             );
-            return;
+            return true;
         }
         if (proposal.Candidates.Count == 0)
         {
@@ -1169,24 +1052,22 @@ internal sealed class ScenePatcherUi
                 builder,
                 "No enabled track is within 25 m of this marker. Enter the track location manually or select a segment in the world."
             );
-            return;
+            return true;
         }
         PlainLabel(
             builder,
             proposal.Candidates.Count == 1
-                ? "Use this location to fill the fields."
-                : "Select one of the proposed track locations to fill the fields."
+                ? "Click Use location to set this track location at once."
+                : "Click Use location for one of the proposed track locations to set it at once."
         );
         foreach (var at in proposal.Candidates)
         {
             PlainLabel(builder, Breakable(ReferenceReadout.Location(at, ReferenceStatus.Observed)));
-            ActButton(builder, Slot("Use location", "Fill the fields with this track location.", block, () =>
-                {
-                    fields[0] = at.Segment;
-                    fields[1] = at.End;
-                    fields[2] = DisplayText.Number(at.Distance);
-                    Presentation?.RequestRefresh();
-                }));
+            ActButton(
+                builder,
+                Slot("Use location", "Set this track location at once as one Undo step.", block, () => use(at))
+            );
         }
+        return true;
     }
 }

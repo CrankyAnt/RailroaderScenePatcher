@@ -711,13 +711,23 @@ internal class TrackMarkerFamily : ModFamily, ITrackMarkerWorld
         return relative != null && TrackMarkerAccess.FollowsTrackGroup(relative) ? relative : null;
     }
 
+    static bool Held(TrackRelativePosition relative) =>
+        TrackMarkerAccess.SetTargetActiveCallback(relative) is Delegate callback && callback.Target is HoldTarget;
+
+    internal static bool? FollowerEnabled(GameObject go)
+    {
+        var relative = Follower(go);
+        return relative != null && ReferenceEquals(TrackMarkerAccess.TargetTransform(relative), go.transform)
+            ? !Held(relative)
+            : null;
+    }
+
     public GroupActivity? GroupActivity(object target)
     {
         var relative = Follower(target);
         if (relative == null)
             return null;
-        var held =
-            TrackMarkerAccess.SetTargetActiveCallback(relative) is Delegate callback && callback.Target is HoldTarget;
+        var held = Held(relative);
         var handlers = TrackGraphAccess.GroupEnabledHandlers(Graph());
         var subscriptions =
             handlers == null

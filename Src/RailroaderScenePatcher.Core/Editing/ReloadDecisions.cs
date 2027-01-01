@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: MIT
 using System.Collections.Generic;
 using RailroaderScenePatcher.Core.PatchFiles;
+using RailroaderScenePatcher.Core.Runtime;
 
 namespace RailroaderScenePatcher.Core.Editing;
 
@@ -22,20 +23,21 @@ public sealed class ReloadStop
 {
     readonly bool correctableBeforeWriting;
 
-    internal ReloadStop(string? problem, bool correctable)
+    internal ReloadStop(ReportableText problem, bool correctable)
     {
         correctableBeforeWriting = correctable;
-        Message = "Reload canceled. " + problem;
+        Report = problem.After("Reload canceled. ");
     }
 
     internal ReloadStop(SaveReport writes)
     {
-        Message =
+        Report =
             "Reload canceled. " + ScenePatchFile.WithoutFinalPeriod(writes.Error ?? "") + ". " + writes.WriteStatus;
         Writes = writes;
     }
 
-    public string Message { get; }
+    public ReportableText Report { get; }
+    public string Message => Report.Shown;
     public bool Correctable => Writes?.Correctable ?? correctableBeforeWriting;
     public SaveReport? Writes { get; }
 }
@@ -81,7 +83,7 @@ public readonly struct ExitCheck
 }
 
 internal readonly struct ReloadState(
-    IReadOnlyList<string> outstanding,
+    IReadOnlyList<SaveItem> outstanding,
     bool canSaveForReload,
     string? saveRefusal,
     string? incompleteOperation,
@@ -89,7 +91,7 @@ internal readonly struct ReloadState(
     bool historyUnrecovered
 )
 {
-    internal IReadOnlyList<string> Outstanding => outstanding;
+    internal IReadOnlyList<SaveItem> Outstanding => outstanding;
     internal bool CanSaveForReload => canSaveForReload;
     internal string? SaveRefusal => saveRefusal;
     internal string? IncompleteOperation => incompleteOperation;
@@ -126,7 +128,7 @@ internal static class ReloadAdvisor
 
     static string? ReloadWarning(ReloadState state, out string? changes)
     {
-        changes = state.Outstanding.Count == 0 ? null : PatchEditingSession.OutstandingWriteList(state.Outstanding);
+        changes = state.Outstanding.Count == 0 ? null : SaveItem.Sentence(state.Outstanding);
         if (changes == null)
             return state.SaveRefusal;
         var warning = "If you click Discard and Reload, you lose unsaved changes to the " + changes + ".";
@@ -151,9 +153,7 @@ internal static class ReloadAdvisor
             : state.VersionState == FileVersionState.Repair ? " The scene patch file still needs repair."
             : "";
         var consequence = unsaved
-            ? " If you click Exit, you lose unsaved changes to the "
-                + PatchEditingSession.OutstandingWriteList(state.Outstanding)
-                + "."
+            ? " If you click Exit, you lose unsaved changes to the " + SaveItem.Sentence(state.Outstanding) + "."
             : " You have no unsaved changes, but if you click Exit, you can no longer keep the editor version.";
         return ExitCheck.Confirm("Exit the Map Editor?" + incomplete + pending + consequence);
     }

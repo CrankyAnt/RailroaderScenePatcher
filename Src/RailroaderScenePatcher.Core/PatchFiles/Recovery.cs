@@ -20,11 +20,11 @@ public sealed class NotAppliedModification
     public string Reason { get; }
 }
 
-internal sealed class AttemptFailure : InvalidOperationException
+internal sealed class AttemptFailure : ReportedException
 {
     internal AttemptFailure(
         FailureKind kind,
-        string message,
+        ReportableText message,
         IReadOnlyList<string>? remaining = null,
         bool wasGuarded = false
     )
@@ -36,7 +36,7 @@ internal sealed class AttemptFailure : InvalidOperationException
     }
 
     internal AttemptFailure(FailureKind kind, string prefix, Exception cause, IReadOnlyList<string>? remaining = null)
-        : this(kind, prefix + PatcherLog.Reason(cause), remaining)
+        : this(kind, PatcherLog.Cause(cause).After(prefix), remaining)
     {
         Reason = PatcherLog.Reason(cause);
     }
@@ -120,7 +120,7 @@ public sealed class Recovery
         }
     }
 
-    public string Line(string action, string? problem = null)
+    public string Line(string? problem = null)
     {
         var detail =
             Kind == FailureKind.Blocked
@@ -132,9 +132,7 @@ public sealed class Recovery
                             : null
                     )
                     ?? Problem;
-        return action
-            + " "
-            + Heading
+        return Heading
             + "."
             + (String.IsNullOrEmpty(detail) ? "" : " " + Sentence(detail))
             + (
@@ -184,7 +182,7 @@ public static class RecoveryGuidance
             case FailureKind.Restored:
                 return "The scene patch file is unchanged. Fix the problem and try again.";
             case FailureKind.AwaitingOutput:
-                return "Terrain output is still pending. Wait for the terrain to update before editing again, or click Retry on the Changes tab.";
+                return "Terrain output is still pending. Wait for the terrain to update before editing again, or click Retry.";
             case FailureKind.IncompleteCleanup:
             case FailureKind.Blocked:
                 return "Cleanup remains unverified. " + WindowGuidance.Recheck;
@@ -197,14 +195,10 @@ public static class RecoveryGuidance
                 return "Nothing changed. " + WindowGuidance.UseSpecificTarget;
             case RefusalKind.MissingTarget:
                 return "Nothing changed. " + WindowGuidance.RefreshAndInspect;
-            case RefusalKind.OutdatedTarget:
-            case RefusalKind.ProtectedFile:
-            case RefusalKind.InvalidId:
-                return "Nothing changed.";
             case RefusalKind.ReloadRequired:
                 return "";
             default:
-                return "Nothing changed. Correct the problem and try again.";
+                return "Nothing changed.";
         }
     }
 }

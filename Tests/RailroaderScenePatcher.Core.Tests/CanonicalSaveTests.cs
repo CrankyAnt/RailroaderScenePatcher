@@ -75,8 +75,7 @@ static class CanonicalSaveTests
             MapEditor.Session = Session;
         }
 
-        public bool PatchOutstanding =>
-            Session.Outstanding(MapEditor.NativeDirty).Contains(PatchEditingSession.PatchData);
+        public bool PatchOutstanding => Session.Outstanding(MapEditor.NativeDirty).Contains(SaveItem.PatchFile);
     }
 
     public static void Run()
@@ -405,8 +404,8 @@ static class CanonicalSaveTests
                 && w.Store.Patch != null
                 && !w.Store.Info.Contains("crankyant/scene-patcher")
                 && w.Session.HasPendingEmptyFileCleanup
-                && NotNull(w.Session.LastSave).Completed.SequenceEqual(new[] { PatchEditingSession.Metadata })
-                && !NotNull(w.Session.LastSave).Outstanding.Contains(PatchEditingSession.Metadata),
+                && NotNull(w.Session.LastSave).Completed.SequenceEqual(new[] { SaveItem.PatcherDependency })
+                && !NotNull(w.Session.LastSave).Outstanding.Contains(SaveItem.PatcherDependency),
             "A failed deletion without the dependency put back reports the dependency as gone: " + failure
         );
         w.Store.FailPatch = false;
@@ -1060,7 +1059,7 @@ static class CanonicalSaveTests
             Assert(
                 message != null
                     && g.Session.VersionState == expectedState
-                    && message.Contains(PatchEditingSession.PatchData)
+                    && message.Contains(SaveItem.PatchFile.Name)
                     && ReferenceEquals(g.Store.Patch, outside)
                     && g.Store.PatchWrites == 0
                     && g.MapEditor.IsDirty
@@ -1151,7 +1150,7 @@ static class CanonicalSaveTests
     static World OnDisk(bool file, bool dependency) =>
         new World(file ? Doc("") : null, dependency, new ActionMapEditor());
 
-    static string Unsaved(World w) => String.Join(", ", w.Session.Outstanding(false));
+    static SaveItem[] Unsaved(World w) => w.Session.Outstanding(false).ToArray();
 
     static void CleanupIsOnlyForWhatIsOnDisk()
     {
@@ -1179,14 +1178,18 @@ static class CanonicalSaveTests
                 : w.Session.RemoveAll(answer, ShownFile.Version(w.Session));
             Assert(removed.Applied && w.Session.ModificationCount == 0, line + ": " + removed.Error);
             var expected =
-                !asks ? ""
-                : choice == EmptyFileChoice.Keep ? (file ? "" : PatchEditingSession.PatchData)
-                : (file ? PatchEditingSession.PatchData + ", " : "") + PatchEditingSession.Metadata;
-            Assert(Unsaved(w) == expected, line + ": unsaved " + Unsaved(w));
+                !asks || choice == EmptyFileChoice.Keep && file ? Array.Empty<SaveItem>()
+                : choice == EmptyFileChoice.Keep ? new[] { SaveItem.PatchFile }
+                : file ? new[] { SaveItem.PatchFile, SaveItem.PatcherDependency }
+                : new[] { SaveItem.PatcherDependency };
+            Assert(Unsaved(w).SequenceEqual(expected), line + ": unsaved " + String.Join(", ", Unsaved(w)));
             w.MapEditor.Undo();
             Assert(w.Session.ModificationCount == targets.Length && Unsaved(w).Length != 0, line + ": Undo");
             w.MapEditor.Redo();
-            Assert(w.Session.ModificationCount == 0 && Unsaved(w) == expected, line + ": Redo " + Unsaved(w));
+            Assert(
+                w.Session.ModificationCount == 0 && Unsaved(w).SequenceEqual(expected),
+                line + ": Redo " + String.Join(", ", Unsaved(w))
+            );
             Assert(w.MapEditor.Save() == null && Unsaved(w).Length == 0, line + ": Save");
             var kept = asks && choice == EmptyFileChoice.Keep;
             Assert(
@@ -1208,7 +1211,7 @@ static class CanonicalSaveTests
             Assert(w.MapEditor.Save() == null && w.Store.Patch != null, line + ": Undo after Save writes the file");
             w.MapEditor.Redo();
             Assert(
-                Unsaved(w) == PatchEditingSession.PatchData && !w.Session.HasPendingEmptyFileCleanup,
+                Unsaved(w).SequenceEqual(new[] { SaveItem.PatchFile }) && !w.Session.HasPendingEmptyFileCleanup,
                 line + ": Redo with a file on disk only empties it"
             );
         }

@@ -14,13 +14,6 @@ public enum ComplexKind
     RailBridgeConstruction,
 }
 
-public enum GroupShows
-{
-    Objects,
-    MarkerAndFrame,
-    MarkerOnly,
-}
-
 public sealed class GroupObject
 {
     public GroupObject(
@@ -188,22 +181,6 @@ public static class Complexes
         + (root ?? "an unknown path")
         + ": "
         + (reason ?? "no reason given");
-
-    public const double GroupDistance = 125;
-
-    public static GroupShows Shows(double distance) =>
-        !(distance > GroupDistance) ? GroupShows.Objects
-        : distance <= ObjectMarkingGeometry.FrameDistance ? GroupShows.MarkerAndFrame
-        : GroupShows.MarkerOnly;
-
-    public static bool ShowsOwn(GroupShows group, bool candidate, bool inspected, bool root = false) =>
-        (!root && group == GroupShows.Objects) || candidate || inspected;
-
-    public static bool RootStands(int root, IReadOnlyList<int> members) =>
-        root >= 0 && members != null && members.Contains(root) && members.Any(m => m != root);
-
-    public static double OwnFrameDistance(GroupShows group) =>
-        group == GroupShows.MarkerAndFrame ? Double.PositiveInfinity : ObjectMarkingGeometry.FrameDistance;
 }
 
 public sealed class GroupSkips

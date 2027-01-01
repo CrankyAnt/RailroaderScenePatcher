@@ -19,6 +19,7 @@ internal static class EditReasons
         Setups = "The new-game setups can't be read",
         CurrentId = "Its current ID can't be read",
         UniqueId = "No other object uses its marker ID",
+        DuplicateMarkerId = "Repair the duplicate marker ID first",
         Camera = "The game switches it on or off based on the distance to the camera",
         ParentInactive = "Its parent object must be active",
         AttachedOutOfDate = "The attached object has changed",
@@ -70,6 +71,8 @@ internal static class EditReasons
                 return CurrentId;
             case RefusalCode.UniqueId:
                 return UniqueId;
+            case RefusalCode.DuplicateMarkerId:
+                return DuplicateMarkerId;
             case RefusalCode.Camera:
                 return Camera;
             case RefusalCode.ParentInactive:
@@ -124,8 +127,6 @@ internal static class EditReasons
                 return ObjectOperations.PadFollowsTrack;
             case RefusalCode.ControllerNoActivity:
                 return ObjectOperations.ControllerNoActivity;
-            case RefusalCode.GroupEnable:
-                return ObjectOperations.GroupEnableReason;
             case RefusalCode.SharedPath:
                 return ObjectOperations.SharedPathBlock;
             case RefusalCode.NoTrackBinding:
@@ -182,17 +183,17 @@ internal static class EditReasons
 
     internal static string? BlockedValueTip(string? block) => Tooltip(null, block);
 
-    internal const string InspectFirst = "Inspect an object first.";
+    internal const string InspectFirst = "Inspect an object first.",
+        SelectionUnavailable = "World selection is unavailable.",
+        PickPending = "Finish or cancel the track or node pick first.";
     internal const string NothingToSelect =
         "The loaded map has no objects that the patcher can edit, so there is nothing to select in the world.";
-    internal const string ControllerNoClearActivity =
-            "This mod can't change a construction controller's activity, so there's nothing to clear.",
-        CrossingNoClearActivity =
-            "This mod can't change a crossing controller's activity, so there's nothing to clear.";
 
-    internal static string? SelectInWorld(bool available, bool pending) =>
-        !available ? "World selection is unavailable."
-        : pending ? "Confirm or cancel the current selection first."
+    internal static string? SelectInWorld(bool available, bool pending, bool placing) =>
+        !available ? SelectionUnavailable
+        : pending ? PickPending
+        : placing
+            ? "Clicking in the world places the mod object, so you can't select anything. Place the object, click Release or press Esc to stop placing, or click Cancel to discard it."
         : null;
 
     internal static string? Focus(bool inspected, string? noTarget = null) =>
@@ -205,9 +206,6 @@ internal static class EditReasons
     internal static string? Clear(bool inspected, bool pending) =>
         inspected || pending ? null : "There is no selection to clear.";
 
-    internal static string? CandidateDetailsReason(int offered) =>
-        offered == 0 ? "Click an object's marker or a track in the world first." : null;
-
     internal static string? NothingToClear(bool hasValue, string subject) =>
         hasValue ? null : "This mod sets no " + subject + ".";
 
@@ -218,6 +216,4 @@ internal static class EditReasons
 
     internal static string? ClearLocationReason(bool hasValue) =>
         NothingToClear(hasValue, "track location for this marker");
-
-    internal static string? ClearActivityReason(bool hasValue) => NothingToClear(hasValue, "activity for this object");
 }

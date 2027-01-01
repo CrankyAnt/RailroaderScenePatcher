@@ -126,5 +126,5 @@ internal sealed class UpdateCheck : MonoBehaviour
         );
 
     static void Warn(Exception e) =>
-        PatcherLog.Warning("The patcher couldn't check for updates. " + PatcherLog.ReportToAuthor, e);
+        PatcherLog.Warning("The patcher couldn't check for updates.", ReportTo.PatcherAuthor, e);
 }

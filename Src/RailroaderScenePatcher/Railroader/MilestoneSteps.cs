@@ -85,9 +85,8 @@ internal sealed class MilestoneSteps
         {
             PatcherLog.Warning(
                 "The patcher couldn't return the map to its previous state after you stepped through a milestone. "
-                    + WindowGuidance.ReloadMapEditor
-                    + " "
-                    + PatcherLog.ReportToAuthor,
+                    + WindowGuidance.ReloadMapEditor,
+                ReportTo.PatcherAuthor,
                 e
             );
         }

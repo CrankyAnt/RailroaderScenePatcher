@@ -35,8 +35,8 @@ public sealed class GizmoController : SceneGizmoBase
             InspectedTarget inspected,
             TrackPlacedObjects trackPlaced,
             Func<bool> inputBlocked,
-            Action beginEdit,
-            Action<Outcome?, (string Text, StatusTone Tone)?> finished,
+            (Action Begin, Action Moved) edit,
+            Action<Outcome?, (FeedbackText Text, StatusTone Tone)?> finished,
             DragFault dragFault
         )
         {
@@ -45,7 +45,7 @@ public sealed class GizmoController : SceneGizmoBase
             Inspected = inspected;
             TrackPlaced = trackPlaced;
             InputBlocked = inputBlocked;
-            BeginEdit = beginEdit;
+            Edit = edit;
             Finished = finished;
             DragFault = dragFault;
         }
@@ -55,8 +55,8 @@ public sealed class GizmoController : SceneGizmoBase
         internal InspectedTarget Inspected { get; set; }
         internal TrackPlacedObjects TrackPlaced { get; }
         internal Func<bool> InputBlocked { get; }
-        internal Action BeginEdit { get; }
-        internal Action<Outcome?, (string Text, StatusTone Tone)?> Finished { get; }
+        internal (Action Begin, Action Moved) Edit { get; }
+        internal Action<Outcome?, (FeedbackText Text, StatusTone Tone)?> Finished { get; }
         internal DragFault DragFault { get; }
     }
 
@@ -73,14 +73,6 @@ public sealed class GizmoController : SceneGizmoBase
     }
 
     internal override bool Active => !stopping && gesture?.Active == true;
-    internal static bool IsDragging
-    {
-        get
-        {
-            var gizmo = current;
-            return gizmo != null && gizmo.Active;
-        }
-    }
     internal static bool IsShown
     {
         get
@@ -101,16 +93,10 @@ public sealed class GizmoController : SceneGizmoBase
     {
         get
         {
-            var gizmo = current;
             var visual = Visual;
-            return new PlacementGizmos(
-                visual != null ? visual : PadDistanceGizmo.Visual,
-                gizmo != null && gizmo.Shown ? gizmo.controller : null,
-                IsShown,
-                IsDragging,
-                PadDistanceGizmo.IsDragging,
-                PadDistanceGizmo.Blocking
-            );
+            return visual != null
+                ? new PlacementGizmos(visual, PatcherGizmo.Placement)
+                : new PlacementGizmos(PadDistanceGizmo.Visual, PatcherGizmo.Pad);
         }
     }
 
@@ -208,8 +194,8 @@ public sealed class GizmoController : SceneGizmoBase
         TransformGizmoMode mode,
         TrackPlacedObjects trackPlaced,
         Func<bool> inputBlocked,
-        Action beginEdit,
-        Action<Outcome?, (string Text, StatusTone Tone)?> finished
+        (Action Begin, Action Moved) edit,
+        Action<Outcome?, (FeedbackText Text, StatusTone Tone)?> finished
     )
     {
         this.attachment = attachment;
@@ -220,7 +206,7 @@ public sealed class GizmoController : SceneGizmoBase
             inspected,
             trackPlaced,
             inputBlocked,
-            beginEdit,
+            edit,
             finished,
             new DragFault(attachment.Fault)
         );
@@ -276,7 +262,7 @@ public sealed class GizmoController : SceneGizmoBase
         bound.DragFault.Begin();
         try
         {
-            bound.BeginEdit();
+            bound.Edit.Begin();
             var started = new PlacementGesture(
                 bound.Engine,
                 RequiredAttachment.Session,
@@ -304,41 +290,40 @@ public sealed class GizmoController : SceneGizmoBase
             Fail("The gizmo can only move or rotate objects");
             return;
         }
-        try
-        {
-            var start = drag.Initial;
-            var placement =
-                delta.Kind == GizmoTransformKind.Move
-                    ? GizmoDrag.Moved(
-                        start,
-                        new double[] { delta.TotalTranslation.x, delta.TotalTranslation.y, delta.TotalTranslation.z }
-                    )
-                    : GizmoDrag.Turned(
-                        start,
-                        new double[]
-                        {
-                            delta.TotalRotation.x,
-                            delta.TotalRotation.y,
-                            delta.TotalRotation.z,
-                            delta.TotalRotation.w,
-                        },
-                        turnMiddle
-                    );
-            var result = drag.Preview(placement);
-            if (!result.Applied)
-                Fail(result.Error ?? "");
-            else
-                live = DisplayPlacement(placement);
-        }
-        catch (Exception e)
-        {
-            Bound.DragFault.Fail(
-                EditingFailure.GizmoPreview,
-                PatcherLog.Reason(e, useBaseException: true) ?? "",
-                identity?.Path ?? ""
-            );
-            Fail(e.Message);
-        }
+        Bound.Edit.Moved();
+        var start = drag.Initial;
+        var placement =
+            delta.Kind == GizmoTransformKind.Move
+                ? GizmoDrag.Moved(
+                    start,
+                    new double[] { delta.TotalTranslation.x, delta.TotalTranslation.y, delta.TotalTranslation.z }
+                )
+                : GizmoDrag.Turned(
+                    start,
+                    new double[]
+                    {
+                        delta.TotalRotation.x,
+                        delta.TotalRotation.y,
+                        delta.TotalRotation.z,
+                        delta.TotalRotation.w,
+                    },
+                    turnMiddle
+                );
+        var result = drag.Preview(placement);
+        if (!result.Applied)
+            Fail(result.Error ?? "");
+        else
+            live = DisplayPlacement(placement);
+    }
+
+    protected override void PreviewFailed(Exception problem)
+    {
+        Bound.DragFault.Fail(
+            EditingFailure.GizmoPreview,
+            PatcherLog.Cause(problem, useBaseException: true),
+            identity?.Path ?? ""
+        );
+        Fail(problem.Message);
     }
 
     protected override void Complete()
@@ -346,6 +331,16 @@ public sealed class GizmoController : SceneGizmoBase
         if (stopping || gesture == null)
             return;
         var result = gesture.Complete();
+        if (result is { Applied: true, Unchanged: true })
+        {
+            gesture = null;
+            live = null;
+            turnMiddle = null;
+            if (Shown)
+                Pose();
+            binding?.Finished(result, null);
+            return;
+        }
         Stop(false);
         if (result != null)
             binding?.Finished(result, null);
@@ -357,7 +352,10 @@ public sealed class GizmoController : SceneGizmoBase
         Stop(false);
         binding?.Finished(
             null,
-            ("Gizmo refused: " + message + (result?.Error == null ? "" : "; " + result.Error), StatusTone.Bad)
+            (
+                FeedbackText.PlaceName.Then("refused: " + message + (result?.Error == null ? "" : "; " + result.Error)),
+                StatusTone.Bad
+            )
         );
     }
 
@@ -407,7 +405,7 @@ public sealed class GizmoController : SceneGizmoBase
         }
     }
 
-    void Pose()
+    protected override void Pose()
     {
         var placement = shown ?? throw new InvalidOperationException("The gizmo has no placement");
         var shownVisual = visual;

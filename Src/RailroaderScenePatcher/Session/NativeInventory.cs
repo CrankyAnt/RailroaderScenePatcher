@@ -559,7 +559,7 @@ internal sealed class NativeInventory : IInspectionScene
                         "The patcher couldn't read the scene's marker IDs: "
                             + PatcherLog.Reason(e, useBaseException: true)
                     );
-                    PatcherLog.Warning(failure.Message + ". " + PatcherLog.ReportToAuthor);
+                    PatcherLog.Warning(failure.Message + ".", ReportTo.PatcherAuthor);
                 }
             }
             throw failure;
@@ -845,11 +845,10 @@ internal sealed class NativeInventory : IInspectionScene
                     MarkerNote = markerNote,
                     SetupReaders = setupReaders,
                     RuntimeState = runtime.Distinct().OrderBy(x => x, StringComparer.Ordinal),
-                    Enabled = enabled,
+                    Enabled = followsTrackGroup ? TrackMarkerFamily.FollowerEnabled(go) ?? enabled : enabled,
                     Notes = notes,
                     InspectionOnly = edit.InspectionOnly?.Detail,
                     InspectionOnlyLabel = edit.InspectionOnly?.Label ?? ReasonLabel.None,
-                    GroupMoveRefusal = details?.GroupMoveRefusal,
                     DetectionFaults = detectionFaults,
                     Facts = facts,
                     BatchedLake = details?.BatchedLake == true,
@@ -1510,7 +1509,7 @@ internal sealed class NativeInventory : IInspectionScene
                 );
             }
             if (markerHolders.Problem(go, repairable, enabled: enabled && marker.enabled) is string shared)
-                problems.Add(new InspectionProblem(shared));
+                problems.Add(new InspectionProblem(shared, InspectionProblemKind.DuplicateMarkerId));
         }
 
         void CheckConstructionSegments(string? structure)

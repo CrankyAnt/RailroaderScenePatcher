@@ -167,7 +167,6 @@ public sealed class SceneObservationDetails
     public IEnumerable<string>? Notes { get; set; }
     public string? InspectionOnly { get; set; }
     internal ReasonLabel InspectionOnlyLabel { get; set; }
-    internal string? GroupMoveRefusal { get; set; }
     public IEnumerable<DetectionFault>? DetectionFaults { get; set; }
     public IEnumerable<InspectionFact>? Facts { get; set; }
     public bool BatchedLake { get; set; }
@@ -259,6 +258,19 @@ public sealed class SceneObservation
             )
             .Select(reference => reference.Id)
             .OfType<string>();
+    internal IEnumerable<ObservedReference> DifferingRegistrations =>
+        DuplicateMarkerId
+            ? Enumerable.Empty<ObservedReference>()
+            : ConnectionReferences.Where(reference =>
+                reference.Role == ReferenceRole.RegisteredLocation
+                && reference.Location is { } registered
+                && !TrackLocation.Same(
+                    registered.Segment is { } segment
+                        ? new TrackLocation(segment, registered.End, registered.Distance)
+                        : null,
+                    MarkerLocation
+                )
+            );
     public IEnumerable<string> BoundSegmentIds =>
         new[] { MarkerLocation?.Segment }
             .Concat(
@@ -281,7 +293,6 @@ public sealed class SceneObservation
     internal ReasonLabel InspectionOnlyLabel { get; }
     internal string? LabeledInspectionOnly =>
         InspectionOnly == null ? null : EditReasons.Labeled(InspectionOnlyLabel, InspectionOnly);
-    internal string? GroupMoveRefusal { get; }
     public IReadOnlyList<DetectionFault> DetectionFaults { get; }
     public IReadOnlyList<InspectionFact> Facts { get; }
     public bool BatchedLake { get; }
@@ -365,7 +376,6 @@ public sealed class SceneObservation
         Information = Array.AsReadOnly((d.Information ?? Array.Empty<string>()).ToArray());
         InspectionOnly = d.InspectionOnly;
         InspectionOnlyLabel = d.InspectionOnlyLabel;
-        GroupMoveRefusal = d.GroupMoveRefusal;
         DetectionFaults = Array.AsReadOnly((d.DetectionFaults ?? Array.Empty<DetectionFault>()).ToArray());
         Facts = Array.AsReadOnly((d.Facts ?? Array.Empty<InspectionFact>()).ToArray());
         BatchedLake = d.BatchedLake;
@@ -508,8 +518,7 @@ public sealed class SceneObservation
         && Refusal?.Label == other.Refusal?.Label
         && Operations == null == (other.Operations == null)
         && InspectionOnly == other.InspectionOnly
-        && InspectionOnlyLabel == other.InspectionOnlyLabel
-        && GroupMoveRefusal == other.GroupMoveRefusal;
+        && InspectionOnlyLabel == other.InspectionOnlyLabel;
 
     bool SameDetectionFaults(SceneObservation other) =>
         ObservedNumbers.Same(DetectionFaults, other.DetectionFaults, DetectionFault.Same);
@@ -640,7 +649,6 @@ public sealed class SceneObservation
                 new[]
                 {
                     DisplayName,
-                    Identity.Scene,
                     Identity.Path,
                     GroupPath == null ? null : SceneObjectRules.PartName(GroupPath, Identity.Path),
                     CategoryName,
@@ -1289,6 +1297,7 @@ public enum InspectionProblemKind
     Mark,
     MissingObject,
     Modification,
+    DuplicateMarkerId,
 }
 
 public sealed class InspectionProblem

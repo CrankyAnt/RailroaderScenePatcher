@@ -70,8 +70,8 @@ public sealed class TerrainOutput : IDisposable
         + groupResult
         + (
             !retry ? ""
-            : retryHere ? " " + WindowGuidance.RetryOnChanges
-            : " Retry is on the group's Changes tab."
+            : retryHere ? " " + WindowGuidance.ClickRetry
+            : " Select the group and click Retry on its terrain message."
         );
 
     readonly ITerrainWorld world;

@@ -597,7 +597,7 @@ static class SpawnPointCopyTests
                 accepted.Applied
                     && world.Copy?.Name == copy
                     && (source == null || ReferenceEquals(world.BuiltFrom.Last(), world.At(source)))
-                    && !session.Outstanding(false).Contains(PatchEditingSession.PatchData)
+                    && !session.Outstanding(false).Contains(SaveItem.PatchFile)
                     && told == 1,
                 name + " outside: the copies match the file, import: " + import + ", " + accepted.Error
             );

@@ -13,10 +13,10 @@ internal static class GuideLinks
     internal const string Main = "main";
     internal const string Outliner = "outliner";
     internal const string Object = "object";
-    internal const string Placement = "placement";
     internal const string Connections = "connections";
+    internal const string Milestone = "milestone";
     internal const string CircuitEditor = "circuit-editor";
-    internal const string Changes = "changes";
+    internal const string Details = "details";
     internal const string EquipmentRefusal = "equipment-refusal";
     internal const string FailedAction = "failed-action";
     internal const string FormatReference = "format-reference";
@@ -27,10 +27,10 @@ internal static class GuideLinks
         [Main] = WikiRoot + "Use-the-window#open-scene-patcher",
         [Outliner] = WikiRoot + "Use-the-window#use-the-outliner",
         [Object] = WikiRoot + "Use-the-window#inspect-an-object",
-        [Placement] = WikiRoot + "Placement#choose-a-placement-mode",
         [Connections] = WikiRoot + "Connections#choose-what-to-edit",
+        [Milestone] = WikiRoot + "Connections#milestone-link",
         [CircuitEditor] = WikiRoot + "Connections#detection",
-        [Changes] = WikiRoot + "Save-and-test-a-map-mod#review-changes",
+        [Details] = WikiRoot + "Save-and-test-a-map-mod#review-changes",
         [EquipmentRefusal] = WikiRoot + "Connections#parts-of-a-crossing-you-cant-edit",
         [FailedAction] = WikiRoot + "Save-and-test-a-map-mod#retry-after-a-failed-edit",
         [FormatReference] = WikiRoot + "Scene-patch-file-v1#scene-patch-file-fields",

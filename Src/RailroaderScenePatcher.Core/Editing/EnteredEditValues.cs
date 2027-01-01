@@ -42,16 +42,12 @@ public static class EnteredEditValues
     internal const string GroupCenterCaption = "Group center",
         PivotPosition = "Pivot position";
     internal const string GroupCenterTip =
-        "The center of the parts that move with the group, in map coordinates. The Changes tab shows the group's "
+        "The center of the parts that move with the group, in map coordinates. The Details tab shows the group's "
         + "pivot position as recorded in the scene patch file. That's the position of the group's top object.";
     internal static readonly int[] BindingIds = { 0 };
     internal const string ListSeparator = ", ";
     static readonly string[] ListSeparators = { ListSeparator };
-    internal const string SamePlacement = "The fields already show the object's current placement.",
-        SameBinding = "The fields already show the marker's current binding.",
-        AlreadyDetached = "The marker is already detached.",
-        SameLocation = "The fields already show the marker's current track location.",
-        SameActivity = "The object already has the selected enabled or disabled state.";
+    internal const string AlreadyDetached = "The marker is already detached.";
 
     internal static bool IsDraft(string[]? fields, string[]? observed, string[]? submitted) =>
         fields != null && observed != null && !ReferenceEquals(fields, submitted) && !fields.SequenceEqual(observed);
@@ -61,16 +57,8 @@ public static class EnteredEditValues
         string[]? observed,
         bool editing,
         bool gizmo,
-        bool guided,
         bool pending
-    ) =>
-        fields != null
-        && observed != null
-        && !editing
-        && !gizmo
-        && !guided
-        && !pending
-        && !IsDraft(fields, observed, null);
+    ) => fields != null && observed != null && !editing && !gizmo && !pending && !IsDraft(fields, observed, null);
 
     internal static bool CarriesGroupPiece(bool sameObject, bool keptCurrent) => sameObject && !keptCurrent;
 
@@ -183,25 +171,14 @@ public static class EnteredEditValues
         return true;
     }
 
-    internal static string? FieldReason(
-        string? block,
-        IReadOnlyList<string>? entered,
-        IReadOnlyList<string>? current,
-        string? same,
-        params int[]? exact
-    ) => block ?? (SameFields(entered, current, exact) ? same : null);
+    internal static FeedbackText StarterAction(string? segment, string? end, double distance) =>
+        "Track location " + ToTrack(segment, end, distance);
 
-    internal static (string? Apply, string? Read) NumericActionReasons(string? block, string? fieldReason) =>
-        (block ?? fieldReason, block);
+    internal static FeedbackText BindingAction(string? segment, string? end, double distance) =>
+        FeedbackText.PlaceName.Then(ToTrack(segment, end, distance));
 
-    internal static string StarterAction(string? segment, string? end, double distance) =>
-        TrackAction("Track location to ", segment, end, distance);
-
-    internal static string BindingAction(string? segment, string? end, double distance) =>
-        TrackAction("Track binding to ", segment, end, distance);
-
-    static string TrackAction(string prefix, string? segment, string? end, double distance) =>
-        prefix + segment + " / " + (end ?? "").ToLowerInvariant() + " / " + DisplayText.Number(distance);
+    static string ToTrack(string? segment, string? end, double distance) =>
+        "to " + segment + " / " + (end ?? "").ToLowerInvariant() + " / " + DisplayText.Number(distance);
 
     internal static string PositionCaption(bool groupCenter) => groupCenter ? GroupCenterCaption : PlacementGroups[0];
 

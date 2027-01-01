@@ -33,7 +33,8 @@ internal static class OutlinerGrouping
     static void WarnOnce(string kind, string message) =>
         warnings.Warning(
             kind,
-            "The scene object outliner is missing information: " + message + ". " + PatcherLog.ReportToAuthor
+            "The scene object outliner is missing information: " + message + ".",
+            ReportTo.PatcherAuthor
         );
 
     internal readonly struct ScenePath : IEquatable<ScenePath>
@@ -811,8 +812,9 @@ internal static class OutlinerGrouping
     {
         if (searchTags.TryGetValue(e, out var cached))
             return cached;
-        var top = e.GroupPath == null && e.HolderPath == null;
-        var found = top ? ClassOf(GroupIndexFor(entries), e) : null;
+        var groups = GroupIndexFor(entries);
+        var top = e.HolderPath == null && (e.GroupPath == null || MemberGroupOf(groups, e) == null);
+        var found = top ? ClassOf(groups, e) : null;
         var place = top ? PlaceOf(e, trackPoint) : null;
         var crossing = CanJoinCrossing(e) ? ModObjects.NameOf(ModObjects.ParentOf(e.Identity.Path) ?? "") : null;
         var text = String.Join(
@@ -833,7 +835,7 @@ internal static class OutlinerGrouping
         !String.IsNullOrEmpty(search)
         && (
             GroupingSearchText(e, entries, trackPoint).IndexOf(search, StringComparison.OrdinalIgnoreCase) >= 0
-            || RowName(e).IndexOf(search, StringComparison.OrdinalIgnoreCase) >= 0
+            || ListedName(entries, e).Name.IndexOf(search, StringComparison.OrdinalIgnoreCase) >= 0
         );
 
     internal static IReadOnlyList<SceneObservation> Rows(
@@ -1408,7 +1410,7 @@ internal static class OutlinerGrouping
         return WithoutMarkup(String.Join("\n", lines));
     }
 
-    internal const string ChangedLine = "This mod changes the object. See the Changes tab for details.";
+    internal const string ChangedLine = "This mod changes the object. Open the Details tab to see what changed.";
 
     internal static string FolderTooltip(OutlineNode node) =>
         WithoutMarkup(

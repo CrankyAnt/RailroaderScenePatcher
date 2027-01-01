@@ -43,7 +43,6 @@ static class DiagnosticTests
         OnlyTheUnchangedRestoredWarningIsRemoved();
         ScenePatchFileAndOperationDiagnosticsAreDistinct();
         UnavailableEarlyPrerequisiteDefersWithoutFailingTheLoad();
-        GroupActivityRefusalKeepsAccurateDiagnostics();
         FixedPlacementPreservesBrokenBindingWarning();
         GizmoPlacementPreservesBrokenBindingWarning();
         RemoveRepairRestoresTheNativeSerializedReference();
@@ -289,44 +288,6 @@ static class DiagnosticTests
                 && world.Native.Invalidations == invalidations,
             "Preflight rejects a newly defined malformed replacement"
         );
-    }
-
-    static void GroupActivityRefusalKeepsAccurateDiagnostics()
-    {
-        var world = new FakeMarkerWorld();
-        var marker = new FakeMarker
-        {
-            Id = "sign",
-            Segment = "S9sc",
-            Distance = 20,
-        };
-        world.Objects["sign"] = new List<object> { marker };
-        world.Relative(marker);
-        world.LoadFollower(marker);
-        var capabilities = new SceneCapabilities(() => world.MapIds);
-        capabilities.Add(new TrackMarkerScene(world, Capability.Checked));
-        var messages = new TestDiagnostics();
-        var runtime = new PatchRuntime(new PatchEngine(capabilities), messages, "0.5.0", "game-build");
-        var json = ScenePatchFile
-            .Replace("\"component\":\"board\"", "\"component\":\"Track.TrackMarker\",\"structure\":\"track-marker-v1\"")
-            .Replace("\"active\":false", "\"active\":true");
-        Check(
-            !RuntimeRuns.Load(runtime, json, ModSource).Outcomes["move"].Applied
-                && world.Mutations == 0
-                && messages.Rows.Single().Cause == FailureCause.InvalidDefinition,
-            "Group activity refusal is an invalid definition"
-        );
-        runtime = new PatchRuntime(new PatchEngine(capabilities), messages, "0.5.0", "game-build");
-        Check(
-            RuntimeRuns
-                .Load(runtime, json.Replace("\"active\":true", "\"active\":false"), ModSource)
-                .Outcomes["move"]
-                .Applied,
-            "Explicit disable applies"
-        );
-        world.SetGroupEnabled("ela", false);
-        world.SetGroupEnabled("ela", true);
-        Check(!marker.Active && marker.Held, "Explicit disable holds on group activation");
     }
 
     static void UnavailableEarlyPrerequisiteDefersWithoutFailingTheLoad()

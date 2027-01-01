@@ -623,7 +623,6 @@ static class ModObjectMarkerTests
             Draws()
         );
         var copy = world.Copy(NotNull(placed.Target));
-        Assert(session.MarkerIdRefusal(NotNull(placed.Target), "Mnew1") == null, "New ID allowed");
         var set = session.SetMarkerId(NotNull(placed.Target), "Mnew1", null);
         Assert(
             set.Applied

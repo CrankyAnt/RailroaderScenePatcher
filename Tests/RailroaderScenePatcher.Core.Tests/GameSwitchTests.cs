@@ -173,7 +173,7 @@ static class GameSwitchTests
     {
         foreach (var shows in new[] { true, false })
         {
-            foreach (var way in new[] { "enable", "clear", "remove" })
+            foreach (var way in new[] { "enable", "remove" })
             {
                 var f = new Stations();
                 var editor = new NativeMapEditor();
@@ -182,9 +182,7 @@ static class GameSwitchTests
                 Assert(session.Edit(GroupId(Cochran), null, false).Applied && !f.Cochran.Active, way + " disable");
                 f.Progression(f.Cochran, shows);
                 var outcome =
-                    way == "enable" ? session.Edit(GroupId(Cochran), null, true)
-                    : way == "clear" ? session.ClearActivity(GroupId(Cochran))
-                    : session.Remove(GroupId(Cochran));
+                    way == "enable" ? session.Edit(GroupId(Cochran), null, true) : session.Remove(GroupId(Cochran));
                 Assert(
                     outcome.Applied
                         && f.Cochran.Active == shows
@@ -650,13 +648,13 @@ static class GameSwitchTests
             freshEngine,
             new NativeMapEditor(),
             new Store { Patch = store.Patch, Info = store.Info }
-        ).ClearActivity(MarkerId(Sylva));
+        ).Edit(MarkerId(Sylva), null, true);
         Assert(
             cleared.Applied
                 && reloaded.Active
                 && fresh.Registrations(reloaded).Count == 1
                 && !fresh.Switches.Diverted(reloaded),
-            "ClearActivity returns sign to unlocked feature"
+            "Enable returns sign to unlocked feature"
         );
     }
 
@@ -679,22 +677,15 @@ static class GameSwitchTests
         w.Switches.Write(signals, true);
         w.SetGroupEnabled("ela", false);
         w.SetGroupEnabled("ela", true);
-        var enabled = session.Edit(MarkerId(Sylva), null, true);
+        Assert(!sign.Active && w.Registrations(sign).Count == 0, "switches keep off");
         Assert(
-            !sign.Active
-                && w.Registrations(sign).Count == 0
-                && !enabled.Applied
-                && enabled.Failure == FailureKind.Refused,
-            "switches keep off and enable refused: " + enabled.Failure + " / " + enabled.Error
-        );
-        Assert(
-            session.ClearActivity(MarkerId(Sylva)).Applied
+            session.Edit(MarkerId(Sylva), null, true).Applied
                 && !sign.Held
                 && !w.Switches.Diverted(sign)
                 && sign.Active
                 && w.Registrations(sign).Count == 1
                 && ReferenceEquals(signals[0], sign),
-            "ClearActivity releases both holds"
+            "Enable releases both holds"
         );
         w.Switches.Write(signals, false);
         Assert(!sign.Active, "feature drives released follower");

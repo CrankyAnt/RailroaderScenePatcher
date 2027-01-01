@@ -22,49 +22,32 @@ public readonly struct PickTarget
     public bool Area { get; }
 }
 
-public sealed class PickGroup
+public readonly struct PickGroup
 {
-    public PickGroup(
-        PickTarget target,
-        IReadOnlyList<int> objects,
-        IReadOnlyList<int>? own = null,
-        ComplexKind? kind = null,
-        int choiceRoot = -1
-    )
+    public PickGroup(PickTarget target, int whole, bool unfolded = false)
     {
         Target = target;
-        Objects = objects ?? throw new ArgumentNullException(nameof(objects));
-        Own = own ?? Array.Empty<int>();
-        Kind = kind;
-        ChoiceRoot = choiceRoot;
+        Whole = whole;
+        Unfolded = unfolded;
     }
 
-    public ComplexKind? Kind { get; }
     public PickTarget Target { get; }
-    public IReadOnlyList<int> Objects { get; }
-    public IReadOnlyList<int> Own { get; }
-    public int ChoiceRoot { get; }
+    public int Whole { get; }
+    public bool Unfolded { get; }
 }
 
 public sealed class WorldPickResult
 {
-    internal WorldPickResult(
-        IReadOnlyList<int> objects,
-        IReadOnlyList<int> groups,
-        IReadOnlyList<int> hoveredObjects,
-        bool isCrossingSetup
-    )
+    internal WorldPickResult(IReadOnlyList<int> objects, IReadOnlyList<int> groups, IReadOnlyList<int> hoveredObjects)
     {
         Objects = objects;
         Groups = groups;
         HoveredObjects = hoveredObjects;
-        IsCrossingSetup = isCrossingSetup;
     }
 
     public IReadOnlyList<int> Objects { get; }
     public IReadOnlyList<int> Groups { get; }
     public IReadOnlyList<int> HoveredObjects { get; }
-    public bool IsCrossingSetup { get; }
 }
 
 public sealed class ChoiceListLayout
@@ -160,11 +143,16 @@ public static class WorldPick
         return result;
     }
 
+    public static WorldPickResult ResolveTracks(double x, double y, IReadOnlyList<PickTarget> targets)
+    {
+        var under = Enumerable.Range(0, targets.Count).Where(i => Touches(targets[i], x, y)).ToArray();
+        return new WorldPickResult(under, Array.Empty<int>(), under);
+    }
+
     static readonly WorldPickResult NoHit = new WorldPickResult(
         Array.Empty<int>(),
         Array.Empty<int>(),
-        Array.Empty<int>(),
-        false
+        Array.Empty<int>()
     );
 
     static bool Hits(double x, double y, IReadOnlyList<PickTarget> targets, IReadOnlyList<PickGroup> groups)
@@ -185,55 +173,27 @@ public static class WorldPick
         IReadOnlyList<PickGroup> groups
     )
     {
-        targets = targets ?? Array.Empty<PickTarget>();
-        groups = groups ?? Array.Empty<PickGroup>();
         if (!Hits(x, y, targets, groups))
             return NoHit;
-        var hidden = new HashSet<int>();
-        foreach (var group in groups)
-        foreach (var member in group.Objects)
-            if (!group.Own.Contains(member))
-                hidden.Add(member);
-        var entries = new List<int>();
-        var shown = new List<PickTarget>();
-        for (var i = 0; i < targets.Count; i++)
-            if (!hidden.Contains(i))
-            {
-                entries.Add(i);
-                shown.Add(targets[i]);
-            }
+        var shown = new List<PickTarget>(targets);
+        var unfolded = -1;
         for (var g = 0; g < groups.Count; g++)
         {
-            entries.Add(-1 - g);
-            shown.Add(groups[g].Target);
+            if (groups[g].Unfolded)
+                unfolded = g;
+            shown.Add(groups[g].Unfolded ? default : groups[g].Target);
         }
-        var hits = Resolve(x, y, shown).Select(index => entries[index]).ToArray();
-        var picked = hits.Where(entry => entry < 0).Select(entry => -1 - entry).ToArray();
-        var objects = new List<int>();
-        bool Listed(PickGroup group, int member) => member == group.ChoiceRoot || group.Objects.Contains(member);
-        foreach (var entry in hits)
-        {
-            if (entry >= 0)
-            {
-                if (!picked.Any(g => Listed(groups[g], entry)) && !objects.Contains(entry))
-                    objects.Add(entry);
-                continue;
-            }
-            var group = groups[-1 - entry];
-            var root = group.ChoiceRoot;
-            if (root >= 0 && root < targets.Count && !objects.Contains(root))
-                objects.Add(root);
-            foreach (var member in group.Objects)
-                if (member >= 0 && member < targets.Count && !objects.Contains(member))
-                    objects.Add(member);
-        }
-        var hovered = objects.Where(i => !hidden.Contains(i) && Touches(targets[i], x, y)).ToArray();
-        var onlyGroup = picked.Length == 1 ? groups[picked[0]] : null;
-        var isCrossingSetup =
-            onlyGroup?.Kind == ComplexKind.GradeCrossingSetup
-            && objects.Count > 0
-            && objects.All(i => Listed(onlyGroup, i));
-        return new WorldPickResult(objects, picked, hovered, isCrossingSetup);
+        var hits = unfolded >= 0 && OnMarker(groups[unfolded].Target, x, y) ? Array.Empty<int>() : Resolve(x, y, shown);
+        if (hits.Count == 0 && unfolded >= 0 && Touches(groups[unfolded].Target, x, y))
+            hits = new[] { targets.Count + unfolded };
+        var picked = hits.Where(hit => hit >= targets.Count).Select(hit => hit - targets.Count).ToArray();
+        return new WorldPickResult(
+            hits.Select(hit => hit < targets.Count ? hit : groups[hit - targets.Count].Whole)
+                .Where(index => index >= 0)
+                .ToArray(),
+            picked,
+            hits.Where(hit => hit < targets.Count && Touches(targets[hit], x, y)).ToArray()
+        );
     }
 
     public static ScreenRect ChoiceListArea(

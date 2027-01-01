@@ -266,31 +266,28 @@ static class FileVersionTests
         Assert(
             s2.UseFileVersion(s2.ObservedVersion).Applied
                 && box.X == 0
-                && !s2.Outstanding(false).Contains(PatchEditingSession.NativeData),
+                && !s2.Outstanding(false).Contains(SaveItem.MapData),
             "Using file restores edits and keeps native clean"
         );
         history.Undo();
         Assert(
-            box.X == 0 && history.CanRedo && !s2.Outstanding(false).Contains(PatchEditingSession.NativeData),
+            box.X == 0 && history.CanRedo && !s2.Outstanding(false).Contains(SaveItem.MapData),
             "Discarded undo is redoable no-op"
         );
         history.Redo();
         Assert(
-            box.X == 0 && history.CanUndo && !s2.Outstanding(false).Contains(PatchEditingSession.NativeData),
+            box.X == 0 && history.CanUndo && !s2.Outstanding(false).Contains(SaveItem.MapData),
             "Discarded redo is undoable no-op"
         );
         history.NativeEdit(1);
-        Assert(s2.Outstanding(false).Contains(PatchEditingSession.NativeData), "Native edit is outstanding");
+        Assert(s2.Outstanding(false).Contains(SaveItem.MapData), "Native edit is outstanding");
         s2.CompleteNativeSave();
         history.NativeEdit(2);
         history.Undo();
-        Assert(!s2.Outstanding(false).Contains(PatchEditingSession.NativeData), "Native undo returns to saved state");
+        Assert(!s2.Outstanding(false).Contains(SaveItem.MapData), "Native undo returns to saved state");
         history.Undo();
         history.NativeEdit(3);
-        Assert(
-            s2.Outstanding(false).Contains(PatchEditingSession.NativeData),
-            "Divergent native work stays outstanding"
-        );
+        Assert(s2.Outstanding(false).Contains(SaveItem.MapData), "Divergent native work stays outstanding");
 
         var backup = new BackupStore { Patch = DocWith("", "\"future\":42,") };
         var (_, _, _, bs) = Session(backup);

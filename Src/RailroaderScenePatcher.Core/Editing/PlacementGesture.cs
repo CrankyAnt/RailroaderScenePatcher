@@ -129,7 +129,8 @@ public sealed class PlacementGesture
             active = false;
             if (desired == null || PlacementMath.SamePlacement(beforeInMap, desired))
             {
-                engine.AwaitOutput(target);
+                if (restored)
+                    engine.AwaitOutput(target);
                 return new Outcome
                 {
                     Applied = true,

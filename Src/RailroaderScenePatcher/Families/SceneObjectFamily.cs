@@ -91,7 +91,6 @@ internal sealed class SceneObjectFamily : ModFamily
             groupRefusal = context.GroupRefusal != null ? context.GroupRefusal(go) : GroupWorld.ProblemRefusal(go);
         });
         details.InspectionOnly = ObjectOperations.GroupInspectionOnlyRefusal(verdict, context.Family);
-        details.GroupMoveRefusal = ObjectOperations.GroupMoveRefusal(verdict);
         details.Refusal = groupRefusal;
         details.Structure = details.InspectionOnly == null && groupRefusal == null ? Structure : null;
         details.Operations =

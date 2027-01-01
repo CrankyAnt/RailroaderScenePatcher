@@ -102,23 +102,18 @@ public sealed class GroupMarking
         WorldPoint center,
         ScreenRect? frame,
         IReadOnlyList<ScreenPoint>? outline,
-        WorldPoint? marker = null,
-        bool spread = false
+        WorldPoint? marker = null
     )
     {
         Distance = distance;
         Center = center;
         Frame = frame;
         Outline = outline;
-        Shows = Complexes.Shows(distance);
         Marker = marker ?? center;
-        Spread = spread;
     }
 
-    public bool Spread { get; }
     public WorldPoint Marker { get; }
     public double Distance { get; }
-    public GroupShows Shows { get; }
     public WorldPoint Center { get; }
     public ScreenRect? Frame { get; }
     public IReadOnlyList<ScreenPoint>? Outline { get; }
@@ -1023,15 +1018,8 @@ public static class ObjectMarkingGeometry
             return new GroupMarking(Double.NaN, default, null, null);
         var distance = DistanceTo(box, camera);
         var center = kept.Center;
-        if (kept.Spread)
-            return new GroupMarking(distance, center, null, null, null, true);
-        var shows = Complexes.Shows(distance);
-        if (!showDetails && shows == GroupShows.Objects)
+        if (kept.Spread || !showDetails && !FramesMarker(distance) || OutsideCorners(box, project))
             return new GroupMarking(distance, center, null, null);
-        if (!showDetails && shows != GroupShows.MarkerAndFrame)
-            return new GroupMarking(distance, center, null, null, center);
-        if (OutsideCorners(box, project))
-            return new GroupMarking(distance, center, null, null, center);
         var drawn = Drawn(box, ground, stands: true);
         var marker = kept.HasFixedMiddle ? center : CenterOf(drawn);
         var points = Project(drawn, project, view, out _);

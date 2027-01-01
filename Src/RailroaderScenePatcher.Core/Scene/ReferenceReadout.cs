@@ -121,6 +121,9 @@ public static class ReferenceReadout
     public static string SceneObject(TargetIdentity? target, ReferenceStatus status) =>
         target == null ? "Unknown" : Keyed(target, target.Scene + "/" + target.Path, status);
 
+    public static string SceneObjectName(TargetIdentity? target, ReferenceStatus status) =>
+        target == null ? "Unknown" : Keyed(target, ModObjects.NameOf(target.Path), status);
+
     static string Keyed(TargetIdentity target, string name, ReferenceStatus status)
     {
         if (target.PadMarkerId != null)

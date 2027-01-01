@@ -126,7 +126,7 @@ static class UnderlyingLoadTests
         Assert(map.Diagnostics.Rows.Count == 2 && box.X == 1, "Both failures are reported and leave the object");
         foreach (var row in map.Diagnostics.Rows)
             Assert(
-                row.ModIdentifier == LayeredMap.Underlying && row.ReportTo != "mod author",
+                row.ModIdentifier == LayeredMap.Underlying && row.Report.ReportTo != ReportTo.ModAuthor,
                 "The failure belongs to the underlying mod and doesn't ask to contact its author"
             );
         Assert(

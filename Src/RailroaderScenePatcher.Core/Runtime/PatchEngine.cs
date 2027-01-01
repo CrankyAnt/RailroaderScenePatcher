@@ -24,20 +24,18 @@ public enum PatchDefinitionProblem
     ModObjectOwnerMismatch,
 }
 
-public sealed class InvalidPatchDefinitionException : InvalidOperationException
+public sealed class InvalidPatchDefinitionException : ReportedException
 {
     public InvalidPatchDefinitionException(
-        string? message,
+        ReportableText message,
         RefusalCode refusalCode = RefusalCode.None,
         PatchDefinitionProblem problem = PatchDefinitionProblem.Invalid,
-        string? withoutReport = null,
         RefusalKind kind = RefusalKind.Other
     )
         : base(message)
     {
         RefusalCode = refusalCode;
         Problem = problem;
-        WithoutReport = withoutReport;
         Kind = kind;
     }
 
@@ -47,7 +45,6 @@ public sealed class InvalidPatchDefinitionException : InvalidOperationException
     public bool IsUnsupportedContent =>
         Problem is PatchDefinitionProblem.UnsupportedEnvelope or PatchDefinitionProblem.UnsupportedContent;
     internal bool MapEditorOnly => IsUnsupportedContent || Problem == PatchDefinitionProblem.InvalidOrUnsupportedTarget;
-    internal string? WithoutReport { get; }
 }
 
 public enum Capability
@@ -71,15 +68,28 @@ internal enum SceneTargetMapStatus
     MapPatch,
 }
 
+public enum PadMarkerProblem
+{
+    NotAccepted,
+    Unshared,
+}
+
 public sealed class TargetIdentity
 {
     public const string PadMarkerMember = "padMarkerId",
         MarkerIdMember = "markerId",
         MapPositionMember = "mapPosition";
     public const double MapPositionTolerance = 0.05;
-    public const string PadMarkerNotAccepted =
-        "Use padMarkerId only for a crossbuck at an unprotected crossing when more than one crossbuck shares its path. "
-        + WindowGuidance.RemovePadMarkerId;
+
+    public static string PadMarkerText(PadMarkerProblem problem) =>
+        problem switch
+        {
+            PadMarkerProblem.NotAccepted =>
+                "Use padMarkerId only for a crossbuck at an unprotected crossing when more than one crossbuck shares its path. ",
+            PadMarkerProblem.Unshared =>
+                "This crossbuck's path identifies it uniquely, so its target doesn't accept padMarkerId. ",
+            _ => throw new ArgumentOutOfRangeException(nameof(problem)),
+        } + WindowGuidance.RemovePadMarkerId;
 
     public TargetIdentity(
         string scene,
@@ -477,7 +487,12 @@ public static class SceneTargetMapCheck
 public sealed class Outcome
 {
     public bool Applied { get; internal set; }
-    public string? Error { get; internal set; }
+    public string? Error
+    {
+        get => Problem?.Shown;
+        internal set => Problem = value == null ? null : new ReportableText(value);
+    }
+    internal ReportableText? Problem { get; set; }
     public object? ResolvedTarget { get; internal set; }
     public FailureCause Cause { get; internal set; }
     public bool MapEditorOnly { get; internal set; }
@@ -496,7 +511,6 @@ public sealed class Outcome
     internal bool ExternalMarkerIdConflict { get; set; }
     internal bool GroupedMarkerIdConflict { get; set; }
     internal bool UnderlyingMarkerIdConflict { get; set; }
-    internal string? ErrorWithoutReport { get; set; }
     public IReadOnlyList<string> Remaining { get; internal set; } = Array.Empty<string>();
     public string? Notice { get; internal set; }
 }
@@ -522,7 +536,8 @@ public sealed class ScenePatchFileResult
         Outcomes = outcomes;
     }
 
-    public string? Error { get; internal set; }
+    public string? Error => Problem?.Shown;
+    internal ReportableText? Problem { get; set; }
     public IReadOnlyDictionary<string, Outcome> Outcomes { get; }
     public bool MapEditorOnly { get; internal set; }
     public string? EarlyRouteUnavailable { get; internal set; }
@@ -635,12 +650,12 @@ public sealed class PatchEngine
         internal MarkerBinding? LastBinding;
     }
 
-    public const string AttemptTrace = "Attempt trace: ",
+    public const string AttemptTrace = "Attempt trace",
         FollowingPlacementMode = "following",
         TrackAnchorType = "track";
     public const string TargetMissing = "This target doesn't match any object in the loaded map.";
     public const string TargetMissingAction =
-        "Select the intended object in Scene Patcher. Compare Identity on the Object tab with scene, path, and component in the file. Correct the target or remove the modification.";
+        "Select the intended object in Scene Patcher. Compare Identity on the Details tab with scene, path, and component in the file. Correct the target or remove the modification.";
     public const string TargetAmbiguous = "This target matches more than one object in the loaded map.";
     public const string TargetAmbiguousAction = WindowGuidance.UseSpecificTarget;
     const string Following = "following placement",
@@ -701,17 +716,18 @@ public sealed class PatchEngine
         );
 
     void Observe(string stage, string scenePatchFile, string? id = null, string? path = null, string? error = null) =>
-        PatcherLog.Debug(() =>
+        PatcherLog.Debug(
+            () =>
+                new JObject
+                {
+                    ["stage"] = stage,
+                    ["document"] = scenePatchFile,
+                    ["id"] = id,
+                    ["path"] = path,
+                    ["error"] = error,
+                    ["engineRuntimeId"] = RuntimeHelpers.GetHashCode(this),
+                }.ToString(Newtonsoft.Json.Formatting.None),
             AttemptTrace
-            + new JObject
-            {
-                ["stage"] = stage,
-                ["document"] = scenePatchFile,
-                ["id"] = id,
-                ["path"] = path,
-                ["error"] = error,
-                ["engineRuntimeId"] = RuntimeHelpers.GetHashCode(this),
-            }.ToString(Newtonsoft.Json.Formatting.None)
         );
 
     void Track(TargetIdentity identity, object? target)
@@ -793,7 +809,7 @@ public sealed class PatchEngine
         IReadOnlyDictionary<string, InspectedTarget>? inspectedTargets = null
     ) =>
         json == null
-            ? new ScenePatchFileResult(new Dictionary<string, Outcome>()) { Error = NoText, MapEditorOnly = true }
+            ? new ScenePatchFileResult(new Dictionary<string, Outcome>()) { Problem = NoText, MapEditorOnly = true }
             : ApplyScenePatchFile(json, scenePatchFileKey, inspectedTargets, null, false);
 
     internal ScenePatchFileResult ApplyLoaded(
@@ -863,7 +879,7 @@ public sealed class PatchEngine
         var result = new ScenePatchFileResult(outcomes);
         if (!ScenePatchFile.Load(json).IsRead(out var scenePatchFile, out var unreadable))
         {
-            result.Error = unreadable.Error;
+            result.Problem = unreadable.Error;
             result.MapEditorOnly = true;
             return result;
         }
@@ -874,14 +890,14 @@ public sealed class PatchEngine
             var (mapStatus, mapProblem) = SceneTargetMapCheck.Check(scene, mapId);
             if (mapProblem != null)
             {
-                result.Error = mapProblem;
+                result.Problem = mapProblem;
                 result.MapEditorOnly = true;
                 result.NotApplicable = NotApplicableText(mapStatus, mapProblem, mapId);
                 return result;
             }
             if (scene.Capability == Capability.Incompatible)
             {
-                result.Error = "Placement capability is incompatible";
+                result.Problem = "Placement capability is incompatible";
                 return result;
             }
             result.File = scenePatchFile;
@@ -971,7 +987,7 @@ public sealed class PatchEngine
         }
         catch (Exception e)
         {
-            result.Error = "Scene check failed: " + PatcherLog.Reason(e);
+            result.Problem = PatcherLog.Cause(e).After("Scene check failed: ");
         }
         finally
         {
@@ -1318,7 +1334,7 @@ public sealed class PatchEngine
                 {
                     Observe("retry-blocked", run.FileKey, id);
                     const string failedBefore = "Operation already failed during this load: ";
-                    outcome.Error = failedBefore + previous.Error;
+                    outcome.Problem = (previous.Problem ?? default).After(failedBefore);
                     outcome.Cause = previous.Cause;
                     outcome.MapEditorOnly = previous.MapEditorOnly;
                     outcome.Target = previous.Target;
@@ -1326,8 +1342,6 @@ public sealed class PatchEngine
                     outcome.Remaining = previous.Remaining;
                     outcome.RefusalKind = previous.RefusalKind;
                     outcome.Reason = previous.Reason;
-                    if (previous.ErrorWithoutReport != null)
-                        outcome.ErrorWithoutReport = failedBefore + previous.ErrorWithoutReport;
                     return run.Outcomes[id] = outcome;
                 }
             }
@@ -1520,7 +1534,7 @@ public sealed class PatchEngine
                 BuiltFor(run.FileKey).TryGetValue(id, out var remaining);
                 outcome.ResolvedTarget = remaining;
             }
-            outcome.Error = PatcherLog.Reason(failure) ?? "";
+            outcome.Problem = PatcherLog.Cause(failure);
             outcome.RefusalCode = Refusal.CodeOf(failure);
             if (outcome.RefusalKind == RefusalKind.Other)
                 outcome.RefusalKind = RefusalKindException.Of(failure);
@@ -1530,7 +1544,6 @@ public sealed class PatchEngine
                     outcome.Cause = FailureCause.InvalidDefinition;
                 if (definition.MapEditorOnly)
                     outcome.MapEditorOnly = true;
-                outcome.ErrorWithoutReport = definition.WithoutReport;
             }
             if (outcome.Failure == FailureKind.None)
             {
@@ -2252,8 +2265,8 @@ public sealed class PatchEngine
                     )
                     + " back at its place beside RR Editor Tools: "
                     + (PatcherLog.Reason(e, useBaseException: true) ?? "").TrimEnd('.')
-                    + ". "
-                    + PatcherLog.ReportToAuthor
+                    + ".",
+                ReportTo.PatcherAuthor
             );
         }
     }
@@ -2356,8 +2369,8 @@ public sealed class PatchEngine
     IReadOnlyList<object> Matches(TargetIdentity identity)
     {
         identity = Standing(identity);
-        if (identity.PadMarkerId != null && scene.PadMarkerRefusal(identity) is string refusal)
-            throw new InvalidOperationException(refusal);
+        if (identity.PadMarkerId != null && scene.PadMarkerRefusal(identity) is { } problem)
+            throw new InvalidOperationException(TargetIdentity.PadMarkerText(problem));
         return scene.Matching(identity);
     }
 

@@ -95,6 +95,13 @@ internal sealed class NativeUiAccess(
         ReleaseClicks = releaseClicks;
 }
 
+internal sealed class ValueFieldOpening : MonoBehaviour, ICanvasRaycastFilter
+{
+    internal EnteredFields? Fields;
+
+    public bool IsRaycastLocationValid(Vector2 point, Camera? camera) => Fields?.OpenAt(point, camera) != true;
+}
+
 internal sealed class NativePresentation : IDisposable
 {
     static float RestoredContent(float saved, float minimumWindow, float frame) =>
@@ -112,6 +119,7 @@ internal sealed class NativePresentation : IDisposable
         TitleGlyphFont = 18;
     static readonly Color TitleGlyph = new Color32(0xC0, 0xAE, 0x89, 0xFF),
         TitleGlyphOpen = new Color32(0xFF, 0xF2, 0xD6, 0xFF);
+    static readonly CompactWindowSession compactSession = new CompactWindowSession();
 
     readonly ScenePatchWindow window;
     readonly CompactWindowController compact;
@@ -122,11 +130,13 @@ internal sealed class NativePresentation : IDisposable
         hadSavedBounds,
         openOnTick,
         dirty = true,
+        dirtyAroundField,
         disposed,
         panelPlaced,
         detailsPlaced,
         helpClosed,
         editBusy,
+        keepsFields,
         editCanCancel,
         tooltipHidden;
     Sprite? entrySprite,
@@ -150,6 +160,7 @@ internal sealed class NativePresentation : IDisposable
         restoreDetailsFrame,
         pointerFrame = -10,
         fieldFocusFrame = -1,
+        fieldEditFrame = -1,
         scrollStepFrame = -1,
         boundsFrame = -1;
     readonly Action<UIPanelBuilder> content;
@@ -170,8 +181,13 @@ internal sealed class NativePresentation : IDisposable
     Func<float>? dividerWidth;
 
     internal Action? ResetRequested,
-        CancelEdit;
+        CancelEdit,
+        FieldEntered;
+    TMP_InputField? enteredField;
+    readonly List<TMP_Dropdown> dropdowns = new List<TMP_Dropdown>();
+    internal EnteredFields? ValueFields;
     internal Func<bool>? PartialRefresh;
+    internal Action? RefreshAroundField;
     internal Action<UIPanelBuilder, HelpRegion>? Help;
     internal Action<UIPanelBuilder>? Details;
     internal Func<bool>? AutoOpenReady;
@@ -202,6 +218,11 @@ internal sealed class NativePresentation : IDisposable
     SessionDetailsWindow? ShownDetails => !disposed && details != null && details.NativeWindow.IsShown ? details : null;
     internal Rect PanelBounds => IsOpen ? WindowGeometry.Bounds((RectTransform)window.transform) : Rect.zero;
     internal bool FieldFocused => IsOpen && WindowInput.FieldHasFocus(Time.frameCount, fieldFocusFrame);
+
+    internal bool DropdownOpen => OpenDropdown != null;
+    TMP_Dropdown? OpenDropdown => IsOpen ? dropdowns.Find(dropdown => dropdown != null && dropdown.IsExpanded) : null;
+
+    internal bool FieldEdited => IsOpen && WindowInput.FieldHasFocus(Time.frameCount, fieldEditFrame);
 
     internal ScenePatchWindow MainWindow => window;
     internal float Scale => scale;
@@ -267,7 +288,7 @@ internal sealed class NativePresentation : IDisposable
             if (!disposed)
             {
                 click?.Invoke();
-                dirty = true;
+                RequestRefresh();
             }
         });
         var rect = created.Item1;
@@ -482,7 +503,7 @@ internal sealed class NativePresentation : IDisposable
                 new TooltipInfo(
                     "Reset layout",
                     EditReasons.Tooltip(
-                        "Restore the default window position and outliner width. Return to the full window and move the help and session details windows back beside it.",
+                        "Restore the default window position and outliner width, and move the help and session details windows back beside it. Return to the full window, reset the compact window's position and height, and hide its outliner.",
                         LockReason
                     )
                 ),
@@ -614,7 +635,7 @@ internal sealed class NativePresentation : IDisposable
             {
                 help.NativeWindow.CloseWindow();
                 HelpRegion = null;
-                dirty = true;
+                RequestRefresh();
                 return;
             }
             if (help == null)
@@ -634,7 +655,7 @@ internal sealed class NativePresentation : IDisposable
                 help.Show();
             helpSizing = 2;
             boundsFrame = -1;
-            dirty = true;
+            RequestRefresh();
         }
         catch
         {
@@ -648,7 +669,7 @@ internal sealed class NativePresentation : IDisposable
         if (shown || disposed)
             return;
         HelpRegion = null;
-        dirty = true;
+        RequestRefresh();
         helpClosed = true;
     }
 
@@ -686,7 +707,7 @@ internal sealed class NativePresentation : IDisposable
         }
         catch { }
         HelpRegion = null;
-        dirty = true;
+        RequestRefresh();
     }
 
     void SizeHelp()
@@ -785,7 +806,7 @@ internal sealed class NativePresentation : IDisposable
                 }
             }
             boundsFrame = -1;
-            dirty = true;
+            RequestRefresh();
         }
         catch { }
     }
@@ -859,6 +880,7 @@ internal sealed class NativePresentation : IDisposable
         closed = onClosed;
         access = nativeUi;
         compact = new CompactWindowController(
+            compactSession,
             isDisposed: () => disposed,
             isOpen: () => IsOpen,
             repairMode: () => RepairMode,
@@ -1177,7 +1199,17 @@ internal sealed class NativePresentation : IDisposable
         busyOverlay.offsetMin = busyOverlay.offsetMax = Vector2.zero;
         busyOverlay.gameObject.AddComponent<Image>().color = new Color(0, 0, 0, 0.6f);
         busyOverlay.gameObject.AddComponent<CanvasGroup>().ignoreParentGroups = true;
+        busyOverlay.gameObject.AddComponent<ValueFieldOpening>().Fields = ValueFields;
         busyOverlay.gameObject.SetActive(editBusy);
+    }
+
+    bool ValueFieldFocused
+    {
+        get
+        {
+            var events = EventSystem.current;
+            return events != null && ValueFields?.Has(events.currentSelectedGameObject) == true;
+        }
     }
 
     internal void SetEditBusy(bool busy, bool terrain, bool canCancel)
@@ -1188,6 +1220,8 @@ internal sealed class NativePresentation : IDisposable
             if (busyCancel?.RectTransform != null)
                 busyCancel.Inactive(!canCancel);
         }
+        keepsFields = busy && terrain && !canCancel;
+        ValueFields?.KeepOpen(keepsFields);
         if (editBusy != busy)
         {
             editBusy = busy;
@@ -1195,7 +1229,8 @@ internal sealed class NativePresentation : IDisposable
             window.NativeWindow.contentRectTransform.Ensure<CanvasGroup>().interactable = !busy;
             if (busy)
             {
-                ClearFocus();
+                if (!keepsFields || !ValueFieldFocused)
+                    ClearFocus();
                 var grip = window.GetComponentInChildren<global::UI.Common.PanelResizer>(true);
                 if (grip != null && grip.enabled)
                 {
@@ -1345,12 +1380,12 @@ internal sealed class NativePresentation : IDisposable
             if (disposed || !IsOpen || editBusy)
                 return;
             action();
-            dirty = true;
+            RequestRefresh();
         };
 
     internal void RequestRefresh()
     {
-        dirty = true;
+        dirty = dirtyAroundField = true;
     }
 
     internal void PauseTooltip()
@@ -1391,23 +1426,34 @@ internal sealed class NativePresentation : IDisposable
 
     void NoteFieldFocus()
     {
+        TMP_InputField? focused = null;
         try
         {
             var selected = EventSystem.current == null ? null : EventSystem.current.currentSelectedGameObject;
-            if (selected == null || window == null)
-                return;
-            var field = selected.GetComponent<TMP_InputField>();
+            var field = selected == null || window == null ? null : selected.GetComponent<TMP_InputField>();
             if (
-                field != null
+                selected != null
+                && window != null
+                && field != null
                 && field.isFocused
                 && (
                     selected.transform.IsChildOf(window.transform)
                     || (details != null && selected.transform.IsChildOf(details.transform))
                 )
             )
+            {
                 fieldFocusFrame = Time.frameCount;
+                focused = field;
+            }
         }
         catch { }
+        if (focused != null && focused.GetComponentInParent<global::UI.Builder.FilterField>() == null)
+        {
+            fieldEditFrame = Time.frameCount;
+            if (focused != enteredField)
+                FieldEntered?.Invoke();
+        }
+        enteredField = focused;
     }
 
     const float NativeOutlineViewRowHeight = 26,
@@ -1567,26 +1613,11 @@ internal sealed class NativePresentation : IDisposable
         if (
             dirty
             && IsOpen
-            && !editBusy
+            && (!editBusy || keepsFields)
             && !Input.GetMouseButton(0)
             && Time.frameCount > pointerFrame + 1
-            && !window.GetComponentsInChildren<TMP_InputField>().Any(f => f.isFocused)
         )
-        {
-            restoreScroll = scroll == null ? (float?)null : scroll.content.anchoredPosition.y;
-            dirty = false;
-            if (PartialRefresh == null || !PartialRefresh())
-                window.Refresh();
-            ApplyScrollStep();
-            scrollStepFrame = Time.frameCount + 3;
-            if (ShownDetails is { } shown)
-            {
-                var detailsScroll = shown.GetComponentInChildren<ScrollRect>();
-                restoreDetailsScroll = detailsScroll == null ? (float?)null : detailsScroll.content.anchoredPosition.y;
-                restoreDetailsFrame = Time.frameCount;
-                shown.Refresh();
-            }
-        }
+            Redraw(window.GetComponentsInChildren<TMP_InputField>().Any(f => f.isFocused));
         if (restoreDetailsScroll.HasValue && ShownDetails is { } restored && Time.frameCount > restoreDetailsFrame)
         {
             WindowGeometry.RestoreScrollOffset(
@@ -1597,11 +1628,60 @@ internal sealed class NativePresentation : IDisposable
         }
     }
 
+    void Redraw(bool aroundField)
+    {
+        if (aroundField)
+        {
+            if (!dirtyAroundField)
+                return;
+            RefreshAroundField?.Invoke();
+        }
+        else
+        {
+            restoreScroll = scroll == null ? (float?)null : scroll.content.anchoredPosition.y;
+            dirty = false;
+            if (PartialRefresh == null || !PartialRefresh())
+                window.Refresh();
+        }
+        dirtyAroundField = false;
+        ApplyScrollStep();
+        scrollStepFrame = Time.frameCount + 3;
+        if (ShownDetails is not { } shown)
+            return;
+        var detailsScroll = shown.GetComponentInChildren<ScrollRect>();
+        restoreDetailsScroll = detailsScroll == null ? (float?)null : detailsScroll.content.anchoredPosition.y;
+        restoreDetailsFrame = Time.frameCount;
+        shown.Refresh();
+    }
+
     internal void ClearFocus()
     {
         var events = EventSystem.current;
-        if (events != null && Owns(events.currentSelectedGameObject))
+        if (events != null && !events.alreadySelecting && Owns(events.currentSelectedGameObject))
             events.SetSelectedGameObject(null);
+    }
+
+    internal void TrackDropdown(TMP_Dropdown dropdown)
+    {
+        dropdowns.RemoveAll(drawn => drawn == null);
+        dropdowns.Add(dropdown);
+    }
+
+    internal bool CloseDropdown()
+    {
+        var open = OpenDropdown;
+        if (open == null)
+            return false;
+        open.Hide();
+        return true;
+    }
+
+    internal void LeaveField()
+    {
+        var field = enteredField;
+        if (field != null && field.isFocused)
+            field.OnCancel(new BaseEventData(EventSystem.current));
+        ClearFocus();
     }
 
     internal bool Owns(GameObject target) =>

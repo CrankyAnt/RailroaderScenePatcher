@@ -746,7 +746,7 @@ public sealed class PartCullingController
         this.host = host ?? throw new ArgumentNullException(nameof(host));
     }
 
-    public Action<string>? Fault { get; set; }
+    public Action<string, ReportTo>? Fault { get; set; }
     int reportedLeftovers;
 
     public void Report()
@@ -831,6 +831,7 @@ public sealed class PartCullingController
         updateFailures.Warning(
             (name ?? "") + "\n" + error.GetBaseException().Message,
             SceneObjectRules.CullingUpdateFailure(name),
+            ReportTo.PatcherAuthor,
             error
         );
     }
@@ -976,10 +977,9 @@ public sealed class PartCullingController
         var message =
             "Moved parts may appear or disappear at the wrong distance because the patcher couldn't respond to a visibility change: "
             + (PatcherLog.Reason(error, useBaseException: true) ?? "").TrimEnd('.')
-            + ". "
-            + PatcherLog.ReportToAuthor;
+            + ".";
         if (faults.Add(message))
-            Fault?.Invoke(message);
+            Fault?.Invoke(message, ReportTo.PatcherAuthor);
     }
 
     void Changed(GroupState state, RegionState region, bool shows)

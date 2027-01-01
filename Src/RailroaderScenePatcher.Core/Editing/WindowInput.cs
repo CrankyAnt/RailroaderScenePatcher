@@ -1,7 +1,6 @@
 // SPDX-FileCopyrightText: 2026 CrankyAnt
 // SPDX-License-Identifier: MIT
 using System;
-using System.Collections.Generic;
 
 namespace RailroaderScenePatcher.Core.Editing;
 
@@ -10,11 +9,11 @@ internal static class WindowInput
     internal enum EscapeStep
     {
         None,
+        LeaveField,
         CloseList,
         CancelDrag,
         CancelChoice,
         CancelGizmo,
-        CancelSnap,
     }
 
     internal const int FocusFrames = 2;
@@ -51,20 +50,12 @@ internal static class WindowInput
     internal static bool FieldHasFocus(int frame, int lastFocused) =>
         lastFocused >= 0 && frame - lastFocused <= FocusFrames;
 
-    internal static EscapeStep Escape(
-        bool fieldFocused,
-        bool listOpen,
-        bool pending,
-        bool dragging,
-        bool gizmo,
-        bool snap
-    ) =>
-        fieldFocused ? EscapeStep.None
+    internal static EscapeStep Escape(bool fieldFocused, bool listOpen, bool pending, bool dragging, bool gizmo) =>
+        fieldFocused ? EscapeStep.LeaveField
         : listOpen ? EscapeStep.CloseList
         : dragging ? EscapeStep.CancelDrag
         : pending ? EscapeStep.CancelChoice
         : gizmo ? EscapeStep.CancelGizmo
-        : snap ? EscapeStep.CancelSnap
         : EscapeStep.None;
 
     internal static bool HandleEscapeChoice(EscapeStep step, Action closeList, Action cancelChoice)
@@ -84,30 +75,6 @@ internal static class WindowInput
 
     internal static float WheelOffset(float offset, float notches, float step, float contentHeight, float viewHeight) =>
         Math.Min(Math.Max(0, offset - notches * step), Math.Max(0, contentHeight - viewHeight));
-
-    internal static bool GizmoBlocksWorld(bool gizmoShown, bool padBlocks, bool nativeToolOwnsPointer) =>
-        padBlocks || gizmoShown && !nativeToolOwnsPointer;
-
-    internal static bool BlocksPickable(bool gizmoBlocks, bool activation, bool editOpen, bool overlayShielded) =>
-        gizmoBlocks || activation && (editOpen || overlayShielded);
-
-    internal static bool BlocksBoxSelect(bool editOpen, bool gizmoDragging, bool padBlocks) =>
-        editOpen || gizmoDragging || padBlocks;
-
-    internal static void SetBoxEditLock(ref bool editOpen, bool open, Action cancelDrag)
-    {
-        if (editOpen == open)
-            return;
-        editOpen = open;
-        if (open)
-            cancelDrag();
-    }
-
-    internal static bool NumericEditBlocksWorld(
-        bool focused,
-        IReadOnlyList<string> entered,
-        IReadOnlyList<string>? current
-    ) => focused || !EnteredEditValues.SameFields(entered, current);
 
     internal static bool ClearsInspection(object? inspected, object? clicked) =>
         inspected != null && ReferenceEquals(inspected, clicked);

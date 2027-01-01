@@ -49,6 +49,8 @@ internal sealed class MapEditorAttachment : IDisposable, IMapEditorEvents
     internal readonly EditingFault Fault = new EditingFault();
     readonly PendingExit pendingExit = new PendingExit();
     Action? dismissExit;
+    internal Action LandEntered = () => { };
+    internal Func<Action, bool> LandEnteredBefore = _ => true;
     internal Action VersionChanged = () => { };
     internal Action<SaveCheck> SaveRefused = _ => { };
     internal Action SaveAllowed = () => { };
@@ -57,7 +59,7 @@ internal sealed class MapEditorAttachment : IDisposable, IMapEditorEvents
     internal string Outstanding()
     {
         var list = Session.Outstanding(NativeDirty);
-        return list.Count == 0 ? "none" : String.Join(", ", list.Select(PatchEditingSession.DisplayItem));
+        return list.Count == 0 ? "none" : SaveItem.Names(list);
     }
 
     readonly Action handler;
@@ -93,7 +95,7 @@ internal sealed class MapEditorAttachment : IDisposable, IMapEditorEvents
             }
             catch (Exception e)
             {
-                Fault.Fail(EditingFailure.HistoryTracking, PatcherLog.Reason(e, useBaseException: true) ?? "");
+                Fault.Fail(EditingFailure.HistoryTracking, PatcherLog.Cause(e, useBaseException: true));
             }
         };
         Manager.DidChange += handler;
@@ -128,12 +130,14 @@ internal sealed class MapEditorAttachment : IDisposable, IMapEditorEvents
         }
         catch (Exception e)
         {
-            Fault.Fail(EditingFailure.ChromeRefresh, PatcherLog.Reason(e, useBaseException: true) ?? "");
+            Fault.Fail(EditingFailure.ChromeRefresh, PatcherLog.Cause(e, useBaseException: true));
         }
     }
 
-    bool IMapEditorEvents.AllowSaveClick()
+    bool IMapEditorEvents.AllowSaveClick(Action click)
     {
+        if (!LandEnteredBefore(click))
+            return false;
         SaveCheck check;
         var unexpected = false;
         try
@@ -148,7 +152,8 @@ internal sealed class MapEditorAttachment : IDisposable, IMapEditorEvents
                     + PatcherLog.Reason(e, useBaseException: true)
             );
             PatcherLog.Error(
-                "Save refused for " + FileLabel + ": " + check.Reason.TrimEnd('.') + ". " + PatcherLog.ReportToAuthor,
+                "Save refused for " + FileLabel + ": " + check.Reason.TrimEnd('.') + ".",
+                ReportTo.PatcherAuthor,
                 e
             );
         }
@@ -173,6 +178,7 @@ internal sealed class MapEditorAttachment : IDisposable, IMapEditorEvents
 
     void IMapEditorEvents.BeforeSave()
     {
+        LandEntered();
         try
         {
             var ignored = NativeDirty;
@@ -192,10 +198,7 @@ internal sealed class MapEditorAttachment : IDisposable, IMapEditorEvents
             "Save completed for "
             + FileLabel
             + ": "
-            + String.Join(
-                ", ",
-                Session.LastSave?.Completed.Select(PatchEditingSession.DisplayItem) ?? Enumerable.Empty<string>()
-            )
+            + SaveItem.Names(Session.LastSave?.Completed ?? Array.Empty<SaveItem>())
             + "; still to save: "
             + Outstanding()
         );
@@ -214,7 +217,7 @@ internal sealed class MapEditorAttachment : IDisposable, IMapEditorEvents
             if (Session.LastSave?.Correctable == true)
                 PatcherLog.Warning(line, error);
             else
-                PatcherLog.Error(line + " " + PatcherLog.ReportToAuthor, error);
+                PatcherLog.Error(line, ReportTo.PatcherAuthor, error);
             return failure;
         }
         catch
@@ -233,18 +236,14 @@ internal sealed class MapEditorAttachment : IDisposable, IMapEditorEvents
         }
         catch (Exception e)
         {
-            Fault.Fail(
-                EditingFailure.OutstandingUnknown,
-                PatcherLog.Reason(e, useBaseException: true) ?? "",
-                FileLabel
-            );
+            Fault.Fail(EditingFailure.OutstandingUnknown, PatcherLog.Cause(e, useBaseException: true), FileLabel);
             return true;
         }
     }
 
     bool IMapEditorEvents.BeforeHistory(bool undo)
     {
-        if (RefusesHistoryStep(undo))
+        if (!LandEnteredBefore(undo ? Manager.Undo : Manager.Redo) || RefusesHistoryStep(undo))
             return false;
         nativeDirty.BeginHistoryExecution();
         Session.BeginHistoryExecution();
@@ -261,7 +260,7 @@ internal sealed class MapEditorAttachment : IDisposable, IMapEditorEvents
         }
         catch (Exception e)
         {
-            Fault.Fail(EditingFailure.HistoryCheck, PatcherLog.Reason(e, useBaseException: true) ?? "", FileLabel);
+            Fault.Fail(EditingFailure.HistoryCheck, PatcherLog.Cause(e, useBaseException: true), FileLabel);
             return false;
         }
     }
@@ -278,7 +277,7 @@ internal sealed class MapEditorAttachment : IDisposable, IMapEditorEvents
         }
         RefreshChrome();
         if (error != null)
-            Fault.Fail(EditingFailure.HistoryError, PatcherLog.Reason(error, useBaseException: true) ?? "", FileLabel);
+            Fault.Fail(EditingFailure.HistoryError, PatcherLog.Cause(error, useBaseException: true), FileLabel);
         try
         {
             PatcherLog.Debug(() =>
@@ -292,15 +291,17 @@ internal sealed class MapEditorAttachment : IDisposable, IMapEditorEvents
         }
         catch (Exception e)
         {
-            Fault.Fail(EditingFailure.HistoryCheck, PatcherLog.Reason(e, useBaseException: true) ?? "");
+            Fault.Fail(EditingFailure.HistoryCheck, PatcherLog.Cause(e, useBaseException: true));
         }
     }
 
     void IMapEditorEvents.ObjectRenamed(string from, string to) => Session.FollowRename(from, to);
 
-    bool IMapEditorEvents.AllowLeave(Action leave)
+    bool IMapEditorEvents.AllowLeave(Action leave) => AllowLeave(leave);
+
+    bool AllowLeave(Action leave)
     {
-        if (pendingExit.Open)
+        if (pendingExit.Open || !LandEnteredBefore(LeaveNow))
             return false;
         try
         {
@@ -315,8 +316,14 @@ internal sealed class MapEditorAttachment : IDisposable, IMapEditorEvents
         catch (Exception e)
         {
             WithdrawExit();
-            Fault.Fail(EditingFailure.ExitCancelled, PatcherLog.Reason(e, useBaseException: true) ?? "");
+            Fault.Fail(EditingFailure.ExitCancelled, PatcherLog.Cause(e, useBaseException: true));
             return false;
+        }
+
+        void LeaveNow()
+        {
+            if (AllowLeave(leave))
+                leave();
         }
     }
 
@@ -329,7 +336,7 @@ internal sealed class MapEditorAttachment : IDisposable, IMapEditorEvents
         }
         catch (Exception e)
         {
-            PatcherLog.Error("The game couldn't leave the Map Editor. " + PatcherLog.ReportToAuthor, e);
+            PatcherLog.Error("The game couldn't leave the Map Editor.", ReportTo.PatcherAuthor, e);
         }
     }
 
@@ -343,7 +350,9 @@ internal sealed class MapEditorAttachment : IDisposable, IMapEditorEvents
 
     bool IMapEditorEvents.AllowRelaunch(string mapIdentifier)
     {
-        MapEditorReload.Request(this, mapIdentifier);
+        void Request() => MapEditorReload.Request(this, mapIdentifier);
+        if (LandEnteredBefore(Request))
+            Request();
         return false;
     }
 

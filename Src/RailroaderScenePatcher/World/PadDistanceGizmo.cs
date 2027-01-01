@@ -31,7 +31,8 @@ public sealed class PadDistanceGizmo : SceneGizmoBase
             Func<TrackLocation, PadBindingGesture> beginGesture,
             Action<TrackLocation> moved,
             Action<TrackLocation, TrackLocation?> released,
-            Action<Exception?> cancelled
+            Action<Exception?> cancelled,
+            Func<bool> inputBlocked
         )
         {
             Track = track;
@@ -39,6 +40,7 @@ public sealed class PadDistanceGizmo : SceneGizmoBase
             Moved = moved;
             Released = released;
             Cancelled = cancelled;
+            InputBlocked = inputBlocked;
         }
 
         internal NativeTrackPoses Track { get; }
@@ -46,47 +48,18 @@ public sealed class PadDistanceGizmo : SceneGizmoBase
         internal Action<TrackLocation> Moved { get; }
         internal Action<TrackLocation, TrackLocation?> Released { get; }
         internal Action<Exception?> Cancelled { get; }
+        internal Func<bool> InputBlocked { get; }
     }
 
     Binding Bound => binding ?? throw new InvalidOperationException("The pad distance gizmo has not been initialized");
     TrackLocation Start => start ?? throw new InvalidOperationException("The pad distance gizmo has no track location");
 
-    internal static bool IsShown
-    {
-        get
-        {
-            var gizmo = current;
-            return gizmo != null && gizmo.Shown;
-        }
-    }
     internal static TransformGizmo? Visual
     {
         get
         {
             var gizmo = current;
             return gizmo != null && gizmo.Shown ? gizmo.visual : null;
-        }
-    }
-    internal static bool IsDragging
-    {
-        get
-        {
-            var gizmo = current;
-            return gizmo != null && gizmo.Active;
-        }
-    }
-    internal static bool Blocking { get; set; }
-    internal bool HandleUnderPointer
-    {
-        get
-        {
-            var shown = visual;
-            var editor = controller;
-            return !stopping
-                && shown != null
-                && shown.IsInteracting
-                && WorldInputHooks.PlacementVisible
-                && (editor == null || !NativeGizmoInput.BoxOwnsPointer(editor));
         }
     }
     internal override bool Active => Shown && dragging;
@@ -101,13 +74,14 @@ public sealed class PadDistanceGizmo : SceneGizmoBase
         Func<TrackLocation, PadBindingGesture> beginGesture,
         Action<TrackLocation> moved,
         Action<TrackLocation, TrackLocation?> released,
-        Action<Exception?> cancelled
+        Action<Exception?> cancelled,
+        Func<bool> inputBlocked
     )
     {
         this.attachment = attachment;
         this.identity = identity;
         this.start = start;
-        binding = new Binding(track, beginGesture, moved, released, cancelled);
+        binding = new Binding(track, beginGesture, moved, released, cancelled, inputBlocked);
         try
         {
             if (current != null || GizmoController.IsShown)
@@ -126,6 +100,8 @@ public sealed class PadDistanceGizmo : SceneGizmoBase
         }
     }
 
+    protected override bool CanDrag() => !Bound.InputBlocked() && CanStartDragBase();
+
     protected override void RegisterCurrent()
     {
         current = this;
@@ -134,10 +110,7 @@ public sealed class PadDistanceGizmo : SceneGizmoBase
     protected override void UnregisterCurrent()
     {
         if (ReferenceEquals(current, this))
-        {
             current = null;
-            Blocking = false;
-        }
     }
 
     internal void Retarget(TrackLocation location)
@@ -172,37 +145,41 @@ public sealed class PadDistanceGizmo : SceneGizmoBase
         }
     }
 
+    protected override void Pose()
+    {
+        var pose = Pose(Start);
+        var shown = visual;
+        if (shown == null)
+            throw new InvalidOperationException("The pad distance gizmo is hidden");
+        shown.SetPose(pose.Key, pose.Value);
+    }
+
     protected override void Preview(TransformGizmoDelta delta)
     {
         if (!Active || delta.Kind != GizmoTransformKind.Move)
             return;
-        try
+        var bound = Bound;
+        var origin = dragStart ?? throw new InvalidOperationException("The pad distance drag has not started");
+        var dragged = anchor + delta.TotalTranslation;
+        var location =
+            delta.TotalTranslation.sqrMagnitude == 0
+                ? origin
+                : PadDistance.At(bound.Track, Start.Segment, new double[] { dragged.x, dragged.y, dragged.z });
+        var pose = Pose(location);
+        var shown = visual;
+        if (shown == null)
+            throw new InvalidOperationException("The pad distance gizmo is hidden");
+        shown.SetPose(pose.Key, pose.Value);
+        if (!PadDistance.Same(live ?? origin, location))
         {
-            var bound = Bound;
-            var origin = dragStart ?? throw new InvalidOperationException("The pad distance drag has not started");
-            var dragged = anchor + delta.TotalTranslation;
-            var location =
-                delta.TotalTranslation.sqrMagnitude == 0
-                    ? origin
-                    : PadDistance.At(bound.Track, Start.Segment, new double[] { dragged.x, dragged.y, dragged.z });
-            var pose = Pose(location);
-            var shown = visual;
-            if (shown == null)
-                throw new InvalidOperationException("The pad distance gizmo is hidden");
-            shown.SetPose(pose.Key, pose.Value);
-            if (!PadDistance.Same(live ?? origin, location))
-            {
-                live = location;
-                var drag = gesture ?? throw new InvalidOperationException("The pad distance drag has no gesture");
-                drag.Move(location);
-                bound.Moved(location);
-            }
-        }
-        catch (Exception e)
-        {
-            Finish(false, e);
+            live = location;
+            var drag = gesture ?? throw new InvalidOperationException("The pad distance drag has no gesture");
+            drag.Move(location);
+            bound.Moved(location);
         }
     }
+
+    protected override void PreviewFailed(Exception problem) => Finish(false, problem);
 
     void LateUpdate()
     {
@@ -241,7 +218,7 @@ public sealed class PadDistanceGizmo : SceneGizmoBase
         }
         catch (Exception e)
         {
-            RequiredAttachment.Fault.Fail(EditingFailure.GizmoRestore, e.Message, RequiredIdentity.Path);
+            RequiredAttachment.Fault.Fail(EditingFailure.GizmoRestore, ReportableText.Of(e), RequiredIdentity.Path);
             problem = e;
         }
         finally

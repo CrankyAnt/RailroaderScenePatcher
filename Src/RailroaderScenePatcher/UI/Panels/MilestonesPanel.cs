@@ -33,7 +33,7 @@ internal sealed class MilestonesPanel(
         Action CancelPick,
         Action BeginEdit,
         QueueRun Queue,
-        Action<SceneObservation, FeedbackPlace, string, SessionEdit, string, Action<bool>> EditEntry,
+        Action<SceneObservation, FeedbackPlace, FeedbackText, SessionEdit, string, Action<bool>> EditEntry,
         Action Edited,
         Action<SceneObservation> OpenInOutliner,
         Action RevealRow,
@@ -308,10 +308,8 @@ internal sealed class MilestonesPanel(
             var reason = PatcherLog.Reason(e, useBaseException: true);
             failures.Warning(
                 reason,
-                "The patcher couldn't check the milestones for problems: "
-                    + EditReasons.FullStop(reason)
-                    + " "
-                    + PatcherLog.ReportToAuthor
+                "The patcher couldn't check the milestones for problems: " + EditReasons.FullStop(reason),
+                ReportTo.PatcherAuthor
             );
             return false;
         }

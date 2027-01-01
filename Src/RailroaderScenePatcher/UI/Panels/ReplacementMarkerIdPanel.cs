@@ -23,15 +23,10 @@ internal sealed class ReplacementMarkerIdPanel(
     EditFeedback feedback,
     EditSubmit edit,
     (Func<string?> Edit, Func<string?> Starter, Func<EditKind, string?> Unavailable) blocks,
-    (
-        Action<SceneObservation> Select,
-        Action<InspectorTab> ShowTab,
-        Func<GuidedTaskKind, string?> GuidedBlock,
-        Action<GuidedTaskKind> StartGuided
-    ) actions
+    (Action<SceneObservation> Select, Action<InspectorTab> ShowTab) actions
 )
 {
-    internal static readonly FeedbackPlace MarkerIdPlace = new("Replacement ID");
+    static readonly FeedbackPlace MarkerIdPlace = new("Replacement ID");
 
     internal sealed class SharerReading(object? handle, int frame)
     {
@@ -44,10 +39,50 @@ internal sealed class ReplacementMarkerIdPanel(
     readonly string[] markerIdFields = { "" };
     readonly System.Random markerIdRandom = new System.Random();
     SharerReading? sharerReading;
+    object? repairOwner;
 
     internal string[] Fields => markerIdFields;
     internal System.Random Random => markerIdRandom;
     internal bool SupportsReplacementId => ObjectOperations.TakesMarkerId(selected()?.Identity);
+    internal string? DuplicateRepairBlock => MarkerIdBlock();
+    internal bool RepairOpen
+    {
+        get
+        {
+            if (repairOwner == null)
+                return false;
+            var current = selected();
+            if (
+                current == null
+                || !ReferenceEquals(current.Handle, repairOwner)
+                || !ObjectOperations.TakesMarkerId(current.Identity)
+            )
+            {
+                repairOwner = null;
+                return false;
+            }
+            return true;
+        }
+    }
+
+    internal void OpenRepair()
+    {
+        if (selected() is not { } current || !ObjectOperations.TakesMarkerId(current.Identity))
+            return;
+        repairOwner = current.Handle;
+        ui.Presentation?.ResetTabScroll();
+        ui.Presentation?.RequestRefresh();
+    }
+
+    internal void CloseRepair()
+    {
+        if (repairOwner == null)
+            return;
+        repairOwner = null;
+        ui.Presentation?.ResetTabScroll();
+        ui.Presentation?.RequestRefresh();
+    }
+
     bool IsStarter => selected()?.Identity.Structure == StarterPlacementScene.Structure;
 
     string? InspectedBlock() => IsStarter ? blocks.Starter() : blocks.Edit();
@@ -124,62 +159,56 @@ internal sealed class ReplacementMarkerIdPanel(
         }
     }
 
-    internal string? MarkerIdBlock() =>
+    string? MarkerIdBlock() =>
         blocks.Unavailable(EditKind.MarkerId)
         ?? InspectedBlock()
         ?? (SupportsReplacementId ? null : ReplacementMarkerIdState.MarkerIdUnavailable(false, null, 0, false));
 
-    internal void Draw(UIPanelBuilder builder, SceneObservation inspected)
+    internal void Draw(UIPanelBuilder builder, SceneObservation inspected, bool divider = true)
     {
         var identity = inspected.Identity;
         var reading = ReadSharers();
         var block = MarkerIdBlock();
         var current = CurrentMarkerId();
-        ScenePatcherUi.Section(builder, "Replacement ID");
-        DrawRow(builder, markerIdFields, block, identity);
+        ScenePatcherUi.Section(builder, "Replacement ID", divider);
+        DrawRow(builder, block, identity);
         if (block == null)
             ScenePatcherUi.PlainLabel(builder, ReplacementMarkerIdState.ReplacementIdInstruction);
-        var clear = ReplacementMarkerIdState.ClearMarkerIdReason(
-            IsStarter
-                ? blocks.Starter()
-                : blocks.Edit()
-                    ?? (attachment()?.Session.IsModObject(identity) == true ? ModObjects.KeepsMarkerId : null),
-            HasMarkerIdValue(identity)
-        );
-        ui.ActionRow(
-            builder,
-            new[]
-            {
-                ScenePatcherUi.Typed(
-                    ScenePatcherUi.Slot(
-                        ReplacementMarkerIdState.SetMarkerId,
-                        "Register this marker with the ID in the field. Other markers or objects keep the old ID.",
-                        null,
-                        () => Apply(identity)
-                    ),
-                    () => ReplacementMarkerIdState.MarkerIdSetReason(block, markerIdFields[0], current)
+        var modObject = !IsStarter && attachment()?.Session.IsModObject(identity) == true;
+        var acts = new List<UiAct>(2)
+        {
+            ScenePatcherUi.Typed(
+                ScenePatcherUi.Slot(
+                    ReplacementMarkerIdState.SetMarkerId,
+                    "Register this marker with the ID in the field. Other markers or objects keep the old ID.",
+                    null,
+                    () => Apply(identity)
                 ),
-            },
-            null
-        );
-        ui.ActionRow(
-            builder,
-            new[]
-            {
+                () => ReplacementMarkerIdState.MarkerIdSetReason(block, markerIdFields[0], current)
+            ),
+        };
+        if (!modObject)
+            acts.Add(
                 ScenePatcherUi.Slot(
                     ReplacementMarkerIdState.ClearMarkerId,
                     "Clear this mod's replacement ID to restore the marker's previous ID.",
-                    clear,
+                    ReplacementMarkerIdState.ClearMarkerIdReason(
+                        IsStarter ? blocks.Starter() : blocks.Edit(),
+                        HasMarkerIdValue(identity)
+                    ),
                     () =>
                         edit(
                             MarkerIdPlace,
                             ReplacementMarkerIdState.ClearMarkerId,
                             SessionEdits.SetMarkerId(identity, null)
                         )
-                ),
-            },
-            null
-        );
+                )
+            );
+        if (ui.LivePresentation.Compact)
+            foreach (var act in acts)
+                ui.ActionRow(builder, new[] { act }, null);
+        else
+            ui.ActionRow(builder, acts.ToArray(), null);
         if (reading.Underlying != null && reading.Sharers.Count != 0)
         {
             ScenePatcherUi.Field(
@@ -236,7 +265,9 @@ internal sealed class ReplacementMarkerIdPanel(
                     .Tooltip(
                         "Select scene marker",
                         EditReasons.Tooltip(
-                            "Inspect this scene marker. On its Connections tab, you can give it the replacement ID instead.",
+                            RepairOpen
+                                ? "Inspect this scene marker and stay in the duplicate marker ID repair view. You can give it the replacement ID instead."
+                                : "Inspect this scene marker. On its Connections tab, you can give it the replacement ID instead.",
                             entry != null ? null
                                 : sharer.IsMarker
                                     ? "The patcher couldn't match this registration to a supported scene marker in the outliner."
@@ -265,16 +296,20 @@ internal sealed class ReplacementMarkerIdPanel(
     {
         if (entry == null || !InventoryPresentationState.CanSelect(inventory(), entry))
             return;
+        var inRepair = RepairOpen;
+        if (inRepair)
+            repairOwner = entry.Handle;
         actions.Select(entry);
-        actions.ShowTab(InspectorTab.Connections);
+        if (!inRepair)
+            actions.ShowTab(InspectorTab.Connections);
     }
 
-    internal void DrawRow(UIPanelBuilder builder, string[] fields, string? block, TargetIdentity? target) =>
+    void DrawRow(UIPanelBuilder builder, string? block, TargetIdentity? target) =>
         ui.IdRow(
             builder,
             "Replacement ID",
-            fields[0],
-            value => fields[0] = value,
+            markerIdFields[0],
+            value => markerIdFields[0] = value,
             block,
             ReplacementMarkerIdState.ReplacementIdTip,
             "Generate replacement ID",
@@ -310,56 +345,5 @@ internal sealed class ReplacementMarkerIdPanel(
             SessionEdits.SetMarkerId(identity, id),
             submitted: markerIdFields
         );
-    }
-
-    internal void DrawDuplicateIdTasks(UIPanelBuilder builder)
-    {
-        var current = selected();
-        var offers = ReplacementMarkerIdState.OffersDuplicateRepair(
-            current?.Identity.Structure,
-            current?.DuplicateMarkerId == true
-        );
-        if (
-            !ReplacementMarkerIdState.ShowsDuplicateRepairs(
-                current?.Identity.Structure,
-                offers,
-                HasMarkerIdValue(current?.Identity)
-            )
-        )
-            return;
-        var reason = ReplacementMarkerIdState.DuplicateRepairReason(
-            offers,
-            actions.GuidedBlock(GuidedTaskKind.MarkerId),
-            CurrentMarkerId()
-        );
-        var section = MarkerIdBlock();
-        ScenePatcherUi.HRow(
-            builder,
-            row =>
-            {
-                ui.ProblemButton(row, ReplacementMarkerIdState.RepairDuplicateId, () =>
-                        actions.StartGuided(GuidedTaskKind.MarkerId)
-                    )
-                    .Inactive(reason != null)
-                    .Tooltip(
-                        ReplacementMarkerIdState.RepairDuplicateId,
-                        EditReasons.Tooltip("Start a guided task that gives this marker a replacement ID.", reason)
-                    );
-                ui.ProblemButton(row, ReplacementMarkerIdState.SetIdOnConnections, () =>
-                        actions.ShowTab(InspectorTab.Connections)
-                    )
-                    .Inactive(section != null)
-                    .Tooltip(
-                        ReplacementMarkerIdState.SetIdOnConnections,
-                        EditReasons.Tooltip(ReplacementMarkerIdState.SetIdOnConnectionsTip, section)
-                    );
-            },
-            spacer: true
-        );
-        var reading = ReadSharers();
-        if (!offers || reading.Sharers.Count == 0 || reading.Underlying is not { } underlying)
-            return;
-        ScenePatcherUi.FieldLabel(builder, "Or give the replacement ID to");
-        DrawSharers(builder, underlying, reading.Sharers);
     }
 }

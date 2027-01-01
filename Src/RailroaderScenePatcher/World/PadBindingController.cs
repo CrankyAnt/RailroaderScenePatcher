@@ -30,7 +30,6 @@ internal sealed class PadBindingController(
     (
         Func<bool> ConnectionsOpen,
         Func<string?> EditBlock,
-        Func<bool> Guided,
         Func<bool> Busy,
         Func<bool> Refreshing,
         Func<string?> ChangeStamp,
@@ -62,7 +61,9 @@ internal sealed class PadBindingController(
             return gizmo != null && gizmo.Active;
         }
     }
-    bool IsPad => selected()?.Identity.Structure == CrossingPadScene.Structure;
+    bool IsPad => IsPadRow(selected());
+
+    static bool IsPadRow(SceneObservation? row) => row?.Identity.Structure == CrossingPadScene.Structure;
 
     internal void Arm()
     {
@@ -78,8 +79,7 @@ internal sealed class PadBindingController(
                 IsPad,
                 reads.ConnectionsOpen(),
                 reads.EditBlock() == null,
-                world.Selection?.Pending != null,
-                reads.Guided()
+                world.Selection?.Pending != null
             )
             || attachment() is not { } map
             || world.Poses is not { } poses
@@ -145,7 +145,8 @@ internal sealed class PadBindingController(
                 BeginDrag,
                 Moved,
                 Released,
-                Cancelled
+                Cancelled,
+                () => world.ComplexMarkerTakesClick
             );
             feedback.ClearPlace(EditFeedback.GizmoStartPlace);
             failureShownFor = null;
@@ -206,6 +207,7 @@ internal sealed class PadBindingController(
 
     void Moved(TrackLocation location)
     {
+        world.StopSelecting();
         padDragFields ??= (string[])fields.Clone();
         if (!EnteredEditValues.FillTrackLocation(fields, location))
             return;
@@ -223,19 +225,6 @@ internal sealed class PadBindingController(
         acts.RequestRefresh();
     }
 
-    internal bool EditBlocks() =>
-        PadBindingWindow.PadGizmoBlocks(
-            HandleUnderPointer(),
-            Dragging,
-            IsPad && reads.ConnectionsOpen() && reads.FieldEdited()
-        );
-
-    bool HandleUnderPointer()
-    {
-        var gizmo = padGizmo;
-        return gizmo != null && gizmo.HandleUnderPointer;
-    }
-
     void Cancelled(Exception? problem)
     {
         if (padDragFields != null)
@@ -247,23 +236,24 @@ internal sealed class PadBindingController(
         padGizmoKey = null;
         world.MarkGizmoEnded();
         if (problem != null)
-            feedback.Refuse(PatcherBehaviour.BindingPlace, "Track binding", problem.Message);
+            feedback.Refuse(PatcherBehaviour.BindingPlace, FeedbackText.PlaceName, problem.Message);
         acts.RequestRefresh();
     }
 
-    internal TrackLocation StoredBinding(TrackLocation entered)
+    internal TrackLocation StoredBinding(SceneObservation target, TrackLocation entered)
     {
+        var pad = IsPadRow(target);
         double? length = null;
         try
         {
-            if (IsPad && world.Poses is { } poses)
+            if (pad && world.Poses is { } poses)
                 length = PadDistance.Length(poses, entered.Segment);
         }
         catch
         {
             length = null;
         }
-        return PadBindingWindow.StoredBinding(entered, IsPad, length);
+        return PadBindingWindow.StoredBinding(entered, pad, length);
     }
 
     internal void UseFields()

@@ -491,7 +491,7 @@ static class RecoveryTests
                     && File.ReadAllBytes(w.Session.LastBackup).SequenceEqual(original)
                     && folder.Bytes.SequenceEqual(original)
                     && w.MapEditor.IsDirty
-                    && w.Session.Outstanding(false).Contains(PatchEditingSession.PatchData),
+                    && w.Session.Outstanding(false).Contains(SaveItem.PatchFile),
                 "Fresh start secures verified backup before Save"
             );
             Assert(
@@ -688,8 +688,7 @@ static class RecoveryTests
             var (name, attempt) in new (string, Func<Outcome>)[]
             {
                 ("Remove", () => w.Session.Remove(P)),
-                ("Clear activity", () => w.Session.ClearActivity(P)),
-                ("underlying edit", () => w.Session.Edit(P, null, true)),
+                ("Enable", () => w.Session.Edit(P, null, true)),
             }
         )
         {

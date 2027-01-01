@@ -39,7 +39,6 @@ public static class WindowGuidance
     public static string EnterTrackLocation =>
         "Enter the segment ID, the end (a or b), and a distance. " + DecimalSeparator;
     public static string EnterPlacement => "Enter a number in each of the six fields. " + DecimalSeparator;
-    internal static string EnterPadLength => CrossingPadScene.InvalidLength + " " + DecimalSeparator;
     internal static string DecimalSeparator =>
         NumberFormatInfo.CurrentInfo.NumberDecimalSeparator switch
         {
@@ -47,12 +46,12 @@ public static class WindowGuidance
             "." => "Use a decimal point.",
             var separator => "Use " + separator + " as the decimal separator.",
         };
-    public const string EnterByHand = "Type the end and distance.";
-    internal const string SetBindingByHand = "To move the pad, type the end and distance, then click Set.";
+    public const string EnterByHand = "Enter the segment ID, the end (a or b), and a distance.";
+    internal const string SetBindingByHand = "To move the pad, enter the end and distance.";
     public const string SelectActionAgain = "Select the action again.";
     public const string ReloadMap = "Reload the map.";
     public const string ReloadMapBeforeRetrying = "Reload the map before trying again.";
     public const string PlacementKeptUntilReload =
         "The object stays at its current placement. Reload the map to regenerate the output.";
-    public const string RetryOnChanges = "Click Retry on the Changes tab.";
+    public const string ClickRetry = "Click Retry.";
 }

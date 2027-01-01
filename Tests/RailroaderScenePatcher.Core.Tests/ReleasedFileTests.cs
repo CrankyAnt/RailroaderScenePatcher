@@ -83,7 +83,7 @@ static class ReleasedFileTests
         public override bool SupportsConstructionSegments => true;
         public override bool SupportsCrossingBellChoice => true;
 
-        public override string? PadMarkerRefusal(TargetIdentity identity) => null;
+        public override PadMarkerProblem? PadMarkerRefusal(TargetIdentity identity) => null;
 
         public override MarkerIdProblem? MarkerIdRefusal(object target, string id) => null;
 
@@ -281,7 +281,7 @@ static class ReleasedFileTests
         scene.Keys = World.KeyFor;
         scene.Add(world);
         var engine = mill.Engine;
-        engine.EditorTools = new EditorToolsEdits(EditsOnTop(world), (_, message) => Assert(false, message));
+        engine.EditorTools = new EditorToolsEdits(EditsOnTop(world), (_, message) => Assert(false, message.Shown));
         new PatchRuntime(engine, new TestDiagnostics(), "1.0.0", "test").EditorToolsActed(EditorToolsKind.Sign);
         var result = engine.Apply(file, Mod);
         Assert(

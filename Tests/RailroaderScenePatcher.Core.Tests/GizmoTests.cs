@@ -102,6 +102,7 @@ static class GizmoTests
 
     internal static void Run()
     {
+        APressOnAHandleIsAClickUntilThePointerOrTheCameraMoves();
         CompletedGesturePersistsOneFixedOperation();
         SmallRotationsCompleteAsOperations();
         RestorationVerifiesWithinTheReadBackTolerance();
@@ -112,6 +113,39 @@ static class GizmoTests
         GesturesCompleteAcrossOneUlpRestoreDrift();
         AChangedTargetIsRefusedWithoutMutation();
         Console.WriteLine("Gizmo tests passed");
+    }
+
+    static void APressOnAHandleIsAClickUntilThePointerOrTheCameraMoves()
+    {
+        foreach (
+            var (rule, frames, drags) in new (string, (double X, double Y, bool CameraMoved)[], bool)[]
+            {
+                ("A still pointer clicks", new[] { (500.0, 300.0, false), (500.0, 300.0, false) }, false),
+                ("A pointer 3 pixels away clicks", new[] { (497.0, 300.0, false) }, false),
+                ("A pointer 2 pixels away on both axes clicks", new[] { (502.0, 302.0, false) }, false),
+                ("A pointer 4 pixels away drags", new[] { (500.0, 296.0, false) }, true),
+                ("A pointer 3 pixels away on both axes drags", new[] { (503.0, 303.0, false) }, true),
+                ("Small steps add up to a drag", new[] { (502.0, 300.0, false), (504.0, 300.0, false) }, true),
+                ("A moved camera drags under a still pointer", new[] { (500.0, 300.0, true) }, true),
+                (
+                    "A drag back to the pressed point stays a drag",
+                    new[] { (510.0, 300.0, false), (500.0, 300.0, false) },
+                    true
+                ),
+                (
+                    "A camera back at its place stays a drag",
+                    new[] { (500.0, 300.0, true), (500.0, 300.0, false) },
+                    true
+                ),
+            }
+        )
+        {
+            var press = new HandlePress(new ScreenPoint(500, 300));
+            var last = false;
+            foreach (var (x, y, cameraMoved) in frames)
+                last = press.Drags(new ScreenPoint(x, y), cameraMoved);
+            Assert(last == drags, rule);
+        }
     }
 
     static void AStalePreviewKeepsAnExternalChange()
@@ -325,7 +359,8 @@ static class GizmoTests
         var returned = back.Begin();
         Assert(returned.Preview(Turned(0.4)).Applied && returned.Preview(Turned(0)).Applied, "Drag returns to start");
         var ended = returned.Complete();
-        var still = new Fixture().Begin().Complete();
+        var stillFixture = new Fixture();
+        var still = stillFixture.Begin().Complete();
         Assert(
             ended.Applied
                 && ended.Unchanged
@@ -334,7 +369,11 @@ static class GizmoTests
                 && back.Box.Rotation[3] == 1
                 && back.Scene.Registration == "original registration"
                 && still.Applied
-                && still.Unchanged,
+                && still.Unchanged
+                && stillFixture.Scene.MutationCalls == 0
+                && stillFixture.MapEditor.UndoGroups.Count == 0
+                && !stillFixture.MapEditor.IsDirty
+                && stillFixture.Store.Patch == null,
             "Zero-net-change gestures complete unchanged"
         );
     }

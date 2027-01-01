@@ -88,9 +88,9 @@ internal static class MapEditorReload
                 if (stop != null)
                 {
                     if (stop.Correctable)
-                        current.Fault.Refuse(EditingFailure.ReloadStopped, stop.Message);
+                        current.Fault.Refuse(EditingFailure.ReloadStopped, stop.Report);
                     else
-                        current.Fault.Fail(EditingFailure.ReloadStopped, stop.Message);
+                        current.Fault.Fail(EditingFailure.ReloadStopped, stop.Report);
                     ModalAlertController.Present(
                         "Reload stopped",
                         stop.Message
@@ -106,7 +106,7 @@ internal static class MapEditorReload
         catch (Exception e)
         {
             confirming = false;
-            current.Fault.Fail(EditingFailure.ReloadCancelled, PatcherLog.Reason(e, useBaseException: true) ?? "");
+            current.Fault.Fail(EditingFailure.ReloadCancelled, PatcherLog.Cause(e, useBaseException: true));
         }
     }
 
@@ -123,10 +123,7 @@ internal static class MapEditorReload
             }
             catch (Exception e)
             {
-                PatcherLog.Error(
-                    "The Map Editor couldn't finish the requested reload. " + PatcherLog.ReportToAuthor,
-                    e
-                );
+                PatcherLog.Error("The Map Editor couldn't finish the requested reload.", ReportTo.PatcherAuthor, e);
                 return;
             }
             dismissed = true;
@@ -315,10 +312,7 @@ internal static class MapEditorReload
             relaunching = false;
             returns.Cancel();
             if (current != null)
-                current.Fault.Fail(
-                    EditingFailure.LocationNotRestored,
-                    PatcherLog.Reason(e, useBaseException: true) ?? ""
-                );
+                current.Fault.Fail(EditingFailure.LocationNotRestored, PatcherLog.Cause(e, useBaseException: true));
         }
     }
 }

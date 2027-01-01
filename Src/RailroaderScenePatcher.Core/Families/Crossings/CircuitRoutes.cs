@@ -45,7 +45,7 @@ public sealed class CircuitRoute
     public IReadOnlyList<string> Segments => legs.Select(leg => leg.Segment.Segment).ToArray();
 
     public const string Incomplete = "Pick the start and the end of the circuit route first.";
-    const string Again = " Click Pick start or Pick end, click the track again, then click Confirm.";
+    const string Again = " Click Pick start or Pick end, then click the track again.";
     public const string NoRoute =
         "The game couldn't find a route between the start and the end. Both points must be on one line of track that a train can follow "
         + "without reversing. Don't pick points on different branches of the same switch or on separate tracks. "
@@ -93,7 +93,7 @@ public sealed class CircuitRoute
         "The patcher couldn't find the circuit route because it couldn't read the track. Close the circuit editor and reopen it.";
     const string PickTrunk =
         " Click Pick start or Pick end, then click the track that leads into that switch instead of one of its "
-        + "branches. Click Confirm.";
+        + "branches.";
     const string Rebuild = " Pick a start and an end to rebuild them.";
 
     internal static CircuitRoute? Current(
@@ -702,13 +702,13 @@ public sealed class CircuitDraft
         CloseEditor = "Close editor";
     internal const string PickStart =
         "Click Pick start, then click the track where the circuit starts. "
-        + "That's the far end of one approach, away from the crossing. Click Confirm.";
+        + "That's the far end of one approach, away from the crossing.";
     internal const string PickEnd =
         "Click Pick end, then click the track where the circuit ends. "
-        + "That's the far end of the other approach, past the crossing. Click Confirm.";
+        + "That's the far end of the other approach, past the crossing.";
     internal const string EnteredOffRoute =
         "The island span you entered doesn't lie on this circuit route, so the patcher didn't use it. ";
-    const string PlaceByHand = " Click Place island, then click where the road crosses the route. Click Confirm.";
+    const string PlaceByHand = " Click Place island, then click where the road crosses the route.";
     internal const string PlaceIsland =
         "There's no crossing pad or road on this circuit route to use as the center of the island span." + PlaceByHand;
     const string PadsUnread =
@@ -720,11 +720,9 @@ public sealed class CircuitDraft
     static string RouteTooShort =>
         "This circuit route is too short. The island span and both approach spans need at least "
         + DisplayText.Number(IslandProposal.ShortestRoute)
-        + " m in total. Click Pick start or Pick end, click the track farther from the crossing, then click Confirm.";
+        + " m in total. Click Pick start or Pick end, then click the track farther from the crossing.";
     static string IslandNotNumbers =>
-        "Enter numbers such as 45 or "
-        + DisplayText.Number(45.5)
-        + " in Center and Length before you click Preview. Both values are in meters.";
+        "Enter numbers such as 45 or " + DisplayText.Number(45.5) + " in Center and Length. Both values are in meters.";
     internal const string OffRoute = "Select a track segment on the circuit route.";
     static readonly CircuitFault StartMissing = new(CircuitFaultKind.PickStart, PickStart),
         EndMissing = new(CircuitFaultKind.PickEnd, PickEnd),
@@ -733,7 +731,7 @@ public sealed class CircuitDraft
     static CircuitFault NoRoomForIsland => new(CircuitFaultKind.RouteTooShort, RouteTooShort);
     static CircuitFault IslandNotEntered => new(CircuitFaultKind.IslandNotNumbers, IslandNotNumbers);
     internal static readonly CircuitFault MissingAdditionId =
-            new(CircuitFaultKind.MissingAdditionId, "Enter a detection addition ID before you click Preview."),
+            new(CircuitFaultKind.MissingAdditionId, "Enter a detection addition ID."),
         AdditionExists =
             new(
                 CircuitFaultKind.AdditionExists,
@@ -929,11 +927,6 @@ public sealed class CircuitDraft
         return null;
     }
 
-    internal static string? ApplyBlock(bool previewed, bool unchanged) =>
-        !previewed ? "Click Preview first."
-        : unchanged ? EditFeedback.UnchangedResult
-        : null;
-
     internal static (string Text, StatusTone Tone) PreviewMessage(
         string name,
         bool unchanged,
@@ -946,37 +939,32 @@ public sealed class CircuitDraft
     )
     {
         if (unchanged)
-            return addition == null && kind == null ? ("Nothing to clear for " + name + ".", StatusTone.Plain)
-                : warnings > 0
-                    ? (
-                        "No coverage change. Read the "
-                            + (warnings == 1 ? "warning" : warnings + " warnings")
-                            + " under Detection spans.",
-                        StatusTone.Warning
-                    )
-                : ("No coverage change.", StatusTone.Plain);
+            return (
+                addition == null && kind == null ? "Nothing to clear for " + name + "." : "No coverage change.",
+                StatusTone.Plain
+            );
         var (message, tone) =
             kind == null
                 ? (
                     addition == null
-                        ? "Preview ready. Click Apply to clear this mod's circuit setting."
-                        : "Preview ready. Click Apply to delete the detection addition.",
+                        ? "Click Apply to clear this mod's circuit setting."
+                        : "Click Apply to delete the detection addition.",
                     StatusTone.Good
                 )
-            : kind == CircuitKind.Detached ? ("Preview ready. Click Apply to detach " + name + ".", StatusTone.Plain)
+            : kind == CircuitKind.Detached ? ("Click Apply to detach " + name + ".", StatusTone.Plain)
             : warnings > 0
                 ? (
-                    "Preview ready with "
+                    "The preview has "
                         + (warnings == 1 ? "1 warning" : warnings + " warnings")
                         + ". Read "
                         + (warnings == 1 ? "it" : "them")
-                        + " under Detection spans. You can still click Apply.",
+                        + " below. You can still click Apply.",
                     StatusTone.Warning
                 )
             : (
                 hasRoutes
-                    ? "Preview ready. Check the blue approach spans and the gold island span, then click Apply."
-                    : "Preview ready. Click Apply.",
+                    ? "Check the blue approach spans and the gold island span, then click Apply."
+                    : "Click Apply to use this coverage.",
                 StatusTone.Good
             );
         if (retainsOtherCircuits)

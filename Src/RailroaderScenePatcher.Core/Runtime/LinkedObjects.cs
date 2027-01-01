@@ -130,8 +130,8 @@ internal sealed class LinkedObjects
             PatcherLog.Warning(
                 "The patcher couldn't show or hide an object that "
                     + linked.Link.Describe()
-                    + ". The object stays visible. "
-                    + PatcherLog.ReportToAuthor,
+                    + ". The object stays visible.",
+                ReportTo.PatcherAuthor,
                 e
             );
             Show(linked);
@@ -158,7 +158,7 @@ internal sealed class LinkedObjects
         }
         catch (Exception e)
         {
-            PatcherLog.Warning("The patcher couldn't show a linked object again. " + PatcherLog.ReportToAuthor, e);
+            PatcherLog.Warning("The patcher couldn't show a linked object again.", ReportTo.PatcherAuthor, e);
         }
     }
 }

@@ -644,8 +644,10 @@ internal sealed class InventoryPresentationState
     internal static string GroupLine(bool trackSide) =>
         "Group of scene objects" + (trackSide ? ", not a track group" : "");
 
-    internal static string GroupMarkerText(string? name, bool trackSide) =>
-        (String.IsNullOrEmpty(name) ? "" : name + "\n") + GroupLine(trackSide);
+    internal static string GroupMarkerText(string? name, bool trackSide, bool unfolded) =>
+        (String.IsNullOrEmpty(name) ? "" : name + "\n")
+        + GroupLine(trackSide)
+        + (unfolded ? "" : "\nDouble-click to show its parts, then select one.");
 
     internal static string InspectionOnlyLine(string? reason) => "Inspection only: " + EditReasons.Sentence(reason);
 
@@ -665,7 +667,7 @@ internal sealed class InventoryPresentationState
     internal static string FailureTooltipLine(FailureKind failure) =>
         "This mod's modification to the object was "
         + (failure == FailureKind.Refused ? "refused" : "not applied")
-        + ". The Changes tab gives the reason.";
+        + ". The Details tab gives the reason.";
 
     internal static IReadOnlyList<Badge> Badges(bool changed, bool added, FailureKind? failure = null)
     {

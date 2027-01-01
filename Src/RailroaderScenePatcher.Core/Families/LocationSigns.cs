@@ -247,7 +247,7 @@ public sealed class LocationSigns : PlacementTargetHandler<BoardObservation>, ID
             if (output.Stopped != 0)
                 return "Terrain output stopped before it finished. Affected boards: "
                     + output.Stopped
-                    + ". Select a board and click Retry on the Changes tab";
+                    + ". Select a board and click Retry on its terrain message";
             var outstanding = output.Outstanding;
             return outstanding == 0
                 ? "Location signs: no ground or vegetation is waiting to be rebuilt"

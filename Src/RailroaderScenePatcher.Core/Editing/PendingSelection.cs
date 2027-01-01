@@ -8,13 +8,16 @@ using RailroaderScenePatcher.Core.Scene;
 
 namespace RailroaderScenePatcher.Core.Editing;
 
-internal enum TrackPickPurpose
+public enum TrackPickPurpose
 {
-    Other,
     Snap,
     Follow,
-    MarkerBinding,
-    ConstructionBinding,
+    TrackLocation,
+    ConstructionSegment,
+    MilestoneLink,
+    CircuitStart,
+    CircuitEnd,
+    CircuitIsland,
 }
 
 public enum SelectionKind
@@ -84,13 +87,21 @@ public sealed class SelectionCandidate
 
     public string? Family { get; }
     public bool Active { get; } = true;
+    public bool StandsForGroup { get; }
 
-    public SelectionCandidate(object handle, SelectionIdentity identity, string label, string? evidence = null)
+    public SelectionCandidate(
+        object handle,
+        SelectionIdentity identity,
+        string label,
+        string? evidence = null,
+        bool standsForGroup = false
+    )
     {
         Handle = handle ?? throw new ArgumentNullException(nameof(handle));
         Identity = identity ?? throw new ArgumentNullException(nameof(identity));
         Label = label;
         Evidence = evidence;
+        StandsForGroup = standsForGroup;
     }
 
     internal SelectionCandidate(
@@ -120,93 +131,71 @@ public interface ISelectionScene
     IEnumerable<SelectionCandidate> Find(SelectionIdentity identity);
 }
 
-public sealed class ConfirmedSelection
+public sealed class PickedTrack(
+    SelectionCandidate candidate,
+    IReadOnlyList<string> mapIds,
+    IReadOnlyList<double>? clickedPoint
+)
 {
-    readonly SelectionCandidate owner;
-    public SelectionIdentity Identity { get; }
-    public SelectionIdentity? Source { get; }
-    public IReadOnlyList<string> MapIds { get; }
-    public IReadOnlyList<double>? ClickedPoint { get; }
-
-    internal ConfirmedSelection(
-        SelectionIdentity identity,
-        SelectionIdentity? source,
-        SelectionCandidate owner,
-        string[] maps,
-        IReadOnlyList<double>? clickedPoint
-    )
-    {
-        Identity = identity;
-        Source = source;
-        ClickedPoint = clickedPoint;
-        this.owner = owner;
-        MapIds = Array.AsReadOnly((string[])maps.Clone());
-    }
-
-    public bool AppliesTo(object? inspectedHandle, SelectionIdentity? inspectedIdentity) =>
-        inspectedIdentity != null
-            ? inspectedIdentity.Equals(owner.Identity)
-            : inspectedHandle != null && ReferenceEquals(owner.Handle, inspectedHandle);
+    public SelectionCandidate Candidate { get; } = candidate;
+    public SelectionIdentity Identity => Candidate.Identity;
+    public IReadOnlyList<string> MapIds { get; } = mapIds;
+    public IReadOnlyList<double>? ClickedPoint { get; } = clickedPoint;
 }
 
 public sealed class PendingSelection
 {
     readonly ISelectionScene scene;
     readonly string[] maps;
+    readonly HashSet<SelectionIdentity> current;
     public SelectionKind Kind { get; }
-    public string Purpose { get; }
+    public TrackPickPurpose? Purpose { get; }
+    public bool InspectOnly => Purpose == null;
     public SelectionCandidate? Source { get; }
     public bool IsPending { get; private set; } = true;
     public IReadOnlyList<SelectionCandidate> Offers { get; private set; } = Array.Empty<SelectionCandidate>();
     public SelectionCandidate? Candidate { get; private set; }
-    public ConfirmedSelection? Confirmed { get; private set; }
     public string? Problem { get; private set; }
     internal StatusTone ProblemTone { get; private set; }
 
     public PendingSelection(
         ISelectionScene scene,
         SelectionKind kind,
-        string purpose,
-        SelectionCandidate? source = null
+        TrackPickPurpose? purpose,
+        SelectionCandidate? source = null,
+        IEnumerable<SelectionIdentity>? current = null
     )
     {
         this.scene = scene ?? throw new ArgumentNullException(nameof(scene));
         Kind = kind;
         Purpose = purpose;
         Source = source;
+        this.current = new HashSet<SelectionIdentity>(current ?? Array.Empty<SelectionIdentity>());
         maps = scene.MapIds.ToArray();
         if (maps.Length == 0 || maps.Any(String.IsNullOrWhiteSpace))
             throw new InvalidOperationException("The loaded map context is unavailable");
     }
 
-    public bool InspectOnly { get; set; }
-    bool crossingSetup;
     Dictionary<SelectionCandidate, IReadOnlyList<double>?> clickedPoints = new();
 
     public void Offer(
         IEnumerable<SelectionCandidate> hits,
-        bool isCrossingSetup = false,
-        IEnumerable<SelectionCandidate>? currentBindings = null,
         Func<SelectionCandidate, IReadOnlyList<double>?>? clickedPoint = null
     )
     {
         if (!IsPending)
             return;
+        ClearOffers();
         Offers = Array.AsReadOnly(hits.Where(c => c != null && c.Identity.Kind == Kind).ToArray());
         clickedPoints = Offers.Distinct().ToDictionary(offer => offer, offer => clickedPoint?.Invoke(offer));
-        crossingSetup = isCrossingSetup && Kind == SelectionKind.SceneObject;
-        Candidate = Offers.Count == 1 ? Offers[0] : null;
-        Highlight = null;
-        var bound =
-            Offers.Count == 0 ? currentBindings?.FirstOrDefault(c => c != null && c.Identity.Kind == Kind) : null;
-        Problem =
-            bound != null ? CurrentBindingOffer(bound.Identity)
-            : Offers.Count == 0
-                ? InspectOnly ? NoObjectOffer
-                    : NoOffer
-            : Offers.Count > 1 ? SeveralOffers
-            : null;
         ProblemTone = StatusTone.Plain;
+        if (Offers.Count == 1)
+            Choose(Offers[0]);
+        else
+            Problem =
+                Offers.Count > 1 ? SeveralOffers
+                : InspectOnly ? NoObjectOffer
+                : NoOffer;
     }
 
     public void ClearOffers()
@@ -214,26 +203,17 @@ public sealed class PendingSelection
         Offers = Array.Empty<SelectionCandidate>();
         Candidate = null;
         Highlight = null;
-        crossingSetup = false;
         Problem = null;
     }
 
     public const string SeveralOffers = "Select a row from the list.";
-    public string OfferCountText =>
-        Offers.Count
-        + (
-            crossingSetup && ListOpen ? " objects from the selected crossing."
-            : Kind == SelectionKind.SceneObject ? " objects."
-            : " candidates."
-        );
-    public string OfferListInstruction =>
-        crossingSetup && ListOpen ? "Select a crossing object from the list." : SeveralOffers;
+    public string OfferCountText => Offers.Count + (Kind == SelectionKind.SceneObject ? " objects." : " candidates.");
     public const string NoOffer = NoOfferStart + "Try a different point.";
     public const string NoObjectOffer = NoOffer + " To change a Map Editor object, use the Map Editor.";
-    const string NoOfferStart = "No candidate where you clicked. ";
+    const string NoOfferStart = "Nothing to select where you clicked. ";
 
     public static string CurrentBindingOffer(SelectionIdentity current) =>
-        NoOfferStart + current + " is already the current binding.";
+        current + " is already one of this bridge's construction segments, so nothing changed. Select another segment.";
 
     public int Number(SelectionCandidate candidate)
     {
@@ -249,27 +229,28 @@ public sealed class PendingSelection
 
     public void CloseList()
     {
-        if (!ListOpen)
-            return;
-        Offers = Array.Empty<SelectionCandidate>();
-        Candidate = null;
-        Highlight = null;
-        Problem = null;
+        if (ListOpen)
+            ClearOffers();
     }
 
     public void Choose(SelectionCandidate candidate)
     {
         if (!IsPending || !Offers.Contains(candidate))
             return;
+        if (current.Contains(candidate.Identity))
+        {
+            ClearOffers();
+            Problem = CurrentBindingOffer(candidate.Identity);
+            return;
+        }
         Candidate = candidate;
         Problem = null;
     }
 
-    public bool Confirm()
+    internal PickedTrack? TakePick()
     {
-        var candidate = Candidate;
-        if (!IsPending || candidate == null)
-            return false;
+        if (!IsPending || Candidate is not { } candidate)
+            return null;
         if (!maps.SequenceEqual(scene.MapIds, StringComparer.Ordinal))
             return Refuse(
                 "The map changed while you were selecting in the world. " + WindowGuidance.CancelAndStartAgain
@@ -279,43 +260,43 @@ public sealed class PendingSelection
                 sharedSource
                     ? "The inspected object shares its identity "
                         + source.Identity
-                        + " with another object, so a scene patch cannot target it. You can't confirm a choice for this object. Click Cancel."
-                    : "Scene Patcher couldn't confirm the inspected object. Details: "
+                        + " with another object, so a scene patch can't target it. Nothing was applied. Click Cancel."
+                    : "Nothing was applied because Scene Patcher couldn't verify the inspected object. Details: "
                         + sourceDifference
                         + ". Click Cancel and inspect it again."
             );
-        var difference = Difference(candidate, out var sharedCandidate);
-        if (
-            difference != null
-            && sharedCandidate
-            && InspectOnly
-            && Source == null
-            && Kind == SelectionKind.SceneObject
-            && StillOffered(candidate)
-        )
-            difference = null;
-        if (difference != null)
+        if (Difference(candidate, out var sharedCandidate) is { } difference)
             return Refuse(
                 sharedCandidate
-                    ? "The candidate shares its identity "
+                    ? "That item shares its identity "
                         + candidate.Identity
-                        + " with another object, so a scene patch cannot target it. Pick an object whose path is unique."
-                    : "Scene Patcher couldn't confirm the selected object. Details: " + difference + ". Pick again."
+                        + " with another track or node, so a scene patch can't use it. Select one with a unique ID."
+                    : NotSelected(difference)
             );
         if (!maps.SequenceEqual(scene.MapIds, StringComparer.Ordinal))
             return Refuse(
                 "The map changed while you were selecting in the world. " + WindowGuidance.CancelAndStartAgain
             );
-        Confirmed = new ConfirmedSelection(
-            candidate.Identity,
-            Source?.Identity,
-            Source ?? candidate,
-            maps,
-            clickedPoints.TryGetValue(candidate, out var point) ? point : null
-        );
-        End();
-        return true;
+        var picked = new PickedTrack(candidate, Array.AsReadOnly(maps), clickedPoints[candidate]);
+        Cancel();
+        return picked;
     }
+
+    internal SelectionCandidate? Take()
+    {
+        if (!IsPending || Candidate is not { } candidate)
+            return null;
+        if (!StillOffered(candidate))
+        {
+            Refuse(NotSelected(Difference(candidate, out _) ?? "Scene Patcher can no longer find it"));
+            return null;
+        }
+        ClearOffers();
+        return candidate;
+    }
+
+    static string NotSelected(string difference) =>
+        "That item wasn't selected because " + difference + ". Try clicking again.";
 
     string? Difference(SelectionCandidate candidate, out bool shared)
     {
@@ -341,46 +322,23 @@ public sealed class PendingSelection
     bool StillOffered(SelectionCandidate candidate) =>
         scene.Find(candidate.Identity).Any(c => ReferenceEquals(c.Handle, candidate.Handle) && candidate.Matches(c));
 
-    bool Refuse(string problem)
+    PickedTrack? Refuse(string problem)
     {
-        Offers = Array.Empty<SelectionCandidate>();
-        Candidate = null;
+        ClearOffers();
         Problem = problem;
         ProblemTone = StatusTone.Bad;
-        return false;
+        return null;
     }
 
-    public void Cancel() => End();
-
-    void End()
+    public void Cancel()
     {
         IsPending = false;
-        Offers = Array.Empty<SelectionCandidate>();
-        Candidate = null;
-        Highlight = null;
-        Problem = null;
+        ClearOffers();
     }
 }
 
 public static class SelectionOffers
 {
-    internal static IReadOnlyList<SelectionIdentity> TrackPickExclusions(
-        TrackPickPurpose purpose,
-        Func<IReadOnlyList<string>> constructionSegments,
-        string? markerSegment
-    )
-    {
-        if (purpose == TrackPickPurpose.ConstructionBinding)
-            return constructionSegments()
-                .Select(id => SelectionIdentity.Graph(SelectionKind.TrackSegment, id))
-                .ToArray();
-        if (purpose == TrackPickPurpose.MarkerBinding && markerSegment != null && markerSegment.Length != 0)
-            return new[] { SelectionIdentity.Graph(SelectionKind.TrackSegment, markerSegment) };
-        return Array.Empty<SelectionIdentity>();
-    }
-
-    internal static bool ShowsCurrentRelations(bool confirmedShown) => !confirmedShown;
-
     const string InactiveSuffix = " [inactive]";
 
     internal static string Label(SelectionIdentity identity, string? family, bool active) =>
@@ -406,16 +364,13 @@ public static class SelectionOffers
                 )
         );
 
-    internal static string ChoiceConfirmedLog(string? forObject, string label) =>
-        EditFeedback.LogEntry("World choice", forObject, "Confirmed choice: " + label + ".");
+    internal static string PickedLog(string? forObject, string label) =>
+        EditFeedback.LogEntry("World choice", forObject, "Picked: " + label + ".");
+
+    internal static string SelectedLog(string path) => EditFeedback.LogEntry("Select in world", path, "Selected.");
 
     internal static string ChoiceTag(string word, int number, int offers) =>
         offers > 1 && number > 0 ? word + " " + number : word;
-
-    internal static string ChoiceLine(string word, int number, int offers, SelectionIdentity identity) =>
-        EditReasons.Sentence(
-            ChoiceTag(word, number, offers) + ": " + ReferenceReadout.Selection(identity, ReferenceStatus.Observed)
-        );
 
     internal static string ChoiceLabel(
         SelectionCandidate? candidate,
@@ -465,89 +420,74 @@ public static class SelectionOffers
 
     static string Tail(string[] segments, int count) =>
         String.Join("/", segments, Math.Max(0, segments.Length - count), Math.Min(count, segments.Length));
-
-    public static IReadOnlyList<SelectionCandidate> For(
-        IEnumerable<SelectionCandidate>? candidates,
-        bool inspectOnly,
-        SelectionIdentity? excluded = null
-    ) => For(candidates, inspectOnly, excluded == null ? null : new[] { excluded });
-
-    public static IReadOnlyList<SelectionCandidate> For(
-        IEnumerable<SelectionCandidate>? candidates,
-        bool inspectOnly,
-        IEnumerable<SelectionIdentity>? excluded
-    )
-    {
-        var all = (candidates ?? Enumerable.Empty<SelectionCandidate>()).Where(c => c != null).ToArray();
-        if (inspectOnly)
-            return all;
-        var shared = new HashSet<SelectionIdentity>(
-            all.GroupBy(c => c.Identity).Where(group => group.Count() > 1).Select(group => group.Key)
-        );
-        var current = new HashSet<SelectionIdentity>(
-            (excluded ?? Enumerable.Empty<SelectionIdentity>()).Where(identity => identity != null)
-        );
-        return all.Where(c => !current.Contains(c.Identity) && !shared.Contains(c.Identity)).ToArray();
-    }
 }
 
 public sealed class SelectionSession
 {
     readonly ISelectionScene scene;
-    public PendingSelection? Pending { get; private set; }
-    public ConfirmedSelection? Confirmed { get; private set; }
+    public PendingSelection? Choice { get; private set; }
+    public PendingSelection? Pending => Choice is { InspectOnly: false } ? Choice : null;
+    public PendingSelection? Selecting => Choice is { InspectOnly: true } ? Choice : null;
     public WorldPickShield WorldInput { get; }
 
     public SelectionSession(ISelectionScene scene)
     {
         this.scene = scene ?? throw new ArgumentNullException(nameof(scene));
-        WorldInput = new WorldPickShield(() => Pending?.ClearOffers());
+        WorldInput = new WorldPickShield(() => Selecting?.ClearOffers());
     }
 
-    public void Begin(SelectionKind kind, string purpose, SelectionCandidate? source = null, bool inspectOnly = false)
+    public void Begin(
+        SelectionKind kind,
+        TrackPickPurpose purpose,
+        SelectionCandidate? source = null,
+        IEnumerable<SelectionIdentity>? current = null
+    )
     {
         if (Pending != null)
             throw new InvalidOperationException("A selection is already pending");
-        Pending = new PendingSelection(scene, kind, purpose, source) { InspectOnly = inspectOnly };
+        var pick = new PendingSelection(scene, kind, purpose, source, current);
+        StopSelecting();
+        Choice = pick;
     }
 
-    public bool Confirm()
+    public void StartSelecting()
     {
-        if (Pending == null || !Pending.Confirm())
-            return false;
-        var inspectOnly = Pending.InspectOnly;
-        Confirmed = Pending.Confirmed;
-        Pending = null;
-        if (inspectOnly)
-            WorldInput.EndChoice();
-        return true;
+        if (Pending != null)
+            throw new InvalidOperationException("A selection is already pending");
+        Choice = new PendingSelection(scene, SelectionKind.SceneObject, null);
     }
 
-    public void Cancel(bool windowClosed = false)
+    public SelectionCandidate? TakeSelected() => Selecting?.Take();
+
+    public void StopSelecting()
     {
-        var endsInspectionInput = windowClosed || Pending?.InspectOnly == true;
-        Pending?.Cancel();
-        Pending = null;
-        if (endsInspectionInput)
-            WorldInput.EndChoice();
+        if (Selecting == null)
+            return;
+        Choice = null;
+        WorldInput.EndChoice();
     }
 
-    public void Clear()
+    public PickedTrack? TakePick()
     {
-        Cancel();
-        Consume();
+        var picked = Pending?.TakePick();
+        if (picked != null)
+            Choice = null;
+        return picked;
     }
 
-    public bool Inspect(object? inspectedHandle, SelectionIdentity? inspectedIdentity)
+    public void Cancel()
     {
-        if (Confirmed == null || Confirmed.AppliesTo(inspectedHandle, inspectedIdentity))
-            return false;
-        Consume();
-        return true;
+        if (Pending == null)
+            return;
+        Pending.Cancel();
+        Choice = null;
     }
 
-    public void Consume()
-    {
-        Confirmed = null;
-    }
+    public bool PicksForAnother(object? inspectedHandle, SelectionIdentity? inspectedIdentity) =>
+        Pending?.Source is { } source
+        && (
+            inspectedIdentity != null
+                ? !inspectedIdentity.Equals(source.Identity)
+                : !ReferenceEquals(source.Handle, inspectedHandle)
+        );
 }

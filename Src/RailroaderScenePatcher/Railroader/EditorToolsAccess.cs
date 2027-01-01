@@ -229,7 +229,8 @@ internal sealed class EditorToolsAccess : IEditorTools
         catch (Exception e)
         {
             PatcherLog.Error(
-                "The patcher couldn't check the objects that RR Editor Tools placed. " + PatcherLog.ReportToAuthor,
+                "The patcher couldn't check the objects that RR Editor Tools placed.",
+                ReportTo.PatcherAuthor,
                 e
             );
         }

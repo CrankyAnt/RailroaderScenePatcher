@@ -87,8 +87,8 @@ public abstract class SceneTargetHandler
 
     public virtual bool AcceptsPadMarkerId => false;
 
-    public virtual string? PadMarkerRefusal(TargetIdentity identity) =>
-        identity?.PadMarkerId == null ? null : TargetIdentity.PadMarkerNotAccepted;
+    public virtual PadMarkerProblem? PadMarkerRefusal(TargetIdentity identity) =>
+        identity?.PadMarkerId == null ? null : PadMarkerProblem.NotAccepted;
 
     public virtual bool SupportsPadLength => false;
 
@@ -99,6 +99,8 @@ public abstract class SceneTargetHandler
     internal virtual IReadOnlyCollection<object> WaitingForTrack => Array.Empty<object>();
 
     internal virtual TrackLocation? AwaitedTrack(object target) => null;
+
+    internal virtual bool WaitsForOtherHolder(object target) => false;
 
     internal virtual void NoteTrack(object target) { }
 
@@ -133,6 +135,8 @@ public abstract class SceneTargetHandler
     internal virtual bool HandlesMasts => false;
 
     internal virtual Refusal? ActivityRefusal(object target) => null;
+
+    internal virtual bool FollowsTrackGroup(object target) => false;
 
     internal virtual Placement RecordForController(object controller, Placement placement) =>
         throw new InvalidOperationException(ModObjects.Unavailable);

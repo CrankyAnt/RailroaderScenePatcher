@@ -46,7 +46,6 @@ public enum RefusalCode
     CrossingNoActivity,
     PadFollowsTrack,
     ControllerNoActivity,
-    GroupEnable,
     SharedPath,
     NoTrackBinding,
     CrossingObjectActivity,
@@ -59,6 +58,7 @@ public enum RefusalCode
     NoBindingToClear,
     AddedPadBinding,
     AddedMarkerBinding,
+    DuplicateMarkerId,
 }
 
 internal enum ReasonLabel

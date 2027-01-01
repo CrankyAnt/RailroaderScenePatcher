@@ -742,7 +742,7 @@ static class StarterTrackLocationTests
         var (w3, h3, s2, m2, st2) = Session(reordered);
         Check(
             Entry(w3, h3) == "S2|a|90"
-                && !s2.Outstanding(m2.NativeDirty).Contains(PatchEditingSession.PatchData)
+                && !s2.Outstanding(m2.NativeDirty).Contains(SaveItem.PatchFile)
                 && s2.PlaceStarter(Hopper, new TrackLocation("S2", "a", 85)).Applied
                 && m2.Save() == null,
             "Reordered file loads clean and saves"

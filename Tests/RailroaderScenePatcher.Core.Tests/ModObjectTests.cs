@@ -514,7 +514,7 @@ static class ModObjectTests
         var world = new Loaded();
         var tools = new FakeEditorTools("author/pack") { Kind = EditorToolsKind.Structure };
         world.Engine.EditorTools = new EditorToolsEdits(tools, (_, message) =>
-            throw new InvalidOperationException(message)
+            throw new InvalidOperationException(message.Shown)
         );
         var session = Session(world, out _, out var editor);
         void Finds(string id, FakeGroup group) =>

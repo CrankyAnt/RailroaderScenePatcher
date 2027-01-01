@@ -13,7 +13,6 @@ namespace RailroaderScenePatcher.Core.Runtime;
 
 public static class LoadAttempt
 {
-    public const string Prefix = "load attempt ";
     static readonly object gate = new();
     static int number;
     static string? map;
@@ -79,17 +78,6 @@ public static class LoadAttempt
 
     static string FormatLocked() =>
         LoadedScenePatchFile.AttemptLabel(number, map == null ? Array.Empty<string>() : new[] { map });
-
-    internal static string Prefixed(string text)
-    {
-        var current = Current;
-        return
-            current == null
-            || text.StartsWith(Prefix, StringComparison.Ordinal)
-            || text.StartsWith(PatchEngine.AttemptTrace, StringComparison.Ordinal)
-            ? text
-            : current + ": " + text;
-    }
 }
 
 public enum LogLevel
@@ -131,36 +119,21 @@ public static class PatcherLog
 
     public static ILogOutput? Output { get; set; }
     public static bool DebugEnabled { get; set; }
-    public const string ReportToAuthor = "Report this to the Scene Patcher author.";
-    public const string ReportToModAuthor = "Report this to the mod author.";
     public const string UnexpectedDetail = "Unexpected exception while ";
     public const string GameCallDetail = "Game call exception: ";
     public const string ExceptionDetail = "Exception detail for the line above: ";
 
-    static string? ReportInstruction(string? text) =>
-        text?.EndsWith(" " + ReportToAuthor, StringComparison.Ordinal) == true ? ReportToAuthor
-        : text?.EndsWith(" " + ReportToModAuthor, StringComparison.Ordinal) == true ? ReportToModAuthor
-        : null;
+    public static void Warning(string? text, Exception? failure = null) =>
+        WriteFailure(LogLevel.Warning, text, ReportTo.Nobody, failure);
 
-    [return: NotNullIfNotNull(nameof(text))]
-    internal static string? WithoutReportToAuthor(string? text) =>
-        text?.EndsWith(" " + ReportToAuthor, StringComparison.Ordinal) == true
-            ? text.Substring(0, text.Length - ReportToAuthor.Length - 1)
-            : text;
+    public static void Warning(string text, ReportTo reportTo, Exception? failure = null, string? heading = null) =>
+        WriteFailure(LogLevel.Warning, text, reportTo, failure, heading);
 
-    static string WithoutReportInstruction(string text)
-    {
-        var instruction = ReportInstruction(text);
-        return instruction == null ? text : text.Substring(0, text.Length - instruction.Length - 1);
-    }
+    public static void Error(string? text, Exception? failure = null) =>
+        WriteFailure(LogLevel.Error, text, ReportTo.Nobody, failure);
 
-    public static void Warning(string? text) => Write(LogLevel.Warning, text);
-
-    public static void Error(string? text) => Write(LogLevel.Error, text);
-
-    public static void Error(string? text, Exception? failure) => WriteFailure(LogLevel.Error, text, failure);
-
-    public static void Warning(string? text, Exception? failure) => WriteFailure(LogLevel.Warning, text, failure);
+    public static void Error(string text, ReportTo reportTo, Exception? failure = null) =>
+        WriteFailure(LogLevel.Error, text, reportTo, failure);
 
     public static void Debug(string? text)
     {
@@ -171,13 +144,13 @@ public static class PatcherLog
     public static void Debug(string? text, Exception? failure)
     {
         if (DebugEnabled)
-            WriteFailure(LogLevel.Debug, text, failure);
+            WriteFailure(LogLevel.Debug, text, ReportTo.Nobody, failure);
     }
 
-    public static void Debug(Func<string?>? text)
+    public static void Debug(Func<string?>? text, string? heading = null)
     {
         if (DebugEnabled && TryBuild(text) is string built)
-            Write(LogLevel.Debug, built);
+            Write(LogLevel.Debug, built, heading);
     }
 
     internal static string? TryBuild(Func<string?>? text)
@@ -194,11 +167,21 @@ public static class PatcherLog
         }
     }
 
-    static void WriteFailure(LogLevel level, string? text, Exception? failure)
+    static void WriteFailure(
+        LogLevel level,
+        string? text,
+        ReportTo reportTo,
+        Exception? failure,
+        string? heading = null
+    )
     {
-        Write(level, WithReason(text, failure));
-        if (failure != null)
-            Debug(() => ExceptionDetail + failure);
+        if (failure == null)
+        {
+            Write(level, text == null ? null : new ReportableText(text, reportTo).Shown, heading);
+            return;
+        }
+        Write(level, WithReason(text, reportTo, failure), heading);
+        Debug(() => ExceptionDetail + failure);
     }
 
     static Exception Unwrap(Exception failure)
@@ -213,13 +196,14 @@ public static class PatcherLog
     public static string? Reason(Exception? failure) => Reason(failure, useBaseException: false);
 
     [return: NotNullIfNotNull(nameof(failure))]
-    public static string? Reason(Exception? failure, bool useBaseException)
+    public static string? Reason(Exception? failure, bool useBaseException) =>
+        failure == null ? null : Cause(failure, useBaseException).Shown;
+
+    public static ReportableText Cause(Exception failure, bool useBaseException = false)
     {
-        if (failure == null)
-            return null;
         var inner = Unwrap(failure);
         if (ReferenceEquals(inner, failure))
-            return (useBaseException ? failure.GetBaseException() : failure).Message;
+            return ReportableText.Of(useBaseException ? failure.GetBaseException() : failure);
         var game = failure.GetBaseException();
         lock (gate)
             if (!reasoned.TryGetValue(failure, out _))
@@ -227,7 +211,7 @@ public static class PatcherLog
                 reasoned.Add(failure, game);
                 Debug(() => GameCallDetail + game);
             }
-        return (useBaseException ? game : inner).Message;
+        return ReportableText.Of(useBaseException ? game : inner);
     }
 
     public static bool IsUnexpected(Exception? failure) =>
@@ -253,21 +237,17 @@ public static class PatcherLog
         Debug(() => UnexpectedDetail + during + ": " + failure);
     }
 
-    internal static string? WithReason(string? text, Exception? failure)
+    static string WithReason(string? text, ReportTo reportTo, Exception failure)
     {
-        if (failure == null)
-            return text;
-        var message = Reason(failure, useBaseException: true) ?? "";
-        if (text is not { Length: > 0 } shown)
-            return message;
-        var instruction = ReportInstruction(shown);
-        return instruction == null
-            ? shown.TrimEnd().TrimEnd('.') + ": " + message
-            : shown.Substring(0, shown.Length - instruction.Length - 1).TrimEnd('.')
-                + ": "
-                + WithoutReportInstruction(message).TrimEnd().TrimEnd('.')
-                + ". "
-                + instruction;
+        var cause = Cause(failure, useBaseException: true);
+        if (text is not { Length: > 0 })
+            return cause.Shown;
+        return reportTo == ReportTo.Nobody
+            ? text.TrimEnd().TrimEnd('.') + ": " + cause.Shown
+            : new ReportableText(
+                text.TrimEnd('.') + ": " + cause.Embedded.TrimEnd().TrimEnd('.') + ".",
+                reportTo
+            ).Shown;
     }
 
     internal static string OneLine(string text) =>
@@ -292,14 +272,15 @@ public static class PatcherLog
         }
     }
 
-    static void Write(LogLevel level, string? text)
+    static void Write(LogLevel level, string? text, string? heading = null)
     {
         var output = Output;
         if (output == null || text == null)
             return;
+        heading ??= LoadAttempt.Current;
         try
         {
-            output.Write(level, OneLine(WithoutAbsolutePaths(LoadAttempt.Prefixed(text))));
+            output.Write(level, OneLine(WithoutAbsolutePaths(heading == null ? text : heading + ": " + text)));
         }
         catch { }
     }
@@ -338,22 +319,19 @@ public sealed class LogOnce
             return written.Add(key ?? "");
     }
 
-    public void Warning(string? key, string text)
+    public void Warning(string? key, string text, Exception? failure = null) =>
+        Warning(key, text, ReportTo.Nobody, failure);
+
+    public void Warning(string? key, string text, ReportTo reportTo, Exception? failure = null)
     {
         if (First(key))
-            PatcherLog.Warning(text);
+            PatcherLog.Warning(text, reportTo, failure);
     }
 
-    public void Warning(string? key, string text, Exception? failure)
+    public void Error(string? key, string text, ReportTo reportTo = ReportTo.Nobody)
     {
         if (First(key))
-            PatcherLog.Warning(text, failure);
-    }
-
-    public void Error(string? key, string text)
-    {
-        if (First(key))
-            PatcherLog.Error(text);
+            PatcherLog.Error(text, reportTo);
     }
 
     public void Debug(string? key, Func<string?> text)

@@ -213,32 +213,24 @@ public sealed class GameSwitchActivity
 
     internal const string SwitchedOffByGame = "Yes, but currently switched off by the game";
     public const string ConstructionHoldWarning =
-        "This object stays disabled even when track construction would switch it on. Click Enable or Clear activity to let construction progress control it again.";
+        "This object stays disabled even when track construction would switch it on. Click Enable to let construction progress control it again.";
     public const string ProgressionHoldWarning =
-        "This object stays disabled even when progression would switch it on. Click Enable or Clear activity to let progression control it again.";
+        "This object stays disabled even when progression would switch it on. Click Enable to let progression control it again.";
     public const string MapFeatureHoldWarning =
-        "This object stays disabled even when unlocking a map feature would switch it on. Click Enable or Clear activity to let the map feature control it again.";
+        "This object stays disabled even when unlocking a map feature would switch it on. Click Enable to let the map feature control it again.";
     public const string ProgressionOrMapFeatureHoldWarning =
-        "This object stays disabled even when progression or a map feature would switch it on. Click Enable or Clear activity to let them control it again.";
+        "This object stays disabled even when progression or a map feature would switch it on. Click Enable to let them control it again.";
 
-    public static string? HoldWarning(GameSwitch held, bool clearOnly = false)
+    public static string? HoldWarning(GameSwitch held)
     {
-        string? text;
         if ((held & GameSwitch.Construction) != 0)
-            text = ConstructionHoldWarning;
-        else
-        {
-            var progression = (held & GameSwitch.Progression) != 0;
-            var feature = (held & GameSwitch.MapFeature) != 0;
-            text =
-                progression && feature ? ProgressionOrMapFeatureHoldWarning
-                : progression ? ProgressionHoldWarning
-                : feature ? MapFeatureHoldWarning
-                : null;
-        }
-        return text != null && clearOnly
-            ? text.Replace("Click Enable or Clear activity", "Click Clear activity")
-            : text;
+            return ConstructionHoldWarning;
+        var progression = (held & GameSwitch.Progression) != 0;
+        var feature = (held & GameSwitch.MapFeature) != 0;
+        return progression && feature ? ProgressionOrMapFeatureHoldWarning
+            : progression ? ProgressionHoldWarning
+            : feature ? MapFeatureHoldWarning
+            : null;
     }
 
     public const string UnsharedRefusal =

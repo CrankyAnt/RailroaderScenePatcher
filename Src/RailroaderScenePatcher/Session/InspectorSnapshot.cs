@@ -142,7 +142,7 @@ internal sealed class InspectorSnapshot(
         }
 
         static string SaveNotice(
-            IReadOnlyList<string> outstanding,
+            IReadOnlyList<SaveItem> outstanding,
             FileVersionState version,
             bool fileMissing,
             DependencyProblem dependency
@@ -160,11 +160,11 @@ internal sealed class InspectorSnapshot(
                 return reason ?? "No changes to save.";
             return reason == null
                 ? SaveWrites(outstanding)
-                : "Unsaved " + PatchEditingSession.OutstandingWriteList(outstanding) + ". " + reason;
+                : "Unsaved " + SaveItem.Sentence(outstanding) + ". " + reason;
         }
 
-        static string SaveWrites(IReadOnlyList<string> outstanding) =>
-            "Click Save to write " + PatchEditingSession.OutstandingWriteList(outstanding) + ".";
+        static string SaveWrites(IReadOnlyList<SaveItem> outstanding) =>
+            "Click Save to write " + SaveItem.Sentence(outstanding) + ".";
 
         static string? SaveFailure(SaveReport? save) =>
             save?.Error == null
@@ -181,37 +181,26 @@ internal sealed class InspectorSnapshot(
         SceneObservation? selected,
         SceneInventory? inventory,
         MapEditorAttachment? attachment,
-        SceneCapabilities? capabilities,
-        (
-            bool ScenePatchFilesStale,
-            bool Editable,
-            bool HoldsSegments,
-            bool MovesCrossingSetup,
-            bool MovesCrossing
-        ) facts,
+        (bool ScenePatchFilesStale, bool Editable, bool HoldsSegments) facts,
         string? severalModifications,
         (
             Func<string?> FocusUnavailable,
             Func<double[]?> TrackPoint,
-            Func<IReadOnlyList<string>> Segments,
-            Func<SceneObservation?, ObjectMarkingGroupPiece?> GroupPiece
+            Func<SceneObservation?, ObjectMarkingGroupPiece?> GroupPiece,
+            Func<SceneObservation, SupportedEdits.Live> EditFacts
         ) reads
     )
     {
         readonly MapEditorAttachment? attachment = attachment;
-        readonly SceneCapabilities? capabilities = capabilities;
         readonly Func<string?> focusUnavailable = reads.FocusUnavailable;
         readonly Func<double[]?> trackPoint = reads.TrackPoint;
-        readonly Func<IReadOnlyList<string>> segments = reads.Segments;
         readonly Func<SceneObservation?, ObjectMarkingGroupPiece?> groupPiece = reads.GroupPiece;
         Deferred<string?> focus,
             recordedBell,
-            cleanupState,
-            clearBindingRefusal;
+            cleanupState;
+        Deferred<Refusal?> clearBindingRefusal;
         Deferred<double[]?> point;
-        Deferred<IReadOnlyList<string>> currentSegments;
         Deferred<ObjectMarkingGroupPiece?> piece;
-        Deferred<int> matching;
         Deferred<bool?> modObject;
         Deferred<ManagedObject?> managed;
         Deferred<IReadOnlyList<string>> underlyingMods;
@@ -222,7 +211,6 @@ internal sealed class InspectorSnapshot(
         Deferred<Refusal?> activityRefusal;
         Deferred<IReadOnlyList<CrossingBellOption>> bellOptions;
         Deferred<bool> hasPadLength,
-            hasActivityValue,
             holdsInactive,
             hasStarterTrack,
             hasConstructionSegments,
@@ -231,20 +219,14 @@ internal sealed class InspectorSnapshot(
         internal readonly SceneInventory? Inventory = inventory;
         internal readonly bool ScenePatchFilesStale = facts.ScenePatchFilesStale,
             Editable = facts.Editable,
-            HoldsConstructionSegments = facts.HoldsSegments,
-            MovesCrossingSetup = facts.MovesCrossingSetup,
-            MovesCrossing = facts.MovesCrossing;
+            HoldsConstructionSegments = facts.HoldsSegments;
+        internal readonly Func<SceneObservation, SupportedEdits.Live> EditFacts = reads.EditFacts;
         internal readonly string? SeveralModificationsText = severalModifications;
         internal ManagedObject? Managed =>
             managed.Get(this, static s => s.Selected == null ? null : s.attachment?.Session.Managed(s.Selected));
         internal string? FocusUnavailable => focus.Get(this, static s => s.focusUnavailable());
         internal double[]? TrackPoint => point.Get(this, static s => s.trackPoint());
-        internal IReadOnlyList<string> CurrentSegments => currentSegments.Get(this, static s => s.segments());
         internal ObjectMarkingGroupPiece? GroupPiece => piece.Get(this, static s => s.groupPiece(s.Selected));
-        internal int Matching =>
-            matching.Get(this, static s =>
-                s.Selected == null ? 1 : s.capabilities?.Matching(s.Selected.Identity).Count ?? 1
-            );
         internal bool? ModObject =>
             modObject.Get(this, static s =>
                 s.attachment == null || s.Selected == null
@@ -310,8 +292,6 @@ internal sealed class InspectorSnapshot(
             );
         internal bool HasPadLength =>
             hasPadLength.Get(this, static s => s.Has(static (current, id) => current.Session.HasPadLength(id)));
-        internal bool HasActivityValue =>
-            hasActivityValue.Get(this, static s => s.Has(static (current, id) => current.Session.HasActivityValue(id)));
         internal bool HoldsInactive =>
             holdsInactive.Get(this, static s => s.Has(static (current, id) => current.Session.HoldsInactive(id)));
         internal bool HasStarterTrack =>
@@ -320,11 +300,11 @@ internal sealed class InspectorSnapshot(
             hasConstructionSegments.Get(this, static s =>
                 s.Has(static (current, id) => current.Session.HasConstructionSegments(id))
             );
-        internal string? ClearBindingRefusal =>
+        internal Refusal? ClearBindingRefusal =>
             clearBindingRefusal.Get(this, static s =>
                 s.Selected == null || s.attachment == null
-                    ? EditReasons.NoBindingToClear
-                    : s.attachment.Session.ClearBindingRefusal(s.Selected.Identity)?.ShortText
+                    ? new Refusal(RefusalCode.NoBindingToClear)
+                    : s.attachment.Session.ClearBindingRefusal(s.Selected.Identity)
             );
         internal bool CleanupNeedsReload =>
             cleanupNeedsReload.Get(this, static s =>
@@ -403,8 +383,8 @@ internal sealed class InspectorSnapshot(
                     reason,
                     "The patcher couldn't check an object for problems with its modifications: "
                         + reason.TrimEnd('.')
-                        + ". "
-                        + PatcherLog.ReportToAuthor
+                        + ".",
+                    ReportTo.PatcherAuthor
                 );
                 return entry.ProblemDetails;
             }
@@ -474,8 +454,7 @@ internal sealed class WorldState(
     SceneObservation? selected,
     (bool Active, string? State) gizmo,
     SnapController? snap,
-    SnapRequest? prepared,
-    (bool ChoosingSnap, bool PickedBinding, bool FollowsTracks) flags,
+    bool followsTracks,
     (string Text, StatusTone Tone, bool FromMarkings)? problem,
     string? inputProblem
 )
@@ -483,17 +462,16 @@ internal sealed class WorldState(
     internal const string GizmoDragging = GizmoController.DraggingState;
     internal readonly bool SelectionAvailable = selection != null,
         SnapAvailable = snap != null,
+        Selecting = selection?.Selecting != null,
         GizmoActive = gizmo.Active,
-        ChoosingSnap = flags.ChoosingSnap,
-        HasPickedBinding = flags.PickedBinding,
-        FollowsTracks = flags.FollowsTracks;
-    internal readonly PendingSelection? Pending = selection?.Pending;
-    internal readonly ConfirmedSelection? Confirmed = selection?.Confirmed,
-        ConfirmedForInspected = selected != null && selection?.ConfirmedFor(selected) == true
-            ? selection.Confirmed
-            : null;
+        FollowsTracks = followsTracks;
+    internal readonly PendingSelection? Pending = selection?.Pending,
+        ReportedChoice = selection?.Selecting is { ListOpen: false, Problem: null }
+        && selected != null
+        && inputProblem == null
+            ? null
+            : selection?.Choice;
     internal readonly string? GizmoState = gizmo.State,
         InputProblem = inputProblem;
-    internal readonly SnapRequest? PreparedSnap = prepared;
     internal readonly (string Text, StatusTone Tone, bool FromMarkings)? SelectionProblem = problem;
 }

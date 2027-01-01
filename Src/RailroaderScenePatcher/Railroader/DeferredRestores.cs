@@ -148,8 +148,8 @@ internal static class DeferredRestores
                 {
                     PatcherLog.Warning(
                         Name(call)
-                            + " may not match its saved state because the patcher couldn't let the game finish restoring it. "
-                            + PatcherLog.ReportToAuthor,
+                            + " may not match its saved state because the patcher couldn't let the game finish restoring it.",
+                        ReportTo.PatcherAuthor,
                         e
                     );
                 }
@@ -159,8 +159,8 @@ internal static class DeferredRestores
         {
             skipped.Clear();
             PatcherLog.Warning(
-                "Some scene objects may not match their saved state because the patcher couldn't let the game finish restoring them. "
-                    + PatcherLog.ReportToAuthor,
+                "Some scene objects may not match their saved state because the patcher couldn't let the game finish restoring them.",
+                ReportTo.PatcherAuthor,
                 e
             );
         }

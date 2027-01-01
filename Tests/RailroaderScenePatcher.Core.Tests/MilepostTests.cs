@@ -343,10 +343,8 @@ static class MilepostTests
         Assert(!t46.Active, "group activation keeps disable");
         var enabled = new PatchEngine(scene).Apply(Doc(Item("enable", ",\"active\":true"))).Outcomes["enable"];
         Assert(
-            !enabled.Applied
-                && enabled.Failure == FailureKind.Refused
-                && enabled.RefusalCode == RefusalCode.GroupEnable,
-            "explicit enable of follower refused"
+            enabled.Applied && !t46.Held && t46.Active && world.Registrations(t46).Count == 1,
+            "explicit enable of follower releases the hold: " + enabled.Error
         );
         (world, t46, _, scene) = Setup();
         Assert(

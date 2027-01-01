@@ -78,17 +78,16 @@ public sealed class SceneCapabilities : SceneTargetHandler, IInspectionScene, ID
     SceneTargetHandler Owner(object? target)
     {
         if (target is Unavailable missing)
-            throw new InvalidOperationException(
-                "The patcher can't edit this object in this game build. Details: "
-                    + missing.Reason?.TrimEnd('.')
-                    + ". "
-                    + PatcherLog.ReportToAuthor
+            throw new ReportedException(
+                "The patcher can't edit this object in this game build. Details: " + missing.Reason?.TrimEnd('.') + ".",
+                ReportTo.PatcherAuthor
             );
         if (!TryOwner(target, out var owner))
             throw new InvalidOperationException("The patcher couldn't find this object");
         if (owner.Capability == Capability.Incompatible)
-            throw new InvalidOperationException(
-                "The patcher can't edit this object in this game build. " + PatcherLog.ReportToAuthor
+            throw new ReportedException(
+                "The patcher can't edit this object in this game build.",
+                ReportTo.PatcherAuthor
             );
         return owner;
     }
@@ -149,6 +148,9 @@ public sealed class SceneCapabilities : SceneTargetHandler, IInspectionScene, ID
     internal override Refusal? ActivityRefusal(object target) =>
         TryOwner(target, out var owner) ? owner.ActivityRefusal(target) : null;
 
+    internal override bool FollowsTrackGroup(object target) =>
+        TryOwner(target, out var owner) && owner.FollowsTrackGroup(target);
+
     public override bool Unsettled(object target) => TryOwner(target, out var owner) && owner.Unsettled(target);
 
     public override bool StillIdentifies(object target, TargetIdentity identity) =>
@@ -178,18 +180,17 @@ public sealed class SceneCapabilities : SceneTargetHandler, IInspectionScene, ID
         return found;
     }
 
-    public override string? PadMarkerRefusal(TargetIdentity identity)
+    public override PadMarkerProblem? PadMarkerRefusal(TargetIdentity identity)
     {
         if (identity?.PadMarkerId == null)
             return null;
         var accepting = capabilities.Where(c => c.AcceptsPadMarkerId).ToArray();
         if (accepting.Length == 0)
-            return TargetIdentity.PadMarkerNotAccepted;
+            return PadMarkerProblem.NotAccepted;
         var refusals = accepting.Select(c => c.PadMarkerRefusal(identity)).ToArray();
-        return refusals.Any(r => r == null)
-            ? null
-            : refusals.FirstOrDefault(r => r != TargetIdentity.PadMarkerNotAccepted)
-                ?? TargetIdentity.PadMarkerNotAccepted;
+        return refusals.Contains(null) ? null
+            : refusals.Contains(PadMarkerProblem.Unshared) ? PadMarkerProblem.Unshared
+            : PadMarkerProblem.NotAccepted;
     }
 
     public override void Release(object target)
@@ -257,6 +258,8 @@ public sealed class SceneCapabilities : SceneTargetHandler, IInspectionScene, ID
         capabilities.SelectMany(capability => capability.WaitingForTrack).ToArray();
 
     internal override TrackLocation? AwaitedTrack(object target) => Owner(target).AwaitedTrack(target);
+
+    internal override bool WaitsForOtherHolder(object target) => Owner(target).WaitsForOtherHolder(target);
 
     internal override void NoteTrack(object target) => Owner(target).NoteTrack(target);
 

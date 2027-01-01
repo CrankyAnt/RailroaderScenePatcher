@@ -35,6 +35,7 @@ static class ReplacementMarkerIdTests
     public static void Run()
     {
         RepairAndClearKeepTheRegistrationOfASameSegmentHolder();
+        UndoOffTheTrackRegistersTheMarkerWhenItsTrackReturns();
         ARegistrationClaimDoesNotCountAsARepairedDuplicate();
         RefusesInvalidAndConflictingIdsBeforeMutation();
         YardLimitRepairAppliesBeforeEnableAndRebind();
@@ -59,7 +60,6 @@ static class ReplacementMarkerIdTests
         OwnDependenciesStayWhenTheReplacementEntriesLeave();
         AHolderThatTakesItsOwnIdDropsTheDependency();
         AMapLabelCacheMakesAPlacementDependOnTheReplacementId();
-        ReviewChecksTheIdAgainstTheWorld();
         GeneratedIdsTakeTheSpPrefixAndTheBaseGameMarkerCode();
         GenerateDrawsLettersAndDigitsFromTheInjectedSource();
         GenerateSkipsEveryIdTheWorldAndTheFileUse();
@@ -155,7 +155,6 @@ static class ReplacementMarkerIdTests
             );
             Assert(
                 ReplacementMarkerIds.Problem(NotNull(id)) == null
-                    && w.Session.MarkerIdRefusal(yard, id) == null
                     && w.Session.GenerateMarkerId(yard, new Random(seed).Next, out _) == id,
                 "Generated ID valid and deterministic: " + id
             );
@@ -357,6 +356,72 @@ static class ReplacementMarkerIdTests
                 && w.Own(w.Speed) == "none",
             "Clear preserves peer registration"
         );
+    }
+
+    static void UndoOffTheTrackRegistersTheMarkerWhenItsTrackReturns()
+    {
+        foreach (var (peers, registered) in new[] { ("none", true), ("one without", true), ("one with", false) })
+        {
+            var when = "Same-segment holder: " + peers;
+            var w = new FakeMarkerIdWorld();
+            var peer = new FakeMarker
+            {
+                Id = w.Speed.Id,
+                Segment = w.Speed.Segment,
+                End = "a",
+                Distance = 3,
+            };
+            if (peers != "none")
+            {
+                w.Markers.Objects["World/Signs/Duplicate peer"] = new List<object> { peer };
+                w.Markers.Load(peer);
+                if (registered)
+                    w.Markers.Load(w.Speed);
+            }
+            void Reconcile() => _ = w.Session.ReconcileFollowingAndPads();
+            var target = Marker(SpeedPath);
+            var file = w.Session.ScenePatchFileText;
+            var track = w.Markers.Segments["Sjdl"];
+            w.Markers.Segments["Sjdl"] = new List<double> { 5 };
+            Reconcile();
+            Assert(w.Session.SetMarkerId(target, "SP_Mrepair", null).Applied, when + ", replacement ID applies");
+            Reconcile();
+            w.MapEditor.Undo();
+            Reconcile();
+            w.Markers.Segments["Sjdl"] = track;
+            Reconcile();
+            Reconcile();
+            Assert(
+                w.Speed.Id == "Mg6m"
+                    && w.Own(w.Speed) == (registered ? "Sjdl|a|10" : "none")
+                    && w.Own(peer) == (registered ? "none" : "Sjdl|a|3")
+                    && w.Session.ScenePatchFileText == file,
+                when + ", registrations and file: " + w.Registrations()
+            );
+            var unverified = w.Session.CleanupUnverified(target);
+            var rechecked = w.Session.Recheck(target);
+            Assert(!unverified && rechecked.Applied, when + ", Recheck confirms the marker: " + rechecked.Error);
+            Assert(
+                w.Session.Edit(target, FakeMarkerIdWorld.Place(1090), null).Applied && w.Speed.Position[0] == 90,
+                when + ", the marker can be edited"
+            );
+            Assert(
+                !w.Session.Bind(target, MarkerBinding.At(new TrackLocation("Nnew", "a", 30))).Applied
+                    && w.Speed.Segment == "Sjdl",
+                when + ", a duplicate marker ID still refuses a new track location"
+            );
+            if (registered)
+                continue;
+            Assert(
+                w.Session.SetMarkerId(Marker("World/Signs/Duplicate peer"), "SP_Mpeer00", null).Applied,
+                when + ", the other holder takes a replacement ID"
+            );
+            Reconcile();
+            Assert(
+                w.Own(w.Speed) == "Sjdl|a|10" && w.Own(peer) == "Sjdl|a|3",
+                when + ", the marker takes the freed registration"
+            );
+        }
     }
 
     static void RefusesInvalidAndConflictingIdsBeforeMutation()
@@ -826,25 +891,6 @@ static class ReplacementMarkerIdTests
         Assert(new FakeMarkerIdWorld().Engine.Apply(json, "pack").Outcomes["yard"].Applied, "New session applies");
     }
 
-    static void ReviewChecksTheIdAgainstTheWorld()
-    {
-        var w = new FakeMarkerIdWorld();
-        var yard = Marker(YardPath);
-        var before = w.Registrations();
-        Assert(
-            w.Session.MarkerIdRefusal(yard, "Mown") != null
-                && w.Session.MarkerIdRefusal(yard, "water-tower-1") != null
-                && w.Session.MarkerIdRefusal(yard, "flare:1") != null
-                && w.Session.MarkerIdRefusal(yard, "Mg6m-yard") == null
-                && w.Session.MarkerIdRefusal(yard, "Mg6m") == null,
-            "MarkerIdRefusal checks world and prefixes"
-        );
-        Assert(
-            w.Registrations() == before && w.Markers.Mutations == 0 && w.Yard.Id == "Mg6m",
-            "Review mutates nothing"
-        );
-    }
-
     static void ReplacementIdAppliesBeforeFollowingPlacement()
     {
         var follow = FollowingPlacementJson(TrackNodeAnchor("N1"));
@@ -1245,8 +1291,8 @@ static class ReplacementMarkerIdTests
     static void ScenePatchEditingAppliesUndoesRemovesAndSaves()
     {
         var w = new FakeMarkerIdWorld(new Store { Info = Store.UnlistedInfo });
-        var all = new[] { PatchEditingSession.NativeData, PatchEditingSession.PatchData, PatchEditingSession.Metadata };
-        void Persistence(bool dirty, string[] outstanding, string step) =>
+        var all = new[] { SaveItem.MapData, SaveItem.PatchFile, SaveItem.PatcherDependency };
+        void Persistence(bool dirty, SaveItem[] outstanding, string step) =>
             Assert(
                 w.MapEditor.IsDirty == dirty
                     && w.Session.Outstanding(w.MapEditor.NativeDirty).SequenceEqual(outstanding),
@@ -1278,7 +1324,7 @@ static class ReplacementMarkerIdTests
         w.MapEditor.Undo();
         w.MapEditor.Undo();
         Assert(w.Registrations() == before, "Undo restores original state");
-        Persistence(false, Array.Empty<string>(), "After Undo");
+        Persistence(false, Array.Empty<SaveItem>(), "After Undo");
         w.MapEditor.Redo();
         w.MapEditor.Redo();
         w.MapEditor.Redo();
@@ -1310,7 +1356,7 @@ static class ReplacementMarkerIdTests
                 && (string?)yardItem["markerId"] == "Mg6m-yard",
             "Canonical property order kept"
         );
-        Persistence(false, Array.Empty<string>(), "After Save");
+        Persistence(false, Array.Empty<SaveItem>(), "After Save");
         var fresh = new FakeMarkerIdWorld();
         Assert(
             fresh.Engine.Apply(NotNull(w.Store.Patch)).Outcomes.Values.All(o => o.Applied)

@@ -14,21 +14,10 @@ using UnityEngine.InputSystem;
 
 namespace RailroaderScenePatcher.Railroader;
 
-internal readonly struct PlacementGizmos(
-    TransformGizmo? visual,
-    MapEditorController? moveController,
-    bool moveShown,
-    bool moveDragging,
-    bool padDragging,
-    bool padBlocking
-)
+internal readonly struct PlacementGizmos(TransformGizmo? visual, PatcherGizmo kind)
 {
     internal TransformGizmo? Visual { get; } = visual;
-    internal MapEditorController? MoveController { get; } = moveController;
-    internal bool MoveShown { get; } = moveShown;
-    internal bool MoveDragging { get; } = moveDragging;
-    internal bool PadDragging { get; } = padDragging;
-    internal bool PadBlocking { get; } = padBlocking;
+    internal PatcherGizmo Kind { get; } = kind;
 }
 
 internal static class WorldInputHooks
@@ -36,22 +25,35 @@ internal static class WorldInputHooks
     const string HookId = "CrankyAnt.ScenePatcher.WorldInput";
     static HarmonyScope? hooks;
     static int owners;
-    static bool editOpen;
     static MapEditorController? trackedEditor;
     static GizmoVisibility visibility = new GizmoVisibility();
     static object? placementTarget;
     static Func<PlacementGizmos> gizmos = () => default;
+    static NativeClickRule clicks = new NativeClickRule();
 
-    internal static bool EditOpen
+    internal static bool Editing
     {
-        get => editOpen;
-        set => WindowInput.SetBoxEditLock(ref editOpen, value, CancelBoxDrag);
+        get => clicks.Editing;
+        set
+        {
+            if (clicks.Editing == value)
+                return;
+            clicks.Editing = value;
+            if (!value)
+                return;
+            PlacementAction();
+            MapEditorAccess.CancelBoxDrag(MapEditorController.Shared);
+        }
     }
     internal static bool OverlayShielded { get; set; }
     internal static bool PointerOnChoiceList { get; set; }
-    internal static bool GizmoEditOpen { get; set; }
+    internal static bool MarkersClickable { get; set; }
+    internal static Func<Vector2, float>? MarkerDistance { get; set; }
+    internal static Action<NativeClick>? ClickAnswered { get; set; }
 
-    static bool Editing(PlacementGizmos shown) => GizmoEditOpen || shown.MoveDragging || shown.PadDragging;
+    internal static void Buttons(bool pressed, bool down) => clicks.Buttons(pressed, down);
+
+    internal static void PhysicsStep() => clicks.PhysicsStep();
 
     internal static void Connect(Func<PlacementGizmos> placementGizmos) => gizmos = placementGizmos;
 
@@ -83,7 +85,9 @@ internal static class WorldInputHooks
             MapEditorAccess.RequireWorldInputMembers();
             var editor = typeof(MapEditorController);
             var wrapper = typeof(MapEditorTransformGizmo);
-            Prefix(patcher, editor, "HandleMouseInput", nameof(BlockEditorClick));
+            Prefix(patcher, editor, "HandleMouseInput", nameof(AllowEditorInput));
+            Prefix(patcher, typeof(TerrainTileTool), "HandleClick", nameof(AllowEditorInput), typeof(Vector2));
+            Prefix(patcher, typeof(TerrainPaintTool), "BeginStroke", nameof(AllowEditorTool), typeof(Vector2));
             patcher.Patch(
                 HarmonyHost.Method(editor, "PickAt", typeof(Vector2)),
                 prefix: First(nameof(AllowEditorPick)),
@@ -96,20 +100,21 @@ internal static class WorldInputHooks
                 patcher,
                 typeof(TrackContextMenu),
                 nameof(TrackContextMenu.TryShow),
-                nameof(BlockWorldClick),
-                typeof(Camera)
+                nameof(AllowTrackMenu),
+                typeof(global::Track.Location)
             );
-            Prefix(
-                patcher,
-                typeof(ObjectPicker),
-                "TryGetPickableUnderMouse",
-                nameof(FindPickable),
-                typeof(Ray),
-                typeof(PickableActivation?),
-                typeof(IPickable).MakeByRefType(),
-                typeof(float).MakeByRefType()
+            patcher.Patch(
+                HarmonyHost.Method(
+                    typeof(ObjectPicker),
+                    "TryGetPickableUnderMouse",
+                    typeof(Ray),
+                    typeof(PickableActivation?),
+                    typeof(IPickable).MakeByRefType(),
+                    typeof(float).MakeByRefType()
+                ),
+                postfix: Hook(nameof(AfterFindPickable))
             );
-            Prefix(patcher, MapEditorAccess.BoxSelectToolType(), "Update", nameof(UpdateBoxSelect));
+            Prefix(patcher, MapEditorAccess.BoxSelectToolType(), "Update", nameof(AllowEditorTool));
             Prefix(patcher, typeof(TransformGizmo), "OnRenderObject", nameof(RenderGizmo));
             patcher.Patch(
                 HarmonyHost.Method(typeof(TransformGizmo), "Update"),
@@ -147,8 +152,8 @@ internal static class WorldInputHooks
                                 ? "StrategyCameraController.UpdateInput"
                                 : "StrategyCameraController._distanceScrollInput"
                         )
-                        + "). "
-                        + PatcherLog.ReportToAuthor
+                        + ").",
+                    ReportTo.PatcherAuthor
                 );
         });
         owners = 1;
@@ -163,8 +168,11 @@ internal static class WorldInputHooks
         trackedEditor = null;
         visibility = new GizmoVisibility();
         placementTarget = null;
-        GizmoEditOpen = false;
+        clicks = new NativeClickRule();
         PointerOnChoiceList = false;
+        MarkersClickable = false;
+        MarkerDistance = null;
+        ClickAnswered = null;
     }
 
     static HarmonyMethod Hook(string name) => new HarmonyMethod(typeof(WorldInputHooks), name);
@@ -187,43 +195,11 @@ internal static class WorldInputHooks
         return editor;
     }
 
-    internal static bool PlacementVisible
-    {
-        get
-        {
-            var shown = gizmos();
-            return IsVisible(shown.Visual, shown);
-        }
-    }
+    static bool AllowEditorTool() => !clicks.HoldsAll;
 
-    static bool NativeToolOwnsPointer(PlacementGizmos shown)
+    static bool AllowEditorInput(ref bool __result)
     {
-        if (!shown.MoveShown || shown.MoveDragging)
-            return false;
-        var controller = shown.MoveController;
-        if (controller == null)
-            return false;
-        try
-        {
-            return NativeGizmoInput.WorldToolOwnsPointer(controller);
-        }
-        catch
-        {
-            return false;
-        }
-    }
-
-    static bool GizmoBlocksWorld(PlacementGizmos shown) =>
-        WindowInput.GizmoBlocksWorld(
-            shown.MoveShown && IsVisible(shown.Visual, shown),
-            shown.PadBlocking,
-            NativeToolOwnsPointer(shown)
-        );
-
-    static bool BlockEditorClick(ref bool __result)
-    {
-        var shown = gizmos();
-        if (!EditOpen && !Editing(shown) && !shown.PadBlocking)
+        if (!clicks.HoldsAll)
             return true;
         __result = false;
         return false;
@@ -231,25 +207,50 @@ internal static class WorldInputHooks
 
     static bool AllowEditorPick(MapEditorController __instance, Vector2 __0, ref bool __result)
     {
+        var click = ClickAt(__0, MapEditorAccess.TargetAt(__instance, __0));
+        if (Reaches(click))
+            return true;
+        __result = click.OnHandle;
+        return false;
+    }
+
+    static WorldClick ClickAt(Vector2 pointer, ClickTarget target)
+    {
         var shown = gizmos();
         var placement = shown.Visual;
-        if (
-            placement != null
-            && IsVisible(placement, shown)
-            && !NativeToolOwnsPointer(shown)
-            && !NativeGizmoInput.BoxOwnsPointer(__instance)
-            && HitsHandle(placement, __0)
-        )
+        var visible = placement != null && Renders(placement, shown) ? placement : null;
+        return new WorldClick(
+            visible == null ? PatcherGizmo.None : shown.Kind,
+            visible == null ? Single.PositiveInfinity : HandleDistance(visible, pointer),
+            PointerOnChoiceList
+                ? 0
+                : MarkerDistance?.Invoke(new Vector2(pointer.x, Screen.height - pointer.y)) ?? Single.PositiveInfinity,
+            MarkersClickable,
+            NativeToolActive(),
+            target
+        );
+    }
+
+    static bool Reaches(in WorldClick click)
+    {
+        var answer = clicks.Answer(click);
+        ClickAnswered?.Invoke(answer);
+        return answer == NativeClick.Reaches;
+    }
+
+    static bool NativeToolActive()
+    {
+        var editor = MapEditorController.Shared;
+        if (editor == null)
+            return false;
+        try
         {
-            __result = true;
+            return MapEditorAccess.WorldToolOwnsPointer(editor) || MapEditorAccess.BoxOwnsPointer(editor);
+        }
+        catch (MissingMemberException)
+        {
             return false;
         }
-        if (!GizmoBlocksWorld(shown))
-            return true;
-        if (MapEditorAccess.PicksNodeOnly(__instance, __0))
-            return true;
-        __result = false;
-        return false;
     }
 
     static void AfterEditorPick(MapEditorController __instance, bool __runOriginal, bool __result)
@@ -261,7 +262,7 @@ internal static class WorldInputHooks
     static void AfterSelection(MapEditorTransformGizmo __instance)
     {
         var editor = TrackEditor();
-        if (!Editing(gizmos()) && editor != null && ReferenceEquals(editor.TransformGizmo, __instance))
+        if (!clicks.HoldsAll && editor != null && ReferenceEquals(editor.TransformGizmo, __instance))
             visibility.NativeAction(cleared: !editor.MapEditor.Selection.HasSelection);
     }
 
@@ -269,7 +270,7 @@ internal static class WorldInputHooks
     {
         var editor = TrackEditor();
         if (
-            !Editing(gizmos())
+            !clicks.HoldsAll
             && editor != null
             && ReferenceEquals(editor.TransformGizmo, __instance)
             && editor.MapEditor.Selection.HasSelection
@@ -277,22 +278,21 @@ internal static class WorldInputHooks
             visibility.NativeAction();
     }
 
-    static bool BlockWorldClick(ref bool __result)
+    static bool AllowTrackMenu(ref bool __result)
     {
-        if (!EditOpen && !GizmoBlocksWorld(gizmos()))
+        if (Reaches(ClickAt(Input.mousePosition, ClickTarget.Other)))
             return true;
         __result = false;
         return false;
     }
 
-    static bool FindPickable(PickableActivation? __1, ref IPickable? __2, ref float __3, ref bool __result)
+    static void AfterFindPickable(PickableActivation? __1, ref IPickable? __2, ref float __3, ref bool __result)
     {
-        if (!WindowInput.BlocksPickable(GizmoBlocksWorld(gizmos()), __1.HasValue, EditOpen, OverlayShielded))
-            return true;
+        if (!__1.HasValue || !__result || !OverlayShielded && Reaches(ClickAt(Input.mousePosition, ClickTarget.Other)))
+            return;
         __2 = null;
         __3 = float.MaxValue;
         __result = false;
-        return false;
     }
 
     static void IncludeOverlay(ref bool __result, ref TooltipInfo __0, ref string __1)
@@ -322,20 +322,6 @@ internal static class WorldInputHooks
     {
         if (PointerOnChoiceList)
             ____distanceScrollInput = __state;
-    }
-
-    static bool UpdateBoxSelect()
-    {
-        var shown = gizmos();
-        return !WindowInput.BlocksBoxSelect(EditOpen, shown.MoveDragging, shown.PadBlocking);
-    }
-
-    static void CancelBoxDrag()
-    {
-        var controller = MapEditorController.Shared;
-        if (controller == null)
-            return;
-        MapEditorAccess.CancelBoxDrag(controller);
     }
 
     static TransformGizmo? NativeVisual(MapEditorController? editor) =>
@@ -368,14 +354,12 @@ internal static class WorldInputHooks
         return visibility.Shown(available, false, Vector3.Distance(a.Position, b.Position), size);
     }
 
-    static bool IsVisible(TransformGizmo? visual, PlacementGizmos shown) => visual != null && Renders(visual, shown);
-
     static bool RenderGizmo(TransformGizmo __instance) => Renders(__instance, gizmos());
 
     static bool Renders(TransformGizmo instance, PlacementGizmos shown)
     {
         var placement = shown.Visual;
-        var editing = Editing(shown);
+        var editing = clicks.HoldsAll;
         if (instance == null || (placement == null && !editing))
             return true;
         var native = NativeVisual(TrackEditor());
@@ -405,9 +389,39 @@ internal static class WorldInputHooks
         var native = Usable(NativeVisual(TrackEditor()));
         return mouse != null
             && native != null
-            && IsVisible(native, gizmos())
+            && Renders(native, gizmos())
             && (native.CanStartDrag?.Invoke() ?? true)
             && HitsHandle(native, mouse.position.ReadValue());
+    }
+
+    internal static bool PlacementHandleTakesPress()
+    {
+        var mouse = Mouse.current;
+        var shown = gizmos();
+        var placement = Usable(shown.Visual);
+        return mouse != null
+            && placement != null
+            && Renders(placement, shown)
+            && HitsHandle(placement, mouse.position.ReadValue());
+    }
+
+    static float HandleDistance(TransformGizmo visual, Vector2 pointer)
+    {
+        const int rings = 2,
+            directions = 16;
+        if (HitsHandle(visual, pointer))
+            return 0;
+        for (var ring = 1; ring <= rings; ring++)
+        {
+            var distance = NativeClickRule.Near * ring / rings;
+            for (var i = 0; i < directions; i++)
+            {
+                var angle = 2 * Mathf.PI * i / directions;
+                if (HitsHandle(visual, pointer + distance * new Vector2(Mathf.Cos(angle), Mathf.Sin(angle))))
+                    return distance;
+            }
+        }
+        return Single.PositiveInfinity;
     }
 
     static bool HitsHandle(TransformGizmo visual, Vector2 pointer)

@@ -43,7 +43,6 @@ internal sealed class DuplicatePanel(
     ) session
 )
 {
-    const InspectorTab TabWithoutFirstClickEdits = InspectorTab.Placement;
     static readonly FeedbackPlace DuplicatePlace = new("Duplicate");
     const string NoEditing = "editing is unavailable";
 
@@ -92,7 +91,7 @@ internal sealed class DuplicatePanel(
     {
         var subject = selected() ?? CrossingNodeSource();
         if (subject == null)
-            return "Inspect an object first.";
+            return EditReasons.InspectFirst;
         return DuplicateState.Inactive(
             Rule(subject),
             attachment()?.Session.Blocked,
@@ -223,7 +222,7 @@ internal sealed class DuplicatePanel(
             new[]
             {
                 DuplicateAct(),
-                ScenePatcherUi.Slot(InspectorLayout.RemoveModification, DuplicateState.RemoveTip, remove, () =>
+                InspectorLayout.RemoveModificationSlot(DuplicateState.RemoveTip, remove, () =>
                     cleanup.RemoveWithCleanup(
                         identity,
                         DuplicatePlace,
@@ -250,7 +249,7 @@ internal sealed class DuplicatePanel(
                 refused = outcome.Error;
                 if (refused == null)
                 {
-                    refused = "The patcher doesn't know the cause. " + PatcherLog.ReportToAuthor;
+                    refused = new ReportableText("The patcher doesn't know the cause.", ReportTo.PatcherAuthor).Shown;
                     tone = StatusTone.Bad;
                 }
             }
@@ -289,7 +288,7 @@ internal sealed class DuplicatePanel(
         ui.Presentation?.RequestRefresh();
     }
 
-    void Cancel()
+    internal void Cancel()
     {
         duplicate.Cancel();
         feedback.ClearPlace(DuplicatePlace);
@@ -470,6 +469,7 @@ internal sealed class DuplicatePanel(
                     )
                 : ScenePatcherUi.Slot(DuplicateState.PlaceLabel, DuplicateState.PlaceTip, null, () =>
                 {
+                    session.EndEdits();
                     duplicate.Place();
                     ui.Presentation?.RequestRefresh();
                 }),
@@ -493,13 +493,7 @@ internal sealed class DuplicatePanel(
             return;
         }
         var source = duplicate.Source?.Handle as GameObject;
-        if (
-            !open
-            || attachment() is not { } editor
-            || session.FileLocked()
-            || ui.LivePresentation.Compact
-            || source == null
-        )
+        if (!open || attachment() is not { } editor || session.FileLocked() || source == null)
         {
             End();
             placingGhost.Clear();
@@ -606,7 +600,7 @@ internal sealed class DuplicatePanel(
         if (entry == null && placed.Structure == CrossingObjectScene.Structure)
             outliner.CrossingNodeKey = OutlinerGrouping.CrossingNodeKey(placed.Scene, placed.Path, null);
         if (entry != null)
-            session.InspectOn(entry, TabWithoutFirstClickEdits);
+            session.InspectOn(entry, InspectorTab.Object);
         feedback.Report(DuplicatePlace, DuplicateState.Placed, StatusTone.Plain);
     }
 

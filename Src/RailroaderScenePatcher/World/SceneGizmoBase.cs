@@ -6,6 +6,7 @@ using Game.Events;
 using Game.MapEditor;
 using RailroaderScenePatcher.Core.Editing;
 using RailroaderScenePatcher.Core.Runtime;
+using RailroaderScenePatcher.Core.Scene;
 using RailroaderScenePatcher.Railroader;
 using RailroaderScenePatcher.Session;
 using UI.Gizmos;
@@ -25,6 +26,7 @@ public abstract class SceneGizmoBase : MonoBehaviour
     private protected bool stopping;
     bool worldHooks;
     float activated;
+    (HandlePress Handle, Vector3 CameraPosition, Quaternion CameraRotation)? press;
 
     internal bool Shown => !stopping && visual != null;
     internal bool Closed => stopping;
@@ -35,7 +37,9 @@ public abstract class SceneGizmoBase : MonoBehaviour
     protected abstract void RegisterCurrent();
     protected abstract void UnregisterCurrent();
     protected abstract void Begin();
+    protected abstract void Pose();
     protected abstract void Preview(TransformGizmoDelta delta);
+    protected abstract void PreviewFailed(Exception problem);
     protected abstract void Complete();
 
     private protected MapEditorAttachment RequiredAttachment =>
@@ -93,11 +97,54 @@ public abstract class SceneGizmoBase : MonoBehaviour
         shown.SetPose(position, rotation);
         activated = Time.unscaledTime;
         shown.CanStartDrag = CanDrag;
-        shown.DragStarted += Begin;
-        shown.DragUpdated += Preview;
+        shown.DragStarted += Press;
+        shown.DragUpdated += Follow;
         shown.DragEnded += Complete;
         EventBus.Subscribe<WorldDidMoveEvent>(this, OriginChanged);
         return shown;
+    }
+
+    void Press()
+    {
+        var camera = CameraPose();
+        press = (new HandlePress(Pointer()), camera.Position, camera.Rotation);
+        Begin();
+    }
+
+    void Follow(TransformGizmoDelta delta)
+    {
+        if (!Active || press is not { } held)
+            return;
+        try
+        {
+            var camera = CameraPose();
+            var cameraMoved =
+                (camera.Position - held.CameraPosition).magnitude > PlacementMath.PositionTolerance
+                || camera.Rotation != held.CameraRotation;
+            if (held.Handle.Drags(Pointer(), cameraMoved))
+                Preview(delta);
+            else
+                Pose();
+        }
+        catch (Exception e)
+        {
+            PreviewFailed(e);
+        }
+    }
+
+    static ScreenPoint Pointer()
+    {
+        var pointer = Mouse.current.position.ReadValue();
+        return new ScreenPoint(pointer.x, pointer.y);
+    }
+
+    (Vector3 Position, Quaternion Rotation) CameraPose()
+    {
+        var shown = visual;
+        if (shown == null)
+            throw new InvalidOperationException("The gizmo is hidden");
+        var camera = shown.Camera.transform;
+        return (SceneCoordinates.ToMap(camera.position), camera.rotation);
     }
 
     protected virtual bool CanDrag() => CanStartDragBase();
@@ -124,8 +171,8 @@ public abstract class SceneGizmoBase : MonoBehaviour
         var shown = visual;
         if (shown != null)
         {
-            shown.DragStarted -= Begin;
-            shown.DragUpdated -= Preview;
+            shown.DragStarted -= Press;
+            shown.DragUpdated -= Follow;
             shown.DragEnded -= Complete;
             shown.enabled = false;
             shown.Visible = false;

@@ -63,6 +63,7 @@
     <Publicize Include="Core:Core.UndoManager+UndoGroup" />
     <Publicize Include="Railroader:Helpers.WorldTransformer.Shared" />
     <Publicize Include="Railroader:Game.MapEditor.MapEditor._cleanChangeCount" />
+    <Publicize Include="Railroader:UI.Common.EscapeHandler._handlers" />
     <Publicize Include="Railroader:UI.Common.ModalAlertController._sessionAlerts" />
     <Publicize Include="Railroader:UI.Common.ModalAlert.Dismiss" />
     <Publicize Include="Railroader:Game.MapEditor.MapEditor._upgradedOnLoad" />
@@ -153,12 +154,8 @@
     <Publicize Include="Map.Runtime:Map.Runtime.MaskComponents.MapMaskBase.MakeMaskDescriptor" />
     <Publicize Include="Map.Runtime:Map.Runtime.RectangleMaskDescriptor.EndpointA" />
     <Publicize Include="Map.Runtime:Map.Runtime.RectangleMaskDescriptor.EndpointB" />
-    <Publicize Include="Railroader:UI.GameInput.pressInput" />
-    <Publicize Include="Railroader:UI.PressInput._primaryState" />
-    <Publicize Include="Railroader:UI.PressInput+ActivateState" />
-    <Publicize Include="Railroader:UI.PressInput+ActivateState._pressClaimed" />
-    <Publicize Include="Railroader:UI.PressInput+ActivateState._startedThisFrame" />
     <Publicize Include="Railroader:UI.Diagnostics.MessageLogWindow._autoShowPending" />
+    <Publicize Include="Railroader:UI.Builder.UIPanelBuilder._rebindOverlay" />
     <Publicize Include="Railroader:UI.Windows.Window.draggablePanel" />
     <Publicize Include="Railroader:UI.Windows.Window.resizer" />
     <Publicize Include="Railroader:UI.Tooltips.UITooltipController._calloutCanvasGroup" />

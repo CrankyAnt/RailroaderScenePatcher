@@ -29,6 +29,8 @@ internal static class PreferencesModsTab
     internal const string UpdatesLabel = "Check for updates";
     internal const string UpdatesTooltip =
         "When the game starts, looks up the latest Scene Patcher release on GitHub. If it's newer than your version, the main menu shows a message. Scene Patcher doesn't download or install updates.";
+    internal const string SelectKeyTooltip =
+        "Hold this key in the Map Editor to turn on Select in world until you release the key. Use one key, not a combination. Changing this key doesn't change the game's own keys.";
     internal static UpdateNotice? Updates { get; set; }
 
     internal static ModSettings Install(string modDirectory)
@@ -56,8 +58,8 @@ internal static class PreferencesModsTab
         {
             section = null;
             PatcherLog.Warning(
-                "The patcher couldn't add the Scene Patcher section to Preferences > Mods. "
-                    + PatcherLog.ReportToAuthor,
+                "The patcher couldn't add the Scene Patcher section to Preferences > Mods.",
+                ReportTo.PatcherAuthor,
                 e
             );
         }
@@ -109,7 +111,7 @@ internal static class PreferencesModsTab
         }
         catch (Exception e)
         {
-            PatcherLog.Warning("The patcher couldn't add the Mods tab to Preferences. " + PatcherLog.ReportToAuthor, e);
+            PatcherLog.Warning("The patcher couldn't add the Mods tab to Preferences.", ReportTo.PatcherAuthor, e);
         }
     }
 
@@ -132,12 +134,11 @@ internal static class PreferencesModsTab
                 }
                 catch (Exception e)
                 {
-                    var report = ReferenceEquals(draw, section)
-                        ? PatcherLog.ReportToAuthor
-                        : PatcherLog.ReportToModAuthor;
+                    var reportTo = ReferenceEquals(draw, section) ? ReportTo.PatcherAuthor : ReportTo.ModAuthor;
                     var owner = draw.Method.DeclaringType?.Assembly.GetName().Name;
                     PatcherLog.Warning(
-                        (owner ?? "A mod") + " couldn't display its settings in Preferences > Mods. " + report,
+                        (owner ?? "A mod") + " couldn't display its settings in Preferences > Mods.",
+                        reportTo,
                         e
                     );
                 }
@@ -166,6 +167,8 @@ internal static class PreferencesModsTab
                         failed.Add("the update setting");
                     if (IdPrefix.SaveFailed)
                         failed.Add("the ID prefix");
+                    if (SelectInWorldKey.SaveFailed)
+                        failed.Add("the key for Select in world");
                     return failed.Count switch
                     {
                         0 => "",
@@ -193,10 +196,8 @@ internal static class PreferencesModsTab
                                 catch (Exception e)
                                 {
                                     PatcherLog.Error(
-                                        "The patcher couldn't change "
-                                            + label
-                                            + " in settings.json. "
-                                            + PatcherLog.ReportToAuthor,
+                                        "The patcher couldn't change " + label + " in settings.json.",
+                                        ReportTo.PatcherAuthor,
                                         e
                                     );
                                 }
@@ -212,6 +213,13 @@ internal static class PreferencesModsTab
                         .Tooltip(label, tooltip);
                 AddSwitch(UpdatesLabel, UpdatesTooltip, () => updates.On, updates.Set);
                 AddSwitch(DebugLabel, DebugTooltip, () => debug.On, debug.Set);
+                content
+                    .HStack(row =>
+                    {
+                        row.Spacer(12f);
+                        row.VStack(own => SelectInWorldKey.AddControl(own, content.Rebuild)).FlexibleWidth();
+                    })
+                    .Tooltip(SelectInWorldKey.ActionName, SelectKeyTooltip);
                 content
                     .AddLabel(SaveNotice(), text => notice = text)
                     .TextWrap(TextOverflowModes.Overflow, TextWrappingModes.Normal);

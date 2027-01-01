@@ -1,6 +1,7 @@
 // SPDX-FileCopyrightText: 2026 CrankyAnt
 // SPDX-License-Identifier: MIT
 using System;
+using System.Globalization;
 using System.Linq;
 using RailroaderScenePatcher.Core.Scene;
 
@@ -10,19 +11,20 @@ internal static class CompactWindowLayout
 {
     internal const float Width = 356;
     internal const float Row = 24,
+        TabStrip = 30,
         Spacing = 4,
-        Rule = 14;
-    internal const float MessageHeight = 112,
-        PlacementBody = 196,
-        PlacementCollapsedBody = 140,
+        Rule = 1;
+    internal const float MessageHeight = 78,
+        TabBodyMinimum = 24,
+        TabBody = 146,
         GripClearance = 12;
     internal const float CollapsedContent =
-        6 * Row + PlacementCollapsedBody + MessageHeight + 2 * Rule + GripClearance + 10 * Spacing;
+        7 * Row + TabStrip + TabBody + MessageHeight + 2 * Rule + GripClearance + 10 * Spacing;
     internal const float OutlinerRow = 26;
     internal const int OutlinerRows = 6;
-    internal const float ExpandedLeastContent =
-        CollapsedContent + (PlacementBody - PlacementCollapsedBody) + OutlinerRows * OutlinerRow + Spacing;
-    internal const int ContextLines = 3;
+    internal const float ExpandedContent = CollapsedContent + OutlinerRows * OutlinerRow + Spacing;
+
+    internal static float Content(bool outlinerShown) => outlinerShown ? ExpandedContent : CollapsedContent;
 
     internal static float WholeRows(float available, float row = OutlinerRow) =>
         Math.Max(row, (float)Math.Floor((available + 0.5f) / row) * row);
@@ -43,12 +45,9 @@ internal static class CompactWindowLayout
         return Math.Min(Math.Max(0, (float)target * row), Math.Max(0, contentHeight - shown));
     }
 
-    internal static float ContextPadding(int lines, float lineHeight, float spacing) =>
-        lines >= ContextLines ? 0 : (ContextLines - lines) * (lineHeight + spacing) - spacing;
-
-    internal static int OutlinerRowsFor(float windowHeight, float defaultHeight, float scale)
+    internal static int OutlinerRowsFor(float windowHeight, float sixRowsHeight, float scale)
     {
-        var extra = (windowHeight - defaultHeight) / (OutlinerRow * (scale > 0 ? scale : 1));
+        var extra = (windowHeight - sixRowsHeight) / (OutlinerRow * (scale > 0 ? scale : 1));
         return OutlinerRows + Math.Max(0, (int)Math.Floor(extra + 0.01f));
     }
 
@@ -77,7 +76,7 @@ internal static class CompactWindowLayout
         };
     }
 
-    internal static PanelPlacement.Area RestoredFull(
+    internal static PanelPlacement.Area FromCanvas(
         PanelPlacement.Area canvas,
         float scale,
         float minimumWidth,
@@ -97,41 +96,24 @@ internal static class CompactWindowLayout
         };
     }
 
-    internal static PanelPlacement.Area Rescaled(
-        PanelPlacement.Area pixels,
-        float oldScale,
-        float newScale,
-        float leastWidth,
-        float leastHeight,
+    internal static PanelPlacement.Area Resized(
+        PanelPlacement.Area current,
+        float height,
         float screenWidth,
         float screenHeight
     )
     {
-        var ratio = oldScale > 0 ? newScale / oldScale : 1;
-        var width = Math.Min(Math.Max(pixels.Width * ratio, leastWidth), screenWidth);
-        var height = Math.Min(Math.Max(pixels.Height * ratio, leastHeight), screenHeight);
+        var width = Math.Min(current.Width, screenWidth);
+        height = Math.Min(height, screenHeight);
+        var bottom = current.Y + current.Height;
+        var y = bottom >= screenHeight * 0.5f ? bottom - height : current.Y;
         return new PanelPlacement.Area
         {
-            X = Math.Min(Math.Max(0, pixels.X), Math.Max(0, screenWidth - width)),
-            Y = Math.Min(Math.Max(0, pixels.Y), Math.Max(0, screenHeight - height)),
+            X = Math.Min(Math.Max(0, current.X), Math.Max(0, screenWidth - width)),
+            Y = Math.Min(Math.Max(0, y), Math.Max(0, screenHeight - height)),
             Width = width,
             Height = height,
         };
-    }
-
-    internal static string LocationText(string[] fields, ReferenceStatus status, string empty = "None")
-    {
-        if (fields == null || fields.Length < 3 || fields.All(String.IsNullOrWhiteSpace))
-            return empty;
-        if (String.IsNullOrWhiteSpace(fields[0]) && String.IsNullOrWhiteSpace(fields[2]))
-            return empty;
-        var parsed = EnteredEditValues.TryParseNumber(fields[2], out var distance);
-        return ReferenceReadout.Location(
-            fields[0],
-            fields[1],
-            parsed && !Double.IsNaN(distance) && !Double.IsInfinity(distance) ? (double?)distance : null,
-            status
-        );
     }
 
     internal static string FilterName(OutlinerFilter value) =>
@@ -174,20 +156,69 @@ internal sealed class AfterRelease
 
 internal sealed class CompactWindowPlacement
 {
+    const int SettleTicks = 3;
     PanelPlacement.Area placed;
-    float placedScale;
-    internal PanelPlacement.Area? Dragged { get; private set; }
+    PanelPlacement.Area? chosen;
+    float placedScale,
+        expandedHeight,
+        collapsedHeight;
+    int settling;
+    internal bool Dragged => chosen != null;
 
     internal void Placed(PanelPlacement.Area rect, float scale)
     {
         placed = rect;
         placedScale = scale;
-        if (Dragged != null)
-            Dragged = rect;
     }
 
-    internal bool Observe(PanelPlacement.Area bounds, float scale, bool buttonDown)
+    internal float Height(bool outlinerShown, float frameHeight, float scale, float screenHeight)
     {
+        var height = outlinerShown ? expandedHeight : collapsedHeight;
+        return height > 0
+            ? Fitted(height, outlinerShown, frameHeight, scale, screenHeight)
+            : UnchosenHeight(outlinerShown, frameHeight, scale, screenHeight);
+    }
+
+    internal float UnchosenHeight(bool outlinerShown, float frameHeight, float scale, float screenHeight)
+    {
+        var other = outlinerShown ? collapsedHeight : expandedHeight;
+        var added = CompactWindowLayout.Content(outlinerShown) - CompactWindowLayout.Content(!outlinerShown);
+        return Fitted(other + added, outlinerShown, frameHeight, scale, screenHeight);
+    }
+
+    static float Fitted(float height, bool outlinerShown, float frameHeight, float scale, float screenHeight) =>
+        Math.Min(Math.Max(height, CompactWindowLayout.Content(outlinerShown) + frameHeight) * scale, screenHeight);
+
+    internal PanelPlacement.Area? Place(
+        bool outlinerShown,
+        float frameWidth,
+        float frameHeight,
+        float scale,
+        float screenWidth,
+        float screenHeight
+    ) =>
+        chosen is { } place
+            ? CompactWindowLayout.Resized(
+                CompactWindowLayout.FromCanvas(
+                    place,
+                    scale,
+                    CompactWindowLayout.Width + frameWidth,
+                    0,
+                    screenWidth,
+                    screenHeight
+                ),
+                Height(outlinerShown, frameHeight, scale, screenHeight),
+                screenWidth,
+                screenHeight
+            )
+            : null;
+
+    internal bool Observe(PanelPlacement.Area bounds, float scale, bool buttonDown, bool outlinerShown)
+    {
+        if (buttonDown)
+            settling = SettleTicks;
+        else if (settling > 0)
+            settling--;
         if (buttonDown || scale != placedScale || bounds.Width <= 0 || bounds.Height <= 0)
             return false;
         if (
@@ -197,35 +228,57 @@ internal sealed class CompactWindowPlacement
             && Math.Abs(bounds.Height - placed.Height) <= 1
         )
             return false;
+        var resized = Math.Abs(bounds.Height - placed.Height) > 1;
         placed = bounds;
-        Dragged = bounds;
+        if (settling == 0)
+            return false;
+        chosen = CompactWindowLayout.ToCanvas(bounds, scale);
+        if (resized && outlinerShown)
+            expandedHeight = bounds.Height / scale;
+        else if (resized)
+            collapsedHeight = bounds.Height / scale;
         return true;
     }
 
-    internal PanelPlacement.Area? AfterScaleChange(
-        float scale,
-        float leastWidth,
-        float leastHeight,
-        float screenWidth,
-        float screenHeight
-    )
+    internal string Stored()
     {
-        if (Dragged == null)
-            return null;
-        Dragged = CompactWindowLayout.Rescaled(
-            Dragged.Value,
-            placedScale,
-            scale,
-            leastWidth,
-            leastHeight,
-            screenWidth,
-            screenHeight
-        );
-        return Dragged;
+        var place = chosen.GetValueOrDefault();
+        var values = new[] { place.X, place.Y, place.Width, place.Height, expandedHeight, collapsedHeight };
+        return String.Join(" ", values.Select(value => value.ToString("R", CultureInfo.InvariantCulture)));
+    }
+
+    internal void Restore(string? stored)
+    {
+        var values = (stored ?? "")
+            .Split(' ')
+            .Select(text =>
+                Single.TryParse(text, NumberStyles.Float, CultureInfo.InvariantCulture, out var value)
+                    ? value
+                    : Single.NaN
+            )
+            .ToArray();
+        if (
+            values.Length != 6
+            || values.Any(value => Single.IsNaN(value) || Single.IsInfinity(value))
+            || values[2] <= 0
+            || values[3] <= 0
+            || values[4] < 0
+            || values[5] < 0
+        )
+            return;
+        (expandedHeight, collapsedHeight) = (values[4], values[5]);
+        chosen = new PanelPlacement.Area
+        {
+            X = values[0],
+            Y = values[1],
+            Width = values[2],
+            Height = values[3],
+        };
     }
 
     internal void Forget()
     {
-        Dragged = null;
+        chosen = null;
+        expandedHeight = collapsedHeight = 0;
     }
 }

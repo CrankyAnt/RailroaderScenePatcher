@@ -1317,7 +1317,7 @@ static class PartCullingTests
         Assert(f.World.Native.Writes == writes && f.Post.Active, "Removed registration ignored");
         var (g, sphere) = WithFarPost();
         var faults = new List<string>();
-        g.World.Culling.Fault = faults.Add;
+        g.World.Culling.Fault = (text, _) => faults.Add(text);
         g.World.Native.FailWrites = true;
         FakeGroupWorld.Show(sphere, false);
         FakeGroupWorld.Show(sphere, false);

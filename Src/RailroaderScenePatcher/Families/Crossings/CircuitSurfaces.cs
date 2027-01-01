@@ -3,6 +3,7 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using System.Threading;
 using Map.Runtime.MaskComponents;
 using RailroaderScenePatcher.Core.Editing;
 using RailroaderScenePatcher.Core.Families.Crossings;
@@ -15,40 +16,36 @@ using UnityEngine;
 
 namespace RailroaderScenePatcher.Families.Crossings;
 
-internal static class CircuitRouteWorld
+internal sealed class CircuitSurfaces(CircuitRoute route, GameObject? controller, NativeTrackPoses? poses)
 {
     const double Step = 2;
 
-    internal static ProposedIsland Propose(CircuitRoute route, GameObject? controller, NativeTrackPoses? poses)
+    readonly Lazy<IReadOnlyList<RoutePad>?> pads = new(
+        () => ReadPads(route, controller, poses),
+        LazyThreadSafetyMode.None
+    );
+    readonly Lazy<IReadOnlyList<RoadCrossing>?> roads = new(
+        () => ReadRoads(route, controller, poses),
+        LazyThreadSafetyMode.None
+    );
+
+    internal ProposedIsland Propose()
     {
-        var pads = ReadPads(route, controller, poses);
-        var atPad = IslandProposal.Propose(route, pads, null);
-        if (atPad != null)
-            return new ProposedIsland(atPad);
-        var roads = ReadRoads(route, controller, poses);
-        return new ProposedIsland(
-            IslandProposal.Propose(route, null, roads),
-            (pads == null ? CrossingSurfaces.Pads : CrossingSurfaces.None)
-                | (roads == null ? CrossingSurfaces.Roads : CrossingSurfaces.None)
-        );
+        var atPad = IslandProposal.Propose(route, pads.Value, null);
+        return atPad != null
+            ? new ProposedIsland(atPad)
+            : new ProposedIsland(
+                IslandProposal.Propose(route, null, roads.Value),
+                (pads.Value == null ? CrossingSurfaces.Pads : CrossingSurfaces.None)
+                    | (roads.Value == null ? CrossingSurfaces.Roads : CrossingSurfaces.None)
+            );
     }
 
-    internal static IReadOnlyList<CircuitWarning> Warnings(
-        CircuitRoute route,
-        IReadOnlyList<SpanRange> ranges,
-        GameObject? controller,
-        NativeTrackPoses? poses
-    )
+    internal IReadOnlyList<CircuitWarning> Warnings(IReadOnlyList<SpanRange> ranges)
     {
         var gate = controller == null ? null : controller.GetComponent<GradeCrossingController>();
         var lights = gate != null ? gate.lightsEtaThreshold : (float?)null;
-        return CircuitWarnings.Check(
-            route,
-            ranges,
-            ReadPads(route, controller, poses),
-            ReadRoads(route, controller, poses),
-            lights
-        );
+        return CircuitWarnings.Check(route, ranges, pads.Value, roads.Value, lights);
     }
 
     static IReadOnlyList<RoutePad>? ReadPads(CircuitRoute route, GameObject? controller, NativeTrackPoses? poses) =>

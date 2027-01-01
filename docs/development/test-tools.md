@@ -18,7 +18,7 @@ Testing and profiling helpers under `Tools/`; keys in parentheses toggle a windo
 - **SceneFactsDump** captures scene objects to `facts.jsonl.gz` via `Run-SceneFacts.ps1`.
   - Needs PowerShell 7.5+, `py -3.13` and a disposable GameTest home.
 - **TerrainHeightReadout** (`F10`) reads terrain height at points **A**, **B** or the cursor.
-  - Wait for `Terrain updated` on **Changes**; only built tiles sample.
+  - Wait for `Terrain updated` on **Details**; only built tiles sample.
 - **VisualPartsViewer** (`Ctrl+F7`, Map Editor) lists renderers below a path, bounds in map coordinates.
 - **PerformanceProbe** measures frame, latency, geometry, audio and UI metrics via `Request-*.ps1`.
   - Requests that read results with `ConvertFrom-Json -DateKind` need PowerShell 7.5+ (`Request-Camera`, `-Counters`, `-Geometry`, `-Handlers`, `-FlightCheck`, `-LagCheck`, `-MilePost`, `-PassengerStops`, `-TrackMarker`, `-UiStyle`); the others need 7.2+.

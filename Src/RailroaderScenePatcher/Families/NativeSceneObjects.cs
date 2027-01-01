@@ -248,18 +248,21 @@ internal static class NativeSceneObjects
 
     internal sealed class SceneComplex
     {
+        internal object Key { get; }
         internal GameObject Anchor { get; }
         internal ComplexKind Kind { get; }
         internal IReadOnlyList<(SceneObservation Row, bool Stands, bool ChoiceRoot)> Members { get; }
         internal SceneObservation? WholeCrossing { get; }
 
         internal SceneComplex(
+            object key,
             GameObject anchor,
             ComplexKind kind,
             IReadOnlyList<(SceneObservation, bool, bool)> members,
             SceneObservation? wholeCrossing
         )
         {
+            Key = key;
             Anchor = anchor;
             Kind = kind;
             Members = members;
@@ -438,6 +441,7 @@ internal static class NativeSceneObjects
                 members[m] = (row, idx == group.Root, ReferenceEquals(row.Handle, root) && OffersComplex(row.FamilyId));
             }
             yield return new SceneComplex(
+                (group.Kind, group.Anchor),
                 root,
                 group.Kind,
                 members,

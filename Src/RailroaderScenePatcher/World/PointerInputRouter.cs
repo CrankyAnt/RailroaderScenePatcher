@@ -45,25 +45,22 @@ public sealed class PointerInputRouter : MonoBehaviour
     WorldPickShield? inspectShield;
     internal bool WorldEditing
     {
-        get => WorldInputHooks.EditOpen;
         set
         {
             if (worldHooks)
-                WorldInputHooks.EditOpen = value;
+                WorldInputHooks.Editing = value;
         }
     }
-    internal bool GizmoShown { get; set; }
     internal Action? RefreshRegions { get; set; }
     internal Func<Vector2, (bool Hit, Action? Apply)>? ResolveInspectionClick { get; set; }
+    internal Func<Vector2, bool>? TakesComplexMarkerClick { get; set; }
     internal Rect ChoiceListBounds { get; set; }
     internal Action<float>? ScrollChoiceList { get; set; }
     internal Action? InspectionClick { get; private set; }
     internal Vector2? WorldClick { get; private set; }
-    Vector2? candidate,
-        confirmed;
-    string? gateProblem,
-        claimProblem;
-    internal string? WorldInputProblem => gateProblem ?? claimProblem;
+    internal Vector2? UnclaimedPress { get; private set; }
+    Vector2? pressedAt;
+    internal string? WorldInputProblem { get; private set; }
     internal bool Available
     {
         get
@@ -95,7 +92,6 @@ public sealed class PointerInputRouter : MonoBehaviour
     {
         inspectShield = inspectionInput;
         inspectionInput.ChoiceEnded += EndInspectionChoice;
-        UiAccess.RequirePressClaimGate();
         var layer = Layers.UI;
         if (layer < 0 || layer > 31)
             throw new InvalidOperationException("Native UI layer unavailable");
@@ -274,9 +270,9 @@ public sealed class PointerInputRouter : MonoBehaviour
 
     void Update()
     {
-        WorldClick = confirmed;
-        confirmed = null;
-        candidate = null;
+        WorldClick = pressedAt;
+        pressedAt = null;
+        UnclaimedPress = null;
         var shield = inspectShield;
         InspectionClick = shield?.TakeClick();
         var parts = regions;
@@ -296,6 +292,7 @@ public sealed class PointerInputRouter : MonoBehaviour
             held |= Input.GetMouseButton(button);
             released |= Input.GetMouseButtonUp(button);
         }
+        WorldInputHooks.Buttons(pressed, pressed || held || released);
         if (!held && !released)
             captured = false;
         var overPanel = panelOpen && panel.Contains(point);
@@ -318,9 +315,18 @@ public sealed class PointerInputRouter : MonoBehaviour
         {
             try
             {
-                var needsWorldShield = !navigating && (WorldPicking || (WorldEditing && !GizmoShown));
-                var inspectClick = WorldInspecting && !navigating && primaryPressed;
-                if (needsWorldShield || inspectClick)
+                var needsWorldShield = !navigating && WorldPicking;
+                var inspectClick =
+                    WorldInspecting
+                    && !navigating
+                    && primaryPressed
+                    && (
+                        overChoices
+                        || TakesComplexMarkerClick?.Invoke(point) == true
+                        || !WorldInputHooks.PlacementHandleTakesPress()
+                    );
+                var unclaimed = primaryPressed && !navigating && !WorldPicking && !WorldInspecting;
+                if (needsWorldShield || inspectClick || unclaimed)
                 {
                     parts.DragImage.raycastTarget = false;
                     bool overUi =
@@ -333,22 +339,21 @@ public sealed class PointerInputRouter : MonoBehaviour
                     {
                         worldHoverShield = needsWorldShield;
                         if (inspectClick)
-                        {
                             shield.Press(() => ResolveInspectionClick?.Invoke(point) ?? default);
-                            claimProblem = null;
-                        }
-                        else if (WorldPicking && needsWorldShield && primaryPressed)
+                        else if (unclaimed)
+                            UnclaimedPress = point;
+                        else if (needsWorldShield && primaryPressed)
                         {
                             worldCaptured = true;
-                            candidate = point;
+                            pressedAt = point;
                         }
                     }
-                    gateProblem = null;
+                    WorldInputProblem = null;
                 }
             }
             catch (Exception e)
             {
-                gateProblem = "Cannot select in the world: " + PatcherLog.Reason(e, useBaseException: true);
+                WorldInputProblem = "Cannot select in the world: " + PatcherLog.Reason(e, useBaseException: true);
             }
             finally
             {
@@ -367,41 +372,21 @@ public sealed class PointerInputRouter : MonoBehaviour
         );
     }
 
-    void LateUpdate()
+    void FixedUpdate()
     {
-        if (candidate == null)
-            return;
-        var point = candidate;
-        candidate = null;
-        try
-        {
-            var claimed = UiAccess.IsPrimaryPressClaimed(GameInput.Shared);
-            claimProblem = null;
-            if (!claimed)
-                confirmed = point;
-        }
-        catch (Exception e)
-        {
-            claimProblem = "Cannot select in the world: " + PatcherLog.Reason(e, useBaseException: true);
-        }
+        if (worldHooks)
+            WorldInputHooks.PhysicsStep();
     }
 
     void OnDisable()
     {
-        captured =
-            worldCaptured =
-            worldHoverShield =
-            WorldPicking =
-            WorldInspecting =
-            WorldEditing =
-            GizmoShown =
-                false;
+        captured = worldCaptured = worldHoverShield = WorldPicking = WorldInspecting = WorldEditing = false;
         if (worldHooks)
         {
             WorldInputHooks.OverlayShielded = false;
             WorldInputHooks.PointerOnChoiceList = false;
         }
-        WorldClick = candidate = confirmed = null;
+        WorldClick = UnclaimedPress = pressedAt = null;
         InspectionClick = null;
         SetNativeWindow(false, panel);
         var root = canvasRoot;
@@ -420,15 +405,9 @@ public sealed class PointerInputRouter : MonoBehaviour
     {
         RefreshRegions = null;
         ResolveInspectionClick = null;
+        TakesComplexMarkerClick = null;
         ScrollChoiceList = null;
-        captured =
-            worldCaptured =
-            worldHoverShield =
-            WorldPicking =
-            WorldInspecting =
-            WorldEditing =
-            GizmoShown =
-                false;
+        captured = worldCaptured = worldHoverShield = WorldPicking = WorldInspecting = WorldEditing = false;
         if (inspectShield != null)
             inspectShield.ChoiceEnded -= EndInspectionChoice;
         if (worldHooks)
@@ -438,7 +417,7 @@ public sealed class PointerInputRouter : MonoBehaviour
             worldHooks = false;
             WorldInputHooks.Release();
         }
-        WorldClick = candidate = confirmed = null;
+        WorldClick = UnclaimedPress = pressedAt = null;
         InspectionClick = null;
         var window = nativeWindow;
         if (window != null)

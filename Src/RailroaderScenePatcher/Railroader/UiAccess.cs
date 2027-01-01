@@ -4,6 +4,7 @@ using System;
 using System.Collections;
 using System.Collections.Generic;
 using System.Diagnostics.CodeAnalysis;
+using System.Linq;
 using System.Reflection;
 using System.Runtime.CompilerServices;
 using HarmonyLib;
@@ -24,9 +25,12 @@ internal static class UiAccess
         MemberCheck.Field<MapBuilder>("_mapLabels", typeof(IDictionary))
         && MemberCheck.Method<MapBuilder>("TrackGroupIdFor", null, typeof(MapLabel));
     static readonly bool hasMapIcons = MemberCheck.Field<MapBuilder>("_mapIcons", typeof(IEnumerable));
-    static readonly bool hasPressClaim = CheckPressClaim();
     static readonly bool hasWindowWiring =
         MemberCheck.Field<Window>("draggablePanel") && MemberCheck.Field<Window>("resizer");
+    static readonly bool hasEscapeHandlers = MemberCheck.Field<EscapeHandler>(
+        "_handlers",
+        typeof(Dictionary<EscapeHandler.Priority, Stack<Func<bool>>>)
+    );
     static readonly FieldInfo? windowDidPositionField = MemberCheck.EventField<Window>("OnDidPosition");
     static readonly bool hasTooltipCallout = MemberCheck.Field<UITooltipController>(
         "_calloutCanvasGroup",
@@ -37,16 +41,6 @@ internal static class UiAccess
         "_lastShownTooltip",
         typeof(TooltipInfo)
     );
-
-    static bool CheckPressClaim()
-    {
-        var state = MemberCheck
-            .FieldType<GameInput>("pressInput")
-            ?.GetField("_primaryState", HarmonyHost.AllFlags)
-            ?.FieldType;
-        return MemberCheck.Field(state, "_pressClaimed", typeof(bool))
-            && MemberCheck.Field(state, "_startedThisFrame", typeof(bool));
-    }
 
     internal static void RequireMapLabels() =>
         MemberCheck.Require(hasMapLabels, typeof(MapBuilder), "_mapLabels or TrackGroupIdFor");
@@ -63,29 +57,28 @@ internal static class UiAccess
     [MethodImpl(MethodImplOptions.NoInlining)]
     internal static HashSet<MapIcon>? MapIcons(MapBuilder? builder) => builder != null ? builder._mapIcons : null;
 
-    internal static void RequirePressClaimGate()
-    {
-        if (!hasPressClaim)
-            throw new InvalidOperationException("Native popup blocker and press claim gates unavailable");
-    }
-
-    [MethodImpl(MethodImplOptions.NoInlining)]
-    internal static bool IsPrimaryPressClaimed(GameInput? input)
-    {
-        var press = input != null ? input.pressInput : null;
-        var state = press != null ? press._primaryState : null;
-        if (state == null)
-            throw new InvalidOperationException("Native primary press state unavailable");
-        return state._startedThisFrame && state._pressClaimed;
-    }
-
     [MethodImpl(MethodImplOptions.NoInlining)]
     internal static void RegisterTransientEscapeHandler(Func<bool> handler) =>
         GameInput.RegisterEscapeHandler(GameInput.EscapeHandler.Transient, handler);
 
+    internal static void UnregisterTransientEscapeHandler(Func<bool> handler)
+    {
+        if (hasEscapeHandlers)
+            RemoveTransientEscapeHandler(handler);
+        else
+            GameInput.UnregisterEscapeHandler(GameInput.EscapeHandler.Transient);
+    }
+
     [MethodImpl(MethodImplOptions.NoInlining)]
-    internal static void UnregisterTransientEscapeHandler() =>
-        GameInput.UnregisterEscapeHandler(GameInput.EscapeHandler.Transient);
+    static void RemoveTransientEscapeHandler(Func<bool> handler)
+    {
+        if (!EscapeHandler._handlers.TryGetValue(EscapeHandler.Priority.Transient, out var stack))
+            return;
+        var others = stack.Where(registered => registered != handler).Reverse().ToArray();
+        stack.Clear();
+        foreach (var other in others)
+            stack.Push(other);
+    }
 
     internal static bool HasWindowPrefabWiring(Window? template) =>
         template != null

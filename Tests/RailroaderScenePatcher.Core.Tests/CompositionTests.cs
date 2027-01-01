@@ -257,7 +257,7 @@ static class CompositionTests
         };
         stricter.Boards.Add(new FakeBoard { Path = OtherBoard, Position = OtherBoardPosition });
         Assert(
-            !Session(stricter, store).Outstanding(false).Contains(PatchEditingSession.Metadata),
+            !Session(stricter, store).Outstanding(false).Contains(SaveItem.PatcherDependency),
             "A stricter existing constraint is kept"
         );
     }
