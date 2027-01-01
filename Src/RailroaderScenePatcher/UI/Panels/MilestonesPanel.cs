@@ -584,7 +584,7 @@ internal sealed class MilestonesPanel(
                         Submit(
                             ModFeatureRow.Remove,
                             editing => editing.RemoveModFeatures(native, features),
-                            name + " is no longer tied to " + ModFeatureSubject.NameOf(catalogue, features),
+                            name + " is no longer tied to " + catalogue.NameOf(features),
                             RevealMoved
                         ),
                     Choose: features =>

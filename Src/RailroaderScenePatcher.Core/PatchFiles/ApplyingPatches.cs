@@ -91,7 +91,7 @@ internal sealed class ApplyingPatches
             var decided = held.DecidedByLast(onHere);
             var last = variants[variants.Count - 1];
             var original = last;
-            if (decided != null && !CanStandInSeveralPlaces(last.Item))
+            if (decided != null && FeatureInstances.PlacesOf(last.Item) == PlacesInPlay.One)
                 inOnePlace.Add(decided);
             else if (decided != null)
             {
@@ -124,7 +124,7 @@ internal sealed class ApplyingPatches
         LeaveOutWhatCannotExist(objects.Values, applying);
         RepairNeededMarkerIds(objects, applying);
         foreach (var key in applying.Keys.ToArray())
-            applying[key] = PatchEditingSession.UpdateDependencies(
+            applying[key] = ModificationJson.UpdateDependencies(
                 applying[key],
                 null,
                 NeededBy(applying[key]).Where(needed => objects.ContainsKey(needed) && !applying.ContainsKey(needed))
@@ -166,13 +166,6 @@ internal sealed class ApplyingPatches
         on.Without(places.Where(other => other != place).SelectMany(PartsOf).Except(PartsOf(place)).ToArray());
 
     static IEnumerable<ModFeature> PartsOf(VariantPlace place) => place.Features.SelectMany(feature => feature.Parts);
-
-    internal static bool CanStandInSeveralPlaces(JObject item)
-    {
-        var structure = PatchEngine.TryParseTarget(item["target"] as JObject)?.Structure;
-        return FamilyDescriptors.ByStructure(structure) is { } family
-            && DuplicateState.FamilyRefusal(family.Id, null) == null;
-    }
 
     static bool IsPart(TargetIdentity part, TargetIdentity of) =>
         part.IsBelow(of)

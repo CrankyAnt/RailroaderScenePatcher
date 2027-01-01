@@ -398,9 +398,9 @@ static class CrossingSetupTests
         public bool Triggers(string segment, double distance, FakeCrossing? crossing = null) =>
             Crossings.Inner.Detects(crossing ?? Crossing, segment, distance);
 
-        public PatchEditingSession Session(out Store store, out NativeMapEditor editor)
+        public PatchEditingSession Session(out Store store, out NativeMapEditor editor, string? file = null)
         {
-            store = new Store();
+            store = new Store { Patch = file };
             editor = new NativeMapEditor();
             var session = new PatchEditingSession(Engine, editor, store, LoadedMod.PatcherId, "author/pack");
             editor.Session = session;
@@ -422,9 +422,10 @@ static class CrossingSetupTests
         AFailureAfterMutationRestoresTheSetup();
         HistorySaveReloadAndRemoval();
         ADuplicatedCrossingMovesAndRotatesAsAWhole();
-        foreach (var editsFirst in new[] { false, true })
-            ASecondPlaceStartsWithoutDetection(editsFirst);
-        TheFirstModFeatureKeepsTheDetectionWhenItMovesAway();
+        NoTwoPlacesShareDetection();
+        APlaceAndItsDetectionAreOneStep();
+        MissingDetectionIsAProblemWhateverIsShown();
+        TheLastModFeatureStaysUntilACrossingHasDetection();
         foreach (var (native, made) in new[] { (false, false), (true, false), (false, true) })
             ACrossingWorksAtThePlaceOfEachModFeature(native, made);
         Console.WriteLine("PASS: crossing setups");
@@ -770,66 +771,254 @@ static class CrossingSetupTests
 
     static void Done(Outcome outcome, string what) => Assert(outcome.Applied, what + ": " + outcome.Error);
 
-    static PatchEditingSession ForYardAndDepot(Fixture f, out NativeMapEditor editor)
+    static readonly double[] AtYard = { 1140.0, 10, 20 };
+
+    sealed class Variants : IDisposable
     {
-        var session = f.Session(out _, out editor);
-        Done(session.AddModFeature(ControllerId(), Yard[0]), "First mod feature");
-        Done(session.AddModFeature(ControllerId(), Depot[0]), "Second mod feature");
-        return session;
+        readonly Fixture f = new();
+        readonly PatchEditingSession session;
+        public readonly NativeMapEditor Editor;
+        public readonly TargetIdentity Crossing = ControllerId();
+
+        public Variants(bool made = false, string? file = null)
+        {
+            if (file != null)
+                f.Engine.Apply(file, "author/pack");
+            session = f.Session(out _, out Editor, file);
+            session.UseModFeatures(
+                ModFeatureCatalogue.Read(
+                    "{\"settings\":[{\"key\":\"yard\",\"label\":\"Yard\",\"type\":\"bool\"},{\"key\":\"depot\",\"label\":\"Depot\",\"type\":\"bool\"}]}"
+                )
+            );
+            if (!made)
+                return;
+            var copy = session.PlaceModObject(ControllerId(), new Placement(new[] { 1400.0, 10, 20 }, Identity));
+            Done(copy, "A crossing that the mod makes");
+            Crossing = NotNull(copy.Target);
+        }
+
+        public void Dispose() => f.Dispose();
+
+        public void Add(ModFeature[] feature) => Done(session.AddModFeature(Crossing, feature[0]), "Add a mod feature");
+
+        public Outcome Remove(ModFeature[] feature) => session.RemoveModFeatures(Crossing, feature);
+
+        public void Choose(ModFeature[] features) => Done(session.ChooseModFeatures(Crossing, features), "Choose");
+
+        public void Move(double[] to) => Done(session.Edit(Crossing, new Placement(to, Identity), null), "Move");
+
+        public void Detect(string segment) =>
+            Done(session.AddDetection(Crossing, segment.ToLowerInvariant(), Siding(segment)), "Add detection");
+
+        FakeGroup Group => Crossing.Path == ControllerId().Path ? f.Controller : NotNull(f.Copy(Crossing));
+
+        public double[] Place => f.Root(Group);
+
+        public string Detected =>
+            String.Join(" ", DetectedTracks.Where(track => f.Triggers(track, 300, f.Crossings.Of[Group])));
+
+        public string[] Problems =>
+            session
+                .Problems(ListedProblemTests.Seen(Crossing, true))
+                .Where(problem => problem.Kind == InspectionProblemKind.CrossingDetection)
+                .Select(problem => problem.Text)
+                .ToArray();
+
+        public bool Redraws(string problem) => session.ProblemStamp().Contains(problem);
+
+        public Variants Reopened() => new(file: session.ScenePatchFileText);
     }
 
-    static void ASecondPlaceStartsWithoutDetection(bool editsFirst)
+    static void NoTwoPlacesShareDetection()
     {
-        using var f = new Fixture();
-        var session = ForYardAndDepot(f, out var editor);
-        if (editsFirst)
-            Done(session.AddDetection(ControllerId(), "here", Siding("Sspur")), "More detection at the shared place");
-        Assert(f.Triggers("Sold", 300), "A mod feature that shares the place shares the detection");
-        Done(session.Edit(ControllerId(), new Placement(Shifted, Identity), null), "Move for the depot");
-        Assert(
-            Near(f.Root(), Shifted)
-                && !DetectedTracks.Any(track => f.Triggers(track, 300))
-                && f.Coverage.LacksDetection(f.Controller),
-            "At its own place it has no detection, which is a problem"
-        );
-        editor.Undo();
-        Assert(
-            Near(f.Root(), Home) && f.Triggers("Sold", 300) && !f.Coverage.LacksDetection(f.Controller),
-            "One Undo takes back the place and the detection"
-        );
-        editor.Redo();
-        Done(session.Edit(ControllerId(), new Placement(Shifted, Quarter), null), "Move again without detection");
-        Done(session.ChooseModFeatures(ControllerId(), Yard), "Choose the yard");
-        Assert(Near(f.Root(), Home) && f.Triggers("Sold", 300), "The first mod feature keeps the detection");
-        Done(session.ChooseModFeatures(ControllerId(), Depot), "Choose the depot");
-        Done(session.AddDetection(ControllerId(), "depot", Siding("Snew")), "Detection for the depot");
-        Assert(
-            f.Triggers("Snew", 300) && !f.Triggers("Sold", 300) && !f.Coverage.LacksDetection(f.Controller),
-            "With detection of its own the problem is gone"
-        );
-        Done(session.Edit(ControllerId(), new Placement(Shifted, Identity), null), "Move with detection");
-        Assert(f.Triggers("Snew", 300), "A later move keeps the detection that was set");
+        var cases = new (string Name, Action<Variants> Edit, string Yard, string Depot)[]
+        {
+            (
+                "the second one moves from the shared place",
+                v =>
+                {
+                    v.Add(Yard);
+                    v.Add(Depot);
+                    v.Move(Shifted);
+                },
+                "Sold",
+                ""
+            ),
+            (
+                "with more detection for it at the shared place",
+                v =>
+                {
+                    v.Add(Yard);
+                    v.Add(Depot);
+                    v.Detect("Sspur");
+                    v.Move(Shifted);
+                },
+                "Sold",
+                ""
+            ),
+            (
+                "the first one moves from the shared place",
+                v =>
+                {
+                    v.Add(Yard);
+                    v.Add(Depot);
+                    v.Choose(Yard);
+                    v.Move(AtYard);
+                },
+                "Sold",
+                ""
+            ),
+            (
+                "the first one moves with more detection",
+                v =>
+                {
+                    v.Add(Yard);
+                    v.Add(Depot);
+                    v.Choose(Yard);
+                    v.Detect("Sspur");
+                    v.Move(AtYard);
+                },
+                "Sold Sspur",
+                ""
+            ),
+            (
+                "the first one moves, and the second one has detection of its own",
+                v =>
+                {
+                    v.Add(Yard);
+                    v.Add(Depot);
+                    v.Detect("Snew");
+                    v.Choose(Yard);
+                    v.Move(AtYard);
+                },
+                "Sold",
+                "Snew"
+            ),
+            (
+                "the second one is added from the base mod",
+                v =>
+                {
+                    v.Add(Yard);
+                    v.Move(AtYard);
+                    v.Choose(Array.Empty<ModFeature>());
+                    v.Add(Depot);
+                },
+                "Sold",
+                ""
+            ),
+            (
+                "the second one is added from the base mod and moves",
+                v =>
+                {
+                    v.Add(Yard);
+                    v.Move(AtYard);
+                    v.Choose(Array.Empty<ModFeature>());
+                    v.Add(Depot);
+                    v.Move(Shifted);
+                },
+                "Sold",
+                ""
+            ),
+            (
+                "the second one is added from the base mod at the place of the first one, and moves",
+                v =>
+                {
+                    v.Add(Yard);
+                    v.Choose(Array.Empty<ModFeature>());
+                    v.Add(Depot);
+                    v.Move(Shifted);
+                },
+                "Sold",
+                ""
+            ),
+            (
+                "the second one moves again after detection is set for it",
+                v =>
+                {
+                    v.Add(Yard);
+                    v.Add(Depot);
+                    v.Move(Shifted);
+                    v.Detect("Snew");
+                    v.Move(AtYard);
+                },
+                "Sold",
+                "Snew"
+            ),
+        };
+        foreach (var (name, edit, yard, depot) in cases)
+        {
+            using var v = new Variants();
+            edit(v);
+            v.Choose(Yard);
+            var atYard = v.Detected;
+            v.Choose(Depot);
+            Assert((atYard, v.Detected) == (yard, depot), "Detection, " + name + ": " + atYard + " and " + v.Detected);
+        }
     }
 
-    static void TheFirstModFeatureKeepsTheDetectionWhenItMovesAway()
+    static void APlaceAndItsDetectionAreOneStep()
     {
-        using var f = new Fixture();
-        var session = ForYardAndDepot(f, out _);
-        Done(session.ChooseModFeatures(ControllerId(), Yard), "Choose the yard");
-        Done(session.Edit(ControllerId(), new Placement(Shifted, Identity), null), "Move for the yard");
-        Assert(f.Triggers("Sold", 300), "The first mod feature keeps the detection");
-        Done(session.ChooseModFeatures(ControllerId(), Depot), "Choose the depot");
+        using var v = new Variants();
+        v.Add(Yard);
+        v.Add(Depot);
+        v.Move(Shifted);
+        v.Editor.Undo();
+        Assert(Near(v.Place, Home) && v.Detected == "Sold", "One Undo takes back the place and the detection");
+        v.Editor.Redo();
+        Assert(Near(v.Place, Shifted) && v.Detected == "", "Redo repeats both");
+    }
+
+    static void MissingDetectionIsAProblemWhateverIsShown()
+    {
+        foreach (var made in new[] { false, true })
+        {
+            using var v = new Variants(made);
+            v.Add(Yard);
+            if (made)
+                v.Detect("Sspur");
+            v.Add(Depot);
+            Assert(v.Problems.Length == 0, "A shared variant with detection is no problem");
+            v.Move(Shifted);
+            Assert(v.Problems.Length == 0, "The crossing on the map gives the problem of the variant that is shown");
+            v.Choose(Yard);
+            void ForDepot(Variants shown, string when) =>
+                Assert(
+                    shown.Problems is [var problem] && problem.Contains("Depot") && shown.Redraws(problem),
+                    when + ": " + String.Join(" | ", shown.Problems)
+                );
+            ForDepot(v, "The variant that isn't shown has no detection");
+            if (!made)
+            {
+                v.Choose(Array.Empty<ModFeature>());
+                ForDepot(v, "Also with the base mod shown");
+                using var next = v.Reopened();
+                ForDepot(next, "Also after opening the map again");
+            }
+            v.Choose(Depot);
+            v.Detect("Snew");
+            v.Choose(Yard);
+            Assert(v.Problems.Length == 0, "With detection the problem is gone: " + String.Join(" | ", v.Problems));
+        }
+    }
+
+    static void TheLastModFeatureStaysUntilACrossingHasDetection()
+    {
+        using var v = new Variants();
+        v.Add(Yard);
+        v.Add(Depot);
+        v.Move(Shifted);
+        Done(v.Remove(Yard), "Remove the first mod feature");
+        var refused = v.Remove(Depot);
         Assert(
-            Near(f.Root(), Home) && f.Coverage.LacksDetection(f.Controller),
-            "The second one has none, so two places never share detection"
+            refused is { Applied: false, Failure: FailureKind.Refused } && Near(v.Place, Shifted),
+            "A change that always applies needs detection: " + refused.Error
         );
-        using var g = new Fixture();
-        session = ForYardAndDepot(g, out _);
-        Done(session.AddDetection(ControllerId(), "depot", Siding("Snew")), "Detection of the depot's own");
-        Done(session.ChooseModFeatures(ControllerId(), Yard), "Choose the yard");
-        Done(session.Edit(ControllerId(), new Placement(Shifted, Identity), null), "Move for the yard");
-        Done(session.ChooseModFeatures(ControllerId(), Depot), "Choose the depot");
-        Assert(g.Triggers("Snew", 300), "Detection that was set for the second one stays at its place");
+        v.Detect("Snew");
+        Done(v.Remove(Depot), "Remove the last mod feature");
+        Assert(Near(v.Place, Shifted) && v.Detected == "Snew", "The change always applies, with its detection");
+        using var made = new Variants(made: true);
+        made.Add(Yard);
+        Done(made.Remove(Yard), "A crossing that the mod makes always applies without detection too");
     }
 
     static void ACrossingWorksAtThePlaceOfEachModFeature(bool native, bool made)
@@ -875,14 +1064,13 @@ static class CrossingSetupTests
         AddMast(forDepot, Depot);
         Done(session.AddModFeature(crossing, Yard[0]), "First mod feature");
         Done(session.AddModFeature(crossing, Depot[0]), "Second mod feature");
-        var atYard = new[] { 1140.0, 10, 20 };
         Done(session.Edit(crossing, new Placement(Shifted, Quarter), null), "Place for the depot");
-        Done(session.AddDetection(crossing, "depot", Siding("Snew")), "Detection for the depot");
+        Done(session.AddDetection(crossing, "siding", Siding("Snew")), "Detection for the depot");
         Done(session.ChooseModFeatures(crossing, Yard), "Choose the yard");
-        Done(session.Edit(crossing, new Placement(atYard, Identity), null), "Place for the yard");
+        Done(session.Edit(crossing, new Placement(AtYard, Identity), null), "Place for the yard");
         var yardTrack = native ? "Sold" : "Sspur";
         if (made)
-            Done(session.AddDetection(crossing, "yard", Siding("Sspur")), "Detection for the yard");
+            Done(session.AddDetection(crossing, "siding", Siding("Sspur")), "Detection for the yard");
         else if (!native)
             Done(
                 session.Cover(
@@ -899,9 +1087,9 @@ static class CrossingSetupTests
             var (on, places) in new (ModFeature[] On, (double[] Place, string Track)[] Expected)[]
             {
                 (Array.Empty<ModFeature>(), made ? Array.Empty<(double[], string)>() : new[] { (Home, "Sold") }),
-                (Yard, new[] { (atYard, yardTrack) }),
+                (Yard, new[] { (AtYard, yardTrack) }),
                 (Depot, new[] { (Shifted, "Snew") }),
-                (Yard.Concat(Depot).ToArray(), new[] { (atYard, yardTrack), (Shifted, "Snew") }),
+                (Yard.Concat(Depot).ToArray(), new[] { (AtYard, yardTrack), (Shifted, "Snew") }),
             }
         )
         {
@@ -911,6 +1099,15 @@ static class CrossingSetupTests
             Assert(
                 played.Outcomes.Values.All(outcome => outcome.Applied) && next.Crossings.Of.Count == expected.Length,
                 "One crossing for each place: " + String.Join(" ", played.Outcomes.Values.Select(o => o.Error))
+            );
+            var additions = next
+                .Crossings.Of.Values.SelectMany(standing => standing.Circuits)
+                .Select(circuit => circuit.Addition)
+                .Where(addition => addition != null)
+                .ToArray();
+            Assert(
+                additions.Distinct().Count() == additions.Length,
+                "No two crossings share the ID of an addition: " + String.Join(" ", additions)
             );
             foreach (var (place, track) in expected)
             {
@@ -931,7 +1128,7 @@ static class CrossingSetupTests
                     .ToArray();
                 var wanted =
                     made && place == Home ? Array.Empty<double[]>()
-                    : place == atYard ? new[] { shared, forYard }
+                    : place == AtYard ? new[] { shared, forYard }
                     : place == Shifted ? new[] { shared, forDepot }
                     : new[] { shared };
                 Assert(

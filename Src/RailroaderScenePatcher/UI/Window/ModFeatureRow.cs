@@ -66,12 +66,7 @@ internal sealed class ModFeatureSubject(
             ? null
         : "Can't be on together with the rest of its combination";
 
-    internal string NameOf(IReadOnlyList<ModFeature> features) => NameOf(Catalogue, features);
-
-    internal static string NameOf(ModFeatureCatalogue catalogue, IReadOnlyList<ModFeature> features) =>
-        features.Count == 0
-            ? ModFeatureRow.Default
-            : String.Join(", ", catalogue.InOrder(features).Select(catalogue.NameOf));
+    internal string NameOf(IReadOnlyList<ModFeature> features) => Catalogue.NameOf(features);
 }
 
 internal sealed class ModFeatureRow(ScenePatcherUi ui)
@@ -82,8 +77,7 @@ internal sealed class ModFeatureRow(ScenePatcherUi ui)
     const string Title = "Mod feature",
         NoObject = "No object selected",
         SeveralObjects = "Several objects";
-    internal const string Default = "Default (base mod)",
-        Add = "Add mod feature",
+    internal const string Add = "Add mod feature",
         AddCombination = "Add combination",
         Remove = "Remove mod feature",
         Replace = "Replace mod feature",
@@ -162,7 +156,7 @@ internal sealed class ModFeatureRow(ScenePatcherUi ui)
         );
 
     internal static string NowShowing(ModFeatureCatalogue catalogue, IReadOnlyList<ModFeature> features) =>
-        "Now showing this version of the object: " + ModFeatureSubject.NameOf(catalogue, features);
+        "Now showing this version of the object: " + catalogue.NameOf(features);
 
     static void DrawRow(UIPanelBuilder builder, Action<UIPanelBuilder> draw, Action<UIPanelBuilder>? drawAfter) =>
         ScenePatcherUi.HRow(
@@ -247,7 +241,7 @@ internal sealed class ModFeatureRow(ScenePatcherUi ui)
         var items = new List<MenuItem>
         {
             MenuItem.Action(
-                Default,
+                ModFeatureCatalogue.BaseMod,
                 ui.LivePresentation.Action(() => Show(Array.Empty<ModFeature>())),
                 alone || subject.Held.HasBaseVariant ? null : subject.Words.DefaultNote,
                 !alone && !subject.ChoosesDefault,

@@ -67,8 +67,6 @@ internal sealed class VariantPlace(string key, JObject item, IReadOnlyList<ModFe
     static JToken? PlaceOf(JObject item) =>
         IsPad(item) ? (item["relationships"] as JObject)?["trackMarker"] : item["placement"];
 
-    internal static bool Same(JObject a, JObject b) => new VariantPlace("", a, Array.Empty<ModFeature>()).SameAs(b);
-
     internal bool SameAs(JObject other)
     {
         JToken? a = PlaceOf(Item),
@@ -154,6 +152,10 @@ internal sealed class ObjectVariants
     internal IEnumerable<string> StoredKeys => variants.Select(variant => variant.Key).OfType<string>();
     internal IEnumerable<(IReadOnlyList<ModFeature> Features, JObject Value)> NotShown =>
         variants.Where(variant => variant != chosenVariant).Select(variant => (variant.Features, variant.Value));
+    internal IEnumerable<VariantPlace> OfModFeatures =>
+        variants.Where(variant => !IsBase(variant)).Select(variant => PlaceOf(variant, variant.Features));
+    internal VariantPlace? ChosenOfModFeatures =>
+        chosenVariant is { } variant && !IsBase(variant) ? PlaceOf(variant, variant.Features) : null;
     internal bool NamesModFeatures => variants.Any(variant => !IsBase(variant));
     internal ObjectVariants None => new(Key, Array.Empty<Variant>());
     internal bool StoredAsShown =>
@@ -273,39 +275,6 @@ internal sealed class ObjectVariants
         );
     }
 
-    internal ObjectVariants WithDetectionAtOnePlace(ObjectVariants before, Func<JObject, JObject> withoutDetection)
-    {
-        if (
-            before.chosenVariant?.Value is not { } old
-            || chosenVariant is not { } edited
-            || IsBase(edited)
-            || VariantPlace.Same(old, edited.Value)
-        )
-            return this;
-        var left = variants.Where(variant => variant != edited && VariantPlace.Same(old, variant.Value)).ToArray();
-        var second =
-            left.Length == 0 ? left
-            : edited != variants.First(variant => !IsBase(variant)) ? new[] { edited }
-            : left.Where(variant =>
-                    !IsBase(variant)
-                    && PreservingJson.SameValue(CrossingCoverage.In(variant.Value), CrossingCoverage.In(edited.Value))
-                )
-                .ToArray();
-        return second.Length == 0
-            ? this
-            : new ObjectVariants(
-                Key,
-                variants
-                    .Select(variant =>
-                        second.Contains(variant)
-                            ? new Variant(variant.Key, withoutDetection(variant.Value), variant.Features)
-                            : variant
-                    )
-                    .ToArray(),
-                Chosen
-            );
-    }
-
     JObject WithTarget(JObject value)
     {
         if (variants.Count != 0 && variants[0].Value["target"] is { } target)
@@ -359,7 +328,7 @@ internal sealed class ObjectVariants
         {
             var last = emptied.Find(variant => variant == chosenVariant) ?? emptied[0];
             var always = Naming(last.Value, Base);
-            if (!PatchEditingSession.Empty(always))
+            if (!ModificationJson.Empty(always))
                 kept.Add(new Variant(last.Key, always, Base));
         }
         var stays = Chosen.Except(features).ToArray();
@@ -513,17 +482,10 @@ internal sealed class ObjectVariants
             {
                 continue;
             }
-            var place = (target.Scene, ModObjects.Canonical(target.Path));
+            var place = target.Place;
             if (!atPath.TryGetValue(place, out var here))
                 atPath[place] = here = new List<(TargetIdentity, List<Variant>)>();
-            var index = here.FindIndex(known =>
-                TargetIdentity.SameObject(known.Target, target)
-                && (
-                    known.Target.Structure == null
-                    || target.Structure == null
-                    || known.Target.Structure == target.Structure
-                )
-            );
+            var index = here.FindIndex(known => TargetIdentity.SameTarget(known.Target, target));
             if (index < 0)
             {
                 index = here.Count;

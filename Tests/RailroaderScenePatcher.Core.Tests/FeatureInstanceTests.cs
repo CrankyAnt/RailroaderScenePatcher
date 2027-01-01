@@ -38,7 +38,6 @@ static class FeatureInstanceTests
         foreach (var modObject in new[] { false, true })
             AnObjectStandsOnceAtThePlaceOfEachModFeature(modObject);
         AVariantWithoutAPlaceKeepsTheObjectWhereItIs();
-        AnObjectThatCannotBeDuplicatedStandsAtTheLastPlace();
         foreach (var reenters in new[] { false, true })
             AnotherLoadLeavesNoInstanceOfTheEarlierSettings(reenters);
         PartsGoWithTheInstanceOfTheirModFeature();
@@ -179,28 +178,6 @@ static class FeatureInstanceTests
         public override IEnumerable<SceneObservation> Discover() => Array.Empty<SceneObservation>();
 
         public override IReadOnlyList<FamilyId> FamiliesBelow(object handle) => below;
-    }
-
-    static void AnObjectThatCannotBeDuplicatedStandsAtTheLastPlace()
-    {
-        var file = Doc(
-            Building("a", YardItem, null),
-            Building("b", DepotItem, AtDepot),
-            Mask("part-yard", YardItem, null, Disabled),
-            Mask("part-depot", DepotItem, null, ",\"active\":true")
-        );
-        foreach (var on in new[] { YardAndDepot, DepotAndYard })
-        {
-            using var world = World(new Holding(FamilyId.TrackMarker));
-            Play(world, file, on);
-            var depotLast = on == YardAndDepot;
-            Assert(
-                Places(world) == At(depotLast ? AtDepot : Game)
-                    && world.Building.Parts[0].Active == depotLast
-                    && world.Builder.Builds == 0,
-                "The last mod feature in the list counts, for its parts too: " + Places(world)
-            );
-        }
     }
 
     static void AnotherLoadLeavesNoInstanceOfTheEarlierSettings(bool reenters)

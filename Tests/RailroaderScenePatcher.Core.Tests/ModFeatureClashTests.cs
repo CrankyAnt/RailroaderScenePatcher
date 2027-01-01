@@ -187,6 +187,12 @@ static class ModFeatureClashTests
     static void TheLastModFeatureDecidesForAnObjectThatCannotBeDuplicated()
     {
         var moved = Doc(Building("a", YardItem, 6000), Building("b", DepotItem, 7000));
+        var atDepot = Doc(
+            Building("a", YardItem, null),
+            Building("b", DepotItem, 7000),
+            FeatureInstanceTests.Mask("part-yard", YardItem, null, Disabled),
+            FeatureInstanceTests.Mask("part-depot", DepotItem, null, Enabled)
+        );
         var disabled = Doc(Building("a", YardItem, 6000), Building("b", DepotItem, null, Disabled));
         var equal = Doc(Building("a", YardItem, 6000), Building("b", DepotItem, 6000));
         var cases = new (string Name, string File, ModFeature[] On, double? Expected, bool Logged)[]
@@ -194,6 +200,8 @@ static class ModFeatureClashTests
             ("the yard", moved, ForYard, 6000, false),
             ("the depot last", moved, YardAndDepot, 7000, true),
             ("the yard last", moved, DepotAndYard, 6000, true),
+            ("the depot last, the yard has no place", atDepot, YardAndDepot, 7000, true),
+            ("the yard last, without a place", atDepot, DepotAndYard, 1733, true),
             ("the last one disables it", disabled, YardAndDepot, null, true),
             ("the first one disables it", disabled, DepotAndYard, 6000, true),
             ("equal variants", equal, YardAndDepot, 6000, false),
@@ -210,6 +218,10 @@ static class ModFeatureClashTests
                 world.Building.Active == (expected != null)
                     && (expected is not { } x || Near(world.At(world.Building), new[] { x, 9, 1473 })),
                 "An object that can't be duplicated, " + name
+            );
+            Assert(
+                file != atDepot || world.Building.Parts[0].Active == (expected == 7000),
+                "A part of an object that can't be duplicated, " + name
             );
             Assert(
                 world.Builder.Builds == 0 && lines.Length == (logged ? 1 : 0),

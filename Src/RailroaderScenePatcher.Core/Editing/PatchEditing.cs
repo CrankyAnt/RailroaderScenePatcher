@@ -13,6 +13,7 @@ using RailroaderScenePatcher.Core.Families.Crossings;
 using RailroaderScenePatcher.Core.PatchFiles;
 using RailroaderScenePatcher.Core.Runtime;
 using RailroaderScenePatcher.Core.Scene;
+using static RailroaderScenePatcher.Core.PatchFiles.ModificationJson;
 
 namespace RailroaderScenePatcher.Core.Editing;
 
@@ -2241,22 +2242,6 @@ public sealed class PatchEditingSession : IPlacementEditor, IModificationReadout
         return value;
     }
 
-    internal static JObject FixedJson(Placement placement) =>
-        FixedJson(placement.Position, placement.Rotation, placement.SeparatePart);
-
-    static JObject FixedJson(IReadOnlyList<double> position, IReadOnlyList<double> rotation, bool? separatePart = null)
-    {
-        var value = new JObject
-        {
-            ["mode"] = "fixed",
-            ["position"] = new JArray(position.Cast<object>().ToArray()),
-            ["rotation"] = new JArray(rotation.Cast<object>().ToArray()),
-        };
-        if (separatePart.HasValue)
-            value[Placement.SeparatePartMember] = separatePart.Value;
-        return value;
-    }
-
     static JObject PlacementJson(FollowingPlacement following)
     {
         PatchEngine.CheckPlacement(following.Offset, following.Rotation);
@@ -3587,7 +3572,13 @@ public sealed class PatchEditingSession : IPlacementEditor, IModificationReadout
             : ObjectModFeatures.None;
 
     public Outcome AddModFeature(TargetIdentity target, ModFeature feature, InspectedTarget? inspected = null) =>
-        ChangeVariants("Add mod feature", target, inspected, held => held.Adding(feature, CloneOrCreate(target, null)));
+        ChangeVariants("Add mod feature", target, inspected, held =>
+        {
+            var added = held.Adding(feature, CloneOrCreate(target, null));
+            return engine.Underlying(engine.ResolveUnique(target)).Coverage is { } underlying
+                ? VariantDetection.AfterAdding(held, added, underlying)
+                : added;
+        });
 
     public Outcome RemoveModFeatures(
         TargetIdentity target,
@@ -4109,48 +4100,9 @@ public sealed class PatchEditingSession : IPlacementEditor, IModificationReadout
     {
         var edited = held.Edited(value);
         return edited.NamesModFeatures && engine.Underlying(target).Coverage is { } underlying
-            ? edited.WithDetectionAtOnePlace(held, variant => WithoutDetection(variant, underlying))
+            ? VariantDetection.AfterMove(held, edited, underlying)
             : edited;
     }
-
-    static JObject WithoutDetection(JObject variant, CrossingCoverage underlying)
-    {
-        var detached = new JObject(
-            underlying
-                .Circuits.Where(circuit => !circuit.Key.IsAddition)
-                .Select(circuit => new JProperty(circuit.Key.Id, CircuitJson(CircuitCoverage.Detached)))
-        );
-        var value = PreservingJson.Copy(variant);
-        CrossingCoverage.Write(value, detached.Count == 0 ? null : new JObject { ["circuits"] = detached });
-        return value;
-    }
-
-    internal static JObject CircuitJson(CircuitCoverage coverage)
-    {
-        var value = new JObject();
-        if (coverage.Kind == CircuitKind.Detached)
-        {
-            value["detach"] = true;
-            return value;
-        }
-        var ranges = coverage.Ranges
-            ?? throw new ArgumentException("A native circuit has no track ranges to write", nameof(coverage));
-        for (var i = 0; i < 3; i++)
-            value[CircuitCoverage.Roles[i]] = new JObject
-            {
-                ["from"] = LocationJson(ranges[i].From),
-                ["to"] = LocationJson(ranges[i].To),
-            };
-        return value;
-    }
-
-    internal static JObject LocationJson(TrackLocation location) =>
-        new JObject
-        {
-            ["segment"] = location.Segment,
-            ["end"] = location.End,
-            ["distance"] = location.Distance,
-        };
 
     public string? CrossingBell(TargetIdentity target) => scene.Read(engine.ResolveUnique(target)).CrossingBell;
 
@@ -4201,16 +4153,6 @@ public sealed class PatchEditingSession : IPlacementEditor, IModificationReadout
             },
             prefix: "bell-"
         );
-
-    internal static bool Empty(JObject value) =>
-        value["placement"] == null
-        && value[ModFeature.Member] == null
-        && value["active"] == null
-        && value["relationships"] == null
-        && value[MilestoneLink.Member] == null
-        && value["starterPlacement"] == null
-        && value[ReplacementMarkerIds.Member] == null
-        && value[CrossingPadScene.LengthMember] == null;
 
     JObject SetStarterField(TargetIdentity target, JObject? existing, string field, JToken content)
     {
@@ -4425,6 +4367,8 @@ public sealed class PatchEditingSession : IPlacementEditor, IModificationReadout
                     throw Unrecognized();
                 }
             var changed = next(held);
+            if (!changed.NamesModFeatures && engine.Underlying(resolved).Coverage is { } underlying)
+                VariantDetection.CheckAlwaysApplying(changed, underlying);
             outcome.Unchanged = changed.SameVariants(held);
             var before = Commit(target, resolved, inspected, held.Key, existing, changed);
             if (!outcome.Unchanged)
@@ -4570,29 +4514,6 @@ public sealed class PatchEditingSession : IPlacementEditor, IModificationReadout
     }
 
     readonly HashSet<object> staleCaches = new HashSet<object>(ByIdentity.Instance);
-
-    static IEnumerable<string> StringItems(JArray list) =>
-        list.Where(d => d.Type == JTokenType.String).Select(d => (string?)d).OfType<string>();
-
-    internal static JObject UpdateDependencies(
-        JObject value,
-        IEnumerable<string>? add,
-        IEnumerable<string>? remove = null
-    )
-    {
-        var dependencies = value["dependsOn"] is JArray list ? StringItems(list).ToList() : new List<string>();
-        var removeSet = remove == null ? null : new HashSet<string>(remove, StringComparer.Ordinal);
-        var wanted = (removeSet == null ? dependencies : dependencies.Where(d => !removeSet.Contains(d)))
-            .Concat(add ?? Enumerable.Empty<string>())
-            .Distinct(StringComparer.Ordinal)
-            .OrderBy(k => k, StringComparer.Ordinal)
-            .ToList();
-        if (wanted.SequenceEqual(dependencies.Distinct(StringComparer.Ordinal).OrderBy(k => k, StringComparer.Ordinal)))
-            return value;
-        var result = PreservingJson.Copy(value);
-        result["dependsOn"] = new JArray(wanted.Cast<object>().ToArray());
-        return result;
-    }
 
     JObject? WithIdDependencies(JObject? value, object resolved, JObject? existing)
     {
@@ -5166,7 +5087,9 @@ public sealed class PatchEditingSession : IPlacementEditor, IModificationReadout
     }
 
     List<InspectionProblem> ProblemsAt(TargetIdentity target) =>
-        ProblemsOf(EntriesAt(target).Where(item => Targets(item, target)), found => Matches(found, target))
+        ProblemsOf(EntriesAt(target).Where(item => Targets(item, target)), found =>
+                TargetIdentity.SameTarget(found, target)
+            )
             .Concat(ModFeatureProblemsOf((problems, file) => problems.At(file, target)))
             .ToList();
 
@@ -5190,10 +5113,6 @@ public sealed class PatchEditingSession : IPlacementEditor, IModificationReadout
             return new[] { PatcherLog.Reason(e, useBaseException: true) };
         }
     }
-
-    static bool Matches(TargetIdentity? found, TargetIdentity target) =>
-        TargetIdentity.SameObject(found, target)
-        && (found?.Structure == null || target.Structure == null || found.Structure == target.Structure);
 
     bool PlacesInstead(JObject item, TargetIdentity identity) =>
         item["placement"] != null
@@ -5307,13 +5226,8 @@ public sealed class PatchEditingSession : IPlacementEditor, IModificationReadout
         return failure?.Kind == FailureKind.Refused ? failure.Reason : null;
     }
 
-    internal static bool Targets(JObject item, TargetIdentity target)
-    {
-        if (!(item["target"] is JObject other) || !TargetIdentity.SameObject(other, target))
-            return false;
-        var structure = other["structure"]?.Type == JTokenType.String ? (string?)other["structure"] : null;
-        return structure == null || target.Structure == null || structure == target.Structure;
-    }
+    internal static bool Targets(JObject item, TargetIdentity target) =>
+        TargetIdentity.SameTarget(PatchEngine.TryParseTarget(item["target"] as JObject), target);
 
     internal static void ApplyAndVerify(
         PatchEngine engine,

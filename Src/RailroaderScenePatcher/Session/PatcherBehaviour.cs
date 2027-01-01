@@ -190,7 +190,7 @@ internal sealed class PatcherBehaviour : MonoBehaviour, IDisposable
     OtherPlacesInWorld? otherPlacesInWorld;
     OtherPlacesInWorld OtherPlaces =>
         otherPlacesInWorld ??= new OtherPlacesInWorld(features =>
-            ModFeatureSubject.NameOf(attachment?.ModSettings.Catalogue ?? ModFeatureCatalogue.Empty, features)
+            (attachment?.ModSettings.Catalogue ?? ModFeatureCatalogue.Empty).NameOf(features)
         );
 
     sealed class Collaborators(

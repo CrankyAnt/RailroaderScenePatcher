@@ -3,6 +3,8 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using Newtonsoft.Json.Linq;
+using RailroaderScenePatcher.Core.Families.Crossings;
 using RailroaderScenePatcher.Core.PatchFiles;
 using RailroaderScenePatcher.Core.Runtime;
 using RailroaderScenePatcher.Core.Scene;
@@ -22,7 +24,8 @@ internal sealed class ModFeatureProblems(PatchEngine engine, string owner, ModFe
         internal TargetIdentity Target => target;
         internal IReadOnlyList<ModFeature> Missing => missing;
         internal IReadOnlyList<VariantClash> Clashes => clashes;
-        internal bool? InOnePlaceOnly { get; set; }
+        internal PlacesInPlay Places { get; set; } = PlacesInPlay.Unknown;
+        internal IReadOnlyList<IReadOnlyList<ModFeature>>? WithoutDetection { get; set; }
     }
 
     readonly Dictionary<ObjectVariants, Checked> objects = new();
@@ -32,17 +35,7 @@ internal sealed class ModFeatureProblems(PatchEngine engine, string owner, ModFe
     internal IEnumerable<InspectionProblem> At(ScenePatchFile file, TargetIdentity target)
     {
         Read(file);
-        return ProblemsOf(
-            byPath[PlaceOf(target)]
-                .Where(known =>
-                    TargetIdentity.SameObject(known.Target, target)
-                    && (
-                        known.Target.Structure == null
-                        || target.Structure == null
-                        || known.Target.Structure == target.Structure
-                    )
-                )
-        );
+        return ProblemsOf(byPath[target.Place].Where(known => TargetIdentity.SameTarget(known.Target, target)));
     }
 
     internal IEnumerable<InspectionProblem> All(ScenePatchFile file)
@@ -50,8 +43,6 @@ internal sealed class ModFeatureProblems(PatchEngine engine, string owner, ModFe
         Read(file);
         return ProblemsOf(objects.Values);
     }
-
-    static (string, string) PlaceOf(TargetIdentity target) => (target.Scene, ModObjects.Canonical(target.Path));
 
     void Read(ScenePatchFile file)
     {
@@ -68,7 +59,7 @@ internal sealed class ModFeatureProblems(PatchEngine engine, string owner, ModFe
                     catalogue.MissingFrom(added.ModFeatures.All),
                     added.Clashes(catalogue)
                 );
-        byPath = objects.Values.ToLookup(known => PlaceOf(known.Target));
+        byPath = objects.Values.ToLookup(known => known.Target.Place);
         read = (file, file.Version);
     }
 
@@ -80,8 +71,14 @@ internal sealed class ModFeatureProblems(PatchEngine engine, string owner, ModFe
                 yield return problem;
             if (known.Clashes.FirstOrDefault(clash => Counts(known, clash)) is { } clash)
                 yield return new InspectionProblem(
-                    Text(clash, InOnePlaceOnly(known) == true),
+                    Text(clash, PlacesOf(known) == PlacesInPlay.One),
                     InspectionProblemKind.ModFeatures,
+                    readsWhenDisabled: true
+                );
+            foreach (var features in WithoutDetection(known))
+                yield return new InspectionProblem(
+                    CircuitSpanProblems.NoDetectionFor(catalogue.NameOf(features)),
+                    InspectionProblemKind.CrossingDetection,
                     readsWhenDisabled: true
                 );
         }
@@ -100,54 +97,54 @@ internal sealed class ModFeatureProblems(PatchEngine engine, string owner, ModFe
         ));
 
     bool Counts(Checked known, VariantClash clash) =>
-        (clash.InOnePlace || InOnePlaceOnly(known) == true) && !StandsApart(known, clash);
+        (clash.InOnePlace || PlacesOf(known) == PlacesInPlay.One) && !StandsApart(known, clash);
 
     bool StandsApart(Checked part, VariantClash clash)
     {
         var both = ModFeaturesOn.Of(new[] { clash.First, clash.Last });
         return objects.Values.Any(above =>
-            part.Target.IsBelow(above.Target) && above.Held.Places(both).Count > 1 && InOnePlaceOnly(above) == false
+            part.Target.IsBelow(above.Target)
+            && above.Held.Places(both).Count > 1
+            && PlacesOf(above) == PlacesInPlay.Several
         );
     }
 
-    bool? InOnePlaceOnly(Checked known) =>
-        known.InOnePlaceOnly ??= FeatureInstances.InOnePlaceOnly(
-            engine,
-            owner,
-            known.Held.Key,
-            known.Held.Values.First()
-        );
+    PlacesInPlay PlacesOf(Checked known) =>
+        known.Places != PlacesInPlay.Unknown
+            ? known.Places
+            : known.Places = FeatureInstances.PlacesOf(engine, owner, known.Held.Key, known.Held.Values.First());
 
-    string Text(VariantClash clash, bool inOnePlaceOnly) =>
-        Text(
-            catalogue,
-            clash,
-            "different changes for them" + (inOnePlaceOnly ? " and can be in one place only" : " in the same place"),
-            "changes",
-            "apply"
-        );
+    IReadOnlyList<IReadOnlyList<ModFeature>> WithoutDetection(Checked known)
+    {
+        if (known.WithoutDetection is { } read)
+            return read;
+        if (known.Target.Component != CrossingCoverageScene.ComponentType)
+            return known.WithoutDetection = Array.Empty<IReadOnlyList<ModFeature>>();
+        try
+        {
+            return known.WithoutDetection = engine.Underlying(engine.ResolveUnique(known.Target)).Coverage
+                is { } underlying
+                ? known
+                    .Held.NotShown.Where(variant =>
+                        variant.Value["active"] is not JValue { Value: false }
+                        && VariantDetection.IsMissing(variant.Value, underlying)
+                    )
+                    .Select(variant => variant.Features)
+                    .ToArray()
+                : Array.Empty<IReadOnlyList<ModFeature>>();
+        }
+        catch (InvalidOperationException)
+        {
+            return Array.Empty<IReadOnlyList<ModFeature>>();
+        }
+    }
 
-    internal static string Text(
-        ModFeatureCatalogue catalogue,
-        VariantClash clash,
-        string conflict,
-        string subject,
-        string verb
-    )
+    string Text(VariantClash clash, bool inOnePlaceOnly)
     {
         string first = catalogue.NameOf(clash.First),
             last = catalogue.NameOf(clash.Last);
-        return first
-            + " and "
-            + last
-            + " can be on together, but this object has "
-            + conflict
-            + ". While both are on, the "
-            + subject
-            + " tied to "
-            + last
-            + " "
-            + verb
-            + ", because it comes last in the list of mod features.";
+        return inOnePlaceOnly
+            ? $"{first} and {last} can be on together, but this object has different changes for them and can be in one place only. While both are on, the changes tied to {last} apply, because it comes last in the list of mod features."
+            : $"{first} and {last} can be on together, but this object has different changes for them in the same place. While both are on, the changes tied to {last} apply, because it comes last in the list of mod features.";
     }
 }

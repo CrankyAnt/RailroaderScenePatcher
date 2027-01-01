@@ -105,7 +105,7 @@ internal static class LinkVariants
             value[MilestoneLink.Member] = link.ToJson();
         return PreservingJson.SameValue(links.Shown, value)
             ? links
-            : links.Edited(PatchEditingSession.Empty(value) ? null : value);
+            : links.Edited(ModificationJson.Empty(value) ? null : value);
     }
 
     internal static void Write(JObject entry, ObjectVariants links)

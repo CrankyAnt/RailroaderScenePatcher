@@ -190,11 +190,11 @@ internal static class ModObjectOperations
                     tracks?.TrackAt(padAt) ?? throw new InvalidOperationException(ModObjects.NoCrossingPadTrack)
                 );
             value[ModObjects.PartTrackLocationsMember] = new JArray(
-                locations.Select(location => (object)PatchEditingSession.LocationJson(location)).ToArray()
+                locations.Select(location => (object)ModificationJson.LocationJson(location)).ToArray()
             );
             padsOnTakenTrack = copyPads.OnTakenTrack(locations, tracks as IContinuousTrack);
         }
-        value["placement"] = PatchEditingSession.FixedJson(at);
+        value["placement"] = ModificationJson.FixedJson(at);
         var isPad = identity.Structure == CrossingPadScene.Structure;
         if (isPad || ModObjects.BindsAtPlacement(identity.Structure))
         {
@@ -208,7 +208,7 @@ internal static class ModObjectOperations
             value["relationships"] = new JObject
             {
                 ["trackMarker"] =
-                    track == null ? new JObject { ["detach"] = true } : PatchEditingSession.LocationJson(track),
+                    track == null ? new JObject { ["detach"] = true } : ModificationJson.LocationJson(track),
             };
         }
         var destinationKey = ModObjectKey(document, destination);
@@ -299,6 +299,6 @@ internal static class ModObjectOperations
                 && (string?)made["scene"] == target.Scene
             )
             ?.Name;
-        return owner == null ? value : PatchEditingSession.UpdateDependencies(value, new[] { owner });
+        return owner == null ? value : ModificationJson.UpdateDependencies(value, new[] { owner });
     }
 }

@@ -432,11 +432,7 @@ public sealed class PatchRuntime
                             mod.Source,
                             entry.Key,
                             decided,
-                            entry.Section.Subject
-                                + " "
-                                + entry.Name
-                                + " has different milestone links for the mod features that are on: ",
-                            "the link"
+                            $"{entry.Section.Subject} {entry.Name} has different milestone links for the mod features that are on: {String.Join(", ", decided.Features)}. Scene Patcher uses the link of {decided.Last}, the last one in the list of mod features."
                         );
                 if (scenePatchFile.Result.NotApplicable != null && !mod.EditTarget)
                     Report(
@@ -725,32 +721,17 @@ public sealed class PatchRuntime
             source,
             decided.Key,
             decided,
-            decided.Key
-                + " ("
-                + target.Path
-                + ") can be in one place only, and the mod features that are on have different changes for it: ",
-            "those"
+            $"{decided.Key} ({target.Path}) can be in one place only, and the mod features that are on have different changes for it: {String.Join(", ", decided.Features)}. Scene Patcher uses those of {decided.Last}, the last one in the list of mod features."
         );
     }
 
-    void ReportLastDecides(PatchSource source, string subject, LastDecides decided, string conflict, string used)
+    void ReportLastDecides(PatchSource source, string subject, LastDecides decided, string message)
     {
-        if (!reported.Add("last/" + Key(source, subject) + "\n" + String.Join("\n", decided.Features)))
-            return;
-        PatcherLog.Warning(
-            source.DisplayName
-                + " ["
-                + source.Identifier
-                + "]: "
-                + conflict
-                + String.Join(", ", decided.Features)
-                + ". Scene Patcher uses "
-                + used
-                + " of "
-                + decided.Last
-                + ", the last one in the list of mod features.",
-            source.Underlying ? ReportTo.Nobody : ReportTo.ModAuthor
-        );
+        if (reported.Add("last/" + Key(source, subject) + "\n" + String.Join("\n", decided.Features)))
+            PatcherLog.Warning(
+                source.DisplayName + " [" + source.Identifier + "]: " + message,
+                source.Underlying ? ReportTo.Nobody : ReportTo.ModAuthor
+            );
     }
 
     static ReportableText WithRemaining(Outcome outcome) =>

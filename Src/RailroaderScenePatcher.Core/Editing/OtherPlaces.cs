@@ -91,7 +91,7 @@ internal sealed class OtherPlacesReader(PatchEngine engine)
 
     static Known Renewed(ObjectVariants held, Known? last, List<TargetIdentity> changed)
     {
-        var target = PatchEngine.TryParseTarget(held.Values.FirstOrDefault()?["target"] as JObject);
+        var target = held.Target;
         if (target != null && !ReferenceEquals(last?.Held.Shown, held.Shown))
             changed.Add(target);
         return new Known(

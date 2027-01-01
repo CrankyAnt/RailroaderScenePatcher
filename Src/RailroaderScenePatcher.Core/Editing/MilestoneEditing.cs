@@ -350,16 +350,13 @@ public sealed class MilestoneEditing
             yield return problem;
         if (entry.Links.Clashes(Catalogue) is { Count: > 0 } clashes)
             yield return new InspectionProblem(
-                ModFeatureProblems.Text(
-                    Catalogue,
-                    clashes[0],
-                    "different milestone links for them",
-                    "milestone link",
-                    "applies"
-                ),
+                LinksDisagree(Catalogue.NameOf(clashes[0].First), Catalogue.NameOf(clashes[0].Last)),
                 InspectionProblemKind.ModFeatures
             );
     }
+
+    static string LinksDisagree(string first, string last) =>
+        $"{first} and {last} can be on together, but this object has different milestone links for them. While both are on, the milestone link tied to {last} applies, because it comes last in the list of mod features.";
 
     InspectionProblem? FaultOf(LinkedObject linked) =>
         ProblemOf(linked) is { } reason

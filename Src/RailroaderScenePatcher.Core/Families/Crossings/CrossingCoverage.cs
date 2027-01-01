@@ -156,6 +156,9 @@ public static class CircuitSpanProblems
     public const string NoDetection =
         "Trains can't trigger this crossing until you add detection. On the controller's Connections tab, click Add detection.";
 
+    internal static string NoDetectionFor(string modFeatures) =>
+        $"Trains can't trigger this crossing at its place for {modFeatures} until you add detection. In the Mod feature list, choose {modFeatures}. Then, on the controller's Connections tab, click Add detection.";
+
     public static InspectionProblem NoDetectionProblem() =>
         new InspectionProblem(NoDetection, InspectionProblemKind.CrossingDetection);
 

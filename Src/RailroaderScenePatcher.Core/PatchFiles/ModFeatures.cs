@@ -176,6 +176,7 @@ internal sealed class ModFeatureOrder(IReadOnlyList<ModFeature> settings) : ICom
 
 public sealed class ModFeatureCatalogue
 {
+    public const string BaseMod = "Default (base mod)";
     public static readonly ModFeatureCatalogue Empty = new(Array.Empty<MapModSetting>()),
         Unreadable = new(Array.Empty<MapModSetting>(), canTellWhatExists: false);
     readonly IReadOnlyList<MapModSetting> settings;
@@ -262,6 +263,9 @@ public sealed class ModFeatureCatalogue
         : feature.Track != null ? "Track of another mod: " + feature.Track
         : names.TryGetValue(feature, out var name) ? name
         : feature.ToString();
+
+    public string NameOf(IReadOnlyList<ModFeature> features) =>
+        features.Count == 0 ? BaseMod : String.Join(", ", InOrder(features).Select(NameOf));
 
     public static ModFeatureCatalogue Read(string json) => new(MapModSetting.ReadAll(json));
 

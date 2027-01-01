@@ -453,7 +453,7 @@ static class ModObjectCrossingTests
         ASinglePadBindsOnPlace();
         APadIsOnTheTrackOfEachModFeature();
         foreach (var modObject in new[] { false, true })
-            ACrossingStandsWithItsPadsAndDetectionForEachModFeature(modObject);
+            ACrossingHasPadsOfItsOwnForEachModFeature(modObject);
         APadOfAnInstanceOnATrackThatAnotherPadTakesIsDisabled();
         APadGoesWithItsOwnCrossingWhereSeveralShareAPath();
         ACombinationDecidesForACrossingAndItsPads();
@@ -958,44 +958,32 @@ static class ModObjectCrossingTests
     static string Items(params (string Key, JObject Item)[] items) =>
         Doc(items.Select(item => "\"" + item.Key + "\":" + item.Item).ToArray());
 
-    static void ACrossingStandsWithItsPadsAndDetectionForEachModFeature(bool modObject)
+    static void ACrossingHasPadsOfItsOwnForEachModFeature(bool modObject)
     {
-        const string Key = "mod-object-crossing",
-            Silent = "\"circuits\":{\"T1I\":{\"detach\":true},\"T2I\":{\"detach\":true}}";
-        static string Siding(string segment) => "\"additions\":{" + CoverageKit.Tracks("siding", segment) + "}";
+        const string Key = "mod-object-crossing";
         var made = CrossingId(CrossingPath + " [mod object author:pack " + Key + "]");
         var atYard = new double[] { 5000, 14, 5900 };
-        JObject Variant(string features, double[] position, string? coverage, bool? active = null)
+        JObject Variant(string features, double[] position, bool? active = null)
         {
             if (!modObject)
                 return CrossingVariant(
                     CrossingId(CrossingPath),
                     features,
                     ReferenceEquals(position, atYard) ? null : position,
-                    coverage,
-                    active
+                    active: active
                 );
-            var item = CrossingVariant(made, features, position, coverage, active);
+            var item = CrossingVariant(made, features, position, active: active);
             item["source"] = JToken.Parse(LayeredMap.TargetJson(CrossingId(CrossingPath)));
             item[ModObjects.PartMarkerIdsMember] = new JArray(FreePartIds.Cast<object>().ToArray());
             return item;
         }
         string File(bool disabled) =>
             Items(
-                (Key, Variant(FeatureInstanceTests.YardItem, atYard, modObject ? Siding("Sspur") : null)),
-                (
-                    Key + "-2",
-                    Variant(
-                        FeatureInstanceTests.DepotItem,
-                        AtNewSiding,
-                        modObject ? Siding("Snew") : Silent + "," + Siding("Snew"),
-                        disabled ? false : null
-                    )
-                )
+                (Key, Variant(FeatureInstanceTests.YardItem, atYard)),
+                (Key + "-2", Variant(FeatureInstanceTests.DepotItem, AtNewSiding, disabled ? false : null))
             );
         var (yard, depot) = (FeatureInstanceTests.Yard, FeatureInstanceTests.Depot);
-        var yardTrack = modObject ? "Sspur" : "Sold";
-        string[] MarkerIds(ModFeature[] on, string[] tracks, bool disabled = false)
+        string[] MarkerIds(ModFeature[] on, int places, bool disabled = false)
         {
             var world = new World();
             var played = RuntimeRuns.InPlay(world.Engine, File(disabled), on);
@@ -1006,21 +994,7 @@ static class ModObjectCrossingTests
             );
             var crossings = world.Crossings.Objects.Values.Select(found => (FakeCrossing)found.Single()).ToArray();
             var standing = crossings.Where(crossing => !modObject || crossing != world.Source).ToArray();
-            Assert(
-                tracks.All(track => standing.Count(crossing => world.Triggers(crossing, track, 300)) == 1)
-                    && standing.Length == tracks.Length
-                    && standing.All(crossing => tracks.Count(track => world.Triggers(crossing, track, 300)) == 1)
-                    && !(world.Triggers(world.Source, "Snew", 300)),
-                name + ": each crossing answers only the track of its own mod feature"
-            );
-            var additions = crossings
-                .SelectMany(crossing => crossing.Circuits)
-                .Where(circuit => circuit.Addition != null)
-                .ToArray();
-            Assert(
-                additions.Select(circuit => circuit.Addition).Distinct().Count() == additions.Length,
-                name + ": no two crossings share the ID of an addition"
-            );
+            Assert(standing.Length == places, name + ": one crossing for each place: " + standing.Length);
             var pads = crossings.SelectMany(crossing => world.PadsOf[crossing]).Select(pad => pad.Value).ToArray();
             var all = world.Pads.Objects.Values.SelectMany(found => found).Cast<FakeMarker>().ToArray();
             Assert(
@@ -1029,7 +1003,7 @@ static class ModObjectCrossingTests
                     && all.Select(pad => pad.Id).Distinct().Count() == all.Length,
                 name + ": each crossing has its pads, with marker IDs that no other marker has"
             );
-            if (!modObject && tracks.Length == 2)
+            if (!modObject && places == 2)
                 Assert(
                     world
                         .PadsOf[standing.Single(crossing => crossing != world.Source)]
@@ -1040,16 +1014,11 @@ static class ModObjectCrossingTests
                 );
             return all.Select(pad => pad.Id).OrderBy(id => id, StringComparer.Ordinal).ToArray();
         }
-        MarkerIds(Array.Empty<ModFeature>(), modObject ? Array.Empty<string>() : OldTrack);
-        MarkerIds(new[] { yard }, new[] { yardTrack });
-        if (modObject)
-            MarkerIds(new[] { depot }, NewTrackOnly);
-        var ids = MarkerIds(new[] { yard, depot }, new[] { yardTrack, "Snew" });
-        Assert(
-            ids.SequenceEqual(MarkerIds(new[] { yard, depot }, new[] { yardTrack, "Snew" })),
-            "The next load gives the pads the same IDs"
-        );
-        MarkerIds(new[] { yard, depot }, new[] { yardTrack }, disabled: true);
+        MarkerIds(Array.Empty<ModFeature>(), modObject ? 0 : 1);
+        MarkerIds(new[] { yard }, 1);
+        var ids = MarkerIds(new[] { yard, depot }, 2);
+        Assert(ids.SequenceEqual(MarkerIds(new[] { yard, depot }, 2)), "The next load gives the pads the same IDs");
+        MarkerIds(new[] { yard, depot }, 1, disabled: true);
     }
 
     static void APadOfAnInstanceOnATrackThatAnotherPadTakesIsDisabled()

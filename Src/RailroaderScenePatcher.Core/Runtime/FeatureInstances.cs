@@ -12,14 +12,16 @@ using RailroaderScenePatcher.Core.Scene;
 
 namespace RailroaderScenePatcher.Core.Runtime;
 
-internal sealed class FeatureInstances(
-    PatchEngine engine,
-    string owner,
-    IReadOnlyCollection<JObject> variants,
-    Func<string, bool> applies
-)
+internal enum PlacesInPlay
 {
-    internal sealed class Original(
+    Unknown,
+    One,
+    Several,
+}
+
+internal sealed class FeatureInstances
+{
+    sealed class Original(
         string key,
         PatchEngine.Modification modification,
         object template,
@@ -33,32 +35,161 @@ internal sealed class FeatureInstances(
         internal TargetIdentity? MastController => mastController;
     }
 
-    readonly HashSet<string> markerIds = new(variants.SelectMany(MarkerIdClaims.Declarations), StringComparer.Ordinal);
-    readonly HashSet<string> detectionIds = new(variants.SelectMany(PatchEngine.AdditionIds), StringComparer.Ordinal);
-    readonly Dictionary<string, string[]> padIds = new(StringComparer.Ordinal);
-    readonly Dictionary<string, IReadOnlyList<int>> padsOnTakenTrack = new(StringComparer.Ordinal);
+    sealed class Pads(IReadOnlyList<string> ids, IReadOnlyList<int> onTakenTrack)
+    {
+        internal static readonly Pads None = new(Array.Empty<string>(), Array.Empty<int>());
+        internal IReadOnlyList<string> Ids => ids;
+        internal IReadOnlyList<int> OnTakenTrack => onTakenTrack;
+    }
+
+    sealed class Instance(string key, TargetIdentity identity, object built)
+    {
+        internal string Key => key;
+        internal TargetIdentity Identity => identity;
+        internal object Built => built;
+    }
+
+    readonly PatchEngine engine;
+    readonly PatchEngine.RunContext run;
+    readonly string owner;
+    readonly HashSet<string> markerIds,
+        detectionIds;
+
+    FeatureInstances(PatchEngine engine, PatchEngine.RunContext run, IReadOnlyCollection<JObject> variants)
+    {
+        this.engine = engine;
+        this.run = run;
+        owner = run.FileKey;
+        markerIds = new(variants.SelectMany(MarkerIdClaims.Declarations), StringComparer.Ordinal);
+        detectionIds = new(variants.SelectMany(PatchEngine.AdditionIds), StringComparer.Ordinal);
+    }
 
     SceneTargetHandler Scene => engine.Scene;
 
-    internal Original? OriginalOf(string key, JObject item)
+    internal static PlacesInPlay PlacesOf(JObject item) =>
+        CanBeDuplicated(PatchEngine.TryParseTarget(item["target"] as JObject)?.Structure, null)
+            ? PlacesInPlay.Unknown
+            : PlacesInPlay.One;
+
+    internal static PlacesInPlay PlacesOf(PatchEngine engine, string owner, string key, JObject item)
+    {
+        if (PlacesOf(item) == PlacesInPlay.One)
+            return PlacesInPlay.One;
+        try
+        {
+            return OriginalIn(engine, owner, key, item) == null ? PlacesInPlay.One : PlacesInPlay.Several;
+        }
+        catch (InvalidOperationException)
+        {
+            return PlacesInPlay.Unknown;
+        }
+    }
+
+    static bool CanBeDuplicated(string? structure, IReadOnlyList<FamilyId>? below) =>
+        FamilyDescriptors.ByStructure(structure) is { } family
+        && DuplicateState.FamilyRefusal(family.Id, below) == null;
+
+    internal static IReadOnlyList<LastDecides> Place(
+        PatchEngine engine,
+        PatchEngine.RunContext run,
+        ApplyingPatches patches
+    )
+    {
+        var decided = new List<LastDecides>();
+        if (patches.Several.Count == 0)
+            return decided;
+        var instances = new FeatureInstances(engine, run, patches.File.Variants.Select(held => held.Item).ToArray());
+        var inOnePlace = new HashSet<string>(StringComparer.Ordinal);
+        foreach (var several in patches.Several)
+        {
+            if (inOnePlace.Contains(several.Key) || !run.Entries.TryGetValue(several.Key, out var item))
+                continue;
+            instances.ExecuteAbove(item);
+            if (instances.OriginalOf(several.Key, item) is { } original)
+            {
+                foreach (var variant in several.Others)
+                    instances.Make(original, variant);
+                continue;
+            }
+            foreach (var (key, last) in several.InOnePlace)
+            {
+                run.Add(key, last);
+                inOnePlace.Add(key);
+            }
+            decided.Add(several.Decided);
+        }
+        return decided;
+    }
+
+    void ExecuteAbove(JObject item)
+    {
+        if (PatchEngine.TryParseTarget(item["target"] as JObject) is not { } target)
+            return;
+        foreach (
+            var above in run
+                .Entries.Where(entry =>
+                    PatchEngine.TryParseTarget(entry.Value["target"] as JObject) is { } holder && target.IsBelow(holder)
+                )
+                .Select(entry => entry.Key)
+                .ToArray()
+        )
+            engine.Execute(above, run);
+    }
+
+    void Make(Original original, PlacedVariant variant)
+    {
+        var pads = Pads.None;
+        var follows = original.IsModObject ? null : original.Template;
+        if (Built(variant.Key, () => ItemOf(original, variant, out pads), follows) is not { } instance)
+            return;
+        foreach (var (key, part) in variant.Parts)
+            Add(Free(key + "-" + variant.Key), () => PartOf(original, part, variant, pads, instance));
+        foreach (var mast in variant.Masts)
+        {
+            var key = Free(mast.Key + "-" + variant.Key);
+            if (Built(key, () => MastOf(original, mast, key, instance), null) is not { } builtMast)
+                continue;
+            foreach (var (partKey, part) in mast.Parts)
+                Add(Free(partKey + "-" + variant.Key), () => PartOfMast(mast, part, builtMast));
+        }
+        foreach (var pad in pads.OnTakenTrack)
+            Add(Free("pad-" + variant.Key), () => DisabledPad(pad, instance));
+    }
+
+    Instance? Built(string key, Func<JObject> make, object? follows)
+    {
+        if (
+            !Add(key, make)
+            || engine.Execute(key, run) is not { Applied: true, ResolvedTarget: { } built, Target: { } identity }
+        )
+            return null;
+        ModObjects.Host(Scene)?.HoldAsFeatureInstance(built, follows);
+        return new Instance(key, identity, built);
+    }
+
+    bool Add(string key, Func<JObject?> make)
+    {
+        try
+        {
+            if (make() is not { } item)
+                return false;
+            run.Add(key, item);
+            return true;
+        }
+        catch (InvalidOperationException e)
+        {
+            run.Refuse(key, e);
+            return false;
+        }
+    }
+
+    string Free(string key) => run.Entries.ContainsKey(key) ? Free(key + "-part") : key;
+
+    Original? OriginalOf(string key, JObject item)
     {
         try
         {
             return OriginalIn(engine, owner, key, item);
-        }
-        catch (InvalidOperationException)
-        {
-            return null;
-        }
-    }
-
-    internal static bool? InOnePlaceOnly(PatchEngine engine, string owner, string key, JObject item)
-    {
-        if (!ApplyingPatches.CanStandInSeveralPlaces(item))
-            return true;
-        try
-        {
-            return OriginalIn(engine, owner, key, item) == null;
         }
         catch (InvalidOperationException)
         {
@@ -81,8 +212,7 @@ internal sealed class FeatureInstances(
             ? modification.DestinationController ?? ControllerAbove(scene, modification.Identity)
             : null;
         return
-            FamilyDescriptors.ByStructure(structure) is { } family
-            && DuplicateState.FamilyRefusal(family.Id, (scene as IInspectionScene)?.FamiliesBelow(template)) == null
+            CanBeDuplicated(structure, (scene as IInspectionScene)?.FamiliesBelow(template))
             && (!mast || controller != null)
             && (structure != CrossingPadScene.Structure || ModObjects.PadScene(scene) != null)
             ? new Original(key, modification, template, controller)
@@ -98,8 +228,9 @@ internal sealed class FeatureInstances(
             .OrderByDescending(controller => controller.Depth)
             .FirstOrDefault();
 
-    internal JObject ItemOf(Original original, PlacedVariant variant)
+    JObject ItemOf(Original original, PlacedVariant variant, out Pads pads)
     {
+        pads = Pads.None;
         var item = Copied(variant.Item, null, null);
         var from = original.Identity;
         var parent = ParentFor(original);
@@ -116,7 +247,7 @@ internal sealed class FeatureInstances(
             if (original.MastController is { } controller)
                 item[ModObjects.DestinationControllerMember] = controller.ToJson();
             if (FixedPlaceOf(original, PatchEngine.Parse(variant.Item).State) is { } place)
-                item["placement"] = PatchEditingSession.FixedJson(place);
+                item["placement"] = ModificationJson.FixedJson(place);
             if (
                 item["active"] == null
                 && !ModObjects.HasCrossingPads(from.Structure)
@@ -130,24 +261,23 @@ internal sealed class FeatureInstances(
             item[ReplacementMarkerIds.Member] = NewMarkerId(original.Template, random);
         if (ModObjects.HasCrossingPads(from.Structure))
         {
-            SetPads(original, variant, item, random);
+            pads = SetPads(original, variant, item, random);
             SetDetection(original, variant, item);
         }
         return item;
     }
 
-    void SetPads(Original original, PlacedVariant variant, JObject item, Random random)
+    Pads SetPads(Original original, PlacedVariant variant, JObject item, Random random)
     {
         if (
             ModObjects.PadScene(Scene) is not { } host
             || host.PartMarkers(original.Template) is not { Count: > 0 } pads
         )
-            return;
+            return Pads.None;
         var ids = pads.Select(pad => NewMarkerId(pad, random)).ToArray();
-        padIds[variant.Key] = ids;
         item[ModObjects.PartMarkerIdsMember] = new JArray(ids.Cast<object>().ToArray());
         if (original.IsModObject)
-            return;
+            return new Pads(ids, Array.Empty<int>());
         var state = PatchEngine.Parse(item).State;
         var place = engine.Evaluate(state, state.Following?.LastPlace).Placement
             ?? throw new InvalidOperationException(ModObjects.NeedsPlacement);
@@ -165,12 +295,15 @@ internal sealed class FeatureInstances(
             )
             .ToArray();
         item[ModObjects.PartTrackLocationsMember] = new JArray(
-            locations.Select(location => (object)PatchEditingSession.LocationJson(location)).ToArray()
+            locations.Select(location => (object)ModificationJson.LocationJson(location)).ToArray()
         );
-        padsOnTakenTrack[variant.Key] = copies
-            .OnTakenTrack(locations, tracks as IContinuousTrack)
-            .Where(index => !edited.Contains(pads[index]))
-            .ToArray();
+        return new Pads(
+            ids,
+            copies
+                .OnTakenTrack(locations, tracks as IContinuousTrack)
+                .Where(index => !edited.Contains(pads[index]))
+                .ToArray()
+        );
     }
 
     void SetDetection(Original original, PlacedVariant variant, JObject item)
@@ -185,37 +318,34 @@ internal sealed class FeatureInstances(
                 circuit.Value.CurrentRanges is { } ranges
                 && !ranges.Any(range => TrackLocation.Same(range.From, range.To))
             )
-                additions[NewDetectionId(circuit.Key.Id + "-" + variant.Key)] = PatchEditingSession.CircuitJson(
+                additions[NewDetectionId(circuit.Key.Id + "-" + variant.Key)] = ModificationJson.CircuitJson(
                     CircuitCoverage.Added(ranges[0], ranges[1], ranges[2])
                 );
         CrossingCoverage.Write(item, additions.Count == 0 ? null : new JObject { ["additions"] = additions });
     }
 
-    string? PadIdOf(Original original, PlacedVariant variant, TargetIdentity pad)
+    string? PadIdOf(Original original, PlacedVariant variant, Pads pads, TargetIdentity pad)
     {
-        if (!padIds.TryGetValue(variant.Key, out var ids))
+        if (pads.Ids.Count == 0)
             return null;
         var index = original.IsModObject
             ? Array.IndexOf(PatchEngine.Parse(variant.Item).PartMarkerIds, pad.MarkerId)
             : ModObjects.Host(Scene)?.PartMarkers(original.Template).ToList().IndexOf(engine.ResolveUnique(pad)) ?? -1;
-        return index < 0 ? null : ids[index];
+        return index < 0 ? null : pads.Ids[index];
     }
 
     string NewDetectionId(string id) => detectionIds.Add(id) ? id : NewDetectionId(id + "-2");
 
-    internal IReadOnlyList<int> PadsOnTakenTrack(string instanceKey) =>
-        padsOnTakenTrack.TryGetValue(instanceKey, out var pads) ? pads : Array.Empty<int>();
-
-    internal JObject DisabledPad(int index, string instanceKey, TargetIdentity instance, object built)
+    JObject DisabledPad(int index, Instance instance)
     {
         var host = ModObjects.PadScene(Scene) ?? throw new InvalidOperationException(ModObjects.Unavailable);
-        var path = host.PartPath(built, host.PartMarkers(built)[index])
+        var path = host.PartPath(instance.Built, host.PartMarkers(instance.Built)[index])
             ?? throw new InvalidOperationException(ModObjects.Unavailable);
         return new JObject
         {
-            ["target"] = ModObjects.PadOf(instance, path).ToJson(),
+            ["target"] = ModObjects.PadOf(instance.Identity, path).ToJson(),
             ["active"] = false,
-            ["dependsOn"] = new JArray(instanceKey),
+            ["dependsOn"] = new JArray(instance.Key),
         };
     }
 
@@ -226,7 +356,7 @@ internal sealed class FeatureInstances(
         var needed = (copy["dependsOn"] as JArray ?? new JArray())
             .Select(id => (string?)id)
             .OfType<string>()
-            .Where(id => id != without && applies(id));
+            .Where(id => id != without && run.Entries.ContainsKey(id));
         copy["dependsOn"] = new JArray((with == null ? needed : needed.Append(with)).Cast<object>().ToArray());
         return copy;
     }
@@ -294,25 +424,18 @@ internal sealed class FeatureInstances(
             engine.OtherMarkerIdClaims(owner)
         );
 
-    internal JObject MastOf(
-        Original crossing,
-        PlacedVariant mast,
-        string key,
-        PlacedVariant variant,
-        TargetIdentity instance,
-        object built
-    )
+    JObject MastOf(Original crossing, PlacedVariant mast, string key, Instance instance)
     {
-        var item = Copied(mast.Item, crossing.Key, variant.Key);
+        var item = Copied(mast.Item, crossing.Key, instance.Key);
         var modification = PatchEngine.Parse(item);
         var from = modification.Identity;
         item["target"] = new TargetIdentity(
             from.Scene,
-            instance.Path + "/" + ModObjects.Path(ModObjects.NameOf(from.Path), owner, key),
+            instance.Identity.Path + "/" + ModObjects.Path(ModObjects.NameOf(from.Path), owner, key),
             from.Component,
             from.Structure
         ).ToJson();
-        item[ModObjects.DestinationControllerMember] = instance.ToJson();
+        item[ModObjects.DestinationControllerMember] = instance.Identity.ToJson();
         if (crossing.IsModObject)
             return item;
         var masts = (Scene as SceneCapabilities)?.MastCapability
@@ -321,46 +444,40 @@ internal sealed class FeatureInstances(
             ?? throw new InvalidOperationException(ModObjects.NeedsPlacement);
         var carried = GroupChecks.Carried(
             PlaceInMap(crossing.Template),
-            PlaceInMap(built),
+            PlaceInMap(instance.Built),
             masts.MapForController(crossing.Template, Plain(recorded))
         );
-        item["placement"] = PatchEditingSession.FixedJson(Plain(masts.RecordForController(built, carried)));
+        item["placement"] = ModificationJson.FixedJson(Plain(masts.RecordForController(instance.Built, carried)));
         return item;
     }
 
-    internal JObject PartOfMast(PlacedVariant mast, JObject part, string key, TargetIdentity instance)
+    JObject PartOfMast(PlacedVariant mast, JObject part, Instance instance)
     {
-        var item = Copied(part, mast.Key, key);
+        var item = Copied(part, mast.Key, instance.Key);
         var whole = PatchEngine.ParseTarget(mast.Item["target"] as JObject);
-        item["target"] = Below(PatchEngine.ParseTarget(item["target"] as JObject), whole, instance).ToJson();
+        item["target"] = Below(PatchEngine.ParseTarget(item["target"] as JObject), whole, instance.Identity).ToJson();
         return item;
     }
 
     static TargetIdentity Below(TargetIdentity part, TargetIdentity whole, TargetIdentity instance) =>
         part.At(instance.Path + ModObjects.Canonical(part.Path).Substring(ModObjects.Canonical(whole.Path).Length));
 
-    internal JObject? PartOf(
-        Original original,
-        JObject part,
-        PlacedVariant variant,
-        TargetIdentity instance,
-        object built
-    )
+    JObject? PartOf(Original original, JObject part, PlacedVariant variant, Pads pads, Instance instance)
     {
-        var item = Copied(part, original.Key, variant.Key);
+        var item = Copied(part, original.Key, instance.Key);
         item.Remove(ReplacementMarkerIds.Member);
-        if (PatchEditingSession.Empty(item))
+        if (ModificationJson.Empty(item))
             return null;
         var from = PatchEngine.ParseTarget(item["target"] as JObject);
-        var target = Below(from, original.Identity, instance);
+        var target = Below(from, original.Identity, instance.Identity);
         target.PadMarkerId = null;
         if (target.MarkerId != null)
-            target.MarkerId = PadIdOf(original, variant, from) ?? target.MarkerId;
+            target.MarkerId = PadIdOf(original, variant, pads, from) ?? target.MarkerId;
         if (!original.IsModObject)
         {
             var source = engine.ResolveUnique(from);
             Placement before = PlaceInMap(original.Template),
-                now = PlaceInMap(built);
+                now = PlaceInMap(instance.Built);
             if (target.MapPosition != null)
             {
                 var at = GroupChecks.Carried(before, now, PlaceInMap(source)).Position;
@@ -370,7 +487,7 @@ internal sealed class FeatureInstances(
                 PatchEngine.Parse(item).State.Placement is { } recorded
                 && !(recorded.SeparatePart ?? Scene.Read(source).Placement?.SeparatePart ?? false)
             )
-                item["placement"] = PatchEditingSession.FixedJson(
+                item["placement"] = ModificationJson.FixedJson(
                     Scene.Recorded(
                         engine.ResolveUnique(target),
                         GroupChecks.Carried(before, now, Plain(Scene.InMap(source, recorded)))

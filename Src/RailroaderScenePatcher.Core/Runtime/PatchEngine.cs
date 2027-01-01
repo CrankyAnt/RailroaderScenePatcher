@@ -116,6 +116,7 @@ public sealed class TargetIdentity
     public bool Keyed => MarkerId != null || MapPosition != null;
 
     internal int Depth => Path.Count(c => c == '/');
+    internal (string Scene, string Path) Place => (Scene, ModObjects.Canonical(Path));
 
     internal bool IsBelow(TargetIdentity above) =>
         Scene == above.Scene
@@ -167,6 +168,9 @@ public sealed class TargetIdentity
         && a.MarkerId == b.MarkerId
         && (a.MapPosition == null) == (b.MapPosition == null)
         && (a.MapPosition == null || TargetKeys.Matches(a.MapPosition, b.MapPosition));
+
+    internal static bool SameTarget(TargetIdentity? a, TargetIdentity? b) =>
+        SameObject(a, b) && (a?.Structure == null || b?.Structure == null || a.Structure == b.Structure);
 
     internal static bool SameObject(JObject? target, TargetIdentity? identity)
     {
@@ -585,7 +589,7 @@ public sealed class PatchEngine
         internal IReadOnlyList<string> Remaining = Array.Empty<string>();
     }
 
-    readonly struct ClaimKey : IEquatable<ClaimKey>
+    internal readonly struct ClaimKey : IEquatable<ClaimKey>
     {
         const string MarkerPrefix = "marker ID ";
         internal readonly bool IsMarkerId;
@@ -614,7 +618,11 @@ public sealed class PatchEngine
         public override int GetHashCode() => (IsMarkerId ? 397 : 0) ^ StringComparer.Ordinal.GetHashCode(Id);
     }
 
-    sealed class RunContext(SortedDictionary<string, JObject> entries, Dictionary<string, Outcome> outcomes)
+    internal sealed class RunContext(
+        JObject modifications,
+        SortedDictionary<string, JObject> entries,
+        Dictionary<string, Outcome> outcomes
+    )
     {
         internal readonly SortedDictionary<string, JObject> Entries = entries;
         internal readonly Dictionary<string, Outcome> Outcomes = outcomes;
@@ -627,6 +635,21 @@ public sealed class PatchEngine
             EarlyMarker,
             ConfirmsEarlyMarkers;
         internal HashSet<ClaimKey> SharedClaims = new();
+
+        internal void Add(string key, JObject item)
+        {
+            var own = item.Parent == null ? item : (JObject)item.DeepClone();
+            modifications[key] = own;
+            Entries[key] = own;
+        }
+
+        internal void Refuse(string key, InvalidOperationException reason) =>
+            Outcomes[key] = new Outcome
+            {
+                Problem = PatcherLog.Cause(reason),
+                Failure = FailureKind.Refused,
+                RefusalKind = RefusalKindException.Of(reason),
+            };
     }
 
     internal sealed class ModObjectSource(TargetIdentity identity, string? build)
@@ -927,7 +950,7 @@ public sealed class PatchEngine
                 markerConflicts = OtherMarkerIdClaims(scenePatchFileKey)
                     .ToDictionary(c => c.Key, c => MarkerIdClaims.OtherFile(c.Key, c.Value), StringComparer.Ordinal);
             var entries = Entries(modifications);
-            var run = new RunContext(entries, outcomes)
+            var run = new RunContext(modifications, entries, outcomes)
             {
                 FileKey = scenePatchFileKey,
                 InspectedTargets = inspectedTargets,
@@ -966,9 +989,7 @@ public sealed class PatchEngine
                 return result;
             }
             if (early == null)
-                result.DecidedByLast = patches
-                    .Decided.Concat(PlaceFeatureInstances(patches, modifications, run))
-                    .ToArray();
+                result.DecidedByLast = patches.Decided.Concat(FeatureInstances.Place(this, run, patches)).ToArray();
             foreach (var id in entries.Keys)
             {
                 if (early != null && !early(id, entries[id], out var unavailable))
@@ -1013,106 +1034,6 @@ public sealed class PatchEngine
             Unplan();
         }
         return result;
-    }
-
-    List<LastDecides> PlaceFeatureInstances(ApplyingPatches patches, JObject modifications, RunContext run)
-    {
-        var decided = new List<LastDecides>();
-        if (patches.Several.Count == 0)
-            return decided;
-        var inOnePlace = new HashSet<string>(StringComparer.Ordinal);
-        var instances = new FeatureInstances(
-            this,
-            run.FileKey,
-            patches.File.Variants.Select(held => held.Item).ToArray(),
-            run.Entries.ContainsKey
-        );
-        foreach (var several in patches.Several)
-        {
-            if (inOnePlace.Contains(several.Key) || !run.Entries.TryGetValue(several.Key, out var item))
-                continue;
-            if (TryParseTarget(item["target"] as JObject) is { } target)
-                foreach (
-                    var above in run
-                        .Entries.Where(entry =>
-                            TryParseTarget(entry.Value["target"] as JObject) is { } holder && target.IsBelow(holder)
-                        )
-                        .Select(entry => entry.Key)
-                        .ToArray()
-                )
-                    Execute(above, run);
-            if (instances.OriginalOf(several.Key, item) is not { } original)
-            {
-                foreach (var (key, last) in several.InOnePlace)
-                {
-                    Add(key, last);
-                    inOnePlace.Add(key);
-                }
-                decided.Add(several.Decided);
-                continue;
-            }
-            foreach (var variant in several.Others)
-            {
-                if (!Made(variant.Key, () => instances.ItemOf(original, variant)))
-                    continue;
-                var outcome = Execute(variant.Key, run);
-                if (outcome is not { Applied: true, ResolvedTarget: { } built, Target: { } identity })
-                    continue;
-                ModObjects.Host(scene)?.HoldAsFeatureInstance(built, original.IsModObject ? null : original.Template);
-                foreach (var (key, part) in variant.Parts)
-                    Made(Free(key + "-" + variant.Key), () =>
-                        instances.PartOf(original, part, variant, identity, built)
-                    );
-                foreach (var mast in variant.Masts)
-                {
-                    var mastKey = Free(mast.Key + "-" + variant.Key);
-                    if (!Made(mastKey, () => instances.MastOf(original, mast, mastKey, variant, identity, built)))
-                        continue;
-                    var joined = Execute(mastKey, run);
-                    if (joined is not { Applied: true, ResolvedTarget: { } builtMast, Target: { } mastIdentity })
-                        continue;
-                    ModObjects.Host(scene)?.HoldAsFeatureInstance(builtMast, null);
-                    foreach (var (key, part) in mast.Parts)
-                    {
-                        var partKey = Free(key + "-" + variant.Key);
-                        Made(partKey, () => instances.PartOfMast(mast, part, mastKey, mastIdentity));
-                    }
-                }
-                foreach (var pad in instances.PadsOnTakenTrack(variant.Key))
-                    Made(Free("pad-" + variant.Key), () => instances.DisabledPad(pad, variant.Key, identity, built));
-            }
-        }
-        return decided;
-
-        string Free(string key) => run.Entries.ContainsKey(key) ? Free(key + "-part") : key;
-
-        void Add(string key, JObject item)
-        {
-            var own = item.Parent == null ? item : (JObject)item.DeepClone();
-            modifications[key] = own;
-            run.Entries[key] = own;
-        }
-
-        bool Made(string key, Func<JObject?> make)
-        {
-            try
-            {
-                if (make() is not { } item)
-                    return false;
-                Add(key, item);
-                return true;
-            }
-            catch (InvalidOperationException e)
-            {
-                run.Outcomes[key] = new Outcome
-                {
-                    Problem = PatcherLog.Cause(e),
-                    Failure = FailureKind.Refused,
-                    RefusalKind = RefusalKindException.Of(e),
-                };
-                return false;
-            }
-        }
     }
 
     internal void Plan(
@@ -1411,7 +1332,7 @@ public sealed class PatchEngine
         }
     }
 
-    Outcome Execute(string id, RunContext run)
+    internal Outcome Execute(string id, RunContext run)
     {
         if (run.Outcomes.TryGetValue(id, out var prior))
             return prior;
