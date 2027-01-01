@@ -3,6 +3,7 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using RailroaderScenePatcher.Core.PatchFiles;
 using RailroaderScenePatcher.Core.Runtime;
 using RailroaderScenePatcher.Core.Scene;
 
@@ -32,13 +33,23 @@ public sealed class SelectionIdentity : IEquatable<SelectionIdentity>
     public SelectionKind Kind { get; }
     public TargetIdentity? Target { get; }
     public string? Identifier { get; }
+    internal IReadOnlyList<ModFeature>? OtherPlace { get; }
 
-    SelectionIdentity(SelectionKind kind, TargetIdentity? target, string? identifier)
+    SelectionIdentity(
+        SelectionKind kind,
+        TargetIdentity? target,
+        string? identifier,
+        IReadOnlyList<ModFeature>? otherPlace = null
+    )
     {
         Kind = kind;
         Target = target;
         Identifier = identifier;
+        OtherPlace = otherPlace;
     }
+
+    internal SelectionIdentity AtOtherPlace(IReadOnlyList<ModFeature> features) =>
+        new(Kind, Target, Identifier, features);
 
     public static SelectionIdentity SceneObject(TargetIdentity target)
     {
@@ -65,7 +76,12 @@ public sealed class SelectionIdentity : IEquatable<SelectionIdentity>
             return Identifier == other.Identifier;
         return other.Target != null
             && TargetIdentity.SameObject(Target, other.Target)
-            && Target.Structure == other.Target.Structure;
+            && Target.Structure == other.Target.Structure
+            && (
+                OtherPlace == null
+                    ? other.OtherPlace == null
+                    : other.OtherPlace != null && OtherPlace.SequenceEqual(other.OtherPlace)
+            );
     }
 
     public override bool Equals(object? obj) => Equals(obj as SelectionIdentity);

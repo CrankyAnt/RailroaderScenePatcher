@@ -134,6 +134,8 @@ internal sealed class ObjectVariants
     internal bool Any => variants.Count != 0;
     internal IEnumerable<JObject> Values => variants.Select(variant => variant.Value);
     internal IEnumerable<string> StoredKeys => variants.Select(variant => variant.Key).OfType<string>();
+    internal IEnumerable<(IReadOnlyList<ModFeature> Features, JObject Value)> NotShown =>
+        variants.Where(variant => variant != chosenVariant).Select(variant => (variant.Features, variant.Value));
     internal bool NamesModFeatures => variants.Any(variant => !IsBase(variant));
     internal ObjectVariants None => new(Key, Array.Empty<Variant>());
     internal bool StoredAsShown =>

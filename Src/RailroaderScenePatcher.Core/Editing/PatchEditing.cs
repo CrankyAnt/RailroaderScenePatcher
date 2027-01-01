@@ -447,6 +447,7 @@ public sealed class PatchEditingSession : IPlacementEditor, IModificationReadout
         DiscardedStep = "This Undo or Redo step has no effect because you discarded the edit.";
 
     readonly PatchEngine engine;
+    readonly OtherPlacesReader otherPlaces;
     readonly SceneTargetHandler scene;
     readonly INativeHistory history;
     readonly IStorage storage;
@@ -1602,6 +1603,7 @@ public sealed class PatchEditingSession : IPlacementEditor, IModificationReadout
         this.storage = storage ?? throw new ArgumentNullException(nameof(storage));
         this.scenePatchFileKey = scenePatchFileKey ?? "";
         scene = engine.Scene;
+        otherPlaces = new OtherPlacesReader(engine);
         engine.UseEdited(
             new EditedModifications(this.scenePatchFileKey, () => scenePatchFile, id => NotAppliedOf(id) == null)
         );
@@ -3574,6 +3576,9 @@ public sealed class PatchEditingSession : IPlacementEditor, IModificationReadout
             null,
             "link-"
         );
+
+    internal IReadOnlyList<OtherPlaces> OtherPlaces(string? surroundings) =>
+        scenePatchFile == null ? Array.Empty<OtherPlaces>() : otherPlaces.Read(scenePatchFile, surroundings);
 
     public ObjectModFeatures ModFeaturesOf(TargetIdentity target) =>
         scenePatchFile != null && Resolve(target) is { } resolved && HeldAt(resolved, Own(resolved)) is { } held

@@ -24,7 +24,8 @@ internal delegate void EditSubmit(
     string? result = null,
     Action<bool>? completed = null,
     PlacementEffect effect = PlacementEffect.None,
-    ObjectSelection? targets = null
+    ObjectSelection? targets = null,
+    bool keepsSelecting = false
 );
 
 internal sealed class InspectedObjects(IReadOnlyList<(SceneObservation Entry, InspectedTarget Inspected)> all)

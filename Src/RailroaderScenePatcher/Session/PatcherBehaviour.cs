@@ -136,6 +136,7 @@ internal sealed class PatcherBehaviour : MonoBehaviour, IDisposable
         replayFrame,
         milestoneRereadFrame,
         queuedPasses,
+        trackUpdates,
         trackPointFrame = -1,
         cutFrame = -100,
         wreckFrame = -100;
@@ -186,6 +187,11 @@ internal sealed class PatcherBehaviour : MonoBehaviour, IDisposable
     readonly List<object> moved = new List<object>();
     readonly HashSet<GameObject> placedByEditorTools = new HashSet<GameObject>();
     EditorToolsEdits? editorToolsEdits;
+    OtherPlacesInWorld? otherPlacesInWorld;
+    OtherPlacesInWorld OtherPlaces =>
+        otherPlacesInWorld ??= new OtherPlacesInWorld(features =>
+            ModFeatureSubject.NameOf(attachment?.ModSettings.Catalogue ?? ModFeatureCatalogue.Empty, features)
+        );
 
     sealed class Collaborators(
         SelectedObjects selectedObjects,
@@ -838,7 +844,8 @@ internal sealed class PatcherBehaviour : MonoBehaviour, IDisposable
                         && ReferenceEquals(row.Handle, Selected.Handle)
                         && TargetIdentity.SameObject(row.Identity, Selected.Identity)
                             ? InspectedGroupPiece(Selected)
-                            : ReadGroupPiece(row)
+                            : ReadGroupPiece(row),
+                    () => OtherPlaces.Candidates(inventory?.Entries)
                 );
                 Interaction.Start(selection);
                 try
@@ -1461,6 +1468,7 @@ internal sealed class PatcherBehaviour : MonoBehaviour, IDisposable
         pendingEditDrafts = null;
         ShowEditBusy();
         ModScenePatchFiles.Written = null;
+        OtherPlaces.Clear();
         if (attachment == null)
             return;
         MapEditorEditingHooks.Detach(attachment);
@@ -1569,7 +1577,7 @@ internal sealed class PatcherBehaviour : MonoBehaviour, IDisposable
             ? NativeInventory.LastReferrers
             : null;
 
-    void InspectObservation(SceneObservation observation)
+    void InspectObservation(SceneObservation observation, IReadOnlyList<ModFeature>? otherPlace)
     {
         var entry =
             inventory == null ? null
@@ -1590,6 +1598,14 @@ internal sealed class PatcherBehaviour : MonoBehaviour, IDisposable
                 Inspect();
             }
             ReadPlacement();
+            if (otherPlace != null && Selected is { } selected && attachment is { } attached)
+                ModFeatureRow.ShowVariant(
+                    Edit,
+                    attached.ModSettings.Catalogue,
+                    selected.Identity,
+                    otherPlace,
+                    keepsSelecting: true
+                );
         }
         if (ReferenceEquals(Selected?.Handle, observation.Handle))
             InspectIt();
@@ -2172,6 +2188,7 @@ internal sealed class PatcherBehaviour : MonoBehaviour, IDisposable
         }
         UpdateFollowingAndPads();
         var surfaceKey = ChangeStamp();
+        ShowOtherPlaces(surfaceKey);
         if (surfaceKey != surfaceStamp)
         {
             surfaceStamp = surfaceKey;
@@ -2320,6 +2337,27 @@ internal sealed class PatcherBehaviour : MonoBehaviour, IDisposable
             feedback.HistoryMoved();
     }
 
+    void ShowOtherPlaces(string? changeStamp)
+    {
+        if (attachment is not { ModSettings.Any: true } attached)
+            return;
+        try
+        {
+            OtherPlaces.Show(attached.Session.OtherPlaces(changeStamp + "|" + trackUpdates));
+            OtherPlaces.Tick();
+        }
+        catch (Exception e)
+        {
+            if (reported.Add("other-places/" + PatcherLog.Reason(e)))
+                PatcherLog.Warning(
+                    "The patcher couldn't show all places of the objects tied to mod features: "
+                        + PatcherLog.Reason(e)
+                        + ".",
+                    ReportTo.PatcherAuthor
+                );
+        }
+    }
+
     void UpdateFollowingAndPads()
     {
         if (attachment == null || Interaction.GizmoActive || PadBinding.Dragging || Time.unscaledTime < nextTrackUpdate)
@@ -2336,6 +2374,7 @@ internal sealed class PatcherBehaviour : MonoBehaviour, IDisposable
             foreach (var item in attachment.Session.ReconcileFollowingAndPads())
                 if (item.Value.Applied)
                 {
+                    trackUpdates++;
                     PatcherLog.Debug(() => PatchEditingSession.FollowLogLine(item.Key, item.Value));
                     if (
                         item.Value.ResolvedTarget != null
@@ -2990,19 +3029,20 @@ internal sealed class PatcherBehaviour : MonoBehaviour, IDisposable
 
     void SelectFromWorld()
     {
-        if (Interaction.Selection?.TakeSelected() is not var (observation, standsForGroup, keys))
+        if (Interaction.Selection?.TakeSelected() is not var (observation, standsForGroup, keys, otherPlace))
             return;
         var row = standsForGroup
             ? Inspector.GroupRowOf(observation)
             : InventoryPresentationState.CurrentSelection(inventory, observation);
-        switch (ObjectSelection.ClickWith(keys, row != null && Selection.Contains(row)))
+        var choosesPlace = otherPlace != null && !Selection.Several;
+        switch (ObjectSelection.ClickWith(keys, !choosesPlace && row != null && Selection.Contains(row)))
         {
             case SelectionClick.Select:
                 PatcherLog.Debug(() => SelectionOffers.SelectedLog(observation.Identity.Path));
                 if (standsForGroup)
                     Inspector.SelectGroupOf(observation);
                 else
-                    InspectObservation(observation);
+                    InspectObservation(observation, otherPlace);
                 break;
             case SelectionClick.Add when row != null:
                 SelectedObjects.Change(current => current.With(row), Outliner.ScrollToNextSelection);
@@ -3444,10 +3484,13 @@ internal sealed class PatcherBehaviour : MonoBehaviour, IDisposable
         string? result = null,
         Action<bool>? completed = null,
         PlacementEffect effect = PlacementEffect.None,
-        ObjectSelection? targets = null
+        ObjectSelection? targets = null,
+        bool keepsSelecting = false
     )
     {
-        if (landing)
+        if (keepsSelecting)
+            presentation?.ClearFocus();
+        else if (landing)
             Interaction.StopSelecting();
         else
             BeginEdit();

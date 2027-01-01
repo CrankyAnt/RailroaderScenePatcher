@@ -2825,6 +2825,24 @@ public sealed class PatchEngine
         Placement? withoutTrack = null
     ) => Evaluate(Combined(effective, target), withoutTrack);
 
+    internal (Placement? Place, bool DependsOnSurroundings) PlaceWith(JObject? modification, object target)
+    {
+        var own = modification == null ? Array.Empty<Modification>() : new[] { Parse(modification) };
+        var state = Desired(own, target, own.FirstOrDefault()?.State.Following?.LastPlace);
+        if (state.Active == false)
+            return (null, false);
+        var location = state.Starter?.Track?.Location ?? (scene.IsCrossingPad(target) ? state.Marker?.Location : null);
+        if (location != null)
+        {
+            var pose = TrackPose(FollowAnchor.At(location));
+            return (new Placement(pose.Position, pose.Rotation), true);
+        }
+        return (
+            state.Placement == null ? null : scene.InMap(target, state.Placement),
+            state.Following != null || scene.FramePlacement(target) != null
+        );
+    }
+
     ObjectState Combined(IReadOnlyList<Modification> effective, object target)
     {
         var state = Underlying(target);

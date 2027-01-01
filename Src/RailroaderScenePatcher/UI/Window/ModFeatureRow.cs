@@ -119,19 +119,26 @@ internal sealed class ModFeatureRow(ScenePatcherUi ui)
                         SessionEdits.RemoveModFeatures(target, features),
                         effect: PlacementEffect.Replaces
                     ),
-                Choose: features =>
-                    act.Edit(
-                        Place,
-                        Choose,
-                        SessionEdits.ChooseModFeatures(target, features),
-                        result: "Now showing this version of the object: "
-                            + ModFeatureSubject.NameOf(catalogue, features)
-                            + ".",
-                        effect: PlacementEffect.Replaces
-                    )
+                Choose: features => ShowVariant(act.Edit, catalogue, target, features)
             )
         );
     }
+
+    internal static void ShowVariant(
+        EditSubmit edit,
+        ModFeatureCatalogue catalogue,
+        TargetIdentity target,
+        IReadOnlyList<ModFeature> features,
+        bool keepsSelecting = false
+    ) =>
+        edit(
+            Place,
+            Choose,
+            SessionEdits.ChooseModFeatures(target, features),
+            result: "Now showing this version of the object: " + ModFeatureSubject.NameOf(catalogue, features) + ".",
+            effect: PlacementEffect.Replaces,
+            keepsSelecting: keepsSelecting
+        );
 
     static void DrawRow(UIPanelBuilder builder, Action<UIPanelBuilder> draw, Action<UIPanelBuilder>? drawAfter) =>
         ScenePatcherUi.HRow(
