@@ -24,6 +24,7 @@ internal sealed class PatcherLifecycle
     {
         context = value;
         PatcherLog.Output = new ModLogOutput(context.Log);
+        SettingsProbe.Run("mod-load");
         try
         {
             var home = System.IO.Path.GetDirectoryName(
@@ -179,6 +180,7 @@ internal sealed class PatcherLifecycle
                 "Scene patch state couldn't be retained for the current map: " + binding.ReentryError + ".",
                 ReportTo.PatcherAuthor
             );
+        SettingsProbe.Run("world-load, before scene patch files");
         if (!state.Initialized)
             state.Initialize();
         else
@@ -260,6 +262,7 @@ internal sealed class PatcherLifecycle
 
     void BeforeNewGameStart()
     {
+        SettingsProbe.Run("before new game setup");
         try
         {
             var binding = Binding();
