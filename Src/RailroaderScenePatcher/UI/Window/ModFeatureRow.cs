@@ -80,7 +80,7 @@ internal sealed class ModFeatureSubject(
             .Select(feature => feature.Replacing(missing, by))
             .All(feature => Catalogue.CanBeOnTogether(feature.Parts.Except(Catalogue.MissingFrom(feature.Parts))))
             ? null
-        : "Can't be on together with the rest of its combination";
+        : "Can't be on with the other mod features in this combination";
 
     internal string NameOf(IReadOnlyList<ModFeature> features) => Catalogue.NameOf(features);
 }
@@ -89,7 +89,7 @@ internal sealed class ModFeatureRow(ScenePatcherUi ui)
 {
     internal const float Height = ScenePatcherUi.RowHeight;
     internal const string SettingsUnreadable =
-        "Scene Patcher can't read this mod's settings. It was tested with Railroader Mod Settings 0.5.0. You can still edit and save without losing the mod features in the scene patch file.";
+        "Can't read this mod's settings. You can still edit and save. Your file keeps its mod features.";
     const string Title = "Mod feature",
         NoObject = "No object selected",
         ChooseFirst = "Choose a mod feature in the list first.";
@@ -100,17 +100,17 @@ internal sealed class ModFeatureRow(ScenePatcherUi ui)
         Replace = "Replace mod feature",
         Choose = "Choose mod feature";
     static readonly ModFeatureWords ObjectWords = new(
-        "Choose a mod feature or the base mod to view and edit that version of the object. Players get the version tied to the active mod feature. If none of the object's mod features are on, they get the base mod version.",
+        "Select a mod feature or Default (base mod) to view and edit that version. Active mod features determine which versions players get. If none are on, players get the base mod version.",
         "No changes of its own",
         EditsTogether,
         "Untie this object from the selected mod features and remove changes tied only to them. If you remove the last mod feature, its changes always apply unless the base mod has its own changes.",
         "This object isn't tied to any mod feature."
     );
     static readonly ModFeatureWords SeveralWords = new(
-        "Choose a mod feature or the base mod to view and edit that version of the objects. Players get the version tied to the active mod feature. Objects that aren't tied to your choice show their base mod version.",
+        "Select a mod feature or Default (base mod) to view and edit the objects. Objects not tied to your choice show their base mod version. Active mod features determine what players get.",
         ObjectWords.DefaultNote,
         EditsTogether,
-        "Untie all selected objects from the chosen mod features and remove changes tied only to them. If you remove an object's last mod feature, its changes always apply unless the base mod has its own changes.",
+        "Untie all selected objects from the mod features shown. Changes tied only to those entries are removed. If you remove an object's last mod feature, its changes always apply unless the base mod has its own changes.",
         "None of these objects is tied to a mod feature."
     );
     static readonly FeedbackPlace Place = new(Title);
@@ -124,7 +124,7 @@ internal sealed class ModFeatureRow(ScenePatcherUi ui)
         Func<int, string> nameOf
     ) =>
         held.Chosen is not { } chosen
-            ? "The selected objects show versions for different mod features. Choose one in the Mod feature list first."
+            ? "The selected objects show different versions. Select one entry in the Mod feature list first."
         : held.FirstNotTied is { } index
             ? EditReasons.NotPossibleFor(nameOf(index), "It isn't tied to " + catalogue.NameOf(chosen))
         : null;
@@ -191,7 +191,7 @@ internal sealed class ModFeatureRow(ScenePatcherUi ui)
         ModFeatureCatalogue catalogue,
         IReadOnlyList<ModFeature> features,
         bool several
-    ) => "Now showing this version of the " + (several ? "objects: " : "object: ") + catalogue.NameOf(features);
+    ) => "Selected in the Mod feature list: " + catalogue.NameOf(features);
 
     static void DrawRow(UIPanelBuilder builder, Action<UIPanelBuilder> draw, Action<UIPanelBuilder>? drawAfter) =>
         ScenePatcherUi.HRow(

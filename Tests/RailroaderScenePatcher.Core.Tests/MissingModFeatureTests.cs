@@ -86,7 +86,7 @@ static class MissingModFeatureTests
                 var found = Missing(w);
                 Assert(
                     found.Length == expected.Length
-                        && found.Zip(expected, (text, key) => text.Contains(" " + key + ",")).All(named => named),
+                        && found.Zip(expected, (text, key) => text.Contains(" " + key)).All(named => named),
                     name + ": " + String.Join(" | ", found)
                 );
                 Assert(

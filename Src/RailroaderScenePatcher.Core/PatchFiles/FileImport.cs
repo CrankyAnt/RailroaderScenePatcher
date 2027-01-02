@@ -416,7 +416,7 @@ internal sealed class PatchImportCoordinator(
         [CrossingBellChoice.Member] = "bell sound",
         ["constructionSegments"] = "construction segments",
         [MilestoneLink.Member] = "milestone link",
-        [LinkVariants.Member] = "milestone links for mod features",
+        [LinkVariants.Member] = "milestone links tied to mod features",
         [EntrySection.NativeObjects.Mark] = "removed mark",
         [EntrySection.Milestones.Mark] = "completed mark",
     };

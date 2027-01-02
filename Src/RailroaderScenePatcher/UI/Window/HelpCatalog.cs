@@ -56,12 +56,17 @@ internal static class HelpCatalog
                 new[]
                 {
                     "Mod feature",
-                    "In a mod with settings, the list above the tabs shows which mod features the selected object is tied to. Choose the version to view and edit on every tab. Players get Default (base mod) when none of those mod features are on. To tie the object to a mod feature, open the list and point to Add mod feature. The new mod feature starts with the values shown. If you add it from another mod feature, they share those values until you edit one separately. Adding another from Default (base mod) gives it a separate copy. To set what applies while several mod features are on together, choose Add combination and select them. While all of them are on, the combination applies in place of each of them. If a mod feature no longer exists in the mod's settings, the object has a problem that names it. Open the list and point to its Repair entry to remove it or put another mod feature in its place.",
+                    "In mods with settings, the Mod feature list above the tabs shows which mod features the object is tied to. Select an entry to view and edit that version on every tab. Players get Default (base mod) when none of the object's mod features are on. To tie the object to a mod feature, point to Add mod feature and select one. It starts with the values shown. If you add it from another mod feature, they share those values until you edit one separately. If you add another from Default (base mod), it gets a separate copy. Scene Patcher was tested with Railroader Mod Settings 0.5.0.",
+                },
+                new[]
+                {
+                    "Combinations and repairs",
+                    "Select Add combination. Choose at least two mod features, then select Add combination at the top. While all are on, the combination replaces their individual versions. If a mod feature disappears from the settings, the object's problem names it. In the Mod feature list, point to its Repair entry to remove or replace it.",
                 },
                 new[]
                 {
                     "Feature view",
-                    "Use the eye button to show or hide track, objects and ground across the map by mod feature. Scene objects stand where players with the shown mod features see them. While everything is shown, all places of each scene object show at once. If you're editing a version that isn't in the view, only its outline and the gizmo show its place. Clicking an eye automatically adjusts other choices as needed so the view always matches settings players can use. The map and files stay unchanged. If a mod feature moved a base-game object or the end of base-game track, hiding it leaves a gap. The Map Editor no longer has the original. Players without that mod feature still have it. To restore the full view, click Show everything in the list or reopen the map.",
+                    "Click the eye button to show or hide track, Map Editor objects, and ground across the map by mod feature. Painted ground stays visible. Scene objects stand where players with the shown mod features see them. While everything is shown, all places of each scene object show at once. If you're editing a version that isn't in the view, only its outline and the gizmo show its place. Clicking an eye automatically adjusts other choices as needed so the view always matches settings players can use. The map and files stay unchanged. If a mod feature moved a base-game object or the end of base-game track, hiding it leaves a gap. The Map Editor can't show the original there. Players without that mod feature still see it. Click Show everything in the list or reopen the map to restore the full view.",
                 },
                 new[]
                 {
@@ -116,7 +121,7 @@ internal static class HelpCatalog
                 new[]
                 {
                     "Several objects",
-                    "Ctrl+click a row to add it to the selection or remove it. Shift+click a row to select it and every row between it and the last row you added. Move, Rotate, Disable, Enable, mod features, and milestone links apply to all selected objects. One Undo reverses the whole edit. Rotate turns the objects together around their shared center. Mixed means that the selected objects differ. In a mod with settings, an edit changes the version shown in the list above the tabs, so every selected object must be tied to that mod feature. Select one object to use the other edits.",
+                    "Ctrl+click a row to add it to the selection or remove it. Shift+click a row to select it and every row back to the last one you added. Move, Rotate, Disable, and Enable affect the whole selection. You can also tie all selected objects to mod features or set their milestone links. Rotate turns the objects around their shared center. One Undo reverses the whole edit. Mixed means the objects differ. In mods with settings, you edit the version shown above the tabs. To edit a version tied to a mod feature, every selected object must be tied to it. Select one object for other edits.",
                 },
                 new[]
                 {
@@ -136,7 +141,7 @@ internal static class HelpCatalog
                 new[]
                 {
                     "Props & structures",
-                    "Click Milestones, and then select a Prop or structure in the list or in the Map Editor to edit its milestone link. The selection is the same in both. If you select several Props or structures in the Map Editor, one edit applies to all of them. In a mod with settings, the list above the link shows which mod features the object is tied to. Each can have its own milestone link. Players get Default (base mod) when none of them are on."
+                    "Click Milestones. Select a Prop or structure in the list or in the Map Editor to edit its milestone link. Both show the same selection. Select several in the Map Editor to edit them together. In mods with settings, the list above the link shows which mod features the object is tied to. Each mod feature can have its own link. Players get the link under Default (base mod) when none are on."
                         + LinkedTrack
                         + Started
                         + BackAndNext,

@@ -2351,7 +2351,7 @@ internal sealed class PatcherBehaviour : MonoBehaviour, IDisposable
         {
             if (reported.Add("other-places/" + PatcherLog.Reason(e)))
                 PatcherLog.Warning(
-                    "The patcher couldn't show all places of the objects tied to mod features: "
+                    "The patcher couldn't show every position of objects tied to mod features: "
                         + PatcherLog.Reason(e)
                         + ".",
                     ReportTo.PatcherAuthor

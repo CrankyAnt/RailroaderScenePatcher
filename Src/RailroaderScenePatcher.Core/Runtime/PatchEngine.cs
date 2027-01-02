@@ -3675,11 +3675,11 @@ public sealed class PatchEngine
             {
                 RequireSchema(item, ScenePatchSchema.LinkVariant, "Unsupported content");
                 if (ModFeature.Of(item).Count == 0)
-                    throw Invalid("Each of the variants needs modFeatures. Put the base mod's link in milestoneLink.");
+                    throw Invalid("Each variant needs modFeatures. Put the base mod's link in milestoneLink.");
             }
             var features = values.SelectMany(ModFeature.Of).ToArray();
             if (features.Distinct().Count() != features.Length)
-                throw Invalid("Name each mod feature in only one of the variants.");
+                throw Invalid("List each mod feature in only one variant.");
         }
         foreach (var value in values)
             LinkIn(value);

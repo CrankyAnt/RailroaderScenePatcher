@@ -1987,7 +1987,7 @@ static class MilestoneLinkTests
         map.Session.UseModFeatures(MissingModFeatureTests.Settings);
         Assert(
             MissingFeatures(problems()) is { Length: 1 } found
-                && found[0].Contains(" old,")
+                && found[0].Contains(" old")
                 && MissingFeatures(map.Session.Milestones.Problems()).Contains(found[0]),
             name + ": the milestone list has the problem, and it names the mod feature"
         );

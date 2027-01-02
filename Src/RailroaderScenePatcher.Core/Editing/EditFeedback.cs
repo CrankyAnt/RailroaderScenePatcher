@@ -125,7 +125,7 @@ internal sealed class EditFeedback
         HistoryPlace = new("Undo/Redo", fileLevel: true),
         GizmoPlace = new("Gizmo"),
         GizmoStartPlace = new("Gizmo");
-    internal const string UnchangedResult = "The object already has this value.";
+    internal const string UnchangedResult = "No changes made.";
 
     internal static FeedbackText EditResult(
         FeedbackText action,

@@ -436,7 +436,7 @@ public sealed class PatchRuntime
                             mod.Source,
                             entry.Key,
                             decided,
-                            $"{entry.Section.Subject} {entry.Name} has different milestone links for the mod features that are on: {String.Join(", ", decided.Features)}. Scene Patcher uses the link of {decided.Last}, the last one in the list of mod features."
+                            $"{entry.Section.Subject} {entry.Name} has different milestone links tied to these active mod features: {String.Join(", ", decided.Features)}. Scene Patcher uses the link tied to {decided.Last}, the last active entry in the mod feature list."
                         );
                 if (scenePatchFile.Result.NotApplicable != null && !mod.EditTarget)
                     Report(
@@ -725,7 +725,7 @@ public sealed class PatchRuntime
             source,
             decided.Key,
             decided,
-            $"{decided.Key} ({target.Path}) can be in one place only, and the mod features that are on have different changes for it: {String.Join(", ", decided.Features)}. Scene Patcher uses those of {decided.Last}, the last one in the list of mod features."
+            $"{decided.Key} ({target.Path}) can have only one position. These active mod features specify different changes: {String.Join(", ", decided.Features)}. Scene Patcher uses the changes tied to {decided.Last}, the last active entry in the mod feature list."
         );
     }
 

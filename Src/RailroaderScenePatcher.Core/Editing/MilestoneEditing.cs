@@ -359,7 +359,7 @@ public sealed class MilestoneEditing
     }
 
     static string LinksDisagree(string first, string last) =>
-        $"{first} and {last} can be on together, but this object has different milestone links for them. While both are on, the milestone link tied to {last} applies, because it comes last in the list of mod features.";
+        $"{first} and {last} can be on together. This object has a different milestone link tied to each. When both are on, the link tied to {last} applies because it comes later in the Mod feature list.";
 
     InspectionProblem? FaultOf(LinkedObject linked) =>
         ProblemOf(linked) is { } reason

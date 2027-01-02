@@ -68,7 +68,7 @@ internal static class PackSettings
         catch (Exception e)
         {
             PatcherLog.Warning(
-                "Couldn't read which feature combinations and track conditions the map of the edited mod uses: "
+                "Couldn't read the feature combinations and track conditions used by this mod's map: "
                     + PatcherLog.Reason(e, useBaseException: true)
             );
             return catalogue;

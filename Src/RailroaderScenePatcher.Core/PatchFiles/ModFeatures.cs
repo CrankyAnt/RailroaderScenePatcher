@@ -17,7 +17,7 @@ public sealed class ModFeature : IEquatable<ModFeature>
         TrackMember = "track",
         CombinationMember = "all";
     const string Shape =
-        "modFeatures must be a nonempty list. Each item needs a setting key, a track ID, or a list of two or more different mod features under all. For a setting with choices, include the option's value too";
+        "modFeatures must be a nonempty list. Each item needs a setting key, a track ID, or a list under all with at least two different mod features. If the setting has choices, include the option's value too";
     readonly IReadOnlyList<ModFeature> combined = Array.Empty<ModFeature>();
 
     public ModFeature(string setting, string? option = null)

@@ -283,7 +283,7 @@ internal sealed class MilestoneLinkPanel(
             Note(
                 builder,
                 inspected.Count > 1
-                    ? "These objects have nothing to show in the game, so a milestone link has no visible effect."
+                    ? "These objects aren't visible in the game, so linking them to a milestone has no visible effect."
                     : "This object has nothing to show in the game, so a milestone link has no visible effect."
             );
         return shown;
@@ -314,7 +314,7 @@ internal sealed class MilestoneLinkPanel(
             builder,
             ScenePatcherUi.Breakable(
                 links.Mixed
-                    ? "Mixed: the selected objects have different milestone links. Setting a link replaces all of them."
+                    ? "Mixed: the selected objects have different milestone links. A new link replaces them all."
                 : present is { } link
                     ? Sentence(links.Several ? "Each selected object" : "This object", link, milestones)
                 : links.Several ? "None of the selected objects is linked to a milestone."
@@ -399,7 +399,7 @@ internal sealed class MilestoneLinkPanel(
             ScenePatcherUi.Slot(
                 SetLink,
                 links.Several
-                    ? "Set when the selected objects appear or disappear. The objects stay in place."
+                    ? "Set when the selected objects appear or disappear. Their positions stay the same."
                     : "Set when the object appears or disappears. The object stays in place.",
                 blocks.Edit
                     ?? blocks.Set
@@ -416,7 +416,7 @@ internal sealed class MilestoneLinkPanel(
             ScenePatcherUi.Slot(
                 "Clear link",
                 links.Several
-                    ? "Clear this mod's milestone links and restore the links the objects would have without them."
+                    ? "Clear this mod's milestone links. Restore any links the objects would have otherwise."
                     : "Clear this mod's milestone link and restore the link the object would have without it.",
                 blocks.Edit
                     ?? EditReasons.NothingToClear(

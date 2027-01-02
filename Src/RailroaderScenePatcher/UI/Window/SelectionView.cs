@@ -121,7 +121,7 @@ internal sealed class SelectionView(
         Change(
             EnteredEditValues.TurnTogether,
             3,
-            "Rotate the selected objects as a whole around their shared center. They keep their places relative to each other."
+            "Rotate the selected objects as a whole around their shared center. They keep their positions relative to each other."
         );
         var placements = selection.Objects.Select(EnteredEdits.PivotValues).ToArray();
         var shown = Enumerable

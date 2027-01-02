@@ -231,7 +231,7 @@ internal sealed class OtherPlacesInWorld(
             PatcherLog.Debug(
                 "The patcher can't show "
                     + from.name
-                    + " at the place of another mod feature: "
+                    + " at the position tied to another mod feature: "
                     + PatcherLog.Reason(e, useBaseException: true)
             );
         }

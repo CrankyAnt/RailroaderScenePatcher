@@ -58,22 +58,22 @@ internal sealed class MilestonesPanel(
     static readonly ModFeatureWords MarkWords = new(
         "Choose which mod features to tie this mark to. The mark applies while the player has at least one of them on. If you choose none, it always applies.",
         "This mark is tied to mod features and doesn't apply by default",
-        "The mark applies while at least one of them is on",
-        "Untie this mark from the mod features shown here. To remove only one of several, select it in the list first. If you remove the last mod feature, the mark always applies.",
+        "The mark applies while any entry in this row is on",
+        "Untie this mark from all mod features shown here. To untie the mark from just one, select it first. Once you remove the last mod feature, the mark always applies.",
         "This mark isn't tied to any mod feature."
     );
     static readonly ModFeatureWords LinkWords = new(
-        "Choose a mod feature or the base mod to view and edit that version of the milestone link. Players get the version tied to the active mod feature. If none of the object's mod features are on, they get the base mod version.",
+        "Select a mod feature or Default (base mod) to view and edit its milestone link. Players get the link tied to the active mod feature, or the base mod link if none are on.",
         "No milestone link of its own",
         ModFeatureRow.EditsTogether,
-        "Untie this object from the selected mod features and remove a milestone link tied only to them. If you remove the last mod feature, its milestone link always applies unless the base mod has its own link.",
+        "Untie this object from the selected mod features and remove any link tied only to them. If you remove the last mod feature, its link always applies unless the base mod has its own link.",
         "This object isn't tied to any mod feature."
     );
     static readonly ModFeatureWords SeveralLinksWords = new(
-        "Choose a mod feature or the base mod to view and edit that version of the milestone links. Players get the version tied to the active mod feature. Objects that aren't tied to your choice show their base mod version.",
+        "Select a mod feature or Default (base mod) to view and edit milestone links. Objects not tied to your choice show their base mod link. Active mod features determine which links players get.",
         LinkWords.DefaultNote,
         ModFeatureRow.EditsTogether,
-        "Untie all selected objects from the chosen mod features and remove milestone links tied only to them. If you remove an object's last mod feature, its milestone link always applies unless the base mod has its own link.",
+        "Untie all selected objects from the mod features shown and remove links tied only to them. If you remove an object's last mod feature, its link always applies unless the base mod has its own link.",
         "None of these objects is tied to a mod feature."
     );
     static readonly LogOnce failures = new();

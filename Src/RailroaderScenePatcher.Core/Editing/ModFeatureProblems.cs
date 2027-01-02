@@ -89,9 +89,9 @@ internal sealed class ModFeatureProblems(PatchEngine engine, string owner, ModFe
             subject
                 + " is tied to "
                 + feature
-                + ", which no longer exists in this mod's settings, so it's always off. In the Mod feature list, point to Repair "
+                + ". This mod feature is always off because it's no longer in this mod's settings. In the Mod feature list, point to Repair "
                 + feature
-                + " to remove it or put another mod feature in its place.",
+                + " to remove or replace it.",
             InspectionProblemKind.MissingModFeature,
             readsWhenDisabled: true
         ));
@@ -144,7 +144,7 @@ internal sealed class ModFeatureProblems(PatchEngine engine, string owner, ModFe
         string first = catalogue.NameOf(clash.First),
             last = catalogue.NameOf(clash.Last);
         return inOnePlaceOnly
-            ? $"{first} and {last} can be on together, but this object has different changes for them and can be in one place only. While both are on, the changes tied to {last} apply, because it comes last in the list of mod features."
-            : $"{first} and {last} can be on together, but this object has different changes for them in the same place. While both are on, the changes tied to {last} apply, because it comes last in the list of mod features.";
+            ? $"{first} and {last} can be on together. They change this object differently, but it can have only one position. When both are on, the changes tied to {last} apply because it comes later in the Mod feature list."
+            : $"{first} and {last} can be on together. They change this object differently at the same position. When both are on, the changes tied to {last} apply because it comes later in the Mod feature list.";
     }
 }

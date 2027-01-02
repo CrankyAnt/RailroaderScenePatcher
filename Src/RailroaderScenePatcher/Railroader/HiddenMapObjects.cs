@@ -157,5 +157,5 @@ internal static class HiddenMapObjects
     }
 
     static void StaysVisible(Exception e) =>
-        PatcherLog.Warning("An object of a hidden mod feature stays visible.", ReportTo.PatcherAuthor, e);
+        PatcherLog.Warning("An object tied to a hidden mod feature is still visible.", ReportTo.PatcherAuthor, e);
 }

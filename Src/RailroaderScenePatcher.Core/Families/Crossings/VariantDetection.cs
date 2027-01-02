@@ -11,7 +11,7 @@ namespace RailroaderScenePatcher.Core.Families.Crossings;
 internal static class VariantDetection
 {
     internal const string LastModFeatureNeedsDetection =
-        "Add detection before you remove the last mod feature. Without mod features, this crossing always applies, and then it needs detection. On the controller's Connections tab, click Add detection.";
+        "You need detection before you can remove the last mod feature. The crossing will then be present for all players. On the controller's Connections tab, click Add detection.";
 
     internal static ObjectVariants AfterAdding(
         ObjectVariants before,
