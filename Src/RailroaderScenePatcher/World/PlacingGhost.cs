@@ -26,8 +26,10 @@ internal sealed class PlacingGhost(OtherPlace? standing = null)
     GameObject? source;
     readonly List<IDisposable> loaded = new List<IDisposable>();
     readonly List<Mesh> generated = new List<Mesh>();
+    int loading;
 
     bool Lasting => standing != null;
+    internal bool IsLoaded => loading == 0;
     internal GameObject? Root => root;
 
     internal bool Shows(GameObject from) => root != null && ReferenceEquals(source, from);
@@ -81,6 +83,7 @@ internal sealed class PlacingGhost(OtherPlace? standing = null)
             UnityEngine.Object.Destroy(ghost);
         root = null;
         source = null;
+        loading = 0;
         foreach (var reference in loaded)
             try
             {
@@ -100,7 +103,7 @@ internal sealed class PlacingGhost(OtherPlace? standing = null)
         var ghost = new GameObject("CrankyAnt Scene Patcher placing ghost") { hideFlags = HideFlags.HideAndDontSave };
         root = ghost;
         ghost.SetActive(false);
-        var frame = Matrix4x4.TRS(from.transform.position, from.transform.rotation, Vector3.one).inverse;
+        var frame = PlaceOf(from).inverse;
         var parts = PlacedParts(from);
         var left = ModObjectWorld
             .NotHeld(from, includePadMeshes: true)
@@ -164,6 +167,21 @@ internal sealed class PlacingGhost(OtherPlace? standing = null)
                 + DisplayText.InvariantNumber(Reach(ghost))
                 + " m across the ground from the pointer."
             );
+    }
+
+    static Matrix4x4 PlaceOf(GameObject from)
+    {
+        var track = from.GetComponent<TrackCurveMeshBuilder>() == null ? null : NativeTrackPoses.MarkerPose(from);
+        if (track is not { Position: var at, Rotation: var turn })
+            return Matrix4x4.TRS(from.transform.position, from.transform.rotation, Vector3.one);
+        return Matrix4x4.TRS(
+            SceneCoordinates.ToScene(
+                new Vector3((float)at[0], (float)at[1], (float)at[2]),
+                SceneCoordinates.MovesWithOrigin(from.transform)
+            ),
+            new Quaternion((float)turn[0], (float)turn[1], (float)turn[2], (float)turn[3]),
+            Vector3.one
+        );
     }
 
     static IEnumerable<GameObject> Absent(OtherPlace place) =>
@@ -377,6 +395,7 @@ internal sealed class PlacingGhost(OtherPlace? standing = null)
             var task = manager.LoadProp(definition.ModelIdentifier, identifier);
             var at = frame * prop.transform.localToWorldMatrix;
             var name = prop.name;
+            loading++;
             task.ContinueWith(
                 t => Loaded(t, ghost, at, name),
                 CancellationToken.None,
@@ -399,6 +418,8 @@ internal sealed class PlacingGhost(OtherPlace? standing = null)
 
     void Loaded(Task<LoadedAssetReference<GameObject>> task, GameObject ghost, Matrix4x4 at, string name)
     {
+        if (ghost != null && ReferenceEquals(ghost, root))
+            loading--;
         var result = task.Status == TaskStatus.RanToCompletion ? task.Result : null;
         if (result == null)
         {

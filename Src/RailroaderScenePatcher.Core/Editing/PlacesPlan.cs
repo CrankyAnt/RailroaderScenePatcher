@@ -46,6 +46,12 @@ internal abstract class PlacesPlan(PatchEngine engine, FileObjects objects)
         internal Placement At => at;
         internal IReadOnlyList<PlacedPart> Pads => pads.Placed;
         internal bool PadsStay => pads.Stay;
+
+        internal IEnumerable<Placement> PlacesOfPad(object? pad) =>
+            Pads.Where(placed => ReferenceEquals(placed.Target, pad))
+                .Select(placed => placed.InObject)
+                .OfType<Placement>()
+                .Select(inObject => GroupChecks.Carried(PlacedPart.Origin, at, inObject));
     }
 
     protected sealed class Here(TargetIdentity identity, object target, ObjectStanding standing, Placement at)
@@ -90,10 +96,7 @@ internal abstract class PlacesPlan(PatchEngine engine, FileObjects objects)
         Func<Spot, IReadOnlyList<MilestoneLink>> linksOf
     )
     {
-        var others = new List<OtherPlace>();
-        foreach (var spot in spots)
-            if (!others.Any(other => PlacementMath.SamePlacement(other.At, spot.At)))
-                others.Add(PlaceAt(item, here.At, spot, linksOf(spot)));
+        var others = OneAtEachPlace(spots).Select(spot => PlaceAt(item, here.At, spot, linksOf(spot))).ToList();
         if (others.Count == 0 && !hides)
             return;
         var found = new OtherPlaces(
@@ -106,6 +109,15 @@ internal abstract class PlacesPlan(PatchEngine engine, FileObjects objects)
             item.Held.NamesModFeatures
         );
         places.Add(item.Last = item.Last?.IsSameAs(found) == true ? item.Last : found);
+    }
+
+    protected static IReadOnlyList<Spot> OneAtEachPlace(IEnumerable<Spot> spots)
+    {
+        var found = new List<Spot>();
+        foreach (var spot in spots)
+            if (!found.Any(other => PlacementMath.SamePlacement(other.At, spot.At)))
+                found.Add(spot);
+        return found;
     }
 
     Spot? SpotOf(FileObject item, Here here, Stand stand, Move? by)
@@ -214,19 +226,31 @@ internal sealed class EveryPlacePlan(PatchEngine engine, FileObjects objects, Mo
     protected override bool Includes(FileObject item) => item.NamesModFeatures;
 
     protected override void PlanWhole(FileObject item) =>
-        Plan(item, item.Variants.Select(variant => (StandOf(variant.Value, variant.Features), (Move?)null)));
+        Plan(
+            item,
+            item.Variants.Select(variant => (StandOf(variant.Value, variant.Features), (Move?)null)),
+            Array.Empty<Placement>()
+        );
 
-    void Plan(FileObject item, IEnumerable<(Stand Stand, Move? By)> stands)
+    void Plan(FileObject item, IEnumerable<(Stand Stand, Move? By)> stands, IReadOnlyList<Placement> drawnAbove)
     {
         if (HereOf(item) is not { } here)
             return;
         var spots = SpotsOf(item, here, stands)
             .Where(spot =>
-                spot.Standing.Active && !(here.Standing.Active && PlacementMath.SamePlacement(here.At, spot.At))
-            );
+                spot.Standing.Active
+                && !(here.Standing.Active && PlacementMath.SamePlacement(here.At, spot.At))
+                && !drawnAbove.Any(place => PlacementMath.SamePlacement(place, spot.At))
+            )
+            .ToArray();
         Add(item, here, spots, hides: false, _ => Array.Empty<MilestoneLink>());
+        var drawn = OneAtEachPlace(spots);
         foreach (var part in item.Below)
-            Plan(part, StandsOfPart(part, item, here.Standing));
+            Plan(
+                part,
+                StandsOfPart(part, item, here.Standing),
+                drawn.SelectMany(spot => spot.PlacesOfPad(Objects.ObjectOf(part))).ToArray()
+            );
     }
 
     IEnumerable<(Stand Stand, Move? By)> StandsOfPart(FileObject part, FileObject above, ObjectStanding aboveNow)
@@ -234,19 +258,21 @@ internal sealed class EveryPlacePlan(PatchEngine engine, FileObjects objects, Mo
         if (aboveNow.Place is not { } now)
             yield break;
         var own = part.Variants.Select(variant => (variant.Features, Item: (JObject?)variant.Value));
-        var atAbove = part.IsAdded
-            ? above
-                .Variants.Select(variant =>
-                    (variant.Features, Item: part.Held.Applied(catalogue.OnlyOn(variant.Features)))
-                )
-                .Where(variant => variant.Item != null)
-            : Enumerable.Empty<(IReadOnlyList<ModFeature> Features, JObject? Item)>();
+        var setsAbove = above.Variants.Select(variant => variant.Features);
+        if (above.Held.Shown == null)
+            setsAbove = setsAbove.Append(Array.Empty<ModFeature>());
+        var atAbove =
+            part.IsAdded || part.IsPad
+                ? setsAbove
+                    .Select(set => (Features: set, Item: part.Held.Applied(catalogue.OnlyOn(set))))
+                    .Where(variant => variant.Item != null || part.IsPad)
+                : Enumerable.Empty<(IReadOnlyList<ModFeature> Features, JObject? Item)>();
         foreach (var (features, value) in own.Concat(atAbove))
             if (
                 ValueFor(above, features) is var valueAbove
                 && (valueAbove != null || !above.IsAdded)
                 && Objects.StandingOf(above, valueAbove) is { Active: true, Place: { } place }
-                && (part.IsAdded || aboveNow.Active && PlacementMath.SamePlacement(now, place))
+                && (part.IsAdded || part.IsPad || aboveNow.Active && PlacementMath.SamePlacement(now, place))
             )
                 yield return (StandOf(value, features), new Move(now, place));
     }

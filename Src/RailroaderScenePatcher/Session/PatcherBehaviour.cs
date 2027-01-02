@@ -853,8 +853,7 @@ internal sealed class PatcherBehaviour : MonoBehaviour, IDisposable
                         && TargetIdentity.SameObject(row.Identity, Selected.Identity)
                             ? InspectedGroupPiece(Selected)
                             : ReadGroupPiece(row),
-                    () => OtherPlaces.Candidates(inventory?.Entries),
-                    entry => OtherPlaces.Hides(entry.Handle as GameObject)
+                    () => OtherPlaces.ShownNow(inventory?.Entries)
                 );
                 Interaction.Start(selection);
                 try

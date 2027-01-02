@@ -43,7 +43,7 @@ internal sealed class OtherPlacesInWorld(
     IReadOnlyList<OtherPlaces>? shown;
     Vector3 origin;
     bool waiting;
-    (IReadOnlyList<SceneObservation>? Entries, SpatialCandidate[] Candidates)? offered;
+    ShownInWorld? offered;
 
     static HiddenMembers NothingHidden() =>
         new(drawingOnly: true, staying: root => ModObjectWorld.NotHeld(root, includePadMeshes: true));
@@ -198,7 +198,7 @@ internal sealed class OtherPlacesInWorld(
             }
             Place(drawn, from);
         }
-        if (objects.Values.Any(item => item.Places.Any(drawn => !drawn.Placed)))
+        if (objects.Values.Any(item => item.Places.Any(drawn => !drawn.Placed || !drawn.Ghost.IsLoaded)))
             return;
         waiting = false;
         offered = null;
@@ -239,10 +239,15 @@ internal sealed class OtherPlacesInWorld(
         }
     }
 
-    internal SpatialCandidate[] Candidates(IReadOnlyList<SceneObservation>? entries)
+    internal ShownInWorld ShownNow(IReadOnlyList<SceneObservation>? entries)
     {
-        if (offered is { } kept && ReferenceEquals(kept.Entries, entries))
-            return kept.Candidates;
+        if (offered?.IsOf(entries) != true)
+            offered = new ShownInWorld(entries, entry => Hides(entry.Handle as GameObject), Candidates(entries));
+        return offered;
+    }
+
+    SpatialCandidate[] Candidates(IReadOnlyList<SceneObservation>? entries)
+    {
         var candidates = new List<SpatialCandidate>();
         if (entries != null && objects.Count != 0)
         {
@@ -256,13 +261,11 @@ internal sealed class OtherPlacesInWorld(
                     foreach (var drawn in item.Places)
                     {
                         var root = drawn.Ghost.Root;
-                        if (root != null)
+                        if (root != null && drawn.Ghost.IsLoaded)
                             candidates.Add(CandidateOf(entry, root, drawn.Place, item.Shown.IsTied));
                     }
         }
-        var found = candidates.ToArray();
-        offered = (entries, found);
-        return found;
+        return candidates.ToArray();
     }
 
     SpatialCandidate CandidateOf(SceneObservation entry, GameObject root, OtherPlace place, bool tied)
