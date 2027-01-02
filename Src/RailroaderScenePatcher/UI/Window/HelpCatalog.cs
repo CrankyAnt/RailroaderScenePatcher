@@ -154,7 +154,7 @@ internal static class HelpCatalog
                 new[]
                 {
                     "Viewing milestones",
-                    "Each milestone keeps the moment you set until you reset it. Back and Next show a phase for the whole milestone. In play, an object depends on its own track segment.",
+                    "Each milestone keeps the moment you set until you reset it. Back and Next show a phase for the whole milestone. In play, an object depends on its own track segment. Scene objects follow their milestone links as you click Back or Next, except that outside the feature view, scene objects tied to mod features stay visible at all their positions.",
                 },
                 new[]
                 {
