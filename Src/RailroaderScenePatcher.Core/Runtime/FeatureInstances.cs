@@ -53,7 +53,8 @@ internal sealed class FeatureInstances
     readonly PatchEngine.RunContext run;
     readonly string owner;
     readonly HashSet<string> markerIds,
-        detectionIds;
+        detectionIds,
+        standingApart = new(StringComparer.Ordinal);
 
     FeatureInstances(PatchEngine engine, PatchEngine.RunContext run, IReadOnlyCollection<JObject> variants)
     {
@@ -137,19 +138,19 @@ internal sealed class FeatureInstances
             return;
         foreach (var (key, part) in variant.Parts)
             Add(Free(key + "-" + variant.Key), () => PartOf(original, part, variant, pads, instance));
-        foreach (var mast in variant.Masts)
+        foreach (var added in variant.Added)
         {
-            var key = Free(mast.Key + "-" + variant.Key);
-            if (Built(key, () => MastOf(original, mast, key, instance), null) is not { } builtMast)
+            var key = Free(added.Key + "-" + variant.Key);
+            if (Built(key, () => ItemOfAdded(original, added, key, instance), null) is not { } builtAdded)
                 continue;
-            foreach (var (partKey, part) in mast.Parts)
-                Add(Free(partKey + "-" + variant.Key), () => PartOfMast(mast, part, builtMast));
+            foreach (var (partKey, part) in added.Parts)
+                Add(Free(partKey + "-" + variant.Key), () => PartOfAdded(added, part, builtAdded));
         }
         foreach (var pad in pads.OnTakenTrack)
             Add(Free("pad-" + variant.Key), () => DisabledPad(pad, instance));
     }
 
-    Instance? Built(string key, Func<JObject> make, object? follows)
+    Instance? Built(string key, Func<JObject?> make, object? follows)
     {
         if (
             !Add(key, make)
@@ -436,9 +437,9 @@ internal sealed class FeatureInstances
             engine.OtherMarkerIdClaims(owner)
         );
 
-    JObject MastOf(Original crossing, PlacedVariant mast, string key, Instance instance)
+    JObject? ItemOfAdded(Original crossing, PlacedVariant added, string key, Instance instance)
     {
-        var item = Copied(mast.Item, crossing.Key, instance.Key);
+        var item = Copied(added.Item, crossing.Key, instance.Key);
         var modification = PatchEngine.Parse(item);
         var from = modification.Identity;
         item["target"] = new TargetIdentity(
@@ -447,6 +448,11 @@ internal sealed class FeatureInstances
             from.Component,
             from.Structure
         ).ToJson();
+        if (
+            modification.Source is { Identity: var source }
+            && AddedToCrossing.CrossingOfCrossbuck(from, source) != null
+        )
+            return CrossbuckOf(crossing, added, modification, item, source, instance);
         item[ModObjects.DestinationControllerMember] = instance.Identity.ToJson();
         if (crossing.IsModObject)
             return item;
@@ -463,10 +469,62 @@ internal sealed class FeatureInstances
         return item;
     }
 
-    JObject PartOfMast(PlacedVariant mast, JObject part, Instance instance)
+    JObject? CrossbuckOf(
+        Original crossing,
+        PlacedVariant added,
+        PatchEngine.Modification crossbuck,
+        JObject item,
+        TargetIdentity source,
+        Instance instance
+    )
     {
-        var item = Copied(part, mast.Key, instance.Key);
-        var whole = PatchEngine.ParseTarget(mast.Item["target"] as JObject);
+        var sourceAtInstance = Below(source, crossing.Identity, instance.Identity);
+        sourceAtInstance.PadMarkerId = null;
+        item[ModObjects.SourceMember] = sourceAtInstance.ToJson();
+        var template = engine.ResolveUnique(source);
+        if (crossbuck.State.Placement is { } recorded && StandsWithCrossing(template, recorded))
+        {
+            item["placement"] = ModificationJson.FixedJson(
+                RecordedAt(crossing, instance, template, engine.ResolveUnique(sourceAtInstance), recorded)
+            );
+            return item;
+        }
+        var placement = added.Item["placement"];
+        if (
+            run.Entries.TryGetValue(added.Key, out var standing) && JToken.DeepEquals(standing["placement"], placement)
+            || !standingApart.Add(added.Key + "\n" + placement)
+        )
+            return null;
+        if (crossbuck.State.Placement is { Following: null } apart)
+            item["placement"] = ModificationJson.FixedJson(apart.Position, apart.Rotation, true);
+        return item;
+    }
+
+    bool StandsWithCrossing(object template, Placement recorded) =>
+        recorded.Following == null
+        && (
+            recorded.SeparatePart is { } separate
+                ? !separate
+                : SceneObjectRules.WithinGroupRange(
+                    Scene.InMap(template, recorded).Position,
+                    PlaceInMap(template).Position
+                )
+        );
+
+    Placement RecordedAt(Original crossing, Instance instance, object template, object target, Placement recorded) =>
+        Scene.Recorded(
+            target,
+            GroupChecks.Carried(
+                PlaceInMap(crossing.Template),
+                PlaceInMap(instance.Built),
+                Plain(Scene.InMap(template, recorded))
+            )
+        );
+
+    JObject PartOfAdded(PlacedVariant added, JObject part, Instance instance)
+    {
+        var item = Copied(part, added.Key, instance.Key);
+        var whole = PatchEngine.ParseTarget(added.Item["target"] as JObject);
         item["target"] = Below(PatchEngine.ParseTarget(item["target"] as JObject), whole, instance.Identity).ToJson();
         return item;
     }
@@ -488,19 +546,16 @@ internal sealed class FeatureInstances
         if (!original.IsModObject)
         {
             var source = engine.ResolveUnique(from);
-            Placement before = PlaceInMap(original.Template),
-                now = PlaceInMap(instance.Built);
             if (target.MapPosition != null)
             {
-                var at = GroupChecks.Carried(before, now, PlaceInMap(source)).Position;
+                var at = GroupChecks
+                    .Carried(PlaceInMap(original.Template), PlaceInMap(instance.Built), PlaceInMap(source))
+                    .Position;
                 target.MapPosition = new[] { at[0], at[2] };
             }
             if (PatchEngine.Parse(item).State.Placement is { } recorded && !engine.IsSeparatePart(recorded, source))
                 item["placement"] = ModificationJson.FixedJson(
-                    Scene.Recorded(
-                        engine.ResolveUnique(target),
-                        GroupChecks.Carried(before, now, Plain(Scene.InMap(source, recorded)))
-                    )
+                    RecordedAt(original, instance, source, engine.ResolveUnique(target), recorded)
                 );
         }
         item["target"] = target.ToJson();

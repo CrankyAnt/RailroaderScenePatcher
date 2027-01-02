@@ -3,6 +3,7 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using Newtonsoft.Json.Linq;
 using RailroaderScenePatcher.Core.Editing;
 using RailroaderScenePatcher.Core.PatchFiles;
 using RailroaderScenePatcher.Core.Runtime;
@@ -18,6 +19,28 @@ public interface ICrossingObjectWorld
     double[] Position(object crossing);
     double[] Rotation(object crossing);
     bool Active(object crossing);
+}
+
+internal static class AddedToCrossing
+{
+    internal static TargetIdentity? CrossingOf(JObject item) =>
+        PatchEngine.TryParseTarget(item[ModObjects.DestinationControllerMember] as JObject)
+        ?? (
+            item["placement"] is JObject placement
+            && placement[Placement.SeparatePartMember] is not JValue { Value: true }
+            && PatchEngine.TryParseTarget(item["target"] as JObject) is { } target
+            && PatchEngine.TryParseTarget(item[ModObjects.SourceMember] as JObject) is { } source
+                ? CrossingOfCrossbuck(target, source)
+                : null
+        );
+
+    internal static TargetIdentity? CrossingOfCrossbuck(TargetIdentity target, TargetIdentity source) =>
+        target.Structure == SceneObjects.Structure
+        && source.Structure == SceneObjects.Structure
+        && ModObjects.ParentOf(source.Path) is { } crossing
+        && crossing == ModObjects.ParentOf(target.Path)
+            ? CrossingObjectScene.Identity(source.Scene, crossing, source.PadMarkerId)
+            : null;
 }
 
 public sealed class CrossingObjectScene : SceneTargetHandler

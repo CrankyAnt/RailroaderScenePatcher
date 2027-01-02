@@ -282,6 +282,7 @@ internal sealed class ModObjectWorld : ModObjectHost
             }
             made.transform.SetParent(controller.transform, true);
             made.transform.SetPositionAndRotation(at, CopyRotation(placement));
+            NativeSceneObjects.RememberAsIfUnmoved(made.transform, controller.transform);
             if (
                 made.scene.name != identity.Scene
                 || SceneHierarchy.PathOf(made.transform) != identity.Path

@@ -305,7 +305,7 @@ internal sealed class ViewPlan : PlacesPlan
     JObject? AppliedTo(FileObject item) => applied.TryGetValue(item.Held.Key, out var value) ? value : null;
 
     protected override void PlanWhole(FileObject item) =>
-        Plan(item, InPlace(StandsOf(item)), hiddenAbove: false, Array.Empty<MilestoneLink>());
+        Plan(item, InPlace(StandsOf(item)), hiddenAbove: false, _ => Array.Empty<MilestoneLink>());
 
     static IEnumerable<(Stand Stand, Move? By)> InPlace(IEnumerable<Stand> stands) =>
         stands.Select(stand => (stand, (Move?)null));
@@ -324,7 +324,7 @@ internal sealed class ViewPlan : PlacesPlan
             variant.Item,
             false,
             part => variant.Parts.FirstOrDefault(own => own.Key == part.Held.Key).Item,
-            added => variant.Masts.Where(mast => mast.Key == added.Held.Key).Select(InstanceOf),
+            added => variant.Added.Where(other => other.Key == added.Held.Key).Select(InstanceOf),
             variant.Parts.Select(part => part.Item).ToArray()
         );
 
@@ -332,7 +332,7 @@ internal sealed class ViewPlan : PlacesPlan
         FileObject item,
         IEnumerable<(Stand Stand, Move? By)> stands,
         bool hiddenAbove,
-        IReadOnlyList<MilestoneLink> linksAbove
+        Func<Stand, IReadOnlyList<MilestoneLink>> linksAbove
     )
     {
         if (HereOf(item) is not { } here)
@@ -348,21 +348,32 @@ internal sealed class ViewPlan : PlacesPlan
             here,
             spots.Where(spot => covered == null || !PlacementMath.SamePlacement(here.At, spot.At)),
             hides,
-            spot => Linked(linksAbove, spot.Standing.Link)
+            LinksOf
         );
-        var links = Linked(linksAbove, whole.FirstOrDefault(spot => spot.Stand.IsOriginal)?.Standing.Link);
+        var links = whole.FirstOrDefault(spot => spot.Stand.IsOriginal) is { } original
+            ? LinksOf(original)
+            : Array.Empty<MilestoneLink>();
         foreach (var part in item.Below)
             if (part.IsAdded)
+            {
+                var added = spots
+                    .SelectMany(spot => spot.Stand.AddedAt(part).Select(stand => (Stand: stand, Above: spot)))
+                    .ToArray();
                 Plan(
                     part,
-                    spots.SelectMany(spot =>
-                        spot.Stand.AddedAt(part).Select(stand => (stand, (Move?)new Move(here.At, spot.At)))
-                    ),
+                    added.Select(one => (one.Stand, (Move?)new Move(here.At, one.Above.At))),
                     hiddenAbove || hides,
-                    Array.Empty<MilestoneLink>()
+                    stand => LinksOf(added.First(one => ReferenceEquals(one.Stand, stand)).Above)
                 );
+            }
             else
                 PlanPart(part, here.At, whole, covered, links);
+
+        IReadOnlyList<MilestoneLink> LinksOf(Spot spot) =>
+            Linked(
+                spot.Standing.IsSeparate ? Array.Empty<MilestoneLink>() : linksAbove(spot.Stand),
+                spot.Standing.Link
+            );
     }
 
     void PlanPart(FileObject part, Placement now, Spot[] spots, Spot? covered, IReadOnlyList<MilestoneLink> links)
@@ -370,7 +381,7 @@ internal sealed class ViewPlan : PlacesPlan
         var separate = !part.IsPad && Objects.StandsNow(part) is { IsSeparate: true };
         if (covered?.Stand.IsOriginal == true || covered == null && separate)
         {
-            Plan(part, InPlace(StandsOf(part)), hiddenAbove: false, links);
+            Plan(part, InPlace(StandsOf(part)), hiddenAbove: false, _ => links);
             return;
         }
         if (covered != null && part.IsPad)
@@ -382,7 +393,7 @@ internal sealed class ViewPlan : PlacesPlan
             );
         if (covered != null)
             stands = stands.Prepend((StandAt(covered.Stand, part), null));
-        Plan(part, stands, covered == null, links);
+        Plan(part, stands, covered == null, _ => links);
     }
 
     static IReadOnlyList<MilestoneLink> Linked(IReadOnlyList<MilestoneLink> above, MilestoneLink? own) =>

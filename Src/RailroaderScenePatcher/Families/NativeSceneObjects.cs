@@ -629,6 +629,17 @@ internal static class NativeSceneObjects
         return position.All(value => !Double.IsNaN(value) && !Double.IsInfinity(value)) ? position : null;
     }
 
+    internal static void RememberAsIfUnmoved(Transform added, Transform group)
+    {
+        var unmoved = UnpatchedMatrix(group);
+        foreach (var t in added.GetComponentsInChildren<Transform>(true))
+        {
+            var at = unmoved.MultiplyPoint3x4(group.InverseTransformPoint(t.position));
+            firstMapPositions.Remove(t);
+            firstMapPositions.Add(t, new double[] { at.x, at.y, at.z });
+        }
+    }
+
     static HashSet<Transform> driven = new HashSet<Transform>();
 
     internal static void Invalidate()

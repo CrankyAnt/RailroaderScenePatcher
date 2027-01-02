@@ -166,6 +166,8 @@ internal static class ModObjectOperations
         {
             holder = origin;
         }
+        if (AddedToCrossing.CrossingOfCrossbuck(identity, from) != null)
+            at = scene.Recorded(holder, at);
         var parts = ModObjects.Host(scene)?.PartMarkers(holder) ?? Array.Empty<object>();
         if (isMarker || parts.Count != 0)
         {

@@ -152,10 +152,10 @@ internal sealed class FileObjects(PatchEngine engine)
         {
             item.Above = item.IsAdded
                 ? item
-                    .Held.Values.Select(ControllerOf)
+                    .Held.Values.Select(AddedToCrossing.CrossingOf)
                     .OfType<TargetIdentity>()
                     .SelectMany(There)
-                    .FirstOrDefault(crossing => ApplyingPatches.IsMastAt(item.Held, crossing.Target))
+                    .FirstOrDefault(crossing => ApplyingPatches.IsAddedTo(item.Held, crossing.Target))
                 : WholeOf(item.Target);
             item.Above?.Below.Add(item);
         }
@@ -175,9 +175,6 @@ internal sealed class FileObjects(PatchEngine engine)
             return null;
         }
     }
-
-    static TargetIdentity? ControllerOf(JObject item) =>
-        PatchEngine.TryParseTarget(item[ModObjects.DestinationControllerMember] as JObject);
 
     internal object? ObjectOf(FileObject item) =>
         item.Resolved ??= item.Target is { } target ? engine.ResolveOrNull(target) : null;

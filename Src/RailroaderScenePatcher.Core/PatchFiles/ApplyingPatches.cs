@@ -5,6 +5,7 @@ using System.Collections.Generic;
 using System.Linq;
 using Newtonsoft.Json.Linq;
 using RailroaderScenePatcher.Core.Editing;
+using RailroaderScenePatcher.Core.Families.Crossings;
 using RailroaderScenePatcher.Core.Runtime;
 using RailroaderScenePatcher.Core.Scene;
 
@@ -14,13 +15,13 @@ internal sealed class PlacedVariant(
     string key,
     JObject item,
     IReadOnlyList<(string Key, JObject Item)> parts,
-    IReadOnlyList<PlacedVariant> masts
+    IReadOnlyList<PlacedVariant> added
 )
 {
     internal string Key => key;
     internal JObject Item => item;
     internal IReadOnlyList<(string Key, JObject Item)> Parts => parts;
-    internal IReadOnlyList<PlacedVariant> Masts => masts;
+    internal IReadOnlyList<PlacedVariant> Added => added;
 }
 
 internal sealed class SeveralPlaces(
@@ -96,7 +97,7 @@ internal sealed class ApplyingPatches
             else if (decided != null)
             {
                 var parts = PartsOf(held);
-                var masts = objects.Values.Where(mast => IsMastAt(mast, targets[held.Key])).ToArray();
+                var added = objects.Values.Where(other => IsAddedTo(other, targets[held.Key])).ToArray();
                 original = places.FirstOrDefault(place => place.IsOfTheObjectItself) ?? places[places.Count - 1];
                 several.Add(
                     new SeveralPlaces(
@@ -107,16 +108,16 @@ internal sealed class ApplyingPatches
                                 place.Key == held.Key ? original.Key : place.Key,
                                 place.Item,
                                 InOnePlace(parts, OnAt(place, places, onHere)),
-                                masts.SelectMany(mast => MastsOf(mast, OnAt(place, places, onHere))).ToArray()
+                                added.SelectMany(other => AddedOf(other, OnAt(place, places, onHere))).ToArray()
                             ))
                             .ToArray(),
-                        (places.Count > 1 ? InOnePlace(parts.Concat(masts), onHere) : Array.Empty<(string, JObject)>())
+                        (places.Count > 1 ? InOnePlace(parts.Concat(added), onHere) : Array.Empty<(string, JObject)>())
                             .Prepend((held.Key, last.Item))
                             .ToArray(),
                         decided
                     )
                 );
-                foreach (var part in parts.Concat(masts))
+                foreach (var part in parts.Concat(added))
                     onForPartsOf[part.Key] = OnAt(original, places, onHere);
             }
             applying[held.Key] = original.Item;
@@ -150,13 +151,13 @@ internal sealed class ApplyingPatches
                 )
                 .ToArray();
 
-        IEnumerable<PlacedVariant> MastsOf(ObjectVariants mast, ModFeaturesOn onAtCrossing)
+        IEnumerable<PlacedVariant> AddedOf(ObjectVariants added, ModFeaturesOn onAtCrossing)
         {
-            var places = mast.Places(onAtCrossing);
+            var places = added.Places(onAtCrossing);
             return places.Select(place => new PlacedVariant(
-                mast.Key,
+                added.Key,
                 place.Item,
-                InOnePlace(PartsOf(mast), OnAt(place, places, onAtCrossing)),
+                InOnePlace(PartsOf(added), OnAt(place, places, onAtCrossing)),
                 Array.Empty<PlacedVariant>()
             ));
         }
@@ -193,12 +194,9 @@ internal sealed class ApplyingPatches
         && ModObjects.MarkOf(part.Path) == ModObjects.MarkOf(of.Path)
         && (of.PadMarkerId == null || (part.PadMarkerId ?? part.MarkerId ?? of.PadMarkerId) == of.PadMarkerId);
 
-    internal static bool IsMastAt(ObjectVariants mast, TargetIdentity? crossing) =>
+    internal static bool IsAddedTo(ObjectVariants added, TargetIdentity? crossing) =>
         crossing != null
-        && mast.Values.Any(item =>
-            PatchEngine.TryParseTarget(item[ModObjects.DestinationControllerMember] as JObject) is { } controller
-            && TargetIdentity.SameObject(controller, crossing)
-        );
+        && added.Values.Any(item => TargetIdentity.SameTarget(AddedToCrossing.CrossingOf(item), crossing));
 
     static (string Key, JObject Item)[] InOnePlace(IEnumerable<ObjectVariants> parts, ModFeaturesOn on) =>
         parts.SelectMany(part => part.Places(on).Reverse().Take(1).Select(place => (part.Key, place.Item))).ToArray();
