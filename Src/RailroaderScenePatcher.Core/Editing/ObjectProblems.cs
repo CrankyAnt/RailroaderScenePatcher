@@ -80,6 +80,11 @@ internal static class ObjectProblems
         return Array.AsReadOnly(items.ToArray());
     }
 
+    internal static ObjectProblem? OfModFeatures(InspectionProblem problem) =>
+        problem.Kind is InspectionProblemKind.ModFeatures or InspectionProblemKind.MissingModFeature
+            ? Build(problem.Kind, problem.Text, ProblemRepair.None, null)
+            : null;
+
     static ObjectProblem Build(
         InspectionProblemKind kind,
         string fullText,

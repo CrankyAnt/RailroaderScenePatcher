@@ -232,6 +232,7 @@ public sealed class MilestoneEditing
                 Link = link,
                 LinkedHere =
                     link is { } own && (unlockedBy == null || own.Link.Milestones.Contains(unlockedBy.Value.Id)),
+                LinkedInAnyVersion = link != null || entry?.HasLink == true,
                 State = state,
                 Replacement = replacement,
                 Marked = entry?.Marked == true,

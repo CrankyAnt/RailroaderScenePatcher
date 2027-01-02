@@ -231,7 +231,7 @@ internal static class HelpCatalog
                 new[]
                 {
                     "Crossings",
-                    "Click a circuit to open its editor. Approach spans A and B warn of an approaching train in the same way, and the island span keeps the crossing active while any car is on it.",
+                    "Click a circuit to open its editor. Approach spans A and B warn of an approaching train in the same way, and the island span keeps the crossing active while any car is on it. Before you remove the last mod feature, add detection. Otherwise, every player would see the crossing, but trains couldn't trigger its signals.",
                 },
             },
             GuideLabel = "Connections guide",

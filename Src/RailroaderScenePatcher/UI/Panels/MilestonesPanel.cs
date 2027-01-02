@@ -600,7 +600,10 @@ internal sealed class MilestonesPanel(
     {
         var block = session.EditBlock();
         foreach (var problem in item.Problems.Where(found => found.Kind != InspectionProblemKind.MilestoneLink))
-            builder.AddLabel(ScenePatcherUi.Tint(ScenePatcherUi.Red, problem.Text));
+            if (ObjectProblems.OfModFeatures(problem) is { } shortened)
+                ObjectProblemsView.DrawLine(builder, shortened);
+            else
+                builder.AddLabel(ScenePatcherUi.Tint(ScenePatcherUi.Red, problem.Text));
         if (StateOf(group, item) is { } state)
             ScenePatcherUi.PlainLabel(builder, state);
         if (item.State == UnlockedState.Missing && group?.Id is { } milestone && item.Native is { } missing)
