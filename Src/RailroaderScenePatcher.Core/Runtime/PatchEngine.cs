@@ -1880,6 +1880,18 @@ public sealed class PatchEngine
         }
     }
 
+    internal static ModObjectSource? TryParseSource(JObject? source)
+    {
+        try
+        {
+            return ParseSource(source);
+        }
+        catch (InvalidOperationException)
+        {
+            return null;
+        }
+    }
+
     internal AttemptFailure? CleanupFailedModObject(string file, string id, object built, Exception failure)
     {
         try
@@ -3337,6 +3349,16 @@ public sealed class PatchEngine
         };
     }
 
+    static ModObjectSource ParseSource(JObject? source)
+    {
+        if (source?[ModObjects.BuildMember] == null)
+            return new ModObjectSource(ParseTarget(source), null);
+        var build = RequiredText(source, ModObjects.BuildMember) ?? throw Invalid(ModObjects.InvalidBuild);
+        var target = (JObject)source.DeepClone();
+        target.Remove(ModObjects.BuildMember);
+        return new ModObjectSource(ParseTarget(target), build);
+    }
+
     internal static Placement CheckPlacement(double[]? position, double[]? rotation)
     {
         if (position == null || rotation == null || position.Length != 3 || rotation.Length != 4)
@@ -3400,8 +3422,7 @@ public sealed class PatchEngine
         var identity = ParseTarget(item["target"] as JObject);
         TargetIdentity? source = null,
             destinationController = null;
-        string? build = null,
-            teleportName = null;
+        string? teleportName = null;
         ModObjectSource? copy = null;
         if (item[ModObjects.DestinationControllerMember] is JToken destination)
         {
@@ -3418,14 +3439,8 @@ public sealed class PatchEngine
         }
         if (item[ModObjects.SourceMember] is JToken sourceToken)
         {
-            var written = sourceToken as JObject;
-            if (written?[ModObjects.BuildMember] != null)
-            {
-                build = RequiredText(written, ModObjects.BuildMember) ?? throw Invalid(ModObjects.InvalidBuild);
-                written = (JObject)written.DeepClone();
-                written.Remove(ModObjects.BuildMember);
-            }
-            source = ParseTarget(written);
+            copy = ParseSource(sourceToken as JObject);
+            source = copy.Identity;
             if (
                 identity.Keyed
                 || identity.PadMarkerId != null
@@ -3488,8 +3503,6 @@ public sealed class PatchEngine
                 throw Unsupported("Unsupported placement");
             if (placement[OverriddenEdit.Member] is JToken overridden)
                 overriddenEdit = OverriddenEdit.Parse(overridden);
-            if (source != null)
-                copy = new ModObjectSource(source, build);
         }
         bool? active = item["active"] is JToken activeToken
             ? RequireBool(activeToken, "active must be true or false")

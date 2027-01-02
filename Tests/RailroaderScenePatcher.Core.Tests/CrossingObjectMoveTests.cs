@@ -378,6 +378,8 @@ static class CrossingObjectMoveTests
             return copy;
         }
 
+        public override string? BuildOf(object source) => "v1:" + ((Node)source).Below().Count();
+
         public override IReadOnlyList<object> PartMarkers(object source) =>
             source is Node n && n.IsCrossing ? n.Kids.Where(k => k.Pad).Cast<object>().ToList() : new List<object>();
 

@@ -29,8 +29,8 @@ internal static class AddedToCrossing
             item["placement"] is JObject placement
             && placement[Placement.SeparatePartMember] is not JValue { Value: true }
             && PatchEngine.TryParseTarget(item["target"] as JObject) is { } target
-            && PatchEngine.TryParseTarget(item[ModObjects.SourceMember] as JObject) is { } source
-                ? CrossingOfCrossbuck(target, source)
+            && PatchEngine.TryParseSource(item[ModObjects.SourceMember] as JObject) is { } source
+                ? CrossingOfCrossbuck(target, source.Identity)
                 : null
         );
 
