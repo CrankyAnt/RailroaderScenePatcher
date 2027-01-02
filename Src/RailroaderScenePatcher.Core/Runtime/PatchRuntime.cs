@@ -258,11 +258,16 @@ public sealed class PatchRuntime
 
     readonly LinkedObjects linkedObjects = new();
     MilestoneLinks loadedLinks = new();
-    (ScenePatchFile?, int, int)? followedRevision;
+    ((ScenePatchFile?, int, int) Links, bool EveryPlace)? followedRevision;
+    Func<bool>? showsEveryPlace;
     bool milestoneEffectsSuspended;
     readonly HashSet<string> markedMilestones = new(StringComparer.Ordinal);
 
-    public void HideUntilLinked(IObjectVisibility visibility) => linkedObjects.Visibility ??= visibility;
+    public void HideUntilLinked(IObjectVisibility visibility, Func<bool>? showsEveryPlace = null)
+    {
+        linkedObjects.Visibility ??= visibility;
+        this.showsEveryPlace = showsEveryPlace;
+    }
 
     public void UpdateLinkedObjects()
     {
@@ -310,7 +315,7 @@ public sealed class PatchRuntime
     void FollowLinks()
     {
         var edited = engine.Edited;
-        var revision = edited?.LinkRevision ?? default;
+        var revision = (Links: edited?.LinkRevision ?? default, EveryPlace: showsEveryPlace?.Invoke() == true);
         if (followedRevision == revision)
             return;
         followedRevision = revision;
@@ -318,6 +323,10 @@ public sealed class PatchRuntime
         foreach (var modification in edited?.Linked() ?? Enumerable.Empty<PatchEngine.Modification>())
             if (modification.State.Link is { } link && engine.ResolveOrNull(modification.Identity) is { } target)
                 links.Objects[target] = link;
+        if (edited != null && revision.EveryPlace && links.Objects.Count != 0)
+            foreach (var identity in edited.AtEveryPlace())
+                if (engine.ResolveOrNull(identity) is { } target)
+                    links.Objects.Remove(target);
         links.Add(edited?.Entries ?? Array.Empty<SectionEntry>());
         linkedObjects.Follow(links);
     }
