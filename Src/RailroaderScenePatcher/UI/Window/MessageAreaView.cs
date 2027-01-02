@@ -177,19 +177,16 @@ internal sealed class MessageAreaView(
             )
             .gameObject;
         ShowLiveGizmoDrag(world.GizmoActive);
-        var firstReport = 0;
+        var shownFeatures = save.ShownFeatures is { IsActive: true } active ? active : null;
+        var confirmationsLast =
+            shownFeatures != null && inspected.HiddenInView && messages.All(message => message.Tone == StatusTone.Good);
         if (state is { Length: > 0 })
         {
             ScenePatcherUi.MessageSlot(lines, source, state, false);
             DrawActions(lines, stateActions, Recheck, Retry);
         }
-        else if (messages.Count != 0)
-        {
-            ReportSlot(0);
-            firstReport = 1;
-        }
-        for (var i = firstReport; i < messages.Count; i++)
-            ReportSlot(i);
+        if (!confirmationsLast)
+            ReportSlots();
         if (stale && !filePanel.Locked && messages.All(message => message.RefusalCode != RefusalCode.StaleInventory))
             ScenePatcherUi.MessageSlot(
                 lines,
@@ -206,13 +203,24 @@ internal sealed class MessageAreaView(
                 false
             );
 
-        if (save.ShownFeatures is { IsActive: true } shown)
+        if (shownFeatures != null)
             ScenePatcherUi.MessageSlot(
                 lines,
                 FeatureViewList.Title,
-                ScenePatcherUi.Tint(ScenePatcherUi.Amber, FeatureViewList.Notice(shown, inspected.HiddenInView)),
+                ScenePatcherUi.Tint(
+                    ScenePatcherUi.Amber,
+                    FeatureViewList.Notice(shownFeatures, inspected.HiddenInView)
+                ),
                 false
             );
+        if (confirmationsLast)
+            ReportSlots();
+
+        void ReportSlots()
+        {
+            for (var i = 0; i < messages.Count; i++)
+                ReportSlot(i);
+        }
 
         void ReportSlot(int i)
         {

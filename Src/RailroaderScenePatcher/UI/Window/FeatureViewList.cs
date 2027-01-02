@@ -26,13 +26,9 @@ internal static class FeatureViewList
         hiddenSprite;
 
     internal static string Notice(ShownFeatures view, bool selectedIsHidden) =>
-        selectedIsHidden
-            ? "This view hides the selected version. Select a visible position."
-            : (
-                view.Hides
-                    ? "Some mod features are hidden. Click the eye, then " + ShowEverything + "."
-                    : "All mod features are on. Click the eye, then " + ShowEverything + " to exit."
-            ) + (view.MapProblem == null ? "" : " Only scene objects are filtered.");
+        selectedIsHidden ? "This view hides the selected version. Select a visible position."
+        : view.Hides ? "Some mod features are hidden. Click the eye, then " + ShowEverything + "."
+        : "All mod features are on. Click the eye, then " + ShowEverything + " to exit.";
 
     static string MapTip(ShownFeatures view) =>
         view.MapProblem is { } problem
