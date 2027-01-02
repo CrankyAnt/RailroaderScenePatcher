@@ -25,10 +25,11 @@ internal sealed class EditedModSettings
     internal ModSettingsState State { get; }
     internal ModFeatureCatalogue Catalogue { get; }
     internal string? Problem { get; }
+    internal string? FileFault { get; private set; }
     internal bool Any => State != ModSettingsState.Absent;
 
-    internal static EditedModSettings Unreadable(string problem) =>
-        new(ModSettingsState.Unreadable, ModFeatureCatalogue.Unreadable, problem);
+    internal static EditedModSettings Unreadable(string problem, string? fileFault = null) =>
+        new(ModSettingsState.Unreadable, ModFeatureCatalogue.Unreadable, problem) { FileFault = fileFault };
 
     internal static EditedModSettings Of(ModFeatureCatalogue catalogue, string? valuesProblem, bool hasModSettings) =>
         valuesProblem == null

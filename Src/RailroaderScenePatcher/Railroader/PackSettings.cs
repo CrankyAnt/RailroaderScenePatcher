@@ -33,7 +33,10 @@ internal static class PackSettings
         }
         catch (Exception e)
         {
-            return EditedModSettings.Unreadable(PatcherLog.Reason(e, useBaseException: true));
+            return EditedModSettings.Unreadable(
+                PatcherLog.Reason(e, useBaseException: true),
+                (e as SettingsFileFault)?.Message
+            );
         }
         return catalogue != null
             ? EditedModSettings.Of(catalogue, On(pack).Problem, HasModSettings)

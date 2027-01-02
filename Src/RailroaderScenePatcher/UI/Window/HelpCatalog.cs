@@ -56,7 +56,7 @@ internal static class HelpCatalog
                 new[]
                 {
                     "Mod feature",
-                    "In mods with settings, the Mod feature list above the tabs shows which mod features the object is tied to. Select an entry to view and edit that version on every tab. Players get Default (base mod) when none of the object's mod features are on. To tie the object to a mod feature, point to Add mod feature and select one. It starts with the values shown. If you add it from another mod feature, they share those values until you edit one separately. If you add another from Default (base mod), it gets a separate copy. Scene Patcher was tested with Railroader Mod Settings 0.5.0. If Scene Patcher can't read your mod's settings, you can still edit and save without losing any mod features.",
+                    "In mods with settings, the Mod feature list above the tabs shows which mod features the object is tied to. Select an entry to view and edit that version on every tab. Players get Default (base mod) when none of the object's mod features are on. To tie the object to a mod feature, point to Add mod feature and select one. It starts with the values shown. If you add it from another mod feature, they share those values until you edit one separately. If you add another from Default (base mod), it gets a separate copy. Scene Patcher was tested with Railroader Mod Settings 0.5.0. If Scene Patcher can't read ModSettings.json, you can't add, combine, or repair mod features or use the feature view. You can still select, edit, or remove an existing version of an object and save without losing any other mod features.",
                 },
                 new[]
                 {

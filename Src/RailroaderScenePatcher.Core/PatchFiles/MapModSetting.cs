@@ -18,6 +18,8 @@ internal record struct SettingValue(bool IsOn, string? Option = null)
 
 internal record struct SettingCondition(string? Mod, string? Setting, SettingValue Value, bool Equal);
 
+internal sealed class SettingsFileFault(string message) : FormatException(message);
+
 internal sealed class MapModSetting
 {
     MapModSetting(
@@ -53,10 +55,10 @@ internal sealed class MapModSetting
         }
         catch (JsonReaderException e)
         {
-            throw new FormatException(DividedMap.ErrorIn("ModSettings.json", e));
+            throw new SettingsFileFault("Error near line " + DividedMap.LineOf(e) + " in ModSettings.json");
         }
         if (file["settings"] is not JArray settings)
-            throw new FormatException("ModSettings.json has no list of settings");
+            throw new SettingsFileFault("ModSettings.json has no list of settings");
         return settings
             .OfType<JObject>()
             .OrderBy(setting => setting["order"] is { Type: JTokenType.Integer } order ? (int)order : 0)

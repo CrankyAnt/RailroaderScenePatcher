@@ -197,7 +197,7 @@ internal sealed class MessageAreaView(
             ScenePatcherUi.MessageSlot(
                 lines,
                 "Mod settings",
-                ScenePatcherUi.Tint(ScenePatcherUi.Amber, ModFeatureRow.SettingsNotice(save.ModSettings.State)),
+                ScenePatcherUi.Tint(ScenePatcherUi.Amber, ModFeatureRow.SettingsNotice(save.ModSettings)),
                 false
             );
 

@@ -110,8 +110,9 @@ public sealed class DividedMap
         }
     }
 
-    internal static string ErrorIn(string file, JsonReaderException e) =>
-        file + " has an error near line " + Math.Max(e.LineNumber, 1);
+    internal static string ErrorIn(string file, JsonReaderException e) => file + " has an error near line " + LineOf(e);
+
+    internal static int LineOf(JsonReaderException e) => Math.Max(e.LineNumber, 1);
 
     static JObject Content(string? text)
     {

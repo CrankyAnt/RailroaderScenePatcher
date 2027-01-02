@@ -126,10 +126,15 @@ internal sealed class ModFeatureRow(ScenePatcherUi ui)
     );
     static readonly FeedbackPlace Place = new(Title);
 
-    internal static string SettingsNotice(ModSettingsState state) =>
-        state == ModSettingsState.ModSettingsMissing
-            ? "Railroader Mod Settings is missing or off. You can edit and save. No mod features are lost."
-            : "Can't read settings. Scene Patcher was tested with Railroader Mod Settings 0.5.0.";
+    internal static string SettingsNotice(EditedModSettings settings) =>
+        settings.State switch
+        {
+            ModSettingsState.ModSettingsMissing =>
+                "Railroader Mod Settings is missing or off. You can edit and save. No mod features are lost.",
+            ModSettingsState.Unreadable => (settings.FileFault ?? "Can't read ModSettings.json")
+                + ". You can't add, combine, or repair mod features.",
+            _ => "Can't read settings. Scene Patcher was tested with Railroader Mod Settings 0.5.0.",
+        };
 
     internal static bool Shown(InspectorSnapshot view) =>
         view.Save.ModSettings.Any || view.Inspected.ModFeatures.All.Count != 0;
