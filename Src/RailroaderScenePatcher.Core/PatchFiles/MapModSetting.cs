@@ -44,7 +44,7 @@ internal sealed class MapModSetting
     internal SettingValue WhenBlocked { get; }
     internal IReadOnlyList<SettingCondition> Conditions { get; }
 
-    internal static IReadOnlyList<MapModSetting> ReadAll(string json)
+    internal static IReadOnlyList<MapModSetting> ReadAll(string json, string mod)
     {
         JObject file;
         try
@@ -53,7 +53,7 @@ internal sealed class MapModSetting
         }
         catch (JsonReaderException e)
         {
-            throw new FormatException("ModSettings.json has an error near line " + Math.Max(e.LineNumber, 1));
+            throw new FormatException(DividedMap.ErrorIn("ModSettings.json", e));
         }
         if (file["settings"] is not JArray settings)
             throw new FormatException("ModSettings.json has no list of settings");
@@ -62,14 +62,14 @@ internal sealed class MapModSetting
             .OrderBy(setting => setting["order"] is { Type: JTokenType.Integer } order ? (int)order : 0)
             .GroupBy(setting => Text(setting["section"]) ?? "General", StringComparer.Ordinal)
             .SelectMany(section => section)
-            .Select(Read)
+            .Select(setting => Read(setting, mod))
             .OfType<MapModSetting>()
             .GroupBy(setting => setting.Key, StringComparer.Ordinal)
             .Select(same => same.First())
             .ToArray();
     }
 
-    static MapModSetting? Read(JObject setting)
+    static MapModSetting? Read(JObject setting, string? ownMod)
     {
         if (Text(setting["key"]) is not { } key)
             return null;
@@ -98,13 +98,13 @@ internal sealed class MapModSetting
                 type == "choice",
                 features,
                 Text(setting["disabledValue"]),
-                ReadConditions(setting["dependsOn"], met: true)
-                    .Concat(ReadConditions(setting["conflictsWith"], met: false))
+                ReadConditions(setting["dependsOn"], ownMod, met: true)
+                    .Concat(ReadConditions(setting["conflictsWith"], ownMod, met: false))
                     .ToArray()
             );
     }
 
-    static IEnumerable<SettingCondition> ReadConditions(JToken? conditions, bool met)
+    static IEnumerable<SettingCondition> ReadConditions(JToken? conditions, string? ownMod, bool met)
     {
         foreach (var condition in conditions as JArray ?? Enumerable.Repeat(conditions, 1))
         {
@@ -113,6 +113,8 @@ internal sealed class MapModSetting
             var setting = Text(condition) ?? Text(named?["setting"]);
             if (mod == null && setting == null)
                 continue;
+            if (setting != null && String.Equals(mod, ownMod, StringComparison.OrdinalIgnoreCase))
+                mod = null;
             var different = named?["notEquals"];
             var value = (different ?? named?["equals"]) switch
             {

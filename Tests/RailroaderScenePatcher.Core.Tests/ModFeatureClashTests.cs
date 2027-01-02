@@ -48,7 +48,7 @@ static class ModFeatureClashTests
         "{\"key\":\"station\",\"type\":\"choice\",\"options\":[\"small\",\"large\"]" + rules + "}";
 
     static ModFeatureCatalogue Catalogue(params string[] settings) =>
-        ModFeatureCatalogue.Read("{\"settings\":[" + String.Join(",", settings) + "]}");
+        ModFeatureCatalogue.Read("{\"settings\":[" + String.Join(",", settings) + "]}", "author/pack");
 
     static readonly ModFeatureCatalogue Independent = Catalogue(Setting("yard"), Setting("depot"));
 
@@ -66,6 +66,29 @@ static class ModFeatureClashTests
                 "a conflict, asked the other way",
                 Catalogue(Setting("yard"), Setting("depot", NotWithYard)),
                 Depot,
+                Yard,
+                false
+            ),
+            (
+                "a conflict that names the mod itself",
+                Catalogue(
+                    Setting("yard"),
+                    Setting("depot", ",\"conflictsWith\":{\"mod\":\"Author/Pack\",\"setting\":\"yard\"}")
+                ),
+                Yard,
+                Depot,
+                false
+            ),
+            (
+                "what depends on an option, where the condition names the mod itself",
+                Catalogue(
+                    Station(),
+                    Setting(
+                        "yard",
+                        ",\"dependsOn\":{\"mod\":\"author/pack\",\"setting\":\"station\",\"equals\":\"large\"}"
+                    )
+                ),
+                Small,
                 Yard,
                 false
             ),

@@ -202,11 +202,11 @@ internal sealed class MessageAreaView(
             ScenePatcherUi.MessageSlot(
                 lines,
                 "Mod settings",
-                ScenePatcherUi.Tint(ScenePatcherUi.Amber, ModFeatureRow.SettingsUnreadable),
+                ScenePatcherUi.Tint(ScenePatcherUi.Amber, ModFeatureRow.SettingsNotice(save.ModSettings.State)),
                 false
             );
 
-        if (save.ShownFeatures is { Hides: true } shown)
+        if (save.ShownFeatures is { IsActive: true } shown)
             ScenePatcherUi.MessageSlot(
                 lines,
                 FeatureViewList.Title,

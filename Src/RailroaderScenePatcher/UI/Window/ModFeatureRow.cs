@@ -29,33 +29,33 @@ internal sealed class ModFeatureWords(
     internal string GoesWithNone => goesWithNone;
 }
 
-internal sealed class ModFeatureSubject(
+internal record struct ModFeatureEdits(
+    Action<ModFeature> Add,
+    Action<IReadOnlyList<ModFeature>> Remove,
+    Action<IReadOnlyList<ModFeature>> Choose,
+    Action<ModFeature, ModFeature?> Repair
+);
+
+internal class ModFeatureSubject(
     ModFeatureCatalogue catalogue,
     SelectedModFeatures held,
     ModFeatureWords words,
-    bool hasVersions,
-    (
-        Action<ModFeature> Add,
-        Action<IReadOnlyList<ModFeature>> Remove,
-        Action<IReadOnlyList<ModFeature>> Choose,
-        Action<ModFeature, ModFeature?> Repair
-    ) edits
+    ModFeatureEdits edits
 )
 {
     internal ModFeatureCatalogue Catalogue => catalogue;
     internal SelectedModFeatures Held => held;
     internal ModFeatureWords Words => words;
-    internal bool HasVersions => hasVersions;
     internal Action<ModFeature> Add => edits.Add;
     internal Action<IReadOnlyList<ModFeature>> Remove => edits.Remove;
     internal Action<IReadOnlyList<ModFeature>> Choose => edits.Choose;
     internal Action<ModFeature, ModFeature?> Repair => edits.Repair;
     internal ModFeature[] Features { get; } = catalogue.InOrder(held.All).ToArray();
 
-    internal IEnumerable<IReadOnlyList<ModFeature>> Entries()
+    internal virtual bool CanChooseBaseMod => true;
+
+    internal virtual IEnumerable<IReadOnlyList<ModFeature>> Entries()
     {
-        if (!HasVersions && Features.Length > 1)
-            yield return Features;
         foreach (var feature in Features)
         {
             foreach (var shared in Held.Shared.Select(variant => Catalogue.InOrder(variant).ToArray()))
@@ -65,7 +65,7 @@ internal sealed class ModFeatureSubject(
         }
     }
 
-    internal int TiedTo(IReadOnlyList<ModFeature> entry) => HasVersions ? Held.TiedTo(entry) : Held.Count;
+    internal virtual int TiedTo(IReadOnlyList<ModFeature> entry) => Held.TiedTo(entry);
 
     internal bool IsTiedToAll(ModFeature feature) => Held.TiedTo(new[] { feature }) == Held.Count;
 
@@ -85,20 +85,29 @@ internal sealed class ModFeatureSubject(
     internal string NameOf(IReadOnlyList<ModFeature> features) => Catalogue.NameOf(features);
 }
 
+internal sealed class MarkModFeatureSubject(
+    ModFeatureCatalogue catalogue,
+    SelectedModFeatures held,
+    ModFeatureWords words,
+    ModFeatureEdits edits
+) : ModFeatureSubject(catalogue, held, words, edits)
+{
+    internal override bool CanChooseBaseMod => Features.Length == 0;
+
+    internal override IEnumerable<IReadOnlyList<ModFeature>> Entries() =>
+        Features.Length > 1 ? base.Entries().Prepend(Features) : base.Entries();
+
+    internal override int TiedTo(IReadOnlyList<ModFeature> entry) => Held.Count;
+}
+
 internal sealed class ModFeatureRow(ScenePatcherUi ui)
 {
     internal const float Height = ScenePatcherUi.RowHeight;
-    internal const string SettingsUnreadable =
-        "Can't read this mod's settings. You can still edit and save. Your file keeps its mod features.";
     const string Title = "Mod feature",
         NoObject = "No object selected",
         ChooseFirst = "Choose a mod feature in the list first.";
     internal const string EditsTogether = "Edits here are tied to every mod feature in this row",
-        Add = "Add mod feature",
-        AddCombination = "Add combination",
-        Remove = "Remove mod feature",
-        Replace = "Replace mod feature",
-        Choose = "Choose mod feature";
+        AddCombination = "Add combination";
     static readonly ModFeatureWords ObjectWords = new(
         "Select a mod feature or Default (base mod) to view and edit that version. Active mod features determine which versions players get. If none are on, players get the base mod version.",
         "No changes of its own",
@@ -114,6 +123,11 @@ internal sealed class ModFeatureRow(ScenePatcherUi ui)
         "None of these objects is tied to a mod feature."
     );
     static readonly FeedbackPlace Place = new(Title);
+
+    internal static string SettingsNotice(ModSettingsState state) =>
+        state == ModSettingsState.ModSettingsMissing
+            ? "Railroader Mod Settings is missing or off. You can still edit and save without losing mod features."
+            : "Can't read this mod's settings. Scene Patcher was tested with Railroader Mod Settings 0.5.0. You can still edit and save. Your file keeps its mod features.";
 
     internal static bool Shown(InspectorSnapshot view) =>
         view.Save.ModSettings.Any || view.Inspected.ModFeatures.All.Count != 0;
@@ -151,16 +165,21 @@ internal sealed class ModFeatureRow(ScenePatcherUi ui)
             catalogue,
             view.Inspected.ModFeatures,
             view.Inspected.Selection.Several ? SeveralWords : ObjectWords,
-            true,
-            (
-                Add: feature => act.Edit(Place, Add, SessionEdits.AddModFeature(feature)),
+            new ModFeatureEdits(
+                Add: feature =>
+                    act.Edit(Place, PatchEditingSession.AddFeatureStep, SessionEdits.AddModFeature(feature)),
                 Remove: features =>
-                    act.Edit(Place, Remove, SessionEdits.RemoveModFeatures(features), new() { DropsDrafts = true }),
-                Choose: features => ShowVariant(act.Edit, catalogue, features, view.Inspected.Selection.Several),
+                    act.Edit(
+                        Place,
+                        PatchEditingSession.RemoveFeatureStep,
+                        SessionEdits.RemoveModFeatures(features),
+                        new() { DropsDrafts = true }
+                    ),
+                Choose: features => ShowVariant(act.Edit, catalogue, features),
                 Repair: (missing, by) =>
                     act.Edit(
                         Place,
-                        by == null ? Remove : Replace,
+                        PatchEditingSession.RepairStep(by),
                         SessionEdits.RepairModFeature(missing, by),
                         new() { DropsDrafts = true }
                     )
@@ -172,26 +191,22 @@ internal sealed class ModFeatureRow(ScenePatcherUi ui)
         EditSubmit edit,
         ModFeatureCatalogue catalogue,
         IReadOnlyList<ModFeature> features,
-        bool several = false,
         bool keepsSelecting = false
     ) =>
         edit(
             Place,
-            Choose,
+            PatchEditingSession.ChooseFeatureStep,
             SessionEdits.ChooseModFeatures(features),
             new()
             {
                 DropsDrafts = true,
                 KeepsSelecting = keepsSelecting,
-                Result = NowShowing(catalogue, features, several) + ".",
+                Result = NowShowing(catalogue, features) + ".",
             }
         );
 
-    internal static string NowShowing(
-        ModFeatureCatalogue catalogue,
-        IReadOnlyList<ModFeature> features,
-        bool several
-    ) => "Selected in the Mod feature list: " + catalogue.NameOf(features);
+    internal static string NowShowing(ModFeatureCatalogue catalogue, IReadOnlyList<ModFeature> features) =>
+        "Selected in the Mod feature list: " + catalogue.NameOf(features);
 
     static void DrawRow(UIPanelBuilder builder, Action<UIPanelBuilder> draw, Action<UIPanelBuilder>? drawAfter) =>
         ScenePatcherUi.HRow(
@@ -236,7 +251,7 @@ internal sealed class ModFeatureRow(ScenePatcherUi ui)
                                 : subject.Words.GoesWithNone
                             ),
                         () => subject.Remove(current ?? Array.Empty<ModFeature>()),
-                        Remove
+                        PatchEditingSession.RemoveFeatureStep
                     )
                 );
             },
@@ -249,7 +264,7 @@ internal sealed class ModFeatureRow(ScenePatcherUi ui)
         var current = subject.Held.Chosen;
         void Show(IReadOnlyList<ModFeature> features)
         {
-            if (current == null || !SelectedModFeatures.Same(features, current))
+            if (current == null || !ModFeature.SameSet(features, current))
                 subject.Choose(features);
         }
 
@@ -262,7 +277,6 @@ internal sealed class ModFeatureRow(ScenePatcherUi ui)
                 )
             )
             .ToArray();
-        var alone = subject.Features.Length == 0;
         var (usingBaseMod, of) = (subject.Held.UsingBaseMod, subject.Held.Count);
         var items = new List<MenuItem>
         {
@@ -270,7 +284,7 @@ internal sealed class ModFeatureRow(ScenePatcherUi ui)
                 ModFeatureCatalogue.BaseMod,
                 ui.LivePresentation.Action(() => Show(Array.Empty<ModFeature>())),
                 usingBaseMod == 0 ? subject.Words.DefaultNote : ModFeatureSubject.Mixed(usingBaseMod, of),
-                !alone && !subject.HasVersions,
+                !subject.CanChooseBaseMod,
                 DropdownMenu.CheckFor(usingBaseMod == of)
             ),
         };
@@ -291,7 +305,7 @@ internal sealed class ModFeatureRow(ScenePatcherUi ui)
                 })
         );
         items.AddRange(subject.Catalogue.MissingFrom(subject.Features).Select(missing => RepairOf(subject, missing)));
-        items.Add(MenuItem.Submenu(Add, others, disabled: others.Length == 0));
+        items.Add(MenuItem.Submenu(PatchEditingSession.AddFeatureStep, others, disabled: others.Length == 0));
         items.Add(
             MenuItem.Action(
                 AddCombination,

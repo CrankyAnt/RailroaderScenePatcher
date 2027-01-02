@@ -290,7 +290,7 @@ static class ModFeatureTests
 
     static void TheCatalogueHoldsWhatThePlayerSees()
     {
-        var catalogue = ModFeatureCatalogue.Read(Settings);
+        var catalogue = ModFeatureCatalogue.Read(Settings, "author/pack");
         Assert(
             catalogue
                 .Features.Select(feature => feature.Setting + "=" + feature.Option + ": " + catalogue.NameOf(feature))
@@ -305,7 +305,7 @@ static class ModFeatureTests
 
     static void TheValuesThatCountDecideWhichAreOn()
     {
-        var catalogue = ModFeatureCatalogue.Read(Settings);
+        var catalogue = ModFeatureCatalogue.Read(Settings, "author/pack");
         string[] On(Dictionary<string, object> values)
         {
             var on = catalogue.On(key => values.TryGetValue(key, out var value) ? value : null);
@@ -318,13 +318,23 @@ static class ModFeatureTests
                     {
                         ["signs"] = false,
                         ["yard"] = true,
+                        ["shed"] = false,
                         ["station"] = "large",
                     }
                 )
                 .SequenceEqual(YardAndLargeStation),
-            "A setting counts when it is on, an option when it is the value, and a setting without a value is off"
+            "A setting counts when it is on, and an option when it is the value"
         );
-        Assert(catalogue.On(_ => null).Problem != null, "When no setting has a value, the settings can't be read");
+        Assert(
+            catalogue
+                .On(key =>
+                    key == "shed" ? null
+                    : key == "station" ? "small"
+                    : true
+                )
+                .Problem != null,
+            "When a setting has no value, the settings can't be read"
+        );
     }
 
     static void ContentOfANewerVersionIsNotApplied()

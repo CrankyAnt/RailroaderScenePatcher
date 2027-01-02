@@ -783,6 +783,8 @@ internal sealed class PatchImportCoordinator(
         {
             setDocument(original);
             var incomplete = new List<string>();
+            if (e is AttemptFailure { Kind: FailureKind.IncompleteCleanup } attempt)
+                incomplete.AddRange(attempt.Remaining);
             if (mutationStarted)
             {
                 modObjects?.RemoveAdded(e, incomplete);

@@ -787,7 +787,8 @@ static class CrossingSetupTests
             session = f.Session(out _, out Editor, file);
             session.UseModFeatures(
                 ModFeatureCatalogue.Read(
-                    "{\"settings\":[{\"key\":\"yard\",\"label\":\"Yard\",\"type\":\"bool\"},{\"key\":\"depot\",\"label\":\"Depot\",\"type\":\"bool\"}]}"
+                    "{\"settings\":[{\"key\":\"yard\",\"label\":\"Yard\",\"type\":\"bool\"},{\"key\":\"depot\",\"label\":\"Depot\",\"type\":\"bool\"}]}",
+                    "author/pack"
                 )
             );
             if (!made)

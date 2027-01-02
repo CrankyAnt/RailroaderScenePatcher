@@ -2,16 +2,19 @@
 // SPDX-License-Identifier: MIT
 using System;
 using System.Linq;
+using RailroaderScenePatcher.Core.Editing;
 using RailroaderScenePatcher.Core.PatchFiles;
 using RailroaderScenePatcher.Core.Runtime;
 using RailroaderScenePatcher.Families;
 using RailroaderScenePatcher.Railroader;
+using UnityEngine;
 
 namespace RailroaderScenePatcher.Session;
 
 internal sealed class ShownFeatures(
     ModFeatureCatalogue catalogue,
     ModFeaturesOn on,
+    bool isActive,
     string? mapProblem,
     string? unavailable
 )
@@ -19,6 +22,7 @@ internal sealed class ShownFeatures(
     internal ModFeatureCatalogue Catalogue => catalogue;
     internal string? MapProblem => mapProblem;
     internal string? Unavailable => unavailable;
+    internal bool IsActive => isActive;
     internal bool Hides => !catalogue.Features.All(on.Contains);
 
     internal bool Shows(ModFeature feature) => on.Contains(feature);
@@ -45,7 +49,7 @@ internal sealed class FeatureView : IDisposable
     }
 
     internal ShownFeatures Shown { get; private set; }
-    internal ModFeaturesOn? Hiding => Shown.Hides ? on : null;
+    internal ViewedFeatures? Viewed { get; private set; }
 
     static string? HidingFailure =>
         new[] { HiddenTrack.Installation, HiddenMapObjects.Installation }
@@ -58,6 +62,7 @@ internal sealed class FeatureView : IDisposable
         new(
             settings.Catalogue,
             on,
+            Viewed != null,
             map.Problem,
             HidingFailure is { } failure ? failure + "."
                 : settings.State == ModSettingsState.Unreadable ? "Scene Patcher can't read this mod's settings."
@@ -67,16 +72,20 @@ internal sealed class FeatureView : IDisposable
     internal void Toggle(ModFeature feature)
     {
         if (settings.Catalogue.Toggled(feature, on) is { } next)
-            Show(next);
+            Show(
+                next,
+                new ViewedFeatures(next, target => target is GameObject go && LiveSceneReads.IsKeptOffByGame(go))
+            );
     }
 
-    internal void ShowEverything() => Show(Everything);
+    internal void ShowEverything() => Show(Everything, null);
 
-    void Show(ModFeaturesOn next)
+    void Show(ModFeaturesOn next, ViewedFeatures? viewed)
     {
         on = next;
+        Viewed = viewed;
         Shown = Read();
-        var hidden = map.Hidden(on);
+        var hidden = viewed == null ? HiddenParts.None : map.Hidden(on);
         HiddenTrack.Hide(hidden.Segments, hidden.Turntables);
         HiddenMapObjects.Hide(hidden.Objects);
     }

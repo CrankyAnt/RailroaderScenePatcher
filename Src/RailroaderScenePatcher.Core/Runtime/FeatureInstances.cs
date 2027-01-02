@@ -495,10 +495,7 @@ internal sealed class FeatureInstances
                 var at = GroupChecks.Carried(before, now, PlaceInMap(source)).Position;
                 target.MapPosition = new[] { at[0], at[2] };
             }
-            if (
-                PatchEngine.Parse(item).State.Placement is { } recorded
-                && !(recorded.SeparatePart ?? Scene.Read(source).Placement?.SeparatePart ?? false)
-            )
+            if (PatchEngine.Parse(item).State.Placement is { } recorded && !engine.IsSeparatePart(recorded, source))
                 item["placement"] = ModificationJson.FixedJson(
                     Scene.Recorded(
                         engine.ResolveUnique(target),

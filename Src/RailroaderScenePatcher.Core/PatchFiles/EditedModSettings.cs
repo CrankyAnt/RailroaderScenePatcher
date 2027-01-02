@@ -7,6 +7,7 @@ internal enum ModSettingsState
     Absent,
     Unreadable,
     ValuesUnreadable,
+    ModSettingsMissing,
     Readable,
 }
 
@@ -29,8 +30,12 @@ internal sealed class EditedModSettings
     internal static EditedModSettings Unreadable(string problem) =>
         new(ModSettingsState.Unreadable, ModFeatureCatalogue.Unreadable, problem);
 
-    internal static EditedModSettings Of(ModFeatureCatalogue catalogue, string? valuesProblem) =>
+    internal static EditedModSettings Of(ModFeatureCatalogue catalogue, string? valuesProblem, bool hasModSettings) =>
         valuesProblem == null
             ? new(ModSettingsState.Readable, catalogue)
-            : new(ModSettingsState.ValuesUnreadable, catalogue, valuesProblem);
+            : new(
+                hasModSettings ? ModSettingsState.ValuesUnreadable : ModSettingsState.ModSettingsMissing,
+                catalogue,
+                valuesProblem
+            );
 }

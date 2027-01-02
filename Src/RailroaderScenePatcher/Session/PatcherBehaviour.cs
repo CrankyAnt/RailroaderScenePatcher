@@ -137,6 +137,7 @@ internal sealed class PatcherBehaviour : MonoBehaviour, IDisposable
         milestoneRereadFrame,
         queuedPasses,
         trackUpdates,
+        milestoneSteps,
         trackPointFrame = -1,
         cutFrame = -100,
         wreckFrame = -100;
@@ -191,7 +192,9 @@ internal sealed class PatcherBehaviour : MonoBehaviour, IDisposable
     OtherPlacesInWorld OtherPlaces =>
         otherPlacesInWorld ??= new OtherPlacesInWorld(
             features => (attachment?.ModSettings.Catalogue ?? ModFeatureCatalogue.Empty).NameOf(features),
-            link => prepared?.Runtime.ShowsNow(link) != false
+            link => prepared?.Runtime.ShowsNow(link) != false,
+            go =>
+                attachment?.FeatureView?.Viewed != null && steps.Viewed.Count != 0 && LiveSceneReads.IsKeptOffByGame(go)
         );
 
     sealed class Collaborators(
@@ -1675,6 +1678,8 @@ internal sealed class PatcherBehaviour : MonoBehaviour, IDisposable
     void MilestoneStepped()
     {
         prepared?.Runtime.UpdateLinkedObjects();
+        milestoneSteps++;
+        OtherPlaces.Refresh();
         CancelSteppedRefresh();
         inventory?.CancelFreshnessCheck();
         milestoneRereadFrame = Time.frameCount + 2;
@@ -2343,7 +2348,10 @@ internal sealed class PatcherBehaviour : MonoBehaviour, IDisposable
         try
         {
             OtherPlaces.Show(
-                attached.Session.OtherPlaces(changeStamp + "|" + trackUpdates, attached.FeatureView?.Hiding)
+                attached.Session.OtherPlaces(
+                    changeStamp + "|" + trackUpdates + "|" + milestoneSteps,
+                    attached.FeatureView?.Viewed
+                )
             );
             OtherPlaces.Tick();
         }

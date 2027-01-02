@@ -258,7 +258,7 @@ static class FeatureCombinationTests
 
     static void TheListHoldsWhatTheMapCompositionUses()
     {
-        var catalogue = ModFeatureCatalogue.Read(Settings).WithComposition(Composition);
+        var catalogue = ModFeatureCatalogue.Read(Settings, "author/pack").WithComposition(Composition);
         var expected = new[]
         {
             "yard",

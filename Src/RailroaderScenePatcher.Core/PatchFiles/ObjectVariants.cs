@@ -173,9 +173,6 @@ internal sealed class ObjectVariants
 
     static bool IsBase(Variant variant) => variant.Features.Count == 0;
 
-    static bool SameFeatures(IReadOnlyCollection<ModFeature> a, IReadOnlyCollection<ModFeature> b) =>
-        a.Count == b.Count && a.All(b.Contains);
-
     Variant? Holding(IReadOnlyList<ModFeature> features) =>
         features.Count == 0
             ? variants.FirstOrDefault(IsBase)
@@ -226,7 +223,7 @@ internal sealed class ObjectVariants
     internal JObject? Like(JObject value)
     {
         var features = FeaturesOf(value);
-        return variants.FirstOrDefault(variant => SameFeatures(variant.Features, features))?.Value;
+        return variants.FirstOrDefault(variant => ModFeature.SameSet(variant.Features, features))?.Value;
     }
 
     internal bool SameVariants(ObjectVariants other) =>
@@ -241,7 +238,7 @@ internal sealed class ObjectVariants
     internal ObjectVariants Rewritten(JObject value)
     {
         var features = FeaturesOf(value);
-        return variants.FirstOrDefault(variant => SameFeatures(variant.Features, features)) is { } held
+        return variants.FirstOrDefault(variant => ModFeature.SameSet(variant.Features, features)) is { } held
             ? Replacing(held, new[] { new Variant(held.Key, value, features) }, Chosen)
             : this;
     }
@@ -258,7 +255,7 @@ internal sealed class ObjectVariants
                     variants.Append(new Variant(null, WithTarget(Naming(value, Base)), Base)).ToArray(),
                     Base
                 );
-        if (SameFeatures(Chosen, chosenVariant.Features))
+        if (ModFeature.SameSet(Chosen, chosenVariant.Features))
             return Replacing(
                 chosenVariant,
                 new[] { new Variant(chosenVariant.Key, value, FeaturesOf(value)) },

@@ -1922,7 +1922,8 @@ static class MilestoneLinkTests
                 "{\"settings\":[{\"key\":\"yard\",\"type\":\"bool\"},"
                     + "{\"key\":\"station\",\"type\":\"choice\",\"options\":[\"small\",\"large\"]"
                     + rules
-                    + "}]}"
+                    + "}]}",
+                "author/pack"
             );
         const string conflict = ",\"disabledValue\":\"small\",\"conflictsWith\":\"yard\"";
         const string bothItem = "{\"all\":[" + YardItem + "," + LargeItem + "]}";

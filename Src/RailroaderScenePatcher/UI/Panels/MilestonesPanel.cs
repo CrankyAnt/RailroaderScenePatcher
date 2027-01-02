@@ -55,31 +55,11 @@ internal sealed class MilestonesPanel(
             "It stays completed in their save, even without the mod or after they turn off a mod feature the mark is tied to.",
         NotListed = "This object isn't in the outliner. " + WindowGuidance.ClickRefresh;
     static readonly FeedbackPlace Place = new(Title, general: true);
-    static readonly ModFeatureWords MarkWords = new(
-        "Choose which mod features to tie this mark to. The mark applies while the player has at least one of them on. If you choose none, it always applies.",
-        "This mark is tied to mod features and doesn't apply by default",
-        "The mark applies while any entry in this row is on",
-        "Untie this mark from all mod features shown here. To untie the mark from just one, select it first. Once you remove the last mod feature, the mark always applies.",
-        "This mark isn't tied to any mod feature."
-    );
-    static readonly ModFeatureWords LinkWords = new(
-        "Select a mod feature or Default (base mod) to view and edit its milestone link. Players get the link tied to the active mod feature, or the base mod link if none are on.",
-        "No milestone link of its own",
-        ModFeatureRow.EditsTogether,
-        "Untie this object from the selected mod features and remove any link tied only to them. If you remove the last mod feature, its link always applies unless the base mod has its own link.",
-        "This object isn't tied to any mod feature."
-    );
-    static readonly ModFeatureWords SeveralLinksWords = new(
-        "Select a mod feature or Default (base mod) to view and edit milestone links. Objects not tied to your choice show their base mod link. Active mod features determine which links players get.",
-        LinkWords.DefaultNote,
-        ModFeatureRow.EditsTogether,
-        "Untie all selected objects from the mod features shown and remove links tied only to them. If you remove an object's last mod feature, its link always applies unless the base mod has its own link.",
-        "None of these objects is tied to a mod feature."
-    );
     static readonly LogOnce failures = new();
 
-    readonly ModFeatureRow modFeatures = new(ui);
-    (string? Change, MilestoneMark Mark, string Name, ModFeature Feature)? markFeature;
+    MilestoneModFeatures? modFeatures;
+    MilestoneModFeatures ModFeatures =>
+        modFeatures ??= new MilestoneModFeatures(ui, () => attachment()?.ModSettings, session.ChangeStamp, Submit);
 
     string? chosenGroup;
     MilestoneObject? chosen,
@@ -117,7 +97,7 @@ internal sealed class MilestonesPanel(
         session.CancelPick();
         chosenGroup = group;
         chosen = item;
-        markFeature = null;
+        ModFeatures.ForgetChoice();
         replacement = null;
         milestoneFocus = null;
     }
@@ -521,140 +501,8 @@ internal sealed class MilestonesPanel(
                     + stays
             );
         if (group.Marked)
-            DrawModFeatures(builder, MilestoneMark.Completed, milestone, group.MarkModFeatures, block);
+            ModFeatures.DrawMark(builder, MilestoneMark.Completed, milestone, group.MarkModFeatures, block);
     }
-
-    void DrawModFeatures(
-        UIPanelBuilder builder,
-        MilestoneMark mark,
-        string name,
-        IReadOnlyList<ModFeature> named,
-        string? block
-    )
-    {
-        if (attachment()?.ModSettings is not { } settings || !settings.Any && named.Count == 0)
-            return;
-        var catalogue = settings.Catalogue;
-        var change = session.ChangeStamp();
-        var chosen =
-            markFeature is { } one && one.Equals((change, mark, name, one.Feature)) && named.Contains(one.Feature)
-                ? new[] { one.Feature }
-                : catalogue.InOrder(named).ToArray();
-        modFeatures.Draw(
-            builder,
-            new ModFeatureSubject(
-                catalogue,
-                new SelectedModFeatures(new[] { ObjectModFeatures.OfMark(named, chosen) }),
-                MarkWords,
-                false,
-                (
-                    Add: feature =>
-                        Submit(
-                            ModFeatureRow.Add,
-                            editing => editing.AddModFeature(mark, name, feature),
-                            "This mark is now tied to " + catalogue.NameOf(feature)
-                        ),
-                    Remove: features =>
-                        Submit(
-                            ModFeatureRow.Remove,
-                            editing => editing.RemoveModFeatures(mark, name, features),
-                            "This mark is no longer tied to " + catalogue.NameOf(features)
-                        ),
-                    Choose: features => markFeature = features.Count == 1 ? (change, mark, name, features[0]) : null,
-                    Repair: (missing, by) =>
-                        SubmitRepair(
-                            (Now: "This mark is now tied to ", NoLonger: "This mark is no longer tied to "),
-                            catalogue,
-                            missing,
-                            by,
-                            editing => editing.RepairModFeature(mark, name, missing, by)
-                        )
-                )
-            ),
-            block
-        );
-        builder.Spacer(6f);
-    }
-
-    void DrawModFeatures(
-        UIPanelBuilder builder,
-        MilestoneGroup? group,
-        IReadOnlyList<string> natives,
-        SelectedModFeatures held,
-        string? block
-    )
-    {
-        if (attachment()?.ModSettings is not { } settings || !settings.Any && held.All.Count == 0)
-            return;
-        var catalogue = settings.Catalogue;
-        var several = natives.Count > 1;
-        var name = several ? natives.Count + " objects" : natives[0];
-        var (isNow, isNoLonger) = several
-            ? (" are now tied to ", " are no longer tied to ")
-            : (" is now tied to ", " is no longer tied to ");
-        modFeatures.Draw(
-            builder,
-            new ModFeatureSubject(
-                catalogue,
-                held,
-                several ? SeveralLinksWords : LinkWords,
-                true,
-                (
-                    Add: feature =>
-                        Submit(
-                            ModFeatureRow.Add,
-                            editing => editing.AddModFeature(natives, feature),
-                            name + isNow + catalogue.NameOf(feature)
-                        ),
-                    Remove: features =>
-                        Submit(
-                            ModFeatureRow.Remove,
-                            editing => editing.RemoveModFeatures(natives, features),
-                            name + isNoLonger + catalogue.NameOf(features),
-                            RevealMoved
-                        ),
-                    Choose: features =>
-                        Submit(
-                            ModFeatureRow.Choose,
-                            editing => editing.ChooseModFeatures(natives, features),
-                            ModFeatureRow.NowShowing(catalogue, features, several),
-                            RevealMoved
-                        ),
-                    Repair: (missing, by) =>
-                        SubmitRepair(
-                            (Now: name + isNow, NoLonger: name + isNoLonger),
-                            catalogue,
-                            missing,
-                            by,
-                            editing => editing.RepairModFeature(natives, missing, by),
-                            RevealMoved
-                        )
-                )
-            ),
-            block
-        );
-
-        void RevealMoved()
-        {
-            if (!several && Read().Group?.Id != group?.Id)
-                session.RevealRow();
-        }
-    }
-
-    void SubmitRepair(
-        (string Now, string NoLonger) subject,
-        ModFeatureCatalogue catalogue,
-        ModFeature missing,
-        ModFeature? by,
-        Func<MilestoneEditing, Outcome> repair,
-        Action? completed = null
-    ) =>
-        Submit(
-            by == null ? ModFeatureRow.Remove : ModFeatureRow.Replace,
-            repair,
-            by == null ? subject.NoLonger + missing : subject.Now + catalogue.NameOf(by) + " in place of " + missing,
-            completed
-        );
 
     void DrawOrder(UIPanelBuilder builder, IReadOnlyList<MilestoneGroup> groups, string milestone)
     {
@@ -775,7 +623,7 @@ internal sealed class MilestonesPanel(
                 },
                 block
             );
-            DrawModFeatures(builder, MilestoneMark.Removed, removed, item.MarkModFeatures, block);
+            ModFeatures.DrawMark(builder, MilestoneMark.Removed, removed, item.MarkModFeatures, block);
         }
         var entry = EntryOf(item.Target);
         if (item.Target != null)
@@ -800,12 +648,16 @@ internal sealed class MilestonesPanel(
             return new(group?.Kind == null ? null : group.Id);
         var editBlock = block ?? (item.Target != null && entry == null ? NotListed : null);
         if (item.Native is { } tied)
-            DrawModFeatures(
+            ModFeatures.DrawLinks(
                 builder,
-                group,
                 new[] { tied },
                 new SelectedModFeatures(new[] { item.LinkModFeatures }),
-                editBlock
+                editBlock,
+                () =>
+                {
+                    if (Read().Group?.Id != group?.Id)
+                        session.RevealRow();
+                }
             );
         ScenePatcherUi.Section(builder, "Milestone link");
         var linked = editor.DrawEditor(
@@ -855,7 +707,7 @@ internal sealed class MilestonesPanel(
                 )
                 .FirstOrDefault(reason => reason != null);
         var held = new SelectedModFeatures(items.Select(item => item.LinkModFeatures).ToArray());
-        DrawModFeatures(builder, null, natives, held, block);
+        ModFeatures.DrawLinks(builder, natives, held, block);
         ScenePatcherUi.Section(builder, "Milestone link");
         return editor.DrawEditor(
             builder,

@@ -66,7 +66,12 @@ internal static class HelpCatalog
                 new[]
                 {
                     "Feature view",
-                    "Click the eye button to show or hide track, Map Editor objects, and ground across the map by mod feature. Painted ground stays visible. Scene objects stand where players with the shown mod features see them. While everything is shown, all places of each scene object show at once. If you're editing a version that isn't in the view, only its outline and the gizmo show its place. Clicking an eye automatically adjusts other choices as needed so the view always matches settings players can use. The map and files stay unchanged. If a mod feature moved a base-game object or the end of base-game track, hiding it leaves a gap. The Map Editor can't show the original there. Players without that mod feature still see it. Click Show everything in the list or reopen the map to restore the full view.",
+                    "Click the eye button beside Mod feature, then click an eye to show or hide a mod feature. The list adjusts other choices automatically to match settings players can use. Your map and files stay unchanged. The feature view shows scene objects and crossings as players would see them with those settings. It follows milestone links. Turning every eye back on keeps the view active. If a combination sets an object's position, you see it there. Select Show everything to leave the feature view and see all positions at once. Reopening the map also restores the full view.",
+                },
+                new[]
+                {
+                    "Editing in the feature view",
+                    "You edit the version selected in Mod feature. If the view hides it, only its outline and the gizmo mark its position. With Select in world on, click a visible position to edit that version. The view can also hide Map Editor track, objects, and ground. If it covers only scene objects, point to the eye button to see why. Painted ground stays visible. Hiding a mod feature leaves a gap if it moved a base-game Map Editor object or the end of base-game track. The Map Editor can't show the original there. Players without that mod feature still see it.",
                 },
                 new[]
                 {

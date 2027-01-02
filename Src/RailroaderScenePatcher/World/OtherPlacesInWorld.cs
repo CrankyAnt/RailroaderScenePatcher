@@ -15,7 +15,8 @@ namespace RailroaderScenePatcher.World;
 
 internal sealed class OtherPlacesInWorld(
     Func<IReadOnlyList<ModFeature>, string> nameOf,
-    Func<MilestoneLink, bool> showsNow
+    Func<MilestoneLink, bool> showsNow,
+    Func<GameObject, bool> isOffAtViewedMoment
 )
 {
     sealed class Drawn(OtherPlace model)
@@ -142,15 +143,16 @@ internal sealed class OtherPlacesInWorld(
     {
         if (hiddenObjects.Count != 0)
             hidden.Refresh();
-        foreach (var drawn in objects.Values.SelectMany(item => item.Places))
-            if (drawn.Place.Link != null && drawn.Placed)
-                FollowLink(drawn);
+        foreach (var item in objects.Values)
+            if (item.Shown.Target is GameObject from && from != null)
+                foreach (var drawn in item.Places.Where(drawn => drawn.Placed))
+                    FollowGame(drawn, from);
     }
 
-    void FollowLink(Drawn drawn)
+    void FollowGame(Drawn drawn, GameObject from)
     {
         if (drawn.Ghost.Root is var root && root != null)
-            root.SetActive(drawn.Place.Link is not { } link || showsNow(link));
+            root.SetActive(drawn.Place.Links.All(showsNow) && !isOffAtViewedMoment(from));
     }
 
     internal bool Hides(GameObject? go)
@@ -223,7 +225,7 @@ internal sealed class OtherPlacesInWorld(
                     (float)at.Rotation[3]
                 )
             );
-            FollowLink(drawn);
+            FollowGame(drawn, from);
         }
         catch (Exception e)
         {
@@ -258,10 +260,9 @@ internal sealed class OtherPlacesInWorld(
                             candidates.Add(CandidateOf(entry, root, drawn.Place, item.Shown.IsTied));
                     }
         }
-        var newList = new SpatialCandidate[candidates.Count];
-        candidates.CopyTo(newList);
-        offered = (entries, newList);
-        return newList;
+        var found = candidates.ToArray();
+        offered = (entries, found);
+        return found;
     }
 
     SpatialCandidate CandidateOf(SceneObservation entry, GameObject root, OtherPlace place, bool tied)

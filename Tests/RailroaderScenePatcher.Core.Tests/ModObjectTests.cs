@@ -99,6 +99,9 @@ static class ModObjectTests
                             Active = p.Active || p.Constructed,
                         }
                     );
+                for (var i = 0; i < from.Parts.Count; i++)
+                    if (from.Parts[i].Parent is { } parent)
+                        made.Parts[i].Parent = made.Parts[from.Parts.IndexOf(parent)];
             }
             world.Objects[identity.Path] = new List<object> { made };
             Builds++;

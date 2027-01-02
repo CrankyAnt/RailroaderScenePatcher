@@ -26,7 +26,19 @@ internal static class LiveSceneReads
     internal static bool SwitchedOffByGame(SceneObservation observation) =>
         observation.Handle is GameObject shown
         && shown != null
-        && (GroupWorld.OffThroughGame(shown) || FollowerEnabled(observation, shown) == true && !shown.activeSelf);
+        && IsSwitchedOffByGame(shown, observation.FollowsTrackGroup);
+
+    internal static bool IsKeptOffByGame(GameObject target)
+    {
+        for (var at = target.transform; at != null; at = at.parent)
+            if (IsSwitchedOffByGame(at.gameObject, followsTrackGroup: true))
+                return true;
+        return false;
+    }
+
+    static bool IsSwitchedOffByGame(GameObject target, bool followsTrackGroup) =>
+        GroupWorld.OffThroughGame(target)
+        || followsTrackGroup && TrackMarkerFamily.FollowerEnabled(target) == true && !target.activeSelf;
 
     static bool? FollowerEnabled(SceneObservation observation, GameObject target) =>
         observation.FollowsTrackGroup ? TrackMarkerFamily.FollowerEnabled(target) : null;

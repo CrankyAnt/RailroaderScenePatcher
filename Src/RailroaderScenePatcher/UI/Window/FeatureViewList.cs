@@ -26,21 +26,19 @@ internal static class FeatureViewList
         hiddenSprite;
 
     internal static string Notice(ShownFeatures view, bool selectedIsHidden) =>
-        "Some mod features are hidden only in this view. To show them all, click the eye button, then click "
-        + ShowEverything
-        + "."
-        + (
-            selectedIsHidden
-                ? " What you selected isn't in this view the way you're editing it, so only its outline and the gizmo show its place. To edit a place that is in the view, select it in the world."
-                : ""
+        (
+            view.Hides
+                ? "Some mod features are hidden. Click the eye, then " + ShowEverything + "."
+                : "All mod features are on. Click the eye, then " + ShowEverything + " to exit."
         )
-        + MapNotice(view);
+        + (selectedIsHidden ? " This view hides the selected version. Select a visible position." : "")
+        + (view.MapProblem == null ? "" : " Only scene objects are filtered.");
 
-    static string MapNotice(ShownFeatures view) =>
+    static string MapTip(ShownFeatures view) =>
         view.MapProblem is { } problem
-            ? " This view covers only scene objects. All track, objects and ground of the Map Editor stay visible because "
+            ? " Only scene objects are filtered because "
                 + problem
-                + "."
+                + ". All Map Editor track, objects, and ground stay visible."
             : "";
 
     internal static void Draw(ScenePatcherUi ui, UIPanelBuilder row, ShownFeatures shown, InspectorActions act)
@@ -56,7 +54,7 @@ internal static class FeatureViewList
 
         DropdownMenu.RowData RowOf(int index) =>
             index == 0
-                ? new DropdownMenu.RowData(ShowEverything, OnlyTheView, !view.Hides, keepsOpen: true)
+                ? new DropdownMenu.RowData(ShowEverything, OnlyTheView, !view.IsActive, keepsOpen: true)
                 : new DropdownMenu.RowData(
                     DropdownMenu.CheckState.None,
                     ScenePatcherUi.Literal(view.Catalogue.NameOf(features[index - 1])),
@@ -103,9 +101,7 @@ internal static class FeatureViewList
         list.Hidden += Closed;
         row.AddObserver(ui.LivePresentation.TrackMenu(() => open, () => list.Hidden -= Closed));
         rect.Tooltip(() =>
-            open
-                ? TooltipInfo.Empty
-                : new TooltipInfo(Title, EditReasons.Tooltip(Tip + MapNotice(view), view.Unavailable))
+            open ? TooltipInfo.Empty : new TooltipInfo(Title, EditReasons.Tooltip(Tip + MapTip(view), view.Unavailable))
         );
 
         Image AddIcon(RectTransform parent)

@@ -84,6 +84,9 @@ public sealed class ModFeature : IEquatable<ModFeature>
     static string? Text(JToken? token) =>
         token is { Type: JTokenType.String } && (string?)token is { Length: > 0 } text ? text : null;
 
+    public static bool SameSet(IReadOnlyCollection<ModFeature> a, IReadOnlyCollection<ModFeature> b) =>
+        a.Count == b.Count && a.All(b.Contains);
+
     internal static IEnumerable<ModFeature> Adding(IEnumerable<ModFeature> named, ModFeature feature) =>
         named.Append(feature).Distinct();
 
@@ -211,6 +214,9 @@ public sealed class ModFeatureCatalogue
 
     public IEnumerable<ModFeature> InOrder(IEnumerable<ModFeature> named) => named.OrderBy(feature => feature, order);
 
+    internal ModFeaturesOn OnlyOn(IEnumerable<ModFeature> features) =>
+        ModFeaturesOn.Of(InOrder(features.SelectMany(feature => feature.Parts)));
+
     internal IReadOnlyList<ModFeature> MissingFrom(IEnumerable<ModFeature> named) =>
         canTellWhatExists
             ? InOrder(named.SelectMany(feature => feature.Parts).Distinct().Where(part => !rules.Exists(part)))
@@ -267,12 +273,12 @@ public sealed class ModFeatureCatalogue
     public string NameOf(IReadOnlyList<ModFeature> features) =>
         features.Count == 0 ? BaseMod : String.Join(", ", InOrder(features).Select(NameOf));
 
-    public static ModFeatureCatalogue Read(string json) => new(MapModSetting.ReadAll(json));
+    public static ModFeatureCatalogue Read(string json, string mod) => new(MapModSetting.ReadAll(json, mod));
 
     public ModFeaturesOn On(Func<string, object?> valueOf, Func<string, bool>? isTrackOnMap = null)
     {
         var values = Settings.ToDictionary(key => key, valueOf, StringComparer.Ordinal);
-        if (values.Count != 0 && values.Values.All(value => value == null))
+        if (values.Values.Any(value => value == null))
             return ModFeaturesOn.Unreadable("Railroader Mod Settings has no values for this mod");
         return ModFeaturesOn.Of(
             settings.SelectMany(setting =>

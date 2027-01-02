@@ -8,6 +8,7 @@ using System.Runtime.CompilerServices;
 using Game.Scripting;
 using Game.Scripting.Modding;
 using Model.Database;
+using Newtonsoft.Json;
 using RailroaderScenePatcher.Core.PatchFiles;
 using RailroaderScenePatcher.Core.Runtime;
 using Relay;
@@ -34,7 +35,9 @@ internal static class PackSettings
         {
             return EditedModSettings.Unreadable(PatcherLog.Reason(e, useBaseException: true));
         }
-        return catalogue != null ? EditedModSettings.Of(catalogue, On(pack).Problem) : EditedModSettings.Absent;
+        return catalogue != null
+            ? EditedModSettings.Of(catalogue, On(pack).Problem, HasModSettings)
+            : EditedModSettings.Absent;
     }
 
     internal static ModFeaturesOn On(AssetPackManager.PackEntry pack)
@@ -54,7 +57,9 @@ internal static class PackSettings
 
     static ModFeatureCatalogue? CatalogueOf(AssetPackManager.PackEntry pack)
     {
-        return TextOf(pack, FileName) is { } settings ? ModFeatureCatalogue.Read(settings) : null;
+        return TextOf(pack, FileName) is { } settings
+            ? ModFeatureCatalogue.Read(settings, pack.Store.Identifier)
+            : null;
     }
 
     static ModFeatureCatalogue WithComposition(ModFeatureCatalogue catalogue, AssetPackManager.PackEntry pack)
@@ -69,7 +74,11 @@ internal static class PackSettings
         {
             PatcherLog.Warning(
                 "Couldn't read the feature combinations and track conditions used by this mod's map: "
-                    + PatcherLog.Reason(e, useBaseException: true)
+                    + (
+                        e is JsonReaderException error
+                            ? DividedMap.ErrorIn(DividedMap.CompositionFile, error)
+                            : PatcherLog.Reason(e, useBaseException: true)
+                    )
             );
             return catalogue;
         }

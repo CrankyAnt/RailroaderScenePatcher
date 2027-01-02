@@ -27,7 +27,8 @@ static class MissingModFeatureTests
           {"key":"shed","label":"Shed","type":"bool","conflictsWith":"depot"},
           {"key":"station","label":"Station","type":"choice","options":["small","large"]}
         ]}
-        """
+        """,
+        "author/pack"
     );
 
     public static void Run()

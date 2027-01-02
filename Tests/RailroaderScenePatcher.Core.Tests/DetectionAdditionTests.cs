@@ -518,7 +518,7 @@ static class DetectionAdditionTests
             (JObject?)NotNull(NotNull(NotNull(item["relationships"])["crossingCoverage"])["additions"])["siding"]
         );
         Assert(
-            only.Name.StartsWith("cover-", StringComparison.Ordinal)
+            only.Name.StartsWith("place-", StringComparison.Ordinal)
                 && item["id"] == null
                 && NotNull(NotNull(item["relationships"])["crossingCoverage"])["circuits"] == null
                 && (double)NotNull(NotNull(NotNull(entry["approachA"])["to"])["distance"]) == 550

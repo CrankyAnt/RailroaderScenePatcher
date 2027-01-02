@@ -435,7 +435,7 @@ internal static class DependencyMetadata
     }
 }
 
-public sealed class PatchEditingSession : IPlacementEditor, IModificationReadout
+public sealed class PatchEditingSession : IPlacementEditor, IModificationReadout, IMilestoneEntries
 {
     public const string ImportSaveRefusal = "An import is open in Scene Patcher. Click Import or Cancel first.";
     public const string FollowingPlacementVersion = "0.5.0";
@@ -1234,11 +1234,7 @@ public sealed class PatchEditingSession : IPlacementEditor, IModificationReadout
         try
         {
             var parsed = PatchEngine.Parse(value, scenePatchFileKey, key);
-            built = engine.Build(
-                parsed,
-                parsed.Source ?? throw new InvalidOperationException(ModObjects.TargetShape),
-                scenePatchFileKey
-            );
+            built = engine.BuildAsInPlay(parsed, scenePatchFileKey, file.Modifications);
             var resolved = engine.ResolveUnique(identity);
             if (!ReferenceEquals(resolved, built))
                 throw new InvalidOperationException(ModObjects.Taken);
@@ -1622,13 +1618,7 @@ public sealed class PatchEditingSession : IPlacementEditor, IModificationReadout
         engine.UseEdited(
             new EditedModifications(this.scenePatchFileKey, () => scenePatchFile, id => NotAppliedOf(id) == null)
         );
-        Milestones = new MilestoneEditing(
-            engine,
-            () => Blocked == null && scenePatchFile != null ? scenePatchFile.Entries : Array.Empty<SectionEntry>(),
-            ChangeEntry,
-            ChangeLinks,
-            ChangeLinksTogether
-        );
+        Milestones = new MilestoneEditing(engine, this);
         versionRecovery = new PatchFileVersionAndRecovery(engine, storage, this.scenePatchFileKey);
         imports = new PatchImportCoordinator(engine, this.scenePatchFileKey, versionRecovery);
         dependency = new InfoDependencies(storage, patcherId);
@@ -2115,8 +2105,7 @@ public sealed class PatchEditingSession : IPlacementEditor, IModificationReadout
                 );
                 return WithPlacement(target, existing, PlacementJson(following));
             },
-            validateBeforeMutation,
-            "follow-"
+            validateBeforeMutation
         );
 
     public IReadOnlyList<string> Changes(TargetIdentity target, PositionName position = PositionName.Position)
@@ -3233,22 +3222,16 @@ public sealed class PatchEditingSession : IPlacementEditor, IModificationReadout
     public Outcome Bind(TargetIdentity target, MarkerBinding? binding, InspectedTarget? inspected = null)
     {
         binding = StoredBinding(target, binding);
-        return Change(
-            binding == null ? "Clear track binding" : "Edit track binding",
-            target,
-            inspected,
-            existing =>
-                SetRelationship(
-                    target,
-                    existing,
-                    "trackMarker",
-                    binding == null ? null
-                        : binding.Location is { } location ? LocationJson(location)
-                        : new JObject { ["detach"] = true },
-                    "This mod doesn't set a track binding for this object"
-                ),
-            null,
-            "bind-"
+        return Change(binding == null ? "Clear track binding" : "Edit track binding", target, inspected, existing =>
+            SetRelationship(
+                target,
+                existing,
+                "trackMarker",
+                binding == null ? null
+                    : binding.Location is { } location ? LocationJson(location)
+                    : new JObject { ["detach"] = true },
+                "This mod doesn't set a track binding for this object"
+            )
         );
     }
 
@@ -3347,8 +3330,6 @@ public sealed class PatchEditingSession : IPlacementEditor, IModificationReadout
                     value["dependsOn"] = new JArray();
                 return value;
             },
-            null,
-            "marker-id-",
             replacementId: id
         );
 
@@ -3576,20 +3557,14 @@ public sealed class PatchEditingSession : IPlacementEditor, IModificationReadout
 
     public Outcome SetMilestoneLink(TargetIdentity target, MilestoneLink? link, InspectedTarget? inspected = null) =>
         engine.RefusalOf(link)
-        ?? Change(
-            LinkStep(link),
-            target,
-            inspected,
-            existing =>
-                SetRelationship(
-                    target,
-                    existing,
-                    MilestoneLink.Member,
-                    link == null ? null : link.ToJson(),
-                    "This mod sets no milestone link for this object."
-                ),
-            null,
-            "link-"
+        ?? Change(LinkStep(link), target, inspected, existing =>
+            SetRelationship(
+                target,
+                existing,
+                MilestoneLink.Member,
+                link == null ? null : link.ToJson(),
+                "This mod sets no milestone link for this object."
+            )
         );
 
     public Outcome SetMilestoneLink(
@@ -3602,14 +3577,17 @@ public sealed class PatchEditingSession : IPlacementEditor, IModificationReadout
             target => SetMilestoneLink(target, link)
         );
 
-    internal static string LinkStep(MilestoneLink? link) =>
-        link == null ? "Clear milestone link" : "Edit milestone link";
+    internal static string LinkStep(MilestoneLink? link) => link == null ? ClearLinkStep : EditLinkStep;
 
-    internal IReadOnlyList<OtherPlaces> OtherPlaces(string? surroundings, ModFeaturesOn? view) =>
-        scenePatchFile == null ? Array.Empty<OtherPlaces>() : otherPlaces.Read(scenePatchFile, surroundings, view);
+    internal IReadOnlyList<OtherPlaces> OtherPlaces(string? surroundings, ViewedFeatures? view) =>
+        scenePatchFile == null
+            ? Array.Empty<OtherPlaces>()
+            : otherPlaces.Read(scenePatchFile, surroundings, view, Milestones.Catalogue);
 
     public ObjectModFeatures ModFeaturesOf(TargetIdentity target) =>
-        scenePatchFile != null && Resolve(target) is { } resolved && ShownAt(target, resolved) is { } held
+        scenePatchFile != null
+        && Resolve(target) is { } resolved
+        && HeldAt(target, resolved, OwnAt(target, resolved)) is { } held
             ? held.ModFeatures
             : ObjectModFeatures.None;
 
@@ -3618,18 +3596,6 @@ public sealed class PatchEditingSession : IPlacementEditor, IModificationReadout
 
     public IReadOnlyList<MilestoneLink?> MilestoneLinksOf(IReadOnlyList<TargetIdentity> targets) =>
         KeepingTargets(() => targets.Select(MilestoneLinkOf).ToArray());
-
-    ObjectVariants? ShownAt(TargetIdentity target, object resolved) =>
-        OwnAt(target, resolved) is { Count: > 0 } own
-            ? own.Count == 1
-                ? Editable.Of(ScenePatchFile.Key(own[0]))
-                : null
-            : Editable.Hidden.FirstOrDefault(held =>
-                held.Target is { } hidden
-                && hidden.Scene == target.Scene
-                && ModObjects.SamePath(hidden.Path, target.Path)
-                && IsAt(held.Values.First(), resolved)
-            );
 
     public Outcome AddModFeature(
         IReadOnlyList<(TargetIdentity Target, InspectedTarget? Inspected)> objects,
@@ -3661,48 +3627,42 @@ public sealed class PatchEditingSession : IPlacementEditor, IModificationReadout
                 )
         );
 
-    internal const string AddFeatureStep = "Add mod feature",
+    internal const string EditLinkStep = "Edit milestone link",
+        ClearLinkStep = "Clear milestone link",
+        AddFeatureStep = "Add mod feature",
         RemoveFeatureStep = "Remove mod feature",
         ReplaceFeatureStep = "Replace mod feature",
         ChooseFeatureStep = "Choose mod feature";
 
     internal static string RepairStep(ModFeature? by) => by == null ? RemoveFeatureStep : ReplaceFeatureStep;
 
-    public Outcome AddModFeature(TargetIdentity target, ModFeature feature, InspectedTarget? inspected = null) =>
-        ChangeVariants(AddFeatureStep, target, inspected, held =>
+    public Outcome AddModFeature(TargetIdentity target, ModFeature feature) =>
+        ChangeVariants(AddFeatureStep, target, null, held =>
         {
-            var added = held.Adding(feature, CloneOrCreate(target, null));
-            return engine.Underlying(engine.ResolveUnique(target)).Coverage is { } underlying
+            var resolved = engine.ResolveUnique(target);
+            var untouched = CloneOrCreate(target, null);
+            var added = held.Adding(feature, WithDependencies(untouched, target, resolved, null) ?? untouched);
+            return engine.Underlying(resolved).Coverage is { } underlying
                 ? VariantDetection.AfterAdding(held, added, underlying)
                 : added;
         });
 
-    public Outcome RemoveModFeatures(
-        TargetIdentity target,
-        IReadOnlyList<ModFeature> features,
-        InspectedTarget? inspected = null
-    ) => ChangeVariants(RemoveFeatureStep, target, inspected, held => held.Removing(features));
+    public Outcome RemoveModFeatures(TargetIdentity target, IReadOnlyList<ModFeature> features) =>
+        ChangeVariants(RemoveFeatureStep, target, null, held => held.Removing(features));
 
-    public Outcome RepairModFeature(
-        TargetIdentity target,
-        ModFeature missing,
-        ModFeature? by,
-        InspectedTarget? inspected = null
-    ) => ChangeVariants(RepairStep(by), target, inspected, held => held.Repaired(missing, by));
+    public Outcome RepairModFeature(TargetIdentity target, ModFeature missing, ModFeature? by) =>
+        ChangeVariants(RepairStep(by), target, null, held => held.Repaired(missing, by));
 
-    public Outcome ChooseModFeatures(
-        TargetIdentity target,
-        IReadOnlyList<ModFeature> features,
-        InspectedTarget? inspected = null
-    )
+    public Outcome ChooseModFeatures(TargetIdentity target, IReadOnlyList<ModFeature> features)
     {
-        var outcome = new Outcome { Unchanged = true };
+        var outcome = new Outcome();
         try
         {
-            var (resolved, existing, held) = PrepareEdit(outcome, target, inspected, "feature-", managed: true);
+            var (resolved, existing, held) = PrepareEdit(outcome, target, null, managed: true);
             var chosen = held.Choosing(features);
+            outcome.Unchanged = ModFeature.SameSet(chosen.Chosen, held.Chosen);
             if (!ReferenceEquals(chosen.Shown, held.Shown))
-                Commit(target, resolved, inspected, held.Key, existing, chosen);
+                Commit(target, resolved, null, held.Key, existing, chosen);
             else if (held.Any)
                 Editable.Hold(chosen);
             KeepsChoiceWhenRefused(target, held);
@@ -3728,7 +3688,10 @@ public sealed class PatchEditingSession : IPlacementEditor, IModificationReadout
         return own == null ? engine.UnderlyingSettings(resolved)?.Link : PatchEngine.Parse(own).State.Link;
     }
 
-    Outcome ChangeEntry(string action, EntrySection section, string name, string member, JToken? value) =>
+    IReadOnlyList<SectionEntry> IMilestoneEntries.Own =>
+        Blocked == null && scenePatchFile != null ? scenePatchFile.Entries : Array.Empty<SectionEntry>();
+
+    Outcome IMilestoneEntries.Change(string action, EntrySection section, string name, string member, JToken? value) =>
         ChangeEntry(action, section, name, value == null, (_, entry) =>
         {
             if (value == null)
@@ -3738,16 +3701,23 @@ public sealed class PatchEditingSession : IPlacementEditor, IModificationReadout
             return null;
         });
 
-    Outcome ChangeLinks(string action, string native, bool clears, Func<ObjectVariants, ObjectVariants> change) =>
-        ChangeEntry(action, EntrySection.NativeObjects, native, clears, (links, entry) =>
+    Outcome IMilestoneEntries.ChangeLinks(
+        string action,
+        string native,
+        Func<ObjectVariants, ObjectVariants> change,
+        bool clears
+    ) => ChangeEntry(action, EntrySection.NativeObjects, native, clears, (links, entry) =>
         {
             var next = change(links);
             LinkVariants.Write(entry, next);
             return next.Chosen;
         });
 
-    Outcome ChangeLinksTogether(string action, IReadOnlyList<string> natives, Func<string, Outcome> change) =>
-        RunTogether(action, () => EditEach(natives, change));
+    Outcome IMilestoneEntries.ChangeTogether(
+        string action,
+        IReadOnlyList<string> natives,
+        Func<string, Outcome> change
+    ) => RunTogether(action, () => EditEach(natives, change));
 
     Outcome ChangeEntry(
         string action,
@@ -3846,13 +3816,8 @@ public sealed class PatchEditingSession : IPlacementEditor, IModificationReadout
         CircuitCoverage? coverage,
         InspectedTarget? inspected = null
     ) =>
-        Change(
-            coverage == null ? "Clear crossing coverage" : "Edit crossing coverage",
-            target,
-            inspected,
-            existing => CoverageValue(target, existing, circuit, coverage, false),
-            null,
-            "cover-"
+        Change(coverage == null ? "Clear crossing coverage" : "Edit crossing coverage", target, inspected, existing =>
+            CoverageValue(target, existing, circuit, coverage, false)
         );
 
     public Outcome AddDetection(
@@ -3860,32 +3825,19 @@ public sealed class PatchEditingSession : IPlacementEditor, IModificationReadout
         string id,
         CircuitCoverage? tracks,
         InspectedTarget? inspected = null
-    ) =>
-        Change(
-            "Add crossing detection",
-            target,
-            inspected,
-            existing =>
-            {
-                if (tracks == null || tracks.Kind != CircuitKind.Added)
-                    throw new InvalidOperationException(
-                        "The detection addition needs an approach A span, an island span, and an approach B span. "
-                            + WindowGuidance.SelectSpanTracks
-                    );
-                return CoverageValue(target, existing, id, tracks, true);
-            },
-            null,
-            "cover-"
-        );
+    ) => Change("Add crossing detection", target, inspected, existing =>
+        {
+            if (tracks == null || tracks.Kind != CircuitKind.Added)
+                throw new InvalidOperationException(
+                    "The detection addition needs an approach A span, an island span, and an approach B span. "
+                        + WindowGuidance.SelectSpanTracks
+                );
+            return CoverageValue(target, existing, id, tracks, true);
+        });
 
     public Outcome DeleteDetection(TargetIdentity target, string id, InspectedTarget? inspected = null) =>
-        Change(
-            "Delete crossing detection",
-            target,
-            inspected,
-            existing => CoverageValue(target, existing, id, null, true),
-            null,
-            "cover-"
+        Change("Delete crossing detection", target, inspected, existing =>
+            CoverageValue(target, existing, id, null, true)
         );
 
     public CoveragePreview PreviewAddition(
@@ -4094,7 +4046,7 @@ public sealed class PatchEditingSession : IPlacementEditor, IModificationReadout
             }
             var unchanged =
                 value == null ? existing == null : existing != null && PreservingJson.SameModification(existing, value);
-            var key = existing == null ? NewId(target, "cover-") : ScenePatchFile.Key(existing);
+            var key = existing == null ? NewId(target) : ScenePatchFile.Key(existing);
             var candidate = (JObject)file.Modifications.DeepClone();
             if (value == null)
                 candidate.Remove(key);
@@ -4238,24 +4190,18 @@ public sealed class PatchEditingSession : IPlacementEditor, IModificationReadout
     }
 
     public Outcome SetCrossingBell(TargetIdentity target, string identifier, InspectedTarget? inspected = null) =>
-        Change(
-            "Set crossing bell sound",
-            target,
-            inspected,
-            existing =>
-            {
-                var value =
-                    existing == null
-                        ? new JObject { ["target"] = TargetJson(target), ["dependsOn"] = new JArray() }
-                        : (JObject)existing.DeepClone();
-                var relationships = value["relationships"] as JObject ?? new JObject();
-                relationships[CrossingBellChoice.Member] = identifier;
-                if (relationships.Parent == null)
-                    value["relationships"] = relationships;
-                return value;
-            },
-            prefix: "bell-"
-        );
+        Change("Set crossing bell sound", target, inspected, existing =>
+        {
+            var value =
+                existing == null
+                    ? new JObject { ["target"] = TargetJson(target), ["dependsOn"] = new JArray() }
+                    : (JObject)existing.DeepClone();
+            var relationships = value["relationships"] as JObject ?? new JObject();
+            relationships[CrossingBellChoice.Member] = identifier;
+            if (relationships.Parent == null)
+                value["relationships"] = relationships;
+            return value;
+        });
 
     JObject SetStarterField(TargetIdentity target, JObject? existing, string field, JToken content)
     {
@@ -4416,7 +4362,7 @@ public sealed class PatchEditingSession : IPlacementEditor, IModificationReadout
         Outcome outcome,
         TargetIdentity target,
         InspectedTarget? inspected,
-        string prefix,
+        string prefix = "place-",
         string? replacementId = null,
         bool managed = false
     )
@@ -4436,13 +4382,25 @@ public sealed class PatchEditingSession : IPlacementEditor, IModificationReadout
         var own = Own(resolved);
         if (own.Count > 1)
             throw new InvalidOperationException(SeveralModifications);
-        return (resolved, own.Count == 0 ? null : own[0], HeldAt(resolved, own) ?? file.Of(NewId(target, prefix)));
+        return (
+            resolved,
+            own.Count == 0 ? null : own[0],
+            HeldAt(target, resolved, own) ?? file.Of(NewId(target, prefix))
+        );
     }
 
-    ObjectVariants? HeldAt(object resolved, List<JObject> own) =>
-        own.Count == 1
-            ? Editable.Of(ScenePatchFile.Key(own[0]))
-            : Editable.Hidden.FirstOrDefault(held => own.Count == 0 && IsAt(held.Values.First(), resolved));
+    ObjectVariants? HeldAt(TargetIdentity target, object resolved, List<JObject> own) =>
+        own.Count switch
+        {
+            0 => Editable.Hidden.FirstOrDefault(held =>
+                held.Target is { } hidden
+                && hidden.Scene == target.Scene
+                && ModObjects.SamePath(hidden.Path, target.Path)
+                && IsAt(held.Values.First(), resolved)
+            ),
+            1 => Editable.Of(ScenePatchFile.Key(own[0])),
+            _ => null,
+        };
 
     static InvalidOperationException Unrecognized() =>
         new InvalidOperationException(
@@ -4459,7 +4417,7 @@ public sealed class PatchEditingSession : IPlacementEditor, IModificationReadout
         var outcome = new Outcome();
         try
         {
-            var (resolved, existing, held) = PrepareEdit(outcome, target, inspected, "feature-");
+            var (resolved, existing, held) = PrepareEdit(outcome, target, inspected);
             foreach (var variant in held.Values)
                 try
                 {
@@ -4558,12 +4516,7 @@ public sealed class PatchEditingSession : IPlacementEditor, IModificationReadout
         outcome.Reverted =
             !ReferenceEquals(normal, value)
             || (value != null && normal != null && !PreservingJson.SameModification(normal, value));
-        value = ModObjectOperations.WithModObjectDependency(
-            file,
-            WithIdDependencies(normal, resolved, existing),
-            target
-        );
-        value = WithMarkerGroupDependency(value, resolved, existing);
+        value = WithDependencies(normal, target, resolved, existing);
         if (value != null && ineffective is { Reason: { } reason } blocked)
             throw new InvalidOperationException(
                 "Modification " + blocked.Key + " is not effective because " + reason + ". Correct that first"
@@ -4623,6 +4576,17 @@ public sealed class PatchEditingSession : IPlacementEditor, IModificationReadout
     }
 
     readonly HashSet<object> staleCaches = new HashSet<object>(ByIdentity.Instance);
+
+    JObject? WithDependencies(JObject? value, TargetIdentity target, object resolved, JObject? existing) =>
+        WithMarkerGroupDependency(
+            ModObjectOperations.WithModObjectDependency(
+                Editable,
+                WithIdDependencies(value, resolved, existing),
+                target
+            ),
+            resolved,
+            existing
+        );
 
     JObject? WithIdDependencies(JObject? value, object resolved, JObject? existing)
     {
@@ -5360,7 +5324,7 @@ public sealed class PatchEditingSession : IPlacementEditor, IModificationReadout
         engine.RecordPlaced(target, desired);
     }
 
-    bool RestorePrior(object target, ObjectState prior, object? snapshot)
+    internal static bool RestorePrior(SceneTargetHandler scene, object target, ObjectState prior, object? snapshot)
     {
         try
         {
@@ -5526,7 +5490,7 @@ public sealed class PatchEditingSession : IPlacementEditor, IModificationReadout
                     scene,
                     target,
                     prior,
-                    () => RestorePrior(target, prior, snapshot),
+                    () => RestorePrior(scene, target, prior, snapshot),
                     out var left,
                     tripFault: true
                 )

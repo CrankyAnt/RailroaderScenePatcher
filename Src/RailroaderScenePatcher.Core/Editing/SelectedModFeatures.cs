@@ -32,7 +32,8 @@ public sealed class SelectedModFeatures
             ? Array.Empty<IReadOnlyList<ModFeature>>()
             : objects[0]
                 .Variants.Where(variant =>
-                    variant.Count > 1 && objects.All(held => held.Variants.Any(other => Same(variant, other)))
+                    variant.Count > 1
+                    && objects.All(held => held.Variants.Any(other => ModFeature.SameSet(variant, other)))
                 );
 
     internal IEnumerable<ModFeature> Holding(ModFeature part) =>
@@ -42,15 +43,14 @@ public sealed class SelectedModFeatures
 
     public int TiedTo(IReadOnlyList<ModFeature> features) => objects.Count(held => held.GoesWith(features));
 
-    public static bool Same(IReadOnlyCollection<ModFeature> a, IReadOnlyCollection<ModFeature> b) =>
-        a.Count == b.Count && a.All(b.Contains);
-
     IReadOnlyList<ModFeature>? CommonChoice()
     {
         IReadOnlyList<ModFeature> none = Array.Empty<ModFeature>();
         var common = objects.Select(held => held.Chosen).FirstOrDefault(chosen => chosen.Count != 0) ?? none;
         return objects.All(held =>
-            held.Chosen.Count == 0 ? common.Count == 0 || !held.GoesWith(common) : Same(held.Chosen, common)
+            held.Chosen.Count == 0
+                ? common.Count == 0 || !held.GoesWith(common)
+                : ModFeature.SameSet(held.Chosen, common)
         )
             ? common
             : null;

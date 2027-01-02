@@ -33,7 +33,7 @@ internal static class VariantDetection
         )
             return after;
         var variants = after.OfModFeatures.ToArray();
-        if (moved.Features.SequenceEqual(variants[0].Features))
+        if (ModFeature.SameSet(moved.Features, variants[0].Features))
             return variants
                 .Skip(1)
                 .Where(other => other.SameAs(earlier.Item))
@@ -43,7 +43,7 @@ internal static class VariantDetection
         var hadItsOwnPlace =
             earlier.Features.Count == moved.Features.Count
             && !before.OfModFeatures.Any(other =>
-                !other.Features.SequenceEqual(earlier.Features) && other.SameAs(earlier.Item)
+                !ModFeature.SameSet(other.Features, earlier.Features) && other.SameAs(earlier.Item)
             );
         return hadItsOwnPlace ? after : after.Rewritten(Without(moved.Item, underlying, null));
     }

@@ -4,6 +4,7 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
+using Newtonsoft.Json;
 using Newtonsoft.Json.Linq;
 
 namespace RailroaderScenePatcher.Core.PatchFiles;
@@ -14,6 +15,8 @@ public sealed class HiddenParts(
     IReadOnlyCollection<string> objects
 )
 {
+    public static readonly HiddenParts None = new(Array.Empty<string>(), Array.Empty<string>(), Array.Empty<string>());
+
     public IReadOnlyCollection<string> Segments => segments;
     public IReadOnlyCollection<string> Turntables => turntables;
     public IReadOnlyCollection<string> Objects => objects;
@@ -90,11 +93,18 @@ public sealed class DividedMap
         {
             return new DividedMap(catalogue, null, "this mod has no " + file);
         }
+        catch (JsonReaderException e)
+        {
+            return new DividedMap(catalogue, null, ErrorIn(file, e));
+        }
         catch (Exception e)
         {
             return new DividedMap(catalogue, null, file + " can't be read: " + e.Message.TrimEnd('.'));
         }
     }
+
+    internal static string ErrorIn(string file, JsonReaderException e) =>
+        file + " has an error near line " + Math.Max(e.LineNumber, 1);
 
     static JObject Content(string? text)
     {
@@ -140,8 +150,6 @@ public sealed class DividedMap
 
     public HiddenParts Hidden(ModFeaturesOn on)
     {
-        if (catalogue.Features.All(on.Contains))
-            return new HiddenParts(Array.Empty<string>(), Array.Empty<string>(), Array.Empty<string>());
         var loaded = parts
             .Where(part => part.Value.Conditions.All(condition => IsUnknown(condition) || condition.Holds(on)))
             .ToDictionary(part => part.Key, part => part.Value.Order, StringComparer.Ordinal);

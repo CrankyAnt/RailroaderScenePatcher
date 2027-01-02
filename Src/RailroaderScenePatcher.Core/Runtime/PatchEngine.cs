@@ -5,6 +5,7 @@ using System.Collections.Generic;
 using System.Diagnostics.CodeAnalysis;
 using System.Linq;
 using System.Runtime.CompilerServices;
+using System.Runtime.ExceptionServices;
 using Newtonsoft.Json.Linq;
 using RailroaderScenePatcher.Core.Editing;
 using RailroaderScenePatcher.Core.Families;
@@ -598,6 +599,7 @@ public sealed class PatchEngine
 
     sealed class TargetRecord
     {
+        internal int FirstRead;
         internal TargetIdentity? Identity,
             Source;
         internal ObjectState? Unpatched;
@@ -748,6 +750,8 @@ public sealed class PatchEngine
     EditedModifications? editedModifications;
     internal EditedModifications? Edited => editedModifications;
     internal Func<TargetIdentity, object>? ResolveOverride;
+
+    int firstReads;
 
     TargetRecord Record(object target)
     {
@@ -1696,6 +1700,86 @@ public sealed class PatchEngine
             );
     }
 
+    internal object BuildAsInPlay(Modification parsed, string scenePatchFileKey, JObject modifications)
+    {
+        var copy = parsed.Source ?? throw new InvalidOperationException(ModObjects.TargetShape);
+        var (template, path, _) = SourceOf(parsed, copy);
+        var source = copy.Identity.At(path);
+        var appliedBefore = new JObject(
+            ModObjectChanges
+                .InDependencyOrder(modifications)
+                .TakeWhile(key => key != parsed.Id)
+                .Select(key => new JProperty(key, modifications[key]))
+        );
+        bool ShapesTheCopy(object target, Modification changed) =>
+            ReferenceEquals(target, template)
+                ? changed.State.HasPlacement && !ModObjects.IsSceneMarker(changed.Identity.Structure)
+                : changed.Identity.Structure != CrossingPadScene.Structure
+                    && ApplyingPatches.IsPart(changed.Identity, source);
+        var changedLater = new EffectiveModifications(this, modifications, scenePatchFileKey)
+            .ByTarget()
+            .Where(own =>
+                own.Any(item => item.Source == null && appliedBefore[item.Id] == null && ShapesTheCopy(own.Key, item))
+            )
+            .Select(own => own.Key)
+            .OrderByDescending(target => Record(target).FirstRead)
+            .ToArray();
+        var reverted = new Stack<(object Target, ObjectState Now, object Snapshot)>();
+        object? built = null;
+        Exception? failure = null;
+        try
+        {
+            foreach (var target in changedLater)
+            {
+                var now = scene.Read(target);
+                reverted.Push((target, now, scene.Capture(target)));
+                var before = Desired(appliedBefore, target, scenePatchFileKey);
+                var isWhole = ReferenceEquals(target, template);
+                scene.Apply(target, isWhole ? new ObjectState(before.Placement, null) : before);
+                if (!ObjectState.Same(scene.Read(target), isWhole ? now.At(before.Placement) : before))
+                    throw new InvalidOperationException("The original didn't return to its state without this mod");
+            }
+            built = Build(parsed, copy, scenePatchFileKey);
+#if SCENE_PATCHER_FAULTS
+            if (reverted.Count != 0)
+                FaultInjection.TripAfterMutation();
+#endif
+        }
+        catch (Exception e)
+        {
+            failure = e;
+        }
+        var left = new List<string>();
+        foreach (var (target, now, snapshot) in reverted)
+            if (
+                !PatchEditingSession.TryRestoreAndDescribe(
+                    this,
+                    scene,
+                    target,
+                    now,
+                    () =>
+                        scene.Restore(target, snapshot)
+                        || PatchEditingSession.RestorePrior(scene, target, now, snapshot),
+                    out var remaining,
+                    tripFault: true
+                )
+            )
+                left.AddRange(remaining ?? Array.Empty<string>());
+        if (failure == null && left.Count == 0 && built != null)
+            return built;
+        failure ??= new InvalidOperationException("The original couldn't be put back");
+        if (built != null && CleanupFailedModObject(scenePatchFileKey, parsed.Id, built, failure) is { } incomplete)
+            left.AddRange(incomplete.Remaining);
+        if (left.Count == 0)
+            ExceptionDispatchInfo.Capture(failure).Throw();
+        throw new AttemptFailure(
+            FailureKind.IncompleteCleanup,
+            "The change failed. Cleanup is incomplete. Reason: ",
+            failure,
+            left
+        );
+    }
+
     internal object Build(Modification parsed, ModObjectSource copy, string scenePatchFileKey)
     {
         var builder = ModObjects.Scene(scene) ?? throw new InvalidOperationException(ModObjects.Unavailable);
@@ -2424,7 +2508,12 @@ public sealed class PatchEngine
     ObjectState Unpatched(object target)
     {
         var record = Record(target);
-        var state = record.Unpatched ??= ReadUnpatched(target);
+        if (record.Unpatched == null)
+        {
+            record.Unpatched = ReadUnpatched(target);
+            record.FirstRead = ++firstReads;
+        }
+        var state = record.Unpatched;
         if (state.Placement?.Frame == null)
             return state;
         var now = scene.FramePlacement(target);
@@ -2808,8 +2897,7 @@ public sealed class PatchEngine
         var isPart = scene.FramePlacement(target) != null;
         var placeOfPart =
             state.Following != null ? PlaceOfPart.OnTrack
-            : isPart && (state.Placement?.SeparatePart ?? scene.Read(target).Placement?.SeparatePart) == true
-                ? PlaceOfPart.Separate
+            : isPart && IsSeparatePart(state.Placement, target) ? PlaceOfPart.Separate
             : PlaceOfPart.InGroup;
         return new ObjectStanding(
             state.Placement == null ? null : scene.InMap(target, state.Placement),
@@ -2819,6 +2907,9 @@ public sealed class PatchEngine
             placeOfPart == PlaceOfPart.OnTrack || isPart
         );
     }
+
+    internal bool IsSeparatePart(Placement? recorded, object target) =>
+        (recorded?.SeparatePart ?? scene.Read(target).Placement?.SeparatePart) == true;
 
     ObjectState Combined(IReadOnlyList<Modification> effective, object target)
     {
