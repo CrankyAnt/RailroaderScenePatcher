@@ -151,6 +151,13 @@ internal sealed class ModObjectWorld : ModObjectHost
         return root.transform;
     }
 
+    static GameObject CopyAsItStandsNow(GameObject from)
+    {
+        foreach (var moved in from.GetComponentsInChildren<RectTransform>(true))
+            moved.ForceUpdateRectTransforms();
+        return UnityEngine.Object.Instantiate(from, Holder(), true);
+    }
+
     static float Checked(double value) =>
         Math.Abs(value) <= Single.MaxValue && !Double.IsNaN(value)
             ? (float)value
@@ -269,7 +276,7 @@ internal sealed class ModObjectWorld : ModObjectHost
             Checked(placement.Position[2])
         );
         var at = SceneCoordinates.ToScene(map, SceneCoordinates.MovesWithOrigin(controller.transform));
-        var made = UnityEngine.Object.Instantiate(from, Holder(), true);
+        var made = CopyAsItStandsNow(from);
         try
         {
             made.name = ModObjects.NameOf(identity.Path);
@@ -367,7 +374,7 @@ internal sealed class ModObjectWorld : ModObjectHost
         GameObject? made = null;
         try
         {
-            made = UnityEngine.Object.Instantiate(from, Holder(), true);
+            made = CopyAsItStandsNow(from);
             made.name = name;
             made.transform.SetPositionAndRotation(scene, rotation);
             if (!made.activeSelf)
