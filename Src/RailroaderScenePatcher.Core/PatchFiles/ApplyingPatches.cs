@@ -184,6 +184,18 @@ internal sealed class ApplyingPatches
         return decided;
     }
 
+    internal static IEnumerable<ModFeaturesOn> OnForPartsOf(
+        ObjectVariants whole,
+        ModFeaturesOn on,
+        Func<JObject, bool> standsAtEach
+    )
+    {
+        var places = whole.Places(on);
+        return places.Count > 1 && standsAtEach(places[places.Count - 1].Item)
+            ? places.Select(place => OnAt(place, places, on))
+            : new[] { on };
+    }
+
     static ModFeaturesOn OnAt(VariantPlace place, IReadOnlyList<VariantPlace> places, ModFeaturesOn on) =>
         on.Without(places.Where(other => other != place).SelectMany(PartsOf).Except(PartsOf(place)).ToArray());
 

@@ -72,17 +72,11 @@ internal sealed class SpatialCandidate
 internal sealed class SpatialSelectionScene : ISelectionScene
 {
     readonly IInspectionScene inventory;
-    readonly Func<IReadOnlyList<SceneObservation>?>? entries;
     readonly Func<ShownInWorld>? shown;
 
-    internal SpatialSelectionScene(
-        IInspectionScene inventory,
-        Func<IReadOnlyList<SceneObservation>?>? entries = null,
-        Func<ShownInWorld>? shown = null
-    )
+    internal SpatialSelectionScene(IInspectionScene inventory, Func<ShownInWorld>? shown = null)
     {
         this.inventory = inventory;
-        this.entries = entries;
         this.shown = shown;
     }
 
@@ -150,12 +144,11 @@ internal sealed class SpatialSelectionScene : ISelectionScene
     {
         if (kind == SelectionKind.SceneObject)
         {
-            var snapshot = entries?.Invoke();
             var inWorld = shown?.Invoke();
-            foreach (var observation in snapshot != null && snapshot.Count != 0 ? snapshot : inventory.Discover())
+            foreach (var observation in inWorld?.Entries is { Count: > 0 } known ? known : inventory.Discover())
                 if (!SceneObjectRules.SpanWithoutRow(observation) && inWorld?.Hides(observation) != true)
                     yield return Observe(observation);
-            foreach (var place in OtherPlaces)
+            foreach (var place in inWorld?.OtherPlaces ?? Array.Empty<SpatialCandidate>())
                 yield return place;
             yield break;
         }
@@ -301,7 +294,6 @@ internal sealed class SpatialSelection
 {
     readonly WorldSelectionOverlay overlay;
     readonly SpatialSelectionScene scene;
-    readonly Func<IReadOnlyList<SceneObservation>?> entries;
     readonly Func<ShownInWorld> shown;
     ShownInWorld? selectable;
     (ShownInWorld From, SpatialCandidate[] Candidates)? listed;
@@ -396,16 +388,14 @@ internal sealed class SpatialSelection
 
     internal SpatialSelection(
         IInspectionScene inventory,
-        Func<IReadOnlyList<SceneObservation>?> entries,
         Func<SceneObservation, ObjectMarkingGroupPiece?> groupMarkingPiece,
         Func<ShownInWorld> shown
     )
     {
         this.shown = shown;
-        this.entries = entries;
-        scene = new SpatialSelectionScene(inventory, entries, shown);
+        scene = new SpatialSelectionScene(inventory, shown);
         session = new SelectionSession(scene);
-        overlay = new WorldSelectionOverlay(entries, shown, groupMarkingPiece, unfolded);
+        overlay = new WorldSelectionOverlay(shown, groupMarkingPiece, unfolded);
     }
 
     SpatialCandidate[] Offered(SelectionKind kind, HashSet<string>? limitedTo = null) =>
@@ -416,9 +406,9 @@ internal sealed class SpatialSelection
 
     SpatialCandidate[] OfferedObjects()
     {
-        if (entries() is not { Count: > 0 })
-            return Offered(SelectionKind.SceneObject);
         var current = shown();
+        if (current.Entries is not { Count: > 0 })
+            return Offered(SelectionKind.SceneObject);
         if (listed is not { } kept || !ReferenceEquals(kept.From, current))
             listed = kept = (current, Offered(SelectionKind.SceneObject));
         return kept.Candidates;

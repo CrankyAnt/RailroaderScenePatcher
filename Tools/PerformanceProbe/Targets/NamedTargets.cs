@@ -282,7 +282,8 @@ internal static class NamedTargets
                 $"{CoreType}Scene.ObjectMarkingGroupPiece",
                 $"{UnityType}GameObject",
                 $"{CoreType}Runtime.TargetIdentity",
-                $"{CoreType}Editing.TrackPlacedObjects"
+                $"{CoreType}Editing.TrackPlacedObjects",
+                $"System.Func`2<{UnityType}GameObject, System.Boolean>"
             )
         ),
         NamedTarget.Mod(

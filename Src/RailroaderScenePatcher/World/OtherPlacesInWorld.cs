@@ -9,6 +9,7 @@ using RailroaderScenePatcher.Core.Runtime;
 using RailroaderScenePatcher.Core.Scene;
 using RailroaderScenePatcher.Families;
 using RailroaderScenePatcher.Railroader;
+using RailroaderScenePatcher.Session;
 using UnityEngine;
 
 namespace RailroaderScenePatcher.World;
@@ -215,16 +216,7 @@ internal sealed class OtherPlacesInWorld(
         }
         try
         {
-            drawn.Ghost.Show(
-                from,
-                at.Position,
-                new Quaternion(
-                    (float)at.Rotation[0],
-                    (float)at.Rotation[1],
-                    (float)at.Rotation[2],
-                    (float)at.Rotation[3]
-                )
-            );
+            drawn.Ghost.Show(from, at.Position, SceneHierarchy.Rotation(at.Rotation));
             FollowGame(drawn, from);
         }
         catch (Exception e)
@@ -242,7 +234,7 @@ internal sealed class OtherPlacesInWorld(
     internal ShownInWorld ShownNow(IReadOnlyList<SceneObservation>? entries)
     {
         if (offered?.IsOf(entries) != true)
-            offered = new ShownInWorld(entries, entry => Hides(entry.Handle as GameObject), Candidates(entries));
+            offered = new ShownInWorld(entries, Hides, Candidates(entries));
         return offered;
     }
 

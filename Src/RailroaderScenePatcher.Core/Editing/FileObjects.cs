@@ -198,5 +198,12 @@ internal sealed class FileObjects(PatchEngine engine)
         return standing;
     }
 
+    internal bool StandsAtEachPlace(FileObject item, string owner, JObject value)
+    {
+        if (item.InPlay == PlacesInPlay.Unknown)
+            item.InPlay = FeatureInstances.PlacesOf(engine, owner, item.Held.Key, value);
+        return item.InPlay == PlacesInPlay.Several;
+    }
+
     internal ObjectStanding? StandsNow(FileObject item) => StandingOf(item, item.Held.Shown) ?? StandingOf(item, null);
 }

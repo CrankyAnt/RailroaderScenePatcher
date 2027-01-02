@@ -169,7 +169,7 @@ internal sealed class PlacingGhost(OtherPlace? standing = null)
             );
     }
 
-    static Matrix4x4 PlaceOf(GameObject from)
+    Matrix4x4 PlaceOf(GameObject from)
     {
         var track = from.GetComponent<TrackCurveMeshBuilder>() == null ? null : NativeTrackPoses.MarkerPose(from);
         if (track is not { Position: var at, Rotation: var turn })
@@ -179,7 +179,7 @@ internal sealed class PlacingGhost(OtherPlace? standing = null)
                 new Vector3((float)at[0], (float)at[1], (float)at[2]),
                 SceneCoordinates.MovesWithOrigin(from.transform)
             ),
-            new Quaternion((float)turn[0], (float)turn[1], (float)turn[2], (float)turn[3]),
+            Lasting ? SceneHierarchy.Rotation(turn) : from.transform.rotation,
             Vector3.one
         );
     }
@@ -197,7 +197,7 @@ internal sealed class PlacingGhost(OtherPlace? standing = null)
             var (at, turn) = (shift.Position, shift.Rotation);
             var matrix = Matrix4x4.TRS(
                 new Vector3((float)at[0], (float)at[1], (float)at[2]),
-                new Quaternion((float)turn[0], (float)turn[1], (float)turn[2], (float)turn[3]),
+                SceneHierarchy.Rotation(turn),
                 Vector3.one
             );
             placed[go.transform] = matrix;

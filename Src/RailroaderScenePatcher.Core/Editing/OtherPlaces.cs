@@ -120,7 +120,7 @@ internal sealed class OtherPlacesReader(PatchEngine engine, string owner)
         read = (view, catalogue);
         PlacesPlan plan =
             view == null
-                ? new EveryPlacePlan(engine, objects, catalogue)
+                ? new EveryPlacePlan(engine, objects, owner, catalogue)
                 : new ViewPlan(engine, objects, file, owner, view);
         var places = plan.Read();
         return current =

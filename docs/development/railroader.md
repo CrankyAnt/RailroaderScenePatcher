@@ -37,6 +37,7 @@ Applies to Railroader 0.6.3.
 - `MapEditor.Save` writes no `circuitSets`.
 - `CurveMeshBuilderBase.Generate` destroys every `meshContainer` child, scene-saved ones too.
 - `TrackCurveMeshBuilder` regenerates on culling events while rendererless and visible or within band 1. Past the end of its track that throws, and the objects after it miss their culling event. An empty `_renderers` array stops the rebuild; null doesn't.
+- A crossing pad's own object stays with its crossing. Its planks follow the `TrackMarker`, so they can be far from that object.
 - `IntegerLoopingPlayer.OnDisable` destroys its owned split clips.
 - `GradeCrossingController` configures its bell after async audio load, overwriting an earlier `Configure`.
 - A copied `globalObjectId` takes the source's state record; disabling the copy unregisters it.
@@ -62,6 +63,7 @@ Applies to Railroader 0.6.3.
 - `RiverBuilder` adds its mesh as child objects once the camera comes near; `RiverPath` changes the ground.
 - Undo and Redo of a rename call `ObjectsEditor.Rename` again, with the names swapped, inside the running step.
 - The Map Editor selects a native object by the screen distance to the place in its data, not by its colliders or model. **Save** writes native objects from that data, never from the scene.
+- Unity updates `RectTransform.anchoredPosition` later in the frame after its position is set. An `Instantiate` before that copies the old value and puts the text at its old place. `ForceUpdateRectTransforms` updates it at once.
 - `WorldTransformer` shifts every `WorldTransformerTarget`, so nested targets move twice.
 
 ## Input, UI, and logging

@@ -31,7 +31,6 @@ internal sealed class PickedComplex(object key, SelectionCandidate choice, Scene
 }
 
 internal sealed class WorldSelectionOverlay(
-    Func<IReadOnlyList<SceneObservation>?> entries,
     Func<ShownInWorld> shownInWorld,
     Func<SceneObservation, ObjectMarkingGroupPiece?> groupMarkingPiece,
     UnfoldedComplex unfolded
@@ -182,7 +181,7 @@ internal sealed class WorldSelectionOverlay(
 
     bool IsInventory(GameObject go)
     {
-        var now = entries();
+        var now = shownInWorld().Entries;
         if (now == null)
             return false;
         if (!ReferenceEquals(now, inventoryKnown) || inventoryHandles == null || inventoryCounted != now.Count)
@@ -470,7 +469,7 @@ internal sealed class WorldSelectionOverlay(
 
     List<FamilyId>? FamiliesOf(GameObject go)
     {
-        var snapshot = entries();
+        var snapshot = shownInWorld().Entries;
         if (!ReferenceEquals(snapshot, familiesFrom))
         {
             familiesFrom = snapshot;
@@ -637,6 +636,7 @@ internal sealed class WorldSelectionOverlay(
         controlled.Clear();
         piles.Clear();
         groupedFrom = null;
+        groupedCandidates = null;
         ForgetGeometry();
     }
 
@@ -645,7 +645,7 @@ internal sealed class WorldSelectionOverlay(
         geometry.Clear();
         lodsOf.Clear();
         groupMarkingPieces.Clear();
-        groupMarkingSnapshot = null;
+        groupMarkingsFrom = null;
         waitingGroupPieces.Clear();
         reuse.Forget();
         drawnView = null;
@@ -709,8 +709,7 @@ internal sealed class WorldSelectionOverlay(
         drawnView = null;
         passProjected = null;
         mappedFor = null;
-        if (groupedFrom is SpatialCandidate[])
-            groupedFrom = null;
+        groupedCandidates = null;
         Array.Clear(passInputs, 0, passInputs.Length);
         reuse.Forget();
         labels.Clear();
@@ -1018,7 +1017,7 @@ internal sealed class WorldSelectionOverlay(
         internal readonly Dictionary<int, Vector2> Beside = new Dictionary<int, Vector2>();
     }
 
-    object? groupMarkingSnapshot;
+    ShownInWorld? groupMarkingsFrom;
     readonly Dictionary<SceneObservation, GroupMarkingGeometry.KeptPiece> groupMarkingPieces =
         new Dictionary<SceneObservation, GroupMarkingGeometry.KeptPiece>();
 
@@ -1041,17 +1040,15 @@ internal sealed class WorldSelectionOverlay(
         if (observation == null || !GroupMarkingGeometry.Supports(observation.Identity))
             return true;
         var live = GizmoController.GroupPieceFor(observation);
-        if (live != null)
+        var inWorld = shownInWorld();
+        if (live != null && !inWorld.HidesAPartOf(observation))
         {
             piece = live;
             return true;
         }
-        var snapshot = entries();
-        if (!ReferenceEquals(snapshot, groupMarkingSnapshot))
-        {
-            groupMarkingSnapshot = snapshot;
+        if (groupMarkingsFrom?.IsSameAs(inWorld) != true)
             groupMarkingPieces.Clear();
-        }
+        groupMarkingsFrom = inWorld;
         if (groupMarkingPieces.TryGetValue(observation, out var kept))
         {
             piece = kept.Piece;
@@ -1071,9 +1068,9 @@ internal sealed class WorldSelectionOverlay(
         return true;
     }
 
-    readonly struct GroupMember(SpatialCandidate candidate, SceneObservation row, bool listed, bool hidden)
+    readonly struct GroupMember(SpatialCandidate candidate, SceneObservation row, bool listed, bool hiddenInView)
     {
-        internal bool Hidden { get; } = hidden;
+        internal bool HiddenInView { get; } = hiddenInView;
         internal SpatialCandidate Candidate { get; } = candidate;
         internal SceneObservation Row { get; } = row;
         internal bool Listed { get; } = listed;
@@ -1092,21 +1089,20 @@ internal sealed class WorldSelectionOverlay(
         internal readonly object Key = key;
         internal readonly GameObject Root = root;
         internal readonly GroupMember[] Members = members;
-        internal readonly bool[] Listed = members.Select(member => member.Listed).ToArray();
         internal readonly int Stands = stands;
         internal readonly int ChoiceRoot = choiceRoot;
         internal readonly ComplexKind Kind = kind;
         internal readonly SceneObservation? PlacementTarget = placementTarget;
         internal readonly int Whole = choiceRoot >= 0 ? choiceRoot : stands;
-        internal readonly bool WholeIsHidden =
-            (choiceRoot >= 0 || stands >= 0) && members[choiceRoot >= 0 ? choiceRoot : stands].Hidden;
+        internal bool WholeIsHidden => Whole >= 0 && Members[Whole].HiddenInView;
 
-        internal bool Frames(int member) =>
-            Members[member].Listed && member != ChoiceRoot && (!Members[member].Hidden || WholeIsHidden);
+        bool[]? listed;
+        internal bool[] Listed =>
+            listed ??= Members.Select(member => member.Listed && (!member.HiddenInView || WholeIsHidden)).ToArray();
 
         internal readonly SpatialCandidate? StandIn =
             choiceRoot < 0 && stands < 0
-                ? StandInFor(root, members.OrderBy(member => member.Hidden).First().Candidate)
+                ? StandInFor(root, members.OrderBy(member => member.HiddenInView).First().Candidate)
                 : null;
 
         static SpatialCandidate StandInFor(GameObject root, SpatialCandidate part) =>
@@ -1124,9 +1120,8 @@ internal sealed class WorldSelectionOverlay(
             );
     }
 
-    object? groupedFrom;
-    int groupedCount;
-    ShownInWorld? groupedShown;
+    ShownInWorld? groupedFrom;
+    SpatialCandidate[]? groupedCandidates;
     InventoryGroup[] inventoryGroups = Array.Empty<InventoryGroup>();
     ObjectMarkingGroupPiece?[] groupPieces = Array.Empty<ObjectMarkingGroupPiece?>();
     SpatialCandidate[]? mappedFor;
@@ -1134,24 +1129,16 @@ internal sealed class WorldSelectionOverlay(
 
     InventoryGroup[] GroupsOf(SpatialCandidate[] candidates)
     {
-        var snapshot = entries();
-        var listed = snapshot is { Count: > 0 } ? snapshot : null;
-        object from = (object?)listed ?? candidates;
-        var count = listed?.Count ?? candidates.Length;
         var inWorld = shownInWorld();
-        if (
-            ReferenceEquals(from, groupedFrom)
-            && count == groupedCount
-            && groupedShown != null
-            && inWorld.HidesSameAs(groupedShown)
-        )
-        {
-            groupedShown = inWorld;
+        var listed = inWorld.Entries is { Count: > 0 } known ? known : null;
+        var isGrouped =
+            listed == null ? ReferenceEquals(candidates, groupedCandidates) : groupedFrom?.IsSameAs(inWorld) == true;
+        if (groupedFrom?.HidesSameAs(inWorld) == false)
+            geometry.Clear();
+        groupedFrom = inWorld;
+        groupedCandidates = listed == null ? candidates : null;
+        if (isGrouped)
             return inventoryGroups;
-        }
-        groupedShown = inWorld;
-        groupedFrom = from;
-        groupedCount = count;
         mappedFor = null;
         inventoryGroups = Array.Empty<InventoryGroup>();
         groupPieces = Array.Empty<ObjectMarkingGroupPiece?>();
@@ -1296,7 +1283,7 @@ internal sealed class WorldSelectionOverlay(
         var along = Vector3.zero;
         for (var k = 0; k < members.Length; k++)
         {
-            if (!group.Frames(k))
+            if (!group.Listed[k] || k == group.ChoiceRoot)
                 continue;
             var member = members[k].Candidate;
             var boxes = PartBoxes(member, origin, measure, budgeted);
@@ -1325,7 +1312,7 @@ internal sealed class WorldSelectionOverlay(
             var parts = new List<IReadOnlyList<WorldPoint>>();
             for (var k = 0; k < members.Length; k++)
             {
-                if (!group.Frames(k))
+                if (!group.Listed[k] || k == group.ChoiceRoot)
                     continue;
                 if (frame.Boxes[k] is not { } boxes)
                     parts.Add(new[] { Point(frame.Anchors[k]) });
@@ -1898,8 +1885,8 @@ internal sealed class WorldSelectionOverlay(
         budget.Begin();
         Prune();
         var pass = BeginPass(camera, origin);
-        var snapshot = entries();
-        FillViewKey(camera, origin, snapshot?.Count ?? -1);
+        var inWorld = shownInWorld();
+        FillViewKey(camera, origin, inWorld.Entries?.Count ?? -1);
         try
         {
             var marks = new FrameMarks(highlightCandidates ? candidates : Array.Empty<SpatialCandidate>());
@@ -1918,7 +1905,7 @@ internal sealed class WorldSelectionOverlay(
                 keptSource = source;
             passInputs[0] = candidates;
             passInputs[1] = keptSource;
-            passInputs[2] = snapshot;
+            passInputs[2] = inWorld;
             passInputs[3] = unfolded.Key;
             Shape?[] projected;
             ObjectMarkingFrame?[] measured;
@@ -2432,11 +2419,17 @@ internal sealed class WorldSelectionOverlay(
         var boxes = new List<ObjectMarkingBox>();
         var waits = false;
         var unseen = 0;
+        var inWorld = shownInWorld();
         for (int index = 0; index < renderers.Length; index++)
         {
             var renderer = renderers[index];
             if (renderer == null)
                 continue;
+            if (inWorld.HidesPartOf(observation, renderer.gameObject))
+            {
+                decisions?.Skipped(index, "Not used for the frame because the feature view hides it.");
+                continue;
+            }
             if (index >= outlines.Length || !outlines[index])
             {
                 decisions?.Skipped(index, "Not used for the frame because it is switched off.");
@@ -2508,7 +2501,7 @@ internal sealed class WorldSelectionOverlay(
             boxes.Add(decisions == null ? counted : decisions.Boxed(index, counted));
         }
         if (!waits)
-            foreach (var pile in Piles(go))
+            foreach (var pile in Piles(go).Where(pile => !inWorld.HidesPartOf(observation, pile.gameObject)))
             {
                 var oriented = PileBox(pile);
                 if (oriented == null)
@@ -2617,7 +2610,7 @@ internal sealed class WorldSelectionOverlay(
             )
                 return null;
         }
-        if (candidate.Choice.Handle is GameObject root && root != null && !IsMeasuredWithPads(candidate))
+        if (candidate.Choice.Handle is GameObject root && root != null && !IsOtherPlace(candidate))
         {
             if (!TryGroupPieceOf(candidate.Observation, allowBudget, out var groupPiece, out lastWaits))
                 return InFront(camera, anchor) ? ObjectAt(anchor) : null;

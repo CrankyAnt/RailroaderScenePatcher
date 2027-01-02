@@ -845,14 +845,14 @@ internal sealed class PatcherBehaviour : MonoBehaviour, IDisposable
                 inventory = NewInventory(parts.Native);
                 var selection = new SpatialSelection(
                     parts.Native,
-                    () => inventory?.Entries,
                     row =>
-                        row != null
-                        && Selected != null
+                        OtherPlaces.ShownNow(inventory?.Entries) is var inWorld && inWorld.HidesAPartOf(row)
+                            ? ReadGroupPiece(row, part => inWorld.HidesPartOf(row, part))
+                        : Selected != null
                         && ReferenceEquals(row.Handle, Selected.Handle)
                         && TargetIdentity.SameObject(row.Identity, Selected.Identity)
                             ? InspectedGroupPiece(Selected)
-                            : ReadGroupPiece(row),
+                        : ReadGroupPiece(row),
                     () => OtherPlaces.ShownNow(inventory?.Entries)
                 );
                 Interaction.Start(selection);
@@ -3412,8 +3412,8 @@ internal sealed class PatcherBehaviour : MonoBehaviour, IDisposable
         EnteredFields.Show();
     }
 
-    ObjectMarkingGroupPiece? ReadGroupPiece(SceneObservation? row) =>
-        row == null ? null : GroupMarkingGeometry.Read(row.Handle as GameObject, row.Identity, trackPlaced);
+    ObjectMarkingGroupPiece? ReadGroupPiece(SceneObservation? row, Func<GameObject, bool>? isLeftOut = null) =>
+        row == null ? null : GroupMarkingGeometry.Read(row.Handle as GameObject, row.Identity, trackPlaced, isLeftOut);
 
     ObjectMarkingGroupPiece? InspectedGroupPiece(SceneObservation? row)
     {

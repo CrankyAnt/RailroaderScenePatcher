@@ -46,7 +46,8 @@ internal static class GroupMarkingGeometry
     internal static ObjectMarkingGroupPiece? Read(
         GameObject? root,
         TargetIdentity identity,
-        TrackPlacedObjects trackPlaced
+        TrackPlacedObjects trackPlaced,
+        Func<GameObject, bool>? isLeftOut = null
     )
     {
         if (root == null || !Supports(identity))
@@ -68,7 +69,11 @@ internal static class GroupMarkingGeometry
         var staying = ordinary ? null : new HashSet<GameObject>(StayingTrackObjects(root, crossing));
         bool Moves(Transform part)
         {
-            if (Transient(part, frame) || NativeSceneObjects.SeparateFrom(frame, part))
+            if (
+                Transient(part, frame)
+                || NativeSceneObjects.SeparateFrom(frame, part)
+                || isLeftOut?.Invoke(part.gameObject) == true
+            )
                 return false;
             for (var t = part; t != null && t != frame; t = t.parent)
                 if (
