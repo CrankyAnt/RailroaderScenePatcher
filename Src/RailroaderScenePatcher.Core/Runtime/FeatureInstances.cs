@@ -95,30 +95,23 @@ internal sealed class FeatureInstances
         ApplyingPatches patches
     )
     {
-        var decided = new List<LastDecides>();
         if (patches.Several.Count == 0)
-            return decided;
+            return Array.Empty<LastDecides>();
         var instances = new FeatureInstances(engine, run, patches.File.Variants.Select(held => held.Item).ToArray());
-        var inOnePlace = new HashSet<string>(StringComparer.Ordinal);
-        foreach (var several in patches.Several)
-        {
-            if (inOnePlace.Contains(several.Key) || !run.Entries.TryGetValue(several.Key, out var item))
-                continue;
-            instances.ExecuteAbove(item);
-            if (instances.OriginalOf(several.Key, item) is { } original)
+        return patches.Settle(
+            several =>
             {
+                if (!run.Entries.TryGetValue(several.Key, out var item))
+                    return true;
+                instances.ExecuteAbove(item);
+                if (instances.OriginalOf(several.Key, item) is not { } original)
+                    return false;
                 foreach (var variant in several.Others)
                     instances.Make(original, variant);
-                continue;
-            }
-            foreach (var (key, last) in several.InOnePlace)
-            {
-                run.Add(key, last);
-                inOnePlace.Add(key);
-            }
-            decided.Add(several.Decided);
-        }
-        return decided;
+                return true;
+            },
+            run.Add
+        );
     }
 
     void ExecuteAbove(JObject item)
@@ -281,11 +274,33 @@ internal sealed class FeatureInstances
         var state = PatchEngine.Parse(item).State;
         var place = engine.Evaluate(state, state.Following?.LastPlace).Placement
             ?? throw new InvalidOperationException(ModObjects.NeedsPlacement);
-        var edited = variant
-            .Parts.Select(part => PatchEngine.Parse(part.Item))
+        var (locations, onTakenTrack) = PadTracks(
+            engine,
+            host,
+            original.Template,
+            place,
+            variant.Parts.Select(part => part.Item)
+        );
+        item[ModObjects.PartTrackLocationsMember] = new JArray(
+            locations.Select(location => (object)ModificationJson.LocationJson(location)).ToArray()
+        );
+        return new Pads(ids, onTakenTrack);
+    }
+
+    internal static (IReadOnlyList<TrackLocation> Locations, IReadOnlyList<int> OnTakenTrack) PadTracks(
+        PatchEngine engine,
+        ModObjectHost host,
+        object crossing,
+        Placement place,
+        IEnumerable<JObject> parts
+    )
+    {
+        var pads = host.PartMarkers(crossing);
+        var edited = parts
+            .Select(part => PatchEngine.Parse(part))
             .Where(part => part.Identity.Structure == CrossingPadScene.Structure)
             .ToLookup(part => engine.ResolveOrNull(part.Identity), part => part.State.Marker?.Location);
-        var copies = CrossingCopyPads.At(host, original.Template, pads, place);
+        var copies = CrossingCopyPads.At(host, crossing, pads, place);
         var tracks = engine.SceneTracks;
         var locations = pads.Select(
                 (pad, i) =>
@@ -294,11 +309,8 @@ internal sealed class FeatureInstances
                     ?? throw new InvalidOperationException(ModObjects.NoPadTrack)
             )
             .ToArray();
-        item[ModObjects.PartTrackLocationsMember] = new JArray(
-            locations.Select(location => (object)ModificationJson.LocationJson(location)).ToArray()
-        );
-        return new Pads(
-            ids,
+        return (
+            locations,
             copies
                 .OnTakenTrack(locations, tracks as IContinuousTrack)
                 .Where(index => !edited.Contains(pads[index]))

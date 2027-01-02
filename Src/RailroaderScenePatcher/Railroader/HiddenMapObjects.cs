@@ -20,16 +20,16 @@ internal static class HiddenMapObjects
     static readonly Dictionary<string, GameObject> hidden = new(StringComparer.Ordinal);
     static IObjectVisibility? visibility;
     static HarmonyScope? harmony;
-    static bool unloading;
 
+    internal static bool MapIsUnloading { get; private set; }
     internal static HookInstall Installation { get; private set; } = HookInstall.NotInstalled;
 
     internal static void Install(IObjectVisibility by)
     {
-        unloading = false;
+        MapIsUnloading = false;
         Remove();
         visibility = by;
-        var unload = EventBus.Subscribe<MapWillUnloadEvent>(_ => unloading = true);
+        var unload = EventBus.Subscribe<MapWillUnloadEvent>(_ => MapIsUnloading = true);
         try
         {
             harmony = HarmonyHost.Install(Id, Patch, unload.Dispose);
@@ -78,7 +78,7 @@ internal static class HiddenMapObjects
         names.Clear();
         try
         {
-            if (!unloading)
+            if (!MapIsUnloading)
                 ShowUnnamed();
         }
         finally

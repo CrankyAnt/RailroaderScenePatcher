@@ -210,7 +210,7 @@ internal sealed class MessageAreaView(
             ScenePatcherUi.MessageSlot(
                 lines,
                 FeatureViewList.Title,
-                ScenePatcherUi.Tint(ScenePatcherUi.Amber, FeatureViewList.Notice(shown)),
+                ScenePatcherUi.Tint(ScenePatcherUi.Amber, FeatureViewList.Notice(shown, inspected.HiddenInView)),
                 false
             );
 

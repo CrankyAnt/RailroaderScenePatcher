@@ -562,6 +562,29 @@ public sealed class ScenePatchFileResult
         Modifications?[id] is JObject content ? new ModificationEntry(id, content) : null;
 }
 
+internal enum PlaceOfPart
+{
+    OnTrack,
+    InGroup,
+    Separate,
+}
+
+internal sealed class ObjectStanding(
+    Placement? place,
+    bool active,
+    MilestoneLink? link,
+    PlaceOfPart placeOfPart,
+    bool dependsOnSurroundings
+)
+{
+    internal Placement? Place => place;
+    internal bool Active => active;
+    internal MilestoneLink? Link => link;
+    internal bool MovesWithGroup => placeOfPart == PlaceOfPart.InGroup;
+    internal bool IsSeparate => placeOfPart == PlaceOfPart.Separate;
+    internal bool DependsOnSurroundings => dependsOnSurroundings;
+}
+
 public sealed class PatchEngine
 {
     enum TargetMatch
@@ -2765,21 +2788,35 @@ public sealed class PatchEngine
         Placement? withoutTrack = null
     ) => Evaluate(Combined(effective, target), withoutTrack);
 
-    internal (Placement? Place, bool DependsOnSurroundings) PlaceWith(JObject? modification, object target)
+    internal ObjectStanding StandingWith(JObject? modification, object target)
     {
         var own = modification == null ? Array.Empty<Modification>() : new[] { Parse(modification) };
         var state = Desired(own, target, own.FirstOrDefault()?.State.Following?.LastPlace);
-        if (state.Active == false)
-            return (null, false);
+        var active = state.Active != false;
         var location = state.Starter?.Track?.Location ?? (scene.IsCrossingPad(target) ? state.Marker?.Location : null);
         if (location != null)
         {
             var pose = TrackPose(FollowAnchor.At(location));
-            return (new Placement(pose.Position, pose.Rotation), true);
+            return new ObjectStanding(
+                new Placement(pose.Position, pose.Rotation),
+                active,
+                state.Link,
+                PlaceOfPart.OnTrack,
+                true
+            );
         }
-        return (
+        var isPart = scene.FramePlacement(target) != null;
+        var placeOfPart =
+            state.Following != null ? PlaceOfPart.OnTrack
+            : isPart && (state.Placement?.SeparatePart ?? scene.Read(target).Placement?.SeparatePart) == true
+                ? PlaceOfPart.Separate
+            : PlaceOfPart.InGroup;
+        return new ObjectStanding(
             state.Placement == null ? null : scene.InMap(target, state.Placement),
-            state.Following != null || scene.FramePlacement(target) != null
+            active,
+            state.Link,
+            placeOfPart,
+            placeOfPart == PlaceOfPart.OnTrack || isPart
         );
     }
 

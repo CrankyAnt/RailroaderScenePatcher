@@ -15,7 +15,11 @@ using UnityEngine;
 
 namespace RailroaderScenePatcher.Families;
 
-internal sealed class HiddenMembers(bool drawingOnly = false, bool searchesAgain = false) : IObjectVisibility
+internal sealed class HiddenMembers(
+    bool drawingOnly = false,
+    bool searchesAgain = false,
+    Func<GameObject, IReadOnlyList<GameObject>>? staying = null
+) : IObjectVisibility
 {
     sealed class Held(Action<Component> restore)
     {
@@ -48,8 +52,10 @@ internal sealed class HiddenMembers(bool drawingOnly = false, bool searchesAgain
         var native = root.TryGetComponent<MapObjectActivation>(out _);
         if (native && searchesAgain)
             growing.Add(root);
+        var left = staying?.Invoke(root) ?? Array.Empty<GameObject>();
         bool Separate(Component component) =>
-            !native && NativeSceneObjects.SeparateFrom(root.transform, component.transform);
+            !native && NativeSceneObjects.SeparateFrom(root.transform, component.transform)
+            || left.Any(go => go != null && component.transform.IsChildOf(go.transform));
         foreach (var component in members.Where(component => component == null || Separate(component)).ToArray())
         {
             members.Remove(component);

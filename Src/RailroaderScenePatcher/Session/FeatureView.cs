@@ -45,6 +45,7 @@ internal sealed class FeatureView : IDisposable
     }
 
     internal ShownFeatures Shown { get; private set; }
+    internal ModFeaturesOn? Hiding => Shown.Hides ? on : null;
 
     static string? HidingFailure =>
         new[] { HiddenTrack.Installation, HiddenMapObjects.Installation }

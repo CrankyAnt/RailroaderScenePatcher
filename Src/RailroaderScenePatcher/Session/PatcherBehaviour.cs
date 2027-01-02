@@ -189,8 +189,9 @@ internal sealed class PatcherBehaviour : MonoBehaviour, IDisposable
     EditorToolsEdits? editorToolsEdits;
     OtherPlacesInWorld? otherPlacesInWorld;
     OtherPlacesInWorld OtherPlaces =>
-        otherPlacesInWorld ??= new OtherPlacesInWorld(features =>
-            (attachment?.ModSettings.Catalogue ?? ModFeatureCatalogue.Empty).NameOf(features)
+        otherPlacesInWorld ??= new OtherPlacesInWorld(
+            features => (attachment?.ModSettings.Catalogue ?? ModFeatureCatalogue.Empty).NameOf(features),
+            link => prepared?.Runtime.ShowsNow(link) != false
         );
 
     sealed class Collaborators(
@@ -676,7 +677,8 @@ internal sealed class PatcherBehaviour : MonoBehaviour, IDisposable
                 (
                     ScenePatchFilesStale: lastReadFiles.Stale,
                     Editable: Editable,
-                    HoldsSegments: HoldsConstructionSegments
+                    HoldsSegments: HoldsConstructionSegments,
+                    HiddenInView: SelectedIsHidden
                 ),
                 severalModifications,
                 (
@@ -848,7 +850,8 @@ internal sealed class PatcherBehaviour : MonoBehaviour, IDisposable
                         && TargetIdentity.SameObject(row.Identity, Selected.Identity)
                             ? InspectedGroupPiece(Selected)
                             : ReadGroupPiece(row),
-                    () => OtherPlaces.Candidates(inventory?.Entries)
+                    () => OtherPlaces.Candidates(inventory?.Entries),
+                    entry => OtherPlaces.Hides(entry.Handle as GameObject)
                 );
                 Interaction.Start(selection);
                 try
@@ -1468,7 +1471,7 @@ internal sealed class PatcherBehaviour : MonoBehaviour, IDisposable
         pendingEditDrafts = null;
         ShowEditBusy();
         ModScenePatchFiles.Written = null;
-        OtherPlaces.Clear();
+        OtherPlaces.Clear(HiddenMapObjects.MapIsUnloading);
         if (attachment == null)
             return;
         MapEditorEditingHooks.Detach(attachment);
@@ -1598,7 +1601,12 @@ internal sealed class PatcherBehaviour : MonoBehaviour, IDisposable
                 Inspect();
             }
             ReadPlacement();
-            if (otherPlace != null && Selected != null && attachment is { } attached)
+            if (
+                otherPlace != null
+                && Selected is { } selected
+                && attachment is { } attached
+                && attached.Session.ModFeaturesOf(selected.Identity).Variants.Count != 0
+            )
                 ModFeatureRow.ShowVariant(Edit, attached.ModSettings.Catalogue, otherPlace, keepsSelecting: true);
         }
         if (ReferenceEquals(Selected?.Handle, observation.Handle))
@@ -1942,6 +1950,7 @@ internal sealed class PatcherBehaviour : MonoBehaviour, IDisposable
             {
                 MissingObjectWarnings.FollowEdits();
                 HiddenMapObjects.Refresh();
+                OtherPlaces.Refresh();
             }
             FollowMilestoneView();
         }
@@ -2333,7 +2342,9 @@ internal sealed class PatcherBehaviour : MonoBehaviour, IDisposable
             return;
         try
         {
-            OtherPlaces.Show(attached.Session.OtherPlaces(changeStamp + "|" + trackUpdates));
+            OtherPlaces.Show(
+                attached.Session.OtherPlaces(changeStamp + "|" + trackUpdates, attached.FeatureView?.Hiding)
+            );
             OtherPlaces.Tick();
         }
         catch (Exception e)
@@ -2402,6 +2413,8 @@ internal sealed class PatcherBehaviour : MonoBehaviour, IDisposable
                 );
         }
     }
+
+    bool SelectedIsHidden => Selection.Objects.Any(entry => OtherPlaces.Hides(entry.Handle as GameObject));
 
     internal string? ChangeStamp()
     {
@@ -2478,6 +2491,7 @@ internal sealed class PatcherBehaviour : MonoBehaviour, IDisposable
             Recovery.Snapshot(),
             attachment?.Session.VersionState,
             attachment?.Session.VersionMessage,
+            SelectedIsHidden,
             attachment?.Session.SaveRefusal,
             attachment?.Session.ObservedVersion,
             FilePanel.ImportSnapshot(),

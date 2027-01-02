@@ -1618,7 +1618,7 @@ public sealed class PatchEditingSession : IPlacementEditor, IModificationReadout
         this.storage = storage ?? throw new ArgumentNullException(nameof(storage));
         this.scenePatchFileKey = scenePatchFileKey ?? "";
         scene = engine.Scene;
-        otherPlaces = new OtherPlacesReader(engine);
+        otherPlaces = new OtherPlacesReader(engine, this.scenePatchFileKey);
         engine.UseEdited(
             new EditedModifications(this.scenePatchFileKey, () => scenePatchFile, id => NotAppliedOf(id) == null)
         );
@@ -3605,8 +3605,8 @@ public sealed class PatchEditingSession : IPlacementEditor, IModificationReadout
     internal static string LinkStep(MilestoneLink? link) =>
         link == null ? "Clear milestone link" : "Edit milestone link";
 
-    internal IReadOnlyList<OtherPlaces> OtherPlaces(string? surroundings) =>
-        scenePatchFile == null ? Array.Empty<OtherPlaces>() : otherPlaces.Read(scenePatchFile, surroundings);
+    internal IReadOnlyList<OtherPlaces> OtherPlaces(string? surroundings, ModFeaturesOn? view) =>
+        scenePatchFile == null ? Array.Empty<OtherPlaces>() : otherPlaces.Read(scenePatchFile, surroundings, view);
 
     public ObjectModFeatures ModFeaturesOf(TargetIdentity target) =>
         scenePatchFile != null && Resolve(target) is { } resolved && ShownAt(target, resolved) is { } held

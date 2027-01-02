@@ -74,13 +74,16 @@ internal sealed class SpatialSelectionScene : ISelectionScene
     readonly IInspectionScene inventory;
     readonly Func<IReadOnlyList<SceneObservation>?>? entries;
     readonly Func<SpatialCandidate[]>? otherPlaces;
+    readonly Func<SceneObservation, bool>? isHidden;
 
     internal SpatialSelectionScene(
         IInspectionScene inventory,
         Func<IReadOnlyList<SceneObservation>?>? entries = null,
-        Func<SpatialCandidate[]>? otherPlaces = null
+        Func<SpatialCandidate[]>? otherPlaces = null,
+        Func<SceneObservation, bool>? isHidden = null
     )
     {
+        this.isHidden = isHidden;
         this.inventory = inventory;
         this.entries = entries;
         this.otherPlaces = otherPlaces;
@@ -152,7 +155,7 @@ internal sealed class SpatialSelectionScene : ISelectionScene
         {
             var snapshot = entries?.Invoke();
             foreach (var observation in snapshot != null && snapshot.Count != 0 ? snapshot : inventory.Discover())
-                if (!SceneObjectRules.SpanWithoutRow(observation))
+                if (!SceneObjectRules.SpanWithoutRow(observation) && isHidden?.Invoke(observation) != true)
                     yield return Observe(observation);
             foreach (var place in OtherPlaces)
                 yield return place;
@@ -396,11 +399,12 @@ internal sealed class SpatialSelection
         IInspectionScene inventory,
         Func<IReadOnlyList<SceneObservation>?>? entries = null,
         Func<SceneObservation, ObjectMarkingGroupPiece?>? groupMarkingPiece = null,
-        Func<SpatialCandidate[]>? otherPlaces = null
+        Func<SpatialCandidate[]>? otherPlaces = null,
+        Func<SceneObservation, bool>? isHidden = null
     )
     {
         this.entries = entries;
-        scene = new SpatialSelectionScene(inventory, entries, otherPlaces);
+        scene = new SpatialSelectionScene(inventory, entries, otherPlaces, isHidden);
         session = new SelectionSession(scene);
         overlay = new WorldSelectionOverlay(entries, groupMarkingPiece, unfolded);
     }

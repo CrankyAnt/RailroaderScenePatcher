@@ -162,17 +162,38 @@ internal sealed class ApplyingPatches
         }
     }
 
+    internal IReadOnlyList<LastDecides> Settle(
+        Func<SeveralPlaces, bool> standsAtEach,
+        Action<string, JObject> standsInOnePlace
+    )
+    {
+        var decided = new List<LastDecides>();
+        var inOnePlace = new HashSet<string>(StringComparer.Ordinal);
+        foreach (var several in Several)
+        {
+            if (inOnePlace.Contains(several.Key) || standsAtEach(several))
+                continue;
+            foreach (var (key, last) in several.InOnePlace)
+            {
+                standsInOnePlace(key, last);
+                inOnePlace.Add(key);
+            }
+            decided.Add(several.Decided);
+        }
+        return decided;
+    }
+
     static ModFeaturesOn OnAt(VariantPlace place, IReadOnlyList<VariantPlace> places, ModFeaturesOn on) =>
         on.Without(places.Where(other => other != place).SelectMany(PartsOf).Except(PartsOf(place)).ToArray());
 
     static IEnumerable<ModFeature> PartsOf(VariantPlace place) => place.Features.SelectMany(feature => feature.Parts);
 
-    static bool IsPart(TargetIdentity part, TargetIdentity of) =>
+    internal static bool IsPart(TargetIdentity part, TargetIdentity of) =>
         part.IsBelow(of)
         && ModObjects.MarkOf(part.Path) == ModObjects.MarkOf(of.Path)
         && (of.PadMarkerId == null || (part.PadMarkerId ?? part.MarkerId ?? of.PadMarkerId) == of.PadMarkerId);
 
-    static bool IsMastAt(ObjectVariants mast, TargetIdentity? crossing) =>
+    internal static bool IsMastAt(ObjectVariants mast, TargetIdentity? crossing) =>
         crossing != null
         && mast.Values.Any(item =>
             PatchEngine.TryParseTarget(item[ModObjects.DestinationControllerMember] as JObject) is { } controller

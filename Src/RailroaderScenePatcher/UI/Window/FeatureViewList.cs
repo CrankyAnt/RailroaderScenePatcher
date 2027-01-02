@@ -25,15 +25,22 @@ internal static class FeatureViewList
     static Sprite? shownSprite,
         hiddenSprite;
 
-    internal static string Notice(ShownFeatures view) =>
+    internal static string Notice(ShownFeatures view, bool selectedIsHidden) =>
         "Some mod features are hidden only in this view. To show them all, click the eye button, then click "
         + ShowEverything
         + "."
+        + (
+            selectedIsHidden
+                ? " What you selected isn't in this view the way you're editing it, so only its outline and the gizmo show its place. To edit a place that is in the view, select it in the world."
+                : ""
+        )
         + MapNotice(view);
 
     static string MapNotice(ShownFeatures view) =>
         view.MapProblem is { } problem
-            ? " All track, objects and ground of the Map Editor stay visible because " + problem + "."
+            ? " This view covers only scene objects. All track, objects and ground of the Map Editor stay visible because "
+                + problem
+                + "."
             : "";
 
     internal static void Draw(ScenePatcherUi ui, UIPanelBuilder row, ShownFeatures shown, InspectorActions act)

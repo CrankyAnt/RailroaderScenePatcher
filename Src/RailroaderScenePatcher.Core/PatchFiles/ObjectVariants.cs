@@ -205,7 +205,7 @@ internal sealed class ObjectVariants
         return named;
     }
 
-    static IReadOnlyList<ModFeature> FeaturesOf(JObject value)
+    internal static IReadOnlyList<ModFeature> FeaturesOf(JObject value)
     {
         try
         {

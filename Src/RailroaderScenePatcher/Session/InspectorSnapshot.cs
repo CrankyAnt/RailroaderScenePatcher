@@ -183,7 +183,7 @@ internal sealed class InspectorSnapshot(
         ObjectSelection selection,
         SceneInventory? inventory,
         MapEditorAttachment? attachment,
-        (bool ScenePatchFilesStale, bool Editable, bool HoldsSegments) facts,
+        (bool ScenePatchFilesStale, bool Editable, bool HoldsSegments, bool HiddenInView) facts,
         string? severalModifications,
         (
             Func<string?> FocusUnavailable,
@@ -224,7 +224,8 @@ internal sealed class InspectorSnapshot(
         internal readonly SceneInventory? Inventory = inventory;
         internal readonly bool ScenePatchFilesStale = facts.ScenePatchFilesStale,
             Editable = facts.Editable,
-            HoldsConstructionSegments = facts.HoldsSegments;
+            HoldsConstructionSegments = facts.HoldsSegments,
+            HiddenInView = facts.HiddenInView;
         internal readonly Func<SceneObservation, SupportedEdits.Live> EditFacts = reads.EditFacts;
         internal readonly Func<SceneObservation, bool> IsEditable = reads.IsEditable;
         internal readonly Func<SceneObservation, string?> EditBlock = reads.EditBlock;

@@ -273,6 +273,10 @@ public sealed class PatchRuntime
             linkedObjects.Update(tracks, engine.NativeObjects, engine.Milestones);
     }
 
+    internal bool ShowsNow(MilestoneLink link) =>
+        engine is not { SceneTracks: { HasTrackGraph: true } tracks, Milestones: { } milestones }
+        || link.In(tracks, milestones).Shows;
+
     public void CompleteMarkedMilestones()
     {
         if (milestoneEffectsSuspended || engine.Milestones is not { } milestones)

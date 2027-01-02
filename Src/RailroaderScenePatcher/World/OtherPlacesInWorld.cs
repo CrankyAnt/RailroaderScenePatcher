@@ -7,30 +7,45 @@ using RailroaderScenePatcher.Core.Editing;
 using RailroaderScenePatcher.Core.PatchFiles;
 using RailroaderScenePatcher.Core.Runtime;
 using RailroaderScenePatcher.Core.Scene;
+using RailroaderScenePatcher.Families;
 using RailroaderScenePatcher.Railroader;
 using UnityEngine;
 
 namespace RailroaderScenePatcher.World;
 
-internal sealed class OtherPlacesInWorld(Func<IReadOnlyList<ModFeature>, string> nameOf)
+internal sealed class OtherPlacesInWorld(
+    Func<IReadOnlyList<ModFeature>, string> nameOf,
+    Func<MilestoneLink, bool> showsNow
+)
 {
-    sealed class Drawn
+    sealed class Drawn(OtherPlace model)
     {
-        internal readonly PlacingGhost Ghost = new(lasting: true);
+        readonly OtherPlace model = model;
+        internal readonly PlacingGhost Ghost = new(model);
+        internal OtherPlace Place = model;
         internal bool Placed;
+
+        internal bool LooksLike(OtherPlace place) => model.LooksLike(place);
     }
 
     sealed class DrawnObject(OtherPlaces shown)
     {
         internal OtherPlaces Shown = shown;
-        internal readonly List<Drawn> Places = new();
+        internal List<Drawn> Places = new(),
+            Spare = new();
     }
 
+    const int MostSpare = 4;
     readonly Dictionary<string, DrawnObject> objects = new(StringComparer.Ordinal);
+    readonly HashSet<GameObject> hiddenObjects = new();
+    HiddenMembers hidden = NothingHidden();
     IReadOnlyList<OtherPlaces>? shown;
     Vector3 origin;
     bool waiting;
     (IReadOnlyList<SceneObservation>? Entries, SpatialCandidate[] Candidates)? offered;
+
+    static HiddenMembers NothingHidden() =>
+        new(drawingOnly: true, staying: root => ModObjectWorld.NotHeld(root, includePadMeshes: true));
 
     internal void Show(IReadOnlyList<OtherPlaces> places)
     {
@@ -39,45 +54,117 @@ internal sealed class OtherPlacesInWorld(Func<IReadOnlyList<ModFeature>, string>
         shown = places;
         offered = null;
         waiting = true;
+        HideObjects(places);
         var kept = new HashSet<string>(places.Select(item => item.Key), StringComparer.Ordinal);
-        foreach (var gone in objects.Keys.Where(key => !kept.Contains(key)).ToArray())
-        {
-            Keep(objects[gone], 0);
-            objects.Remove(gone);
-        }
+        foreach (var gone in objects.Where(pair => !kept.Contains(pair.Key)).ToArray())
+            if (Exists(gone.Value.Shown.Target))
+                Place(gone.Value, Array.Empty<OtherPlace>());
+            else
+            {
+                Clear(gone.Value);
+                objects.Remove(gone.Key);
+            }
         foreach (var item in places)
         {
             if (!objects.TryGetValue(item.Key, out var drawn))
                 objects.Add(item.Key, drawn = new DrawnObject(item));
-            if (ReferenceEquals(drawn.Shown, item) && drawn.Places.Count != 0)
-                continue;
-            if (drawn.Shown.Look != item.Look)
-                Keep(drawn, 0);
+            if (!ReferenceEquals(drawn.Shown.Target, item.Target) || drawn.Shown.Look != item.Look)
+                Clear(drawn);
             drawn.Shown = item;
-            Keep(drawn, item.Places.Count);
-            while (drawn.Places.Count < item.Places.Count)
-                drawn.Places.Add(new Drawn());
-            foreach (var place in drawn.Places)
-                place.Placed = false;
+            Place(drawn, item.Places);
         }
     }
 
-    static void Keep(DrawnObject item, int count)
+    static bool Exists(object target) => target is GameObject go && go != null;
+
+    void HideObjects(IReadOnlyList<OtherPlaces> places)
     {
-        foreach (var drawn in item.Places.Skip(count))
-            drawn.Ghost.Clear();
-        if (item.Places.Count > count)
-            item.Places.RemoveRange(count, item.Places.Count - count);
+        var hiding = places.Where(item => item.HidesObject).Select(item => item.Target).OfType<GameObject>().ToArray();
+        foreach (var back in hiddenObjects.Except(hiding).ToArray())
+        {
+            hidden.Show(back);
+            hiddenObjects.Remove(back);
+        }
+        foreach (var go in hiding)
+            if (go != null && hiddenObjects.Add(go))
+                hidden.Hide(go);
     }
 
-    internal void Clear()
+    static void Place(DrawnObject item, IReadOnlyList<OtherPlace> places)
+    {
+        var free = item.Places.Concat(item.Spare).ToList();
+        var placed = new List<Drawn>();
+        foreach (var place in places)
+        {
+            var drawn = free.Find(known => ReferenceEquals(known.Place, place))
+                ?? free.Find(known => known.LooksLike(place));
+            if (drawn == null)
+                drawn = new Drawn(place);
+            else
+                free.Remove(drawn);
+            if (!ReferenceEquals(drawn.Place, place) || !item.Places.Contains(drawn))
+                drawn.Placed = false;
+            drawn.Place = place;
+            placed.Add(drawn);
+        }
+        foreach (var drawn in free.Skip(MostSpare))
+            drawn.Ghost.Clear();
+        foreach (var drawn in free)
+            drawn.Ghost.Hide();
+        item.Places = placed;
+        item.Spare = free.Take(MostSpare).ToList();
+    }
+
+    static void Clear(DrawnObject item)
+    {
+        foreach (var drawn in item.Places.Concat(item.Spare))
+            drawn.Ghost.Clear();
+        item.Places.Clear();
+        item.Spare.Clear();
+    }
+
+    internal void Clear(bool mapIsUnloading)
     {
         foreach (var item in objects.Values)
-            Keep(item, 0);
+            Clear(item);
         objects.Clear();
+        if (!mapIsUnloading)
+            foreach (var go in hiddenObjects)
+                hidden.Show(go);
+        hiddenObjects.Clear();
+        hidden = NothingHidden();
         shown = null;
         offered = null;
         waiting = false;
+    }
+
+    internal void Refresh()
+    {
+        if (hiddenObjects.Count != 0)
+            hidden.Refresh();
+        foreach (var drawn in objects.Values.SelectMany(item => item.Places))
+            if (drawn.Place.Link != null && drawn.Placed)
+                FollowLink(drawn);
+    }
+
+    void FollowLink(Drawn drawn)
+    {
+        if (drawn.Ghost.Root is var root && root != null)
+            root.SetActive(drawn.Place.Link is not { } link || showsNow(link));
+    }
+
+    internal bool Hides(GameObject? go)
+    {
+        if (go == null || hiddenObjects.Count == 0)
+            return false;
+        for (var at = go.transform; at != null; at = at.parent)
+            if (hiddenObjects.Contains(at.gameObject))
+                return at.gameObject == go
+                    || !NativeSceneObjects.SeparateFrom(at, go.transform)
+                        && !ModObjectWorld
+                            .NotHeld(at.gameObject, includePadMeshes: true)
+                            .Any(stays => stays != null && go.transform.IsChildOf(stays.transform));
+        return false;
     }
 
     internal void Tick()
@@ -96,28 +183,28 @@ internal sealed class OtherPlacesInWorld(Func<IReadOnlyList<ModFeature>, string>
             return;
         var built = false;
         foreach (var item in objects.Values)
-            for (var i = 0; i < item.Places.Count; i++)
+        foreach (var drawn in item.Places)
+        {
+            if (drawn.Placed)
+                continue;
+            var from = item.Shown.Target as GameObject;
+            if (from != null && !drawn.Ghost.Shows(from))
             {
-                var drawn = item.Places[i];
-                if (drawn.Placed)
+                if (built)
                     continue;
-                var from = item.Shown.Target as GameObject;
-                if (from != null && !drawn.Ghost.Shows(from))
-                {
-                    if (built)
-                        continue;
-                    built = true;
-                }
-                Place(drawn, from, item.Shown.Places[i].At);
+                built = true;
             }
+            Place(drawn, from);
+        }
         if (objects.Values.Any(item => item.Places.Any(drawn => !drawn.Placed)))
             return;
         waiting = false;
         offered = null;
     }
 
-    static void Place(Drawn drawn, GameObject? from, Placement at)
+    void Place(Drawn drawn, GameObject? from)
     {
+        var at = drawn.Place.At;
         drawn.Placed = true;
         if (from == null)
         {
@@ -136,6 +223,7 @@ internal sealed class OtherPlacesInWorld(Func<IReadOnlyList<ModFeature>, string>
                     (float)at.Rotation[3]
                 )
             );
+            FollowLink(drawn);
         }
         catch (Exception e)
         {
@@ -163,18 +251,20 @@ internal sealed class OtherPlacesInWorld(Func<IReadOnlyList<ModFeature>, string>
                         .FirstOrDefault(entry => TargetIdentity.SameObject(entry.Identity, item.Shown.Identity)) is
                     { } entry
                 )
-                    for (var i = 0; i < item.Places.Count; i++)
+                    foreach (var drawn in item.Places)
                     {
-                        var root = item.Places[i].Ghost.Root;
+                        var root = drawn.Ghost.Root;
                         if (root != null)
-                            candidates.Add(CandidateOf(entry, root, item.Shown.Places[i]));
+                            candidates.Add(CandidateOf(entry, root, drawn.Place, item.Shown.IsTied));
                     }
         }
-        offered = (entries, candidates.ToArray());
-        return offered.Value.Candidates;
+        var newList = new SpatialCandidate[candidates.Count];
+        candidates.CopyTo(newList);
+        offered = (entries, newList);
+        return newList;
     }
 
-    SpatialCandidate CandidateOf(SceneObservation entry, GameObject root, OtherPlace place)
+    SpatialCandidate CandidateOf(SceneObservation entry, GameObject root, OtherPlace place, bool tied)
     {
         var own = SpatialSelectionScene.Observe(entry).Choice;
         var label = SelectionOffers.ChoiceLabel(own, null, length: null, observation: entry);
@@ -183,7 +273,7 @@ internal sealed class OtherPlacesInWorld(Func<IReadOnlyList<ModFeature>, string>
             new SelectionCandidate(
                 root,
                 own.Identity.AtOtherPlace(place.Features),
-                label + (place.Features.Count == 0 ? ", " : ", tied to ") + nameOf(place.Features)
+                !tied ? label : label + (place.Features.Count == 0 ? ", " : ", tied to ") + nameOf(place.Features)
             ),
             new[] { new Vector3((float)at[0], (float)at[1], (float)at[2]) },
             "",
