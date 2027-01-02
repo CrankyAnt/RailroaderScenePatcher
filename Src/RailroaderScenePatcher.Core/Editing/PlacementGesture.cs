@@ -90,7 +90,11 @@ public sealed class PlacementGesture
             }
             writing = true;
             var previewed = topDown.Where(item => item.Mutated).ToArray();
-            StandAtStart(previewed);
+            foreach (var item in Together(previewed))
+            {
+                result.Target = item.Identity;
+                item.StandAtStart();
+            }
             foreach (var item in topDown)
             {
                 result.Target = item.Identity;
@@ -128,27 +132,23 @@ public sealed class PlacementGesture
         active = false;
         var changed = topDown.Select(item => item.Changed()).ToArray();
         writing = true;
-        try
-        {
-            StandAtStart(topDown.Where((item, i) => item.Mutated && changed[i] == null).ToArray());
-        }
-        catch (Exception e)
-        {
-            PatcherLog.Unexpected("moving the previewed objects back", e);
-        }
+        foreach (var item in Together(topDown.Where((item, i) => item.Mutated && changed[i] == null).ToArray()))
+            try
+            {
+                item.StandAtStart();
+            }
+            catch (Exception e)
+            {
+                PatcherLog.Unexpected("moving the previewed objects back", e);
+            }
         for (var i = 0; i < topDown.Length; i++)
             if (topDown[i].PutBack(changed[i]) is { } failure)
                 CleanupFailure ??= failure;
         return CleanupFailure == null ? new Outcome { Applied = true } : new Outcome { Error = CleanupFailure };
     }
 
-    static void StandAtStart(IReadOnlyList<Dragged> previewed)
-    {
-        if (!previewed.Any(item => item.BelowAnother))
-            return;
-        foreach (var item in previewed)
-            item.Put(item.Start);
-    }
+    static IReadOnlyList<Dragged> Together(IReadOnlyList<Dragged> previewed) =>
+        previewed.Count < 2 ? Array.Empty<Dragged>() : previewed;
 
     void Refuse(Outcome result, Exception e)
     {
@@ -162,6 +162,7 @@ public sealed class PlacementGesture
         readonly object target;
         readonly ObjectState before;
         readonly object snapshot;
+        Exception? returnFailure;
 
         internal Dragged(
             PlacementGesture gesture,
@@ -223,6 +224,30 @@ public sealed class PlacementGesture
                 throw new InvalidOperationException("Scene Patcher couldn't verify the gizmo preview");
         }
 
+        internal void StandAtStart()
+        {
+            var start = new Placement(Start.Position, Start.Rotation)
+            {
+                Frame = Scene.FramePlacement(target),
+                SeparatePart = before.Placement?.SeparatePart,
+                SerializedPart = before.Placement?.SerializedPart == true,
+            };
+            Return(() => Scene.Apply(target, new ObjectState(start, null).LeavingActivity()));
+        }
+
+        void Return(Action step)
+        {
+            try
+            {
+                step();
+            }
+            catch (Exception e)
+            {
+                returnFailure ??= e;
+                throw;
+            }
+        }
+
         bool StandsAt(Placement placement) =>
             Scene.Read(target).Placement is { } now && PlacementMath.SamePlacement(Scene.InMap(target, now), placement);
 
@@ -263,7 +288,9 @@ public sealed class PlacementGesture
                 {
                     Restore();
                     AwaitOutput();
-                    return null;
+                    if (returnFailure == null)
+                        return null;
+                    changed = returnFailure;
                 }
             }
             catch (Exception e)
@@ -281,11 +308,14 @@ public sealed class PlacementGesture
         {
             if (!Mutated)
                 return;
-            if (!Scene.Restore(target, snapshot))
-                throw new InvalidOperationException("Scene Patcher couldn't restore the captured dependent state");
-            var state = Scene.Read(target);
-            if (state.Active != before.Active || !SamePlacement(state.Placement, before.Placement))
-                throw new InvalidOperationException("The restored state doesn't match the original state");
+            Return(() =>
+            {
+                if (!Scene.Restore(target, snapshot))
+                    throw new InvalidOperationException("Scene Patcher couldn't restore the captured dependent state");
+                var state = Scene.Read(target);
+                if (state.Active != before.Active || !SamePlacement(state.Placement, before.Placement))
+                    throw new InvalidOperationException("The restored state doesn't match the original state");
+            });
             Mutated = false;
         }
 

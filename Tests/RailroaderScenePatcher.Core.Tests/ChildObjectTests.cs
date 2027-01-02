@@ -68,6 +68,8 @@ static class ChildObjectTests
             Jetty,
             Post;
         public readonly PartHolds Holds = new PartHolds();
+        public readonly FakeMaskWorld Terrain;
+        public readonly GroundMasks Masks;
         public readonly SceneCapabilities Scene;
         public readonly ChildObjects Parts;
         public readonly PatchEngine Engine;
@@ -109,9 +111,11 @@ static class ChildObjectTests
                 World.PartsAt[Mill + "/" + name] = new List<object> { part };
             World.SetActive(Group, true);
             World.Mutations = 0;
+            Terrain = new FakeMaskWorld(World);
+            Masks = new GroundMasks(Terrain);
             Scene = new SceneCapabilities(() => World.Maps, this);
-            Scene.Add(new SceneObjects(World, holds: Holds));
-            Scene.Add(Parts = new ChildObjects(World, Holds));
+            Scene.Add(new SceneObjects(World, holds: Holds, masks: Masks));
+            Scene.Add(Parts = new ChildObjects(World, Holds, masks: Masks));
             Engine = new PatchEngine(Scene);
         }
 
@@ -182,7 +186,17 @@ static class ChildObjectTests
 
         public Placement MapOf(FakePart part) => NotNull(World.ObservePart(part).Part.Placement);
 
-        public void Dispose() => Scene.Dispose();
+        public void BuildTerrain()
+        {
+            Terrain.BuildTiles();
+            Masks.Poll();
+        }
+
+        public void Dispose()
+        {
+            Masks.Dispose();
+            Scene.Dispose();
+        }
     }
 
     static bool SameTurn(IReadOnlyList<double> a, IReadOnlyList<double> b) =>
@@ -235,6 +249,8 @@ static class ChildObjectTests
         FailedSeparatePlacementRestoresPreviousMembership();
         OwnPlacementMovesThroughAGroupGizmoPreview();
         AGroupAndItsPartTurnTogetherAndThePartTurnsOnce();
+        PartsOfOneGroupAreDraggedTogetherWithTheirGround();
+        GroundThatStaysBehindIsNotReportedAsPutBack();
         RemovalReturnsThePartToItsPlaceInTheGroup();
         UnmatchedAndAmbiguousPartPathsFailBeforeMutation();
         RepeatedApplicationAccumulatesNoOffset();
@@ -932,6 +948,121 @@ static class ChildObjectTests
                 "Redo turns both again: " + rule + " " + Final(f)
             );
         }
+    }
+
+    static void PartsOfOneGroupAreDraggedTogetherWithTheirGround()
+    {
+        foreach (
+            var (kind, dragged, masked) in new (string, Func<Fixture, FakePart[]>, Func<Fixture, FakePart[]>)[]
+            {
+                ("two parts", f => new[] { f.Jetty, f.Platform }, _ => Array.Empty<FakePart>()),
+                ("a part and a ground mask", f => new[] { f.Jetty, f.Platform }, f => new[] { f.Platform }),
+                ("two ground masks", f => new[] { f.Platform, f.Lamp }, f => new[] { f.Platform, f.Lamp }),
+                (
+                    "every part of the group",
+                    f => new[] { f.Jetty, f.Platform, f.Ramp, f.Lamp },
+                    f => new[] { f.Platform }
+                ),
+            }
+        )
+        foreach (
+            var (change, edit) in new (string, Func<Placement, Placement>)[]
+            {
+                ("moved", start => GizmoDrag.Moved(start, new[] { 9.5, 0, 0 })),
+                ("moved out of range of the group", start => GizmoDrag.Moved(start, new[] { 950.0, 0, 0 })),
+                ("turned", start => GizmoDrag.Turned(start, Turn.Yaw(90), new WorldPoint(1100, 10, 20))),
+            }
+        )
+        foreach (var completed in new[] { true, false })
+        {
+            var rule = kind + ", " + change + (completed ? "" : ", canceled");
+            using var f = new Fixture(membership: true);
+            AddMasks(f, masked(f));
+            var (_, mapEditor, session) = Session(f);
+            var parts = dragged(f);
+            var objects = Pinned(f, parts);
+            var before = parts.Select(f.MapOf).ToArray();
+            var after = before.Select(edit).ToArray();
+            bool Stand(Placement[] places) =>
+                parts.Zip(places, (part, place) => PlacementMath.SamePlacement(f.MapOf(part), place)).All(same => same)
+                && f.Terrain.All.All(mask =>
+                    Near(f.Terrain.Store[mask.Keys.Single()].Centre, f.MapOf(NotNull(mask.On)).Position)
+                );
+            var gesture = new PlacementGesture(f.Engine, session, objects);
+            Assert(gesture.Preview(edit).Applied && Stand(after), "The preview shows all: " + rule + " " + Final(f));
+            var ended = completed ? gesture.Complete() : gesture.Cancel();
+            Assert(
+                ended.Applied && Stand(completed ? after : before) && mapEditor.UndoGroups.Count == (completed ? 1 : 0),
+                "Ends with all in place: " + rule + " " + ended.Error + " " + Final(f)
+            );
+            f.BuildTerrain();
+            if (completed)
+            {
+                mapEditor.Undo();
+                f.BuildTerrain();
+                Assert(Stand(before), "One Undo returns all: " + rule + " " + Final(f));
+            }
+            foreach (var (target, _) in objects)
+            {
+                var again = session.Edit(target, new Placement(JettyTarget, Identity), null);
+                Assert(again.Applied, "Each can still be edited: " + rule + " " + again.Error);
+                f.BuildTerrain();
+            }
+        }
+    }
+
+    static void GroundThatStaysBehindIsNotReportedAsPutBack()
+    {
+        foreach (var completed in new[] { true, false })
+        foreach (var besideAnother in new[] { true, false })
+        {
+            var rule = (completed ? "completed" : "canceled") + (besideAnother ? ", beside another part" : "");
+            using var f = new Fixture(membership: true);
+            AddMasks(f, f.Platform);
+            var (_, mapEditor, session) = Session(f);
+            var objects = Pinned(f, besideAnother ? new[] { f.Jetty, f.Platform } : new[] { f.Platform });
+            var gesture = new PlacementGesture(f.Engine, session, objects);
+            Assert(
+                gesture.Preview(start => GizmoDrag.Moved(start, new[] { 9.5, 0, 0 })).Applied,
+                "Drag starts: " + rule
+            );
+            f.Terrain.FailRebuildCount = 1;
+            var ended = completed ? gesture.Complete() : gesture.Cancel();
+            Assert(
+                !ended.Applied && gesture.CleanupFailure != null && mapEditor.UndoGroups.Count == 0,
+                "A ground mask that couldn't be put back is reported: " + rule
+            );
+            f.BuildTerrain();
+            Assert(
+                !session.Edit(objects[^1].Target, new Placement(JettyTarget, Identity), null).Applied,
+                "It can't be edited before it is checked again: " + rule
+            );
+        }
+    }
+
+    static void AddMasks(Fixture f, params FakePart[] holders)
+    {
+        foreach (var part in holders)
+            f.Terrain.Add(
+                new FakeMask
+                {
+                    Id = part.Id,
+                    Holder = part.Id,
+                    Group = f.Group,
+                    On = part,
+                }
+            );
+        f.BuildTerrain();
+    }
+
+    static (TargetIdentity Target, InspectedTarget Inspected)[] Pinned(Fixture f, FakePart[] parts)
+    {
+        var inventory = new SceneInventory(f.Scene);
+        inventory.Refresh();
+        return parts
+            .Select(part => inventory.Entries.Single(entry => ReferenceEquals(entry.Handle, part)))
+            .Select(entry => (entry.Identity, inventory.Pin(entry)))
+            .ToArray();
     }
 
     static void RemovalReturnsThePartToItsPlaceInTheGroup()
