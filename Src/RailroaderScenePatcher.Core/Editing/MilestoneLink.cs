@@ -193,6 +193,7 @@ public sealed class MilestoneObject(string? native, TargetIdentity? target, stri
     public LinkedObject? Link { get; internal set; }
     public bool LinkedHere { get; internal set; }
     public bool LinkedInAnyVersion { get; internal set; }
+    public bool CountsAsLinkedHere => LinkedHere || Link == null && LinkedInAnyVersion;
     public UnlockedState? State { get; internal set; }
     public LinkedObject? Replacement { get; internal set; }
     public bool Marked { get; internal set; }

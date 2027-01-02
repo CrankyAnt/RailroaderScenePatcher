@@ -43,6 +43,8 @@ internal class ModFeatureSubject(
     ModFeatureEdits edits
 )
 {
+    internal const string CannotCombine = "Can't be on with the other mod features in this combination";
+
     internal ModFeatureCatalogue Catalogue => catalogue;
     internal SelectedModFeatures Held => held;
     internal ModFeatureWords Words => words;
@@ -80,7 +82,7 @@ internal class ModFeatureSubject(
             .Select(feature => feature.Replacing(missing, by))
             .All(feature => Catalogue.CanBeOnTogether(feature.Parts.Except(Catalogue.MissingFrom(feature.Parts))))
             ? null
-        : "Can't be on with the other mod features in this combination";
+        : CannotCombine;
 
     internal string NameOf(IReadOnlyList<ModFeature> features) => Catalogue.NameOf(features);
 }
@@ -126,8 +128,8 @@ internal sealed class ModFeatureRow(ScenePatcherUi ui)
 
     internal static string SettingsNotice(ModSettingsState state) =>
         state == ModSettingsState.ModSettingsMissing
-            ? "Railroader Mod Settings is missing or off. You can still edit and save without losing mod features."
-            : "Can't read this mod's settings. Scene Patcher was tested with Railroader Mod Settings 0.5.0. You can still edit and save. Your file keeps its mod features.";
+            ? "Railroader Mod Settings is missing or off. You can edit and save. No mod features are lost."
+            : "Can't read settings. Scene Patcher was tested with Railroader Mod Settings 0.5.0.";
 
     internal static bool Shown(InspectorSnapshot view) =>
         view.Save.ModSettings.Any || view.Inspected.ModFeatures.All.Count != 0;

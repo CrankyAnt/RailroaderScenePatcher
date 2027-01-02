@@ -44,7 +44,7 @@ internal static class MilestoneRows
                 var key = groupKey + "/" + KeyOf(item);
                 targets[key] = (group, item);
                 row.AddChild(ObjectRow(key, name, item, entry));
-                if (item.LinkedHere || item is { Link: null, LinkedInAnyVersion: true })
+                if (item.CountsAsLinkedHere)
                     shownLinked.Add(KeyOf(item));
                 if (ReferenceEquals(item, chosen))
                     listed.Select(key, above.Append(groupKey).ToArray());

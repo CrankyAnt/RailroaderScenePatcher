@@ -51,12 +51,12 @@ internal static class HelpCatalog
                 new[]
                 {
                     "Compact window",
-                    "The compact window has the same tabs and controls as the full window, with its outliner hidden until you click Show outliner. Its tabs and message area are shorter, so a long tab or message scrolls. It keeps the position and height you set, even after a restart. Search, filters, the By category and By place views, and the Milestones list are only in the full window, though any active search or filter still applies.",
+                    "The compact window has the same tabs and controls as the full window, with its outliner hidden until you click Show outliner. Its tabs are shorter, so a long tab or message scrolls. It keeps the position and height you set, even after a restart. Search, filters, the By category and By place views, and the Milestones list are only in the full window, though any active search or filter still applies.",
                 },
                 new[]
                 {
                     "Mod feature",
-                    "In mods with settings, the Mod feature list above the tabs shows which mod features the object is tied to. Select an entry to view and edit that version on every tab. Players get Default (base mod) when none of the object's mod features are on. To tie the object to a mod feature, point to Add mod feature and select one. It starts with the values shown. If you add it from another mod feature, they share those values until you edit one separately. If you add another from Default (base mod), it gets a separate copy. Scene Patcher was tested with Railroader Mod Settings 0.5.0.",
+                    "In mods with settings, the Mod feature list above the tabs shows which mod features the object is tied to. Select an entry to view and edit that version on every tab. Players get Default (base mod) when none of the object's mod features are on. To tie the object to a mod feature, point to Add mod feature and select one. It starts with the values shown. If you add it from another mod feature, they share those values until you edit one separately. If you add another from Default (base mod), it gets a separate copy. Scene Patcher was tested with Railroader Mod Settings 0.5.0. If Scene Patcher can't read your mod's settings, you can still edit and save without losing any mod features.",
                 },
                 new[]
                 {

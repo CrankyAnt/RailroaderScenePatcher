@@ -25,8 +25,6 @@ internal sealed class MessageAreaView(
     PadBindingController padBinding
 )
 {
-    const float FullWindowHeight = 90;
-
     GameObject? gizmoDragMessage,
         padDragMessage;
     UIPanel? section;
@@ -65,7 +63,7 @@ internal sealed class MessageAreaView(
     )
     {
         builder.AddHRule();
-        var height = (ui.LivePresentation.Compact ? CompactWindowLayout.MessageHeight : FullWindowHeight) - takenAbove;
+        var height = CompactWindowLayout.MessageHeight - takenAbove;
         var messageArea = ui.LivePresentation.Scroll(
             builder,
             height,
