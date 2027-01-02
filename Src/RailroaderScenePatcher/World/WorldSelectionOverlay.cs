@@ -411,7 +411,7 @@ internal sealed class WorldSelectionOverlay(
 
     readonly Dictionary<GameObject, Framed> colliders = new Dictionary<GameObject, Framed>();
 
-    IReadOnlyList<ObjectMarkingBox> Colliders(GameObject go)
+    IReadOnlyList<ObjectMarkingBox> Colliders(GameObject go, Matrix4x4 shift)
     {
         if (
             !colliders.TryGetValue(go, out var kept)
@@ -446,9 +446,17 @@ internal sealed class WorldSelectionOverlay(
             );
         }
         return HelperMarkers.ColliderBoxes(kept.Framing, i =>
-            kept.All[i] == null ? null : GroupWorld.Corners(kept.All[i]).Select(Point).ToArray()
+            kept.All[i] == null
+                ? null
+                : GroupWorld.Corners(kept.All[i]).Select(corner => Point(shift.MultiplyPoint3x4(corner))).ToArray()
         );
     }
+
+    static Matrix4x4 ShiftBetween(Transform from, Transform to) =>
+        from == to
+            ? Matrix4x4.identity
+            : Matrix4x4.TRS(to.position, to.rotation, Vector3.one)
+                * Matrix4x4.TRS(from.position, from.rotation, Vector3.one).inverse;
 
     HelperIcon IconOf(FamilyId family, GameObject go)
     {
@@ -2677,7 +2685,8 @@ internal sealed class WorldSelectionOverlay(
             measured = result;
             if (HelperMarkers.Shows(result, kept.Waits, kept.Unseen))
             {
-                if (allowBudget && BudgetExhausted && !colliders.ContainsKey(go))
+                var own = IsOtherPlace(candidate) && observation.Handle is GameObject from && from != null ? from : go;
+                if (allowBudget && BudgetExhausted && !colliders.ContainsKey(own))
                 {
                     passIncomplete = true;
                     lastWaits = true;
@@ -2688,13 +2697,13 @@ internal sealed class WorldSelectionOverlay(
                     var helper = HelperMarkers.Mark(
                         Point(pivot),
                         passEye,
-                        Colliders(go),
+                        Colliders(own, ShiftBetween(own.transform, go.transform)),
                         pass.SceneToClip,
                         pass.View,
                         frameDistance,
                         Basis(go.transform)
                     );
-                    icon = IconOf(observation.FamilyId, go);
+                    icon = IconOf(observation.FamilyId, own);
                     anchor = ScreenPoint(camera, pivot, Vector3.zero);
                     if (helper.Frame is { } helperFrame && helper.Outline is { } helperOutline)
                         (anchor, frame) = VisibleFrame(

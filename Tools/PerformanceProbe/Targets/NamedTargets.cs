@@ -291,7 +291,8 @@ internal static class NamedTargets
             "Colliders",
             MethodShape.Instance(
                 $"System.Collections.Generic.IReadOnlyList`1<{CoreType}Scene.ObjectMarkingBox>",
-                $"{UnityType}GameObject"
+                $"{UnityType}GameObject",
+                $"{UnityType}Matrix4x4"
             )
         ),
         NamedTarget.Mod(

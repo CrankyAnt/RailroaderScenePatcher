@@ -4,6 +4,7 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using RailroaderScenePatcher.Core.Editing;
+using RailroaderScenePatcher.Core.Families;
 using RailroaderScenePatcher.Core.PatchFiles;
 using RailroaderScenePatcher.Core.Runtime;
 using RailroaderScenePatcher.Core.Scene;
@@ -197,7 +198,7 @@ internal sealed class OtherPlacesInWorld(
                     continue;
                 built = true;
             }
-            Place(drawn, from);
+            Place(drawn, from, item.Shown.Identity.Structure == StarterPlacementScene.Structure);
         }
         if (objects.Values.Any(item => item.Places.Any(drawn => !drawn.Placed || !drawn.Ghost.IsLoaded)))
             return;
@@ -205,7 +206,7 @@ internal sealed class OtherPlacesInWorld(
         offered = null;
     }
 
-    void Place(Drawn drawn, GameObject? from)
+    void Place(Drawn drawn, GameObject? from, bool atTrackPoint)
     {
         var at = drawn.Place.At;
         drawn.Placed = true;
@@ -216,7 +217,7 @@ internal sealed class OtherPlacesInWorld(
         }
         try
         {
-            drawn.Ghost.Show(from, at.Position, SceneHierarchy.Rotation(at.Rotation));
+            drawn.Ghost.Show(from, at.Position, SceneHierarchy.Rotation(at.Rotation), atTrackPoint);
             FollowGame(drawn, from);
         }
         catch (Exception e)

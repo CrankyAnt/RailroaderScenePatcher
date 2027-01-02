@@ -34,7 +34,7 @@ internal sealed class PlacingGhost(OtherPlace? standing = null)
 
     internal bool Shows(GameObject from) => root != null && ReferenceEquals(source, from);
 
-    internal void Show(GameObject from, double[] map, Quaternion rotation)
+    internal void Show(GameObject from, double[] map, Quaternion rotation, bool atTrackPoint = false)
     {
         if (from == null || map == null || map.Length != 3)
         {
@@ -49,7 +49,7 @@ internal sealed class PlacingGhost(OtherPlace? standing = null)
             return;
         var scene = SceneCoordinates.ToScene(
             new Vector3((float)map[0], (float)map[1], (float)map[2]),
-            SceneCoordinates.MovesWithOrigin(from.transform)
+            atTrackPoint || SceneCoordinates.MovesWithOrigin(from.transform)
         );
         ghost.transform.SetPositionAndRotation(scene, rotation);
         if (!ghost.activeSelf)
