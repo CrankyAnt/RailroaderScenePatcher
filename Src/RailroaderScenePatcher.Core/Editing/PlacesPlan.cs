@@ -64,6 +64,8 @@ internal abstract class PlacesPlan(PatchEngine engine, FileObjects objects)
 
     readonly List<OtherPlaces> places = new();
 
+    protected PatchEngine Engine => engine;
+
     protected FileObjects Objects => objects;
 
     internal IReadOnlyList<OtherPlaces> Read()
@@ -279,7 +281,7 @@ internal sealed class EveryPlacePlan(
                 && (standsWithEachAbove || aboveNow.Active && PlacementMath.SamePlacement(now, place))
                 && (!part.IsPad || PadStandsWith(features, value))
             )
-                yield return (StandOf(value, features), new Move(now, place));
+                yield return (StandOf(OnTrackOf(above, valueAbove, part, value), features), new Move(now, place));
 
         bool PadStandsWith(IReadOnlyList<ModFeature> features, JObject? value) =>
             ApplyingPatches
@@ -287,6 +289,29 @@ internal sealed class EveryPlacePlan(
                     Objects.StandsAtEachPlace(above, owner, last)
                 )
                 .Any(on => ReferenceEquals(part.Held.Applied(on), value));
+    }
+
+    JObject? OnTrackOf(FileObject crossing, JObject? valueOfCrossing, FileObject pad, JObject? value)
+    {
+        if (
+            !pad.IsPad
+            || pad.Target is not { } target
+            || valueOfCrossing?[ModObjects.PartTrackLocationsMember] is not JArray tracks
+            || value?["relationships"]?["trackMarker"] != null
+            || Objects.ObjectOf(crossing) is not { } standing
+        )
+            return value;
+        foreach (var (own, _, index) in Engine.PadsOf(standing))
+            if (ReferenceEquals(own, Objects.ObjectOf(pad)))
+            {
+                var bound = (JObject?)value?.DeepClone()
+                    ?? new JObject { ["target"] = target.ToJson(), ["dependsOn"] = new JArray() };
+                if (bound["relationships"] is not JObject relationships)
+                    bound["relationships"] = relationships = new JObject();
+                relationships["trackMarker"] = tracks[index].DeepClone();
+                return bound;
+            }
+        return value;
     }
 
     JObject? ValueFor(FileObject item, IReadOnlyList<ModFeature> features) =>

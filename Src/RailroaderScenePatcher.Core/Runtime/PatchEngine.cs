@@ -2532,6 +2532,9 @@ public sealed class PatchEngine
         return now == null ? state : state.At(state.Placement.InFrame(now));
     }
 
+    internal void BuiltOnTrack(object pad, TrackLocation location) =>
+        Record(pad).Unpatched = Unpatched(pad).WithMarker(MarkerBinding.At(location));
+
     ObjectState ReadUnpatched(object target)
     {
         var state = scene.Read(target);

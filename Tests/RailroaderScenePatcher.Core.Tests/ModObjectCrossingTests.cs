@@ -454,6 +454,7 @@ static class ModObjectCrossingTests
         APadIsOnTheTrackOfEachModFeature();
         foreach (var modObject in new[] { false, true })
             ACrossingHasPadsOfItsOwnForEachModFeature(modObject);
+        TheChosenVersionOfACrossingBindsItsPads();
         APadOfAnInstanceOnATrackThatAnotherPadTakesIsDisabled();
         APadGoesWithItsOwnCrossingWhereSeveralShareAPath();
         ACombinationDecidesForACrossingAndItsPads();
@@ -1019,6 +1020,89 @@ static class ModObjectCrossingTests
         var ids = MarkerIds(new[] { yard, depot }, 2);
         Assert(ids.SequenceEqual(MarkerIds(new[] { yard, depot }, 2)), "The next load gives the pads the same IDs");
         MarkerIds(new[] { yard, depot }, 1, disabled: true);
+    }
+
+    static void TheChosenVersionOfACrossingBindsItsPads()
+    {
+        const string Key = "mod-object-crossing";
+        var made = CrossingId(CrossingPath + " [mod object author:pack " + Key + "]");
+        var ownPad = PadId(made.Path + "/" + PadNames[2]);
+        static JObject Track(string segment, double distance) =>
+            new()
+            {
+                ["segment"] = segment,
+                ["end"] = "a",
+                ["distance"] = distance,
+            };
+        JObject Version(string features, string first)
+        {
+            var item = CrossingVariant(made, features, AtNewSiding);
+            item["source"] = JToken.Parse(LayeredMap.TargetJson(CrossingId(CrossingPath)));
+            item[ModObjects.PartMarkerIdsMember] = new JArray(FreePartIds.Cast<object>().ToArray());
+            item[ModObjects.PartTrackLocationsMember] = new JArray(
+                new[] { first, "Nnew", "Sother" }.Select(segment => (object)Track(segment, 30)).ToArray()
+            );
+            return item;
+        }
+        var bound = new JObject
+        {
+            ["target"] = JToken.Parse(LayeredMap.TargetJson(ownPad)),
+            ["relationships"] = new JObject { ["trackMarker"] = Track("Sjdl", 50) },
+            ["dependsOn"] = new JArray(Key),
+        };
+        foreach (var (depotTrack, atDepot) in new[] { ("Nnew", "Nnew|a|30"), ("Sgone", "none") })
+        {
+            var file = Items(
+                (Key, Version(FeatureInstanceTests.YardItem, "S9sc")),
+                (Key + "-2", Version(FeatureInstanceTests.DepotItem, depotTrack)),
+                ("pad", bound)
+            );
+            var world = new World();
+            var applied = world.Engine.Apply(file, "author/pack");
+            Assert(applied.Outcomes.Values.All(outcome => outcome.Applied), "The crossing stands");
+            var history = new NativeMapEditor();
+            var session = new PatchEditingSession(
+                world.Engine,
+                history,
+                new Store { Patch = file },
+                LoadedMod.PatcherId,
+                "author/pack"
+            );
+            history.Session = session;
+            void Choose(ModFeature feature)
+            {
+                var chosen = session.ChooseModFeatures(made, new[] { feature });
+                Assert(chosen.Applied, "Choose " + feature.Setting + ": " + chosen.Error);
+            }
+            void OnTrack(string first, string when)
+            {
+                var pad = NotNull(world.Pad(made.Path + "/" + PadNames[0]));
+                Assert(
+                    world.Own(pad) == first
+                        && world.Pads.Geometry(pad).Generated == (first != "none")
+                        && world.Own(NotNull(world.Pad(ownPad.Path))) == "Sjdl|a|50",
+                    when + ": the pad is on the track of the version, and a pad with its own track keeps it"
+                );
+            }
+            Choose(FeatureInstanceTests.Yard);
+            OnTrack("S9sc|a|30", "Yard");
+            if (atDepot != "none")
+            {
+                world.Pads.FailGenerate = true;
+                Assert(
+                    !session.ChooseModFeatures(made, new[] { FeatureInstanceTests.Depot }).Applied,
+                    "A version whose planks can't be built isn't chosen"
+                );
+                OnTrack("S9sc|a|30", "After the failure");
+            }
+            Choose(FeatureInstanceTests.Depot);
+            OnTrack(atDepot, "Depot");
+            var removed = session.RemoveModFeatures(made, new[] { FeatureInstanceTests.Depot });
+            Assert(removed.Applied, "Remove the depot: " + removed.Error);
+            OnTrack("S9sc|a|30", "The version that is left");
+            history.Undo();
+            OnTrack(atDepot, "Undo");
+        }
     }
 
     static void APadOfAnInstanceOnATrackThatAnotherPadTakesIsDisabled()

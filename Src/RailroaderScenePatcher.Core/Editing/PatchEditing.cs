@@ -5457,6 +5457,7 @@ public sealed class PatchEditingSession : IPlacementEditor, IModificationReadout
             }
             mutating = true;
             ApplyAndVerify(engine, target, desired, tripFault: true);
+            BindPads(target, current, value);
             NameModObject(target, value);
             foreach (var dependent in markerDependents)
                 file.Rewrite(dependent.Key, dependent.Value);
@@ -5490,7 +5491,12 @@ public sealed class PatchEditingSession : IPlacementEditor, IModificationReadout
                     scene,
                     target,
                     prior,
-                    () => RestorePrior(scene, target, prior, snapshot),
+                    () =>
+                    {
+                        var restored = RestorePrior(scene, target, prior, snapshot);
+                        BindPads(target, value, current);
+                        return restored;
+                    },
                     out var left,
                     tripFault: true
                 )
@@ -5518,6 +5524,22 @@ public sealed class PatchEditingSession : IPlacementEditor, IModificationReadout
             KeepEditorToolsParts();
         padFaults = padFaults.Where(fault => !ReferenceEquals(fault.ResolvedTarget, target)).ToArray();
         return new BeforeCommit(held, file.Of(key), priorDependents, offTrack);
+    }
+
+    void BindPads(object crossing, JObject? before, JObject? now)
+    {
+        if (
+            now?[ModObjects.PartTrackLocationsMember] is not { } tracks
+            || PreservingJson.SameValue(before?[ModObjects.PartTrackLocationsMember], tracks)
+            || PatchEngine.Parse(now).PartTrackLocations is not { } locations
+        )
+            return;
+        foreach (var (pad, identity, index) in engine.PadsOf(crossing))
+        {
+            engine.GuardMutation(identity, pad, scene.MapIds.ToArray(), null);
+            engine.BuiltOnTrack(pad, locations[index]);
+            ApplyAndVerify(engine, pad, engine.Desired(EffectiveAt(identity, pad), pad));
+        }
     }
 
     void CheckPlannedRelationships(object target, ObjectState state)
