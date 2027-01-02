@@ -2147,6 +2147,7 @@ internal sealed class PatcherBehaviour : MonoBehaviour, IDisposable
                 nextInventoryCheck = 0;
             }
             feedback.FlushHistoryNotice();
+            ReportMapProblem(inventory);
             var previewing = Interaction.GizmoActive || PadBinding.Dragging;
             if (previewing)
                 inventory.CancelFreshnessCheck();
@@ -2325,6 +2326,13 @@ internal sealed class PatcherBehaviour : MonoBehaviour, IDisposable
             presentation.Tick();
             SyncInputRegions();
         }
+    }
+
+    void ReportMapProblem(SceneInventory listed)
+    {
+        var isListed = (filled || listed.Entries.Count != 0) && !listed.RefreshInProgress;
+        if (isListed && feedback.Messages.Count == 0 && attachment?.FeatureView?.TakeUnreportedProblem() is { } problem)
+            feedback.Report(FeatureViewList.Place, FeatureViewList.MapNotice(problem), StatusTone.Warning);
     }
 
     bool HistoryMovedSinceLastUpdate()

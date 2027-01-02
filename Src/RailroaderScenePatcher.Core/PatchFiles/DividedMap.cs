@@ -65,16 +65,18 @@ public sealed class DividedMap
         objects;
     readonly HashSet<string> changedInPlace = new(StringComparer.Ordinal);
 
-    DividedMap(ModFeatureCatalogue catalogue, JObject? split, string? problem = null)
+    DividedMap(ModFeatureCatalogue catalogue, JObject? split, string? problem = null, string? shortProblem = null)
     {
         this.catalogue = catalogue;
         segments = new Section("graph.segments", split);
         turntables = new Section("graph.turntables", split);
         objects = new Section("objects", split);
         Problem = problem;
+        ShortProblem = shortProblem;
     }
 
     public string? Problem { get; }
+    public string? ShortProblem { get; }
 
     public static DividedMap Read(ModFeatureCatalogue catalogue, Func<string, string?> textOf)
     {
@@ -91,15 +93,20 @@ public sealed class DividedMap
         }
         catch (FileNotFoundException)
         {
-            return new DividedMap(catalogue, null, "this mod has no " + file);
+            return new DividedMap(catalogue, null, "this mod has no " + file, Path.GetFileName(file) + " is missing");
         }
         catch (JsonReaderException e)
         {
-            return new DividedMap(catalogue, null, ErrorIn(file, e));
+            return new DividedMap(catalogue, null, ErrorIn(file, e), ErrorIn(Path.GetFileName(file), e));
         }
         catch (Exception e)
         {
-            return new DividedMap(catalogue, null, file + " can't be read: " + e.Message.TrimEnd('.'));
+            return new DividedMap(
+                catalogue,
+                null,
+                file + " can't be read: " + e.Message.TrimEnd('.'),
+                "Scene Patcher can't read " + Path.GetFileName(file)
+            );
         }
     }
 

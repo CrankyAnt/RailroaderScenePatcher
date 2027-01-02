@@ -16,6 +16,7 @@ namespace RailroaderScenePatcher.UI.Window;
 internal static class FeatureViewList
 {
     internal const string Title = "Feature view";
+    internal static readonly FeedbackPlace Place = new(Title, general: true);
     const string ShowEverything = "Show everything",
         OnlyTheView = "This list changes only the view",
         Tip =
@@ -27,8 +28,11 @@ internal static class FeatureViewList
 
     internal static string Notice(ShownFeatures view, bool selectedIsHidden) =>
         selectedIsHidden ? "This view hides the selected version. Select a visible position."
-        : view.Hides ? "Some mod features are hidden. Click the eye, then " + ShowEverything + "."
-        : "All mod features are on. Click the eye, then " + ShowEverything + " to exit.";
+        : view.Hides
+            ? "Some mod features are hidden. Click the eye in the Mod feature row, then " + ShowEverything + "."
+        : "All mod features are on. Click the eye in the Mod feature row, then " + ShowEverything + " to exit.";
+
+    internal static string MapNotice(string problem) => problem + ", so this view can hide only scene objects.";
 
     static string MapTip(ShownFeatures view) =>
         view.MapProblem is { } problem

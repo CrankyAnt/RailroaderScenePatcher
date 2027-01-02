@@ -35,11 +35,13 @@ internal sealed class FeatureView : IDisposable
     readonly EditedModSettings settings;
     readonly DividedMap map;
     ModFeaturesOn on;
+    string? unreportedProblem;
 
     internal FeatureView(EditedModSettings settings, DividedMap map)
     {
         this.settings = settings;
         this.map = map;
+        unreportedProblem = map.ShortProblem;
         on = Everything;
         HiddenTrack.Install();
         HiddenMapObjects.Install(new HiddenMembers(searchesAgain: true));
@@ -68,6 +70,13 @@ internal sealed class FeatureView : IDisposable
                 : settings.State == ModSettingsState.Unreadable ? "Scene Patcher can't read this mod's settings."
                 : null
         );
+
+    internal string? TakeUnreportedProblem()
+    {
+        var problem = Shown.Unavailable == null ? unreportedProblem : null;
+        unreportedProblem = null;
+        return problem;
+    }
 
     internal void Toggle(ModFeature feature)
     {
