@@ -71,6 +71,8 @@ public abstract class ModObjectHost : IModObjectScene
     public virtual object BuildMast(TargetIdentity identity, object source, Placement placement, object destination) =>
         throw new InvalidOperationException(ModObjects.Unavailable);
 
+    public virtual void HoldAsFeatureInstance(object modObject, object? original) { }
+
     public virtual bool SupportsNames => false;
 
     public virtual void Name(object modObject, string? name) =>
@@ -309,6 +311,11 @@ public static class ModObjects
         var name = NameOf(root);
         return name.Substring(name.LastIndexOf(Open, StringComparison.Ordinal) + 1);
     }
+
+    internal static string? KeyIn(string path) =>
+        IsRootPath(path) && MarkOf(path) is { } mark
+            ? mark.Substring(mark.LastIndexOf(' ') + 1, mark.Length - mark.LastIndexOf(' ') - 1 - Close.Length)
+            : null;
 
     public static readonly IComparer<string> PlacementOrder = Comparer<string>.Create(
         (a, b) =>

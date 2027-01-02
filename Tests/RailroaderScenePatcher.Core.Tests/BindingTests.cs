@@ -1643,7 +1643,7 @@ static class BindingTests
         PlacementGesture Begin()
         {
             inventory.Refresh();
-            return new PlacementGesture(
+            return OneObjectGesture.Begin(
                 engine,
                 session,
                 Sign,

@@ -39,6 +39,7 @@ internal sealed class ModObjectWorld : ModObjectHost
     {
         internal readonly HashSet<GameObject> Standing = new HashSet<GameObject>();
         internal readonly HashSet<GameObject> BridgeCopies = new HashSet<GameObject>();
+        internal readonly HashSet<GameObject> FeatureInstances = new HashSet<GameObject>();
         internal readonly Dictionary<GameObject, GameObject> Sources = new Dictionary<GameObject, GameObject>();
         internal readonly Dictionary<GameObject, string> PathNames = new Dictionary<GameObject, string>();
     }
@@ -62,6 +63,25 @@ internal sealed class ModObjectWorld : ModObjectHost
     internal static bool IsModObject(GameObject go) => go != null && loaded?.Standing.Contains(go) == true;
 
     internal static bool IsBridgeCopy(GameObject go) => IsModObject(go) && loaded?.BridgeCopies.Contains(go) == true;
+
+    internal static bool WithinFeatureInstance(Component component)
+    {
+        if (loaded is not { FeatureInstances.Count: not 0 } index)
+            return false;
+        for (var t = component.transform; t != null; t = t.parent)
+            if (index.FeatureInstances.Contains(t.gameObject))
+                return true;
+        return false;
+    }
+
+    public override void HoldAsFeatureInstance(object modObject, object? original)
+    {
+        if (modObject is not GameObject go || go == null)
+            return;
+        index.FeatureInstances.Add(go);
+        if (original is GameObject from && from != null)
+            GroupWorld.FollowProgress(go, from);
+    }
 
     internal static GameObject? SourceOf(GameObject go) =>
         go != null && loaded != null && loaded.Sources.TryGetValue(go, out var source) && source != null
@@ -129,6 +149,13 @@ internal sealed class ModObjectWorld : ModObjectHost
             UnityEngine.Object.DontDestroyOnLoad(root);
         }
         return root.transform;
+    }
+
+    static GameObject CopyAsItStandsNow(GameObject from)
+    {
+        foreach (var moved in from.GetComponentsInChildren<RectTransform>(true))
+            moved.ForceUpdateRectTransforms();
+        return UnityEngine.Object.Instantiate(from, Holder(), true);
     }
 
     static float Checked(double value) =>
@@ -249,7 +276,7 @@ internal sealed class ModObjectWorld : ModObjectHost
             Checked(placement.Position[2])
         );
         var at = SceneCoordinates.ToScene(map, SceneCoordinates.MovesWithOrigin(controller.transform));
-        var made = UnityEngine.Object.Instantiate(from, Holder(), true);
+        var made = CopyAsItStandsNow(from);
         try
         {
             made.name = ModObjects.NameOf(identity.Path);
@@ -262,6 +289,7 @@ internal sealed class ModObjectWorld : ModObjectHost
             }
             made.transform.SetParent(controller.transform, true);
             made.transform.SetPositionAndRotation(at, CopyRotation(placement));
+            NativeSceneObjects.RememberAsIfUnmoved(made.transform, controller.transform);
             if (
                 made.scene.name != identity.Scene
                 || SceneHierarchy.PathOf(made.transform) != identity.Path
@@ -346,7 +374,7 @@ internal sealed class ModObjectWorld : ModObjectHost
         GameObject? made = null;
         try
         {
-            made = UnityEngine.Object.Instantiate(from, Holder(), true);
+            made = CopyAsItStandsNow(from);
             made.name = name;
             made.transform.SetPositionAndRotation(scene, rotation);
             if (!made.activeSelf)
@@ -902,6 +930,8 @@ internal sealed class ModObjectWorld : ModObjectHost
         {
             index.Standing.Remove(held);
             index.BridgeCopies.Remove(held);
+            index.FeatureInstances.Remove(held);
+            GroupWorld.UnfollowProgress(held);
         }
         var made = modObject as GameObject;
         if (made != null)

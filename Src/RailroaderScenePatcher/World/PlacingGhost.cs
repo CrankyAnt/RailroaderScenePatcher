@@ -11,6 +11,7 @@ using Helpers;
 using Helpers.Culling;
 using RailroaderScenePatcher.Core.Editing;
 using RailroaderScenePatcher.Core.Runtime;
+using RailroaderScenePatcher.Families;
 using RailroaderScenePatcher.Railroader;
 using RailroaderScenePatcher.Session;
 using Track;
@@ -18,32 +19,54 @@ using UnityEngine;
 
 namespace RailroaderScenePatcher.World;
 
-internal sealed class PlacingGhost
+internal sealed class PlacingGhost(OtherPlace? standing = null)
 {
+    const float SmallestShown = 0.01f;
     GameObject? root;
     GameObject? source;
     readonly List<IDisposable> loaded = new List<IDisposable>();
     readonly List<Mesh> generated = new List<Mesh>();
+    int loading;
 
-    internal void Show(GameObject from, double[] map, Quaternion rotation)
+    bool Lasting => standing != null;
+    internal bool IsLoaded => loading == 0;
+    internal GameObject? Root => root;
+
+    internal bool Shows(GameObject from) => root != null && ReferenceEquals(source, from);
+
+    internal void Show(GameObject from, double[] map, Quaternion rotation, bool atTrackPoint = false)
     {
         if (from == null || map == null || map.Length != 3)
         {
             Hide();
             return;
         }
-        if (root == null || !ReferenceEquals(source, from))
+        var built = !Shows(from);
+        if (built)
             Build(from);
         var ghost = root;
         if (ghost == null)
             return;
         var scene = SceneCoordinates.ToScene(
             new Vector3((float)map[0], (float)map[1], (float)map[2]),
-            SceneCoordinates.MovesWithOrigin(from.transform)
+            atTrackPoint || SceneCoordinates.MovesWithOrigin(from.transform)
         );
         ghost.transform.SetPositionAndRotation(scene, rotation);
         if (!ghost.activeSelf)
             ghost.SetActive(true);
+        if (built)
+            HideWhenSmall(ghost);
+    }
+
+    void HideWhenSmall(GameObject ghost)
+    {
+        var shown = Lasting ? ghost.GetComponentsInChildren<Renderer>() : Array.Empty<Renderer>();
+        if (shown.Length == 0)
+            return;
+        if (!ghost.TryGetComponent<LODGroup>(out var levels))
+            levels = ghost.AddComponent<LODGroup>();
+        levels.SetLODs(new[] { new LOD(SmallestShown, shown) });
+        levels.RecalculateBounds();
     }
 
     internal void Hide()
@@ -60,6 +83,7 @@ internal sealed class PlacingGhost
             UnityEngine.Object.Destroy(ghost);
         root = null;
         source = null;
+        loading = 0;
         foreach (var reference in loaded)
             try
             {
@@ -79,35 +103,55 @@ internal sealed class PlacingGhost
         var ghost = new GameObject("CrankyAnt Scene Patcher placing ghost") { hideFlags = HideFlags.HideAndDontSave };
         root = ghost;
         ghost.SetActive(false);
-        var frame = Matrix4x4.TRS(from.transform.position, from.transform.rotation, Vector3.one).inverse;
+        var frame = PlaceOf(from).inverse;
+        var parts = PlacedParts(from);
         var left = ModObjectWorld
             .NotHeld(from, includePadMeshes: true)
+            .Concat(standing == null ? Array.Empty<GameObject>() : Absent(standing))
             .Where(go => go != null)
             .Select(go => go.transform)
             .ToArray();
-        bool Kept(Transform t) => !left.Any(gone => t.IsChildOf(gone));
+        var props = Lasting ? Props(from).Select(prop => prop.transform).ToArray() : Array.Empty<Transform>();
+        bool Kept(Transform t) =>
+            !left.Any(gone => t.IsChildOf(gone))
+            && !(standing?.LeavesSeparateParts == true && NativeSceneObjects.SeparateFrom(from.transform, t));
+        Matrix4x4 FrameOf(Transform t)
+        {
+            for (var at = t; at != null && at != from.transform; at = at.parent)
+                if (parts.TryGetValue(at, out var shift))
+                    return shift * frame;
+            return frame;
+        }
+        bool LoadedAgain(Transform t) => props.Any(prop => t != prop && t.IsChildOf(prop));
         var culled = Culled(from);
+        culled.UnionWith(parts.Keys);
         var count = Add(
             ghost,
             from.transform,
-            renderer => Kept(renderer.transform) && ShownWhenPlaced(renderer.transform, from.transform, culled),
-            renderer => frame * renderer.transform.localToWorldMatrix
+            renderer =>
+                Kept(renderer.transform)
+                && !LoadedAgain(renderer.transform)
+                && ShownWhenPlaced(renderer.transform, from.transform, culled),
+            renderer => FrameOf(renderer.transform) * renderer.transform.localToWorldMatrix
         );
         foreach (var pad in from.GetComponentsInChildren<TrackCurveMeshBuilder>(true))
         {
             if (
                 Kept(pad.transform)
                 && ShownWhenPlaced(pad.transform, from.transform, culled)
-                && AddUngeneratedPad(pad, frame, ghost)
+                && AddUngeneratedPad(pad, FrameOf(pad.transform), ghost)
             )
                 count++;
         }
         var loads = 0;
         foreach (
-            var prop in Props(from).Where(p => Kept(p.transform) && Active(p, from.transform, culled) && Unloaded(p))
+            var prop in Props(from)
+                .Where(p => Kept(p.transform) && Active(p, from.transform, culled) && (Lasting || Unloaded(p)))
         )
-            if (Load(prop, frame, ghost))
+            if (Load(prop, FrameOf(prop.transform), ghost))
                 loads++;
+        if (Lasting)
+            return;
         if (count == 0 && loads == 0)
             PatcherLog.Debug(
                 "The placing ghost for " + from.name + " has no mesh to show. Only the pointer marker appears."
@@ -123,6 +167,44 @@ internal sealed class PlacingGhost
                 + DisplayText.InvariantNumber(Reach(ghost))
                 + " m across the ground from the pointer."
             );
+    }
+
+    Matrix4x4 PlaceOf(GameObject from)
+    {
+        var track = from.GetComponent<TrackCurveMeshBuilder>() == null ? null : NativeTrackPoses.MarkerPose(from);
+        if (track is not { Position: var at, Rotation: var turn })
+            return Matrix4x4.TRS(from.transform.position, from.transform.rotation, Vector3.one);
+        return Matrix4x4.TRS(
+            SceneCoordinates.ToScene(
+                new Vector3((float)at[0], (float)at[1], (float)at[2]),
+                SceneCoordinates.MovesWithOrigin(from.transform)
+            ),
+            Lasting ? SceneHierarchy.Rotation(turn) : from.transform.rotation,
+            Vector3.one
+        );
+    }
+
+    static IEnumerable<GameObject> Absent(OtherPlace place) =>
+        place.Parts.Where(part => part.Shift == null).Select(part => part.Target).OfType<GameObject>();
+
+    Dictionary<Transform, Matrix4x4> PlacedParts(GameObject from)
+    {
+        var placed = new Dictionary<Transform, Matrix4x4>();
+        foreach (var part in standing?.Parts ?? Array.Empty<PlacedPart>())
+        {
+            if (part.Target is not GameObject go || go == null || part.Shift is not { } shift || go == from)
+                continue;
+            var (at, turn) = (shift.Position, shift.Rotation);
+            var matrix = Matrix4x4.TRS(
+                new Vector3((float)at[0], (float)at[1], (float)at[2]),
+                SceneHierarchy.Rotation(turn),
+                Vector3.one
+            );
+            placed[go.transform] = matrix;
+            if (CrossingAccess.MeshContainer(go.GetComponent<TrackCurveMeshBuilder>()) is var mesh && mesh != null)
+                placed[mesh] = matrix;
+        }
+        return placed;
     }
 
     bool AddUngeneratedPad(TrackCurveMeshBuilder pad, Matrix4x4 frame, GameObject ghost)
@@ -189,12 +271,21 @@ internal sealed class PlacingGhost
         return reach;
     }
 
-    static int Add(
-        GameObject ghost,
-        Transform model,
-        Func<MeshRenderer, bool> keep,
-        Func<MeshRenderer, Matrix4x4> place
-    )
+    Mesh MeshFor(Mesh mesh, Renderer renderer)
+    {
+        if (
+            !Lasting
+            || (mesh.hideFlags & HideFlags.DontSave) == 0
+                && renderer.GetComponentInParent<CurveMeshBuilderBase>(true) == null
+        )
+            return mesh;
+        var copy = UnityEngine.Object.Instantiate(mesh);
+        copy.hideFlags = HideFlags.HideAndDontSave;
+        generated.Add(copy);
+        return copy;
+    }
+
+    int Add(GameObject ghost, Transform model, Func<MeshRenderer, bool> keep, Func<MeshRenderer, Matrix4x4> place)
     {
         var farther = new HashSet<Renderer>();
         foreach (var group in model.GetComponentsInChildren<LODGroup>(true))
@@ -218,7 +309,7 @@ internal sealed class PlacingGhost
             part.transform.localPosition = relative.GetColumn(3);
             part.transform.localRotation = relative.rotation;
             part.transform.localScale = relative.lossyScale;
-            part.AddComponent<MeshFilter>().sharedMesh = mesh;
+            part.AddComponent<MeshFilter>().sharedMesh = MeshFor(mesh, renderer);
             var shown = part.AddComponent<MeshRenderer>();
             shown.sharedMaterials = renderer.sharedMaterials;
             shown.shadowCastingMode = renderer.shadowCastingMode;
@@ -304,6 +395,7 @@ internal sealed class PlacingGhost
             var task = manager.LoadProp(definition.ModelIdentifier, identifier);
             var at = frame * prop.transform.localToWorldMatrix;
             var name = prop.name;
+            loading++;
             task.ContinueWith(
                 t => Loaded(t, ghost, at, name),
                 CancellationToken.None,
@@ -326,6 +418,8 @@ internal sealed class PlacingGhost
 
     void Loaded(Task<LoadedAssetReference<GameObject>> task, GameObject ghost, Matrix4x4 at, string name)
     {
+        if (ghost != null && ReferenceEquals(ghost, root))
+            loading--;
         var result = task.Status == TaskStatus.RanToCompletion ? task.Result : null;
         if (result == null)
         {
@@ -359,6 +453,7 @@ internal sealed class PlacingGhost
                 renderer => Shows(renderer, model.transform),
                 renderer => instance * renderer.transform.localToWorldMatrix
             );
+            HideWhenSmall(ghost);
             if (count == 0)
                 PatcherLog.Debug("The model for " + name + " has no mesh for the placing ghost.");
         }

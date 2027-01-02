@@ -44,7 +44,9 @@ internal sealed class NativeTrackPoses : ITrackPoseScene, ISegmentGeometry, ICon
             throw new MissingFieldException(typeof(TrackMarker).FullName, "_location");
     }
 
-    internal static double[]? MarkerPoint(GameObject? go)
+    internal static double[]? MarkerPoint(GameObject? go) => MarkerPose(go)?.Position;
+
+    internal static TrackPose? MarkerPose(GameObject? go)
     {
         if (!TrackMarkerAccess.HasMarkerLocation)
             return null;
@@ -57,7 +59,7 @@ internal sealed class NativeTrackPoses : ITrackPoseScene, ISegmentGeometry, ICon
             if (!(at.segmentId is { Length: > 0 } segment))
                 return null;
             var end = at.end == TrackSegment.End.A ? "a" : "b";
-            return PoseOf(FollowAnchor.At(new TrackLocation(segment, end, at.distance))).Position;
+            return PoseOf(FollowAnchor.At(new TrackLocation(segment, end, at.distance)));
         }
         catch (Exception)
         {

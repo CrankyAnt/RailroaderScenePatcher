@@ -58,13 +58,19 @@ static class EnteredValuesTests
                 new Store()
             );
             mapEditor.Session = session;
-            group = new EnteredGroup(EnteredKind.TrackLocation, "Track location", texts, Own, Apply);
+            group = new EnteredGroup(
+                EnteredKind.TrackLocation,
+                "Track location",
+                texts,
+                row => Own(row.Objects.SingleOrDefault()),
+                (row, entered) => Apply(row.Objects.Single(), entered)
+            );
             values = new EnteredValues(
                 new[] { group },
-                () => selected,
+                () => ObjectSelection.Of(selected),
                 () => rebuilding,
-                row => Row((FakeMarker)row.Handle),
-                row => refusedFor = row.Identity.Path
+                row => ObjectSelection.Of(Row((FakeMarker)row.Objects.Single().Handle)),
+                row => refusedFor = row.Objects.Single().Identity.Path
             );
             Select(first);
         }
@@ -114,7 +120,7 @@ static class EnteredValuesTests
         internal void Select(FakeMarker? marker)
         {
             var next = marker == null ? null : Row(marker);
-            values.Select(next, () => selected = next);
+            values.Select(ObjectSelection.Of(next), () => selected = next);
         }
 
         internal void SelectSecond() => Select(second);
@@ -581,7 +587,13 @@ static class EnteredValuesTests
                 Array.Empty<string>(),
                 null
             );
-            var values = new EnteredValues(new[] { group }, () => row, () => false, same => same, _ => { });
+            var values = new EnteredValues(
+                new[] { group },
+                () => ObjectSelection.Of(row),
+                () => false,
+                same => same,
+                _ => { }
+            );
             values.Begin(group, 0);
             texts[0] = typed;
             var result = values.End(EnteredEnd.Leave);

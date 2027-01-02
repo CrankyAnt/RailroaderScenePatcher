@@ -217,10 +217,10 @@ internal sealed class PatchImportCoordinator(
         JToken? savedRoot
     )
     {
-        var file = loaded.Modifications;
+        var file = loaded.Stored;
         var read = ModificationsOf(savedRoot);
         var start = ModificationsOf(startContent);
-        var editor = document.Modifications;
+        var editor = document.Stored;
         var changes = new List<ImportChange>();
         var groups = new List<List<string>>();
         var cases = new List<ImportConflictCase>();
@@ -399,6 +399,7 @@ internal sealed class PatchImportCoordinator(
     static readonly Dictionary<string, string> SettingLabels = new Dictionary<string, string>(StringComparer.Ordinal)
     {
         ["target"] = "target",
+        [ModFeature.Member] = "mod features",
         [ModObjects.SourceMember] = "source",
         [ModObjects.DestinationControllerMember] = "crossing controller",
         [ModObjects.TeleportNameMember] = "teleport name",
@@ -415,6 +416,7 @@ internal sealed class PatchImportCoordinator(
         [CrossingBellChoice.Member] = "bell sound",
         ["constructionSegments"] = "construction segments",
         [MilestoneLink.Member] = "milestone link",
+        [LinkVariants.Member] = "milestone links tied to mod features",
         [EntrySection.NativeObjects.Mark] = "removed mark",
         [EntrySection.Milestones.Mark] = "completed mark",
     };
@@ -563,14 +565,14 @@ internal sealed class PatchImportCoordinator(
             );
             foreach (var conflict in overview.Conflicts.Where(c => c.UseFile == true))
                 fileKeys.UnionWith(conflict.Keys);
-            foreach (var key in UnionKeys(editor, merged.Modifications).ToList())
-            {
-                if (fileKeys.Contains(key))
-                    continue;
-                var mine = Entry(editor, key);
-                if (!SameEntry(mine, Entry(merged.Modifications, key)))
-                    merged.Replace(key, mine == null ? null : PreservingJson.Copy(mine));
-            }
+            merged.ReplaceStored(
+                UnionKeys(kept.Stored, merged.Stored)
+                    .Where(key =>
+                        !fileKeys.Contains(key) && !SameEntry(Entry(kept.Stored, key), Entry(merged.Stored, key))
+                    )
+                    .Select(key => (key, PreservingJson.Copy(Entry(kept.Stored, key))))
+            );
+            merged.ShownAs(kept);
             foreach (var section in EntrySection.All)
             foreach (
                 var name in UnionKeys(
@@ -781,6 +783,8 @@ internal sealed class PatchImportCoordinator(
         {
             setDocument(original);
             var incomplete = new List<string>();
+            if (e is AttemptFailure { Kind: FailureKind.IncompleteCleanup } attempt)
+                incomplete.AddRange(attempt.Remaining);
             if (mutationStarted)
             {
                 modObjects?.RemoveAdded(e, incomplete);

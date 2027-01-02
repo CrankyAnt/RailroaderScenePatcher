@@ -22,6 +22,9 @@ internal static class SceneHierarchy
 
     internal static double[] Coordinates(Quaternion q) => new double[] { q.x, q.y, q.z, q.w };
 
+    internal static Quaternion Rotation(IReadOnlyList<double> q) =>
+        new Quaternion((float)q[0], (float)q[1], (float)q[2], (float)q[3]);
+
     internal static WorldPoint Point(Vector3 v) => new WorldPoint(v.x, v.y, v.z);
 
     internal static Vector3 Vector(WorldPoint p) => new Vector3((float)p.X, (float)p.Y, (float)p.Z);

@@ -51,7 +51,27 @@ internal static class HelpCatalog
                 new[]
                 {
                     "Compact window",
-                    "The compact window has the same tabs and controls as the full window, with its outliner hidden until you click Show outliner. Its tabs and message area are shorter, so a long tab or message scrolls. It keeps the position and height you set, even after a restart. Search, filters, the By category and By place views, and the Milestones list are only in the full window, though any active search or filter still applies.",
+                    "The compact window has the same tabs and controls as the full window, with its outliner hidden until you click Show outliner. Its tabs are shorter, so a long tab or message scrolls. It keeps the position and height you set, even after a restart. Search, filters, the By category and By place views, and the Milestones list are only in the full window, though any active search or filter still applies.",
+                },
+                new[]
+                {
+                    "Mod feature",
+                    "In mods with settings, the Mod feature list above the tabs shows which mod features the object is tied to. Select an entry to view and edit that version on every tab. Players get Default (base mod) when none of the object's mod features are on. To tie the object to a mod feature, point to Add mod feature and select one. It starts with the values shown. If you add it from another mod feature, they share those values until you edit one separately. If you add another from Default (base mod), it gets a separate copy. Scene Patcher was tested with Railroader Mod Settings 0.5.0. If Scene Patcher can't read ModSettings.json, you can't add, combine, or repair mod features or use the feature view. You can still select, edit, or remove an existing version of an object and save without losing any other mod features.",
+                },
+                new[]
+                {
+                    "Combinations and repairs",
+                    "Select Add combination. Choose at least two mod features, then select Add combination at the top. While all are on, the combination replaces their individual versions. If a mod feature disappears from the settings, the object's problem names it. In the Mod feature list, point to its Repair entry to remove or replace it.",
+                },
+                new[]
+                {
+                    "Feature view",
+                    "Click the eye button beside Mod feature, then click an eye to show or hide a mod feature. The list adjusts other choices automatically to match settings players can use. Your map and files stay unchanged. The feature view shows scene objects and crossings as players would see them with those settings. It follows milestone links. Turning every eye back on keeps the view active. If a combination sets an object's position, you see it there. Select Show everything to leave the feature view and see all positions at once. Reopening the map also restores the full view.",
+                },
+                new[]
+                {
+                    "Editing in the feature view",
+                    "You edit the version selected in Mod feature. If the view hides it, only its outline and the gizmo mark its position. With Select in world on, click a visible position to edit that version. The view can also hide Map Editor track, objects, and ground. If it covers only scene objects, point to the eye button to see why. Painted ground stays visible. Hiding a mod feature leaves a gap if it moved a base-game Map Editor object or the end of base-game track. The Map Editor can't show the original there. Players without that mod feature still see it.",
                 },
                 new[]
                 {
@@ -66,7 +86,7 @@ internal static class HelpCatalog
                 new[]
                 {
                     "Select in world",
-                    "Click Select in world to keep it on, or hold left Alt to turn it on until you release the key. Change that key in Preferences > Mods or the game's Bindings window. Double-click a group marker to show its parts. For the selected group, this also works when Select in world is off. Crowded markers thin out, and shared markers open a choice list. The button, Escape, an edit, or the Map Editor's deselect key, O by default, turns Select in world off. That key also clears the selection.",
+                    "Click Select in world to keep it on, or hold left Alt to turn it on until you release the key. Change that key in Preferences > Mods or the game's Bindings window. Shift+click an object to add it to the selection, or Alt+click a selected object to remove it. Double-click a group marker to show its parts. For the selected group, this also works when Select in world is off. Crowded markers thin out, and shared markers open a choice list. The button, Escape, an edit, or the Map Editor's deselect key, O by default, turns Select in world off. That key also clears the selection.",
                 },
                 new[]
                 {
@@ -105,6 +125,11 @@ internal static class HelpCatalog
                 },
                 new[]
                 {
+                    "Several objects",
+                    "Ctrl+click a row to add it to the selection or remove it. Shift+click a row to select it and every row back to the last one you added. Move, Rotate, Disable, and Enable affect the whole selection. You can also tie all selected objects to mod features or set their milestone links. Rotate turns the objects around their shared center. One Undo reverses the whole edit. Mixed means the objects differ. In mods with settings, you edit the version shown above the tabs. To edit a version tied to a mod feature, every selected object must be tied to it. Select one object for other edits.",
+                },
+                new[]
+                {
                     "Views",
                     "In the By category view, objects are grouped by category, then kind, then place. In the By place view, they're grouped by place, then category, then kind.",
                 },
@@ -116,12 +141,12 @@ internal static class HelpCatalog
                 new[]
                 {
                     "Completed milestones",
-                    "Select a milestone, and then select the Mark as completed checkbox. Players don't pay for the milestone or build it. It stays completed in their save, even without the mod.",
+                    "Select a milestone, and then select the Mark as completed checkbox. Players don't pay for the milestone or build it. It stays completed in their save, even without the mod. In a mod with settings, you can tie the mark to mod features. The milestone then completes only while at least one of them is on. It stays completed after players turn them off.",
                 },
                 new[]
                 {
                     "Props & structures",
-                    "Click Milestones, and then select a Prop or structure in the list or in the Map Editor to edit its milestone link. The selection is the same in both."
+                    "Click Milestones. Select a Prop or structure in the list or in the Map Editor to edit its milestone link. Both show the same selection. Select several in the Map Editor to edit them together. In mods with settings, the list above the link shows which mod features the object is tied to. Each mod feature can have its own link. Players get the link under Default (base mod) when none are on."
                         + LinkedTrack
                         + Started
                         + BackAndNext,
@@ -129,7 +154,7 @@ internal static class HelpCatalog
                 new[]
                 {
                     "Viewing milestones",
-                    "Each milestone keeps the moment you set until you reset it. Back and Next show a phase for the whole milestone. In play, an object depends on its own track segment.",
+                    "Each milestone keeps the moment you set until you reset it. Back and Next show a phase for the whole milestone. In play, an object depends on its own track segment. Scene objects follow their milestone links as you click Back or Next, except that outside the feature view, scene objects tied to mod features stay visible at all their positions.",
                 },
                 new[]
                 {
@@ -206,7 +231,7 @@ internal static class HelpCatalog
                 new[]
                 {
                     "Crossings",
-                    "Click a circuit to open its editor. Approach spans A and B warn of an approaching train in the same way, and the island span keeps the crossing active while any car is on it.",
+                    "Click a circuit to open its editor. Approach spans A and B warn of an approaching train in the same way, and the island span keeps the crossing active while any car is on it. Before you remove the last mod feature, add detection. Otherwise, every player would see the crossing, but trains couldn't trigger its signals.",
                 },
             },
             GuideLabel = "Connections guide",

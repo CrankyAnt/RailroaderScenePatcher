@@ -6,6 +6,7 @@ using System.Linq;
 using RailroaderScenePatcher.Core.Editing;
 using RailroaderScenePatcher.Core.Runtime;
 using TMPro;
+using UI;
 using UI.Builder;
 using UI.Common;
 using UnityEngine;
@@ -28,6 +29,19 @@ internal static class InactiveStyle
         }
         catch { }
         return element;
+    }
+
+    internal static void InactiveList(DropdownMenu list, bool inactive)
+    {
+        list.interactable = !inactive;
+        foreach (Transform part in list.transform)
+        {
+            if (!part.TryGetComponent<Graphic>(out var graphic))
+                continue;
+            part.gameObject.layer = LayerMask.NameToLayer("UI");
+            if (inactive && graphic != list.targetGraphic)
+                graphic.color = new Color(graphic.color.r, graphic.color.g, graphic.color.b, Alpha);
+        }
     }
 }
 

@@ -7,6 +7,7 @@ using System.Globalization;
 using System.Linq;
 using RailroaderScenePatcher.Core.Editing;
 using RailroaderScenePatcher.Core.Families;
+using RailroaderScenePatcher.Core.PatchFiles;
 using RailroaderScenePatcher.Core.Runtime;
 using RailroaderScenePatcher.Core.Scene;
 using RailroaderScenePatcher.Families;
@@ -71,18 +72,22 @@ internal sealed class SpatialCandidate
 internal sealed class SpatialSelectionScene : ISelectionScene
 {
     readonly IInspectionScene inventory;
-    readonly Func<IReadOnlyList<SceneObservation>?>? entries;
+    readonly Func<ShownInWorld>? shown;
 
-    internal SpatialSelectionScene(IInspectionScene inventory, Func<IReadOnlyList<SceneObservation>?>? entries = null)
+    internal SpatialSelectionScene(IInspectionScene inventory, Func<ShownInWorld>? shown = null)
     {
         this.inventory = inventory;
-        this.entries = entries;
+        this.shown = shown;
     }
+
+    internal SpatialCandidate[] OtherPlaces => shown?.Invoke().OtherPlaces ?? Array.Empty<SpatialCandidate>();
 
     public IEnumerable<SelectionCandidate> Find(SelectionIdentity identity)
     {
         if (identity.Kind != SelectionKind.SceneObject || identity.Target is not { } wanted)
             return Discover(identity.Kind);
+        if (identity.OtherPlace != null)
+            return OtherPlaces.Select(place => place.Choice).Where(choice => choice.Identity.Equals(identity));
         var found = new List<SelectionCandidate>();
         foreach (var target in SceneHierarchy.LoadedAt(wanted.Scene, wanted.Path))
         {
@@ -139,10 +144,12 @@ internal sealed class SpatialSelectionScene : ISelectionScene
     {
         if (kind == SelectionKind.SceneObject)
         {
-            var snapshot = entries?.Invoke();
-            foreach (var observation in snapshot != null && snapshot.Count != 0 ? snapshot : inventory.Discover())
-                if (!SceneObjectRules.SpanWithoutRow(observation))
+            var inWorld = shown?.Invoke();
+            foreach (var observation in inWorld?.Entries is { Count: > 0 } known ? known : inventory.Discover())
+                if (!SceneObjectRules.SpanWithoutRow(observation) && inWorld?.Hides(observation) != true)
                     yield return Observe(observation);
+            foreach (var place in inWorld?.OtherPlaces ?? Array.Empty<SpatialCandidate>())
+                yield return place;
             yield break;
         }
 
@@ -287,12 +294,14 @@ internal sealed class SpatialSelection
 {
     readonly WorldSelectionOverlay overlay;
     readonly SpatialSelectionScene scene;
-    readonly Func<IReadOnlyList<SceneObservation>?>? entries;
-    IReadOnlyList<SceneObservation>? selectable;
-    (IReadOnlyList<SceneObservation> From, SpatialCandidate[] Candidates)? listed;
+    readonly Func<ShownInWorld> shown;
+    ShownInWorld? selectable;
+    (ShownInWorld From, SpatialCandidate[] Candidates)? listed;
     readonly SelectionSession session;
     readonly UnfoldedComplex unfolded = new();
     IReadOnlyList<PickedComplex> pickedComplexes = Array.Empty<PickedComplex>();
+    SelectionKeys clickKeys;
+    bool unfolding;
     SpatialCandidate[] candidates = Array.Empty<SpatialCandidate>();
     SpatialCandidate? source;
     SelectionIdentity? followed;
@@ -379,14 +388,14 @@ internal sealed class SpatialSelection
 
     internal SpatialSelection(
         IInspectionScene inventory,
-        Func<IReadOnlyList<SceneObservation>?>? entries = null,
-        Func<SceneObservation, ObjectMarkingGroupPiece?>? groupMarkingPiece = null
+        Func<SceneObservation, ObjectMarkingGroupPiece?> groupMarkingPiece,
+        Func<ShownInWorld> shown
     )
     {
-        this.entries = entries;
-        scene = new SpatialSelectionScene(inventory, entries);
+        this.shown = shown;
+        scene = new SpatialSelectionScene(inventory, shown);
         session = new SelectionSession(scene);
-        overlay = new WorldSelectionOverlay(entries, groupMarkingPiece, unfolded);
+        overlay = new WorldSelectionOverlay(shown, groupMarkingPiece, unfolded);
     }
 
     SpatialCandidate[] Offered(SelectionKind kind, HashSet<string>? limitedTo = null) =>
@@ -397,7 +406,8 @@ internal sealed class SpatialSelection
 
     SpatialCandidate[] OfferedObjects()
     {
-        if (entries?.Invoke() is not { Count: > 0 } current)
+        var current = shown();
+        if (current.Entries is not { Count: > 0 })
             return Offered(SelectionKind.SceneObject);
         if (listed is not { } kept || !ReferenceEquals(kept.From, current))
             listed = kept = (current, Offered(SelectionKind.SceneObject));
@@ -426,29 +436,37 @@ internal sealed class SpatialSelection
         session.StartSelecting();
         overlay.ClearInteraction();
         candidates = current;
-        selectable = entries?.Invoke();
+        selectable = shown();
     }
 
     internal void StopSelecting()
     {
         unfolded.ForgetClicks();
+        unfolding = false;
         if (Selecting == null)
             return;
         session.StopSelecting();
         ClearMarks();
     }
 
-    internal (SceneObservation Row, bool StandsForGroup)? TakeSelected()
+    internal (
+        SceneObservation Row,
+        bool StandsForGroup,
+        SelectionKeys Keys,
+        IReadOnlyList<ModFeature>? OtherPlace
+    )? TakeSelected()
     {
         var candidate = Selecting?.Candidate;
         var part = pickedComplexes.FirstOrDefault(complex => ReferenceEquals(complex.Choice, candidate))?.PartInstead;
         var row = part ?? Find(candidate)?.Observation;
-        return session.TakeSelected() == null || row == null ? null : (row, part != null);
+        return session.TakeSelected() == null || row == null
+            ? null
+            : (row, part != null, clickKeys, candidate?.Identity.OtherPlace);
     }
 
-    internal void KeepUnfolded(SceneObservation? selected, SpatialCandidate? crossingNode)
+    internal void KeepUnfolded(IReadOnlyList<SceneObservation> selected, SpatialCandidate? crossingNode)
     {
-        if (unfolded.Key != null && !overlay.HoldsUnfolded(selected?.Handle, crossingNode?.Parts))
+        if (unfolded.Key != null && !unfolding && !overlay.HoldsUnfolded(selected, crossingNode?.Parts))
             unfolded.Fold();
     }
 
@@ -520,14 +538,15 @@ internal sealed class SpatialSelection
             pending.Offer(Array.Empty<SelectionCandidate>());
             return;
         }
-        AcceptPick(pending, camera, pointer, ResolvePick(pending, camera, pointer, covered));
+        AcceptPick(pending, camera, pointer, ResolvePick(pending, camera, pointer, covered), SelectionKeys.None);
     }
 
     internal (bool Hit, Action? Apply) ResolveInspectionClick(
         Vector2 pointer,
         IReadOnlyList<Rect> covered,
         bool onlyUnfolds,
-        bool reportsMiss
+        bool reportsMiss,
+        SelectionKeys keys
     )
     {
         var pending = Selecting;
@@ -544,12 +563,15 @@ internal sealed class SpatialSelection
         var pick = ResolvePick(pending, camera, pointer, covered);
         var complex = pick is { Hits.Length: 1, Complexes.Count: 1 } ? pick.Complexes[0].Key : null;
         if (unfolded.Click(complex, Time.unscaledTime, new ScreenPoint(pointer.x, pointer.y), partsShown: true))
-            return (true, null);
+        {
+            unfolding = keys.HasFlag(SelectionKeys.Remove);
+            return (true, unfolding ? () => AcceptPick(pending, camera, pointer, pick, SelectionKeys.Add) : null);
+        }
         if (onlyUnfolds)
             return default;
         if (pick.Hits.Length == 0 && !reportsMiss)
             return (false, pending.ClearOffers);
-        return (pick.Hits.Length != 0, () => AcceptPick(pending, camera, pointer, pick));
+        return (pick.Hits.Length != 0, () => AcceptPick(pending, camera, pointer, pick, keys));
     }
 
     readonly struct PickResult
@@ -589,8 +611,9 @@ internal sealed class SpatialSelection
         return new PickResult(current, hits, listRow, complexes);
     }
 
-    void AcceptPick(PendingSelection pending, Camera camera, Vector2 pointer, PickResult pick)
+    void AcceptPick(PendingSelection pending, Camera camera, Vector2 pointer, PickResult pick, SelectionKeys keys)
     {
+        unfolding = false;
         if (!ReferenceEquals(Choice, pending))
             return;
         if (pick.HitChoiceListRow && pick.Hits.Length == 1)
@@ -598,10 +621,12 @@ internal sealed class SpatialSelection
             var offered = pending.Offers.FirstOrDefault(offer => offer.Matches(pick.Hits[0]));
             if (offered != null)
             {
+                clickKeys |= keys;
                 pending.Choose(offered);
                 return;
             }
         }
+        clickKeys = keys;
         candidates = pick.Candidates;
         pickedComplexes = pick.Complexes;
         overlay.PlaceChoiceListAt(pointer);
@@ -721,15 +746,53 @@ internal sealed class SpatialSelection
     {
         if (Selecting is not { ListOpen: false })
             return;
-        var current = entries?.Invoke();
+        var current = shown();
         if (ReferenceEquals(current, selectable))
             return;
         selectable = current;
         candidates = OfferedObjects();
     }
 
+    readonly Dictionary<SceneObservation, SpatialCandidate> selectedMarks = new();
+
+    SpatialCandidate[] SelectedMarks(IReadOnlyList<SceneObservation> selected)
+    {
+        if (selected.Count < 2)
+        {
+            selectedMarks.Clear();
+            return Array.Empty<SpatialCandidate>();
+        }
+        if (selectedMarks.Count > 2 * selected.Count)
+            selectedMarks.Clear();
+        return selected
+            .Select(entry =>
+                selectedMarks.TryGetValue(entry, out var mark)
+                    ? mark
+                    : selectedMarks[entry] = SpatialSelectionScene.Observe(entry)
+            )
+            .ToArray();
+    }
+
+    (SpatialCandidate[] From, object? Of, SpatialCandidate[] Places) placesOfSelected = (
+        Array.Empty<SpatialCandidate>(),
+        null,
+        Array.Empty<SpatialCandidate>()
+    );
+
+    SpatialCandidate[] OtherPlacesOf(SceneObservation? inspected)
+    {
+        var places = scene.OtherPlaces;
+        if (!ReferenceEquals(places, placesOfSelected.From) || !ReferenceEquals(inspected, placesOfSelected.Of))
+            placesOfSelected = (
+                places,
+                inspected,
+                places.Where(place => inspected != null && place.Observation?.IsSameObject(inspected) == true).ToArray()
+            );
+        return placesOfSelected.Places;
+    }
+
     internal void Draw(
-        SceneObservation? inspected,
+        IReadOnlyList<SceneObservation> selected,
         IReadOnlyList<Rect> covered,
         OverlayCanvas canvas,
         double[]? trackPoint = null,
@@ -740,12 +803,13 @@ internal sealed class SpatialSelection
         IReadOnlyList<(string Segment, bool Linked)>? links = null
     )
     {
-        if (Choice == null && inspected == null && node == null && links is not { Count: not 0 })
+        if (Choice == null && selected.Count == 0 && node == null && links is not { Count: not 0 })
             return;
         var camera = Camera.main;
         if (camera == null)
             return;
         ReadSelectable();
+        var inspected = selected.Count == 1 ? selected[0] : null;
         var original = source ?? (inspected == null ? node : SpatialSelectionScene.Observe(inspected));
         var point =
             inspected != null && trackPoint != null && trackPoint.Length == 3
@@ -764,7 +828,7 @@ internal sealed class SpatialSelection
                 )
                 : null;
         overlay.Draw(
-            candidates,
+            Choice == null ? OtherPlacesOf(inspected) : candidates,
             Choice,
             original,
             Followed(inspected),
@@ -779,7 +843,8 @@ internal sealed class SpatialSelection
             routes,
             quietBound: ObjectOperations.EditsCoverage(inspected?.Identity),
             links: links?.Zip(linkMarks, (link, marked) => (Mark: marked.Of(link.Segment), link.Linked)).ToArray(),
-            highlightCandidates: limitedTo != null
+            highlightCandidates: limitedTo != null,
+            selected: SelectedMarks(selected)
         );
     }
 

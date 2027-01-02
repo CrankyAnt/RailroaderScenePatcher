@@ -37,12 +37,12 @@ public sealed class RestoreTargets
                 continue;
             try
             {
-                if (ScenePatchFile.Load(mod.Json) is not ScenePatchFile file)
+                if (!mod.Reads(out var content, out _))
                     continue;
-                var map = file.MapId;
+                var map = content.File.MapId;
                 if (!maps.Contains(map, StringComparer.Ordinal) || patches.Contains(map, StringComparer.Ordinal))
                     continue;
-                foreach (var entry in PatchEngine.Entries(file.Modifications))
+                foreach (var entry in PatchEngine.Entries(content.Modifications))
                 {
                     try
                     {

@@ -258,11 +258,16 @@ public sealed class PatchRuntime
 
     readonly LinkedObjects linkedObjects = new();
     MilestoneLinks loadedLinks = new();
-    (ScenePatchFile?, int, int)? followedRevision;
+    ((ScenePatchFile?, int, int) Links, bool EveryPlace)? followedRevision;
+    Func<bool>? showsEveryPlace;
     bool milestoneEffectsSuspended;
     readonly HashSet<string> markedMilestones = new(StringComparer.Ordinal);
 
-    public void HideUntilLinked(IObjectVisibility visibility) => linkedObjects.Visibility ??= visibility;
+    public void HideUntilLinked(IObjectVisibility visibility, Func<bool>? showsEveryPlace = null)
+    {
+        linkedObjects.Visibility ??= visibility;
+        this.showsEveryPlace = showsEveryPlace;
+    }
 
     public void UpdateLinkedObjects()
     {
@@ -272,6 +277,10 @@ public sealed class PatchRuntime
         if (engine.SceneTracks is { HasTrackGraph: true } tracks)
             linkedObjects.Update(tracks, engine.NativeObjects, engine.Milestones);
     }
+
+    internal bool ShowsNow(MilestoneLink link) =>
+        engine is not { SceneTracks: { HasTrackGraph: true } tracks, Milestones: { } milestones }
+        || link.In(tracks, milestones).Shows;
 
     public void CompleteMarkedMilestones()
     {
@@ -306,7 +315,7 @@ public sealed class PatchRuntime
     void FollowLinks()
     {
         var edited = engine.Edited;
-        var revision = edited?.LinkRevision ?? default;
+        var revision = (Links: edited?.LinkRevision ?? default, EveryPlace: showsEveryPlace?.Invoke() == true);
         if (followedRevision == revision)
             return;
         followedRevision = revision;
@@ -314,6 +323,10 @@ public sealed class PatchRuntime
         foreach (var modification in edited?.Linked() ?? Enumerable.Empty<PatchEngine.Modification>())
             if (modification.State.Link is { } link && engine.ResolveOrNull(modification.Identity) is { } target)
                 links.Objects[target] = link;
+        if (edited != null && revision.EveryPlace && links.Objects.Count != 0)
+            foreach (var identity in edited.AtEveryPlace())
+                if (engine.ResolveOrNull(identity) is { } target)
+                    links.Objects.Remove(target);
         links.Add(edited?.Entries ?? Array.Empty<SectionEntry>());
         linkedObjects.Follow(links);
     }
@@ -407,7 +420,7 @@ public sealed class PatchRuntime
             scenePatchFile.Result =
                 mod.EditTarget && (layered || markerConflicts.Count == 0)
                     ? engine.Apply(mod.Json, mod.Source.Identifier)
-                    : engine.ApplyLoaded(mod.Json, mod.Source.Identifier, markerConflicts);
+                    : engine.ApplyLoaded(mod, markerConflicts);
             if (mod.Source.Underlying || engine.EditorTools != null && !mod.EditTarget)
                 engine.AddUnderlying(mod.Source, scenePatchFile.Result);
             if (mod.EditTarget)
@@ -424,6 +437,16 @@ public sealed class PatchRuntime
             try
             {
                 ReportResult(scenePatchFile.Result, mod.Source);
+                foreach (var decided in scenePatchFile.Result.DecidedByLast)
+                    ReportLastDecides(scenePatchFile.Result, decided, mod.Source);
+                foreach (var entry in scenePatchFile.Result.Entries)
+                    if (entry.Decided is { } decided)
+                        ReportLastDecides(
+                            mod.Source,
+                            entry.Key,
+                            decided,
+                            $"{entry.Section.Subject} {entry.Name} has different milestone links tied to these active mod features: {String.Join(", ", decided.Features)}. Scene Patcher uses the link tied to {decided.Last}, the last active entry in the mod feature list."
+                        );
                 if (scenePatchFile.Result.NotApplicable != null && !mod.EditTarget)
                     Report(
                         mod.Source,
@@ -598,10 +621,10 @@ public sealed class PatchRuntime
         }
     }
 
-    public ScenePatchFileResult BeforeNewGameStart(string json, PatchSource source)
+    public ScenePatchFileResult BeforeNewGameStart(LoadedMod mod)
     {
-        var result = engine.BeforeNewGameStart(json, source.Identifier);
-        ReportResult(result, source);
+        var result = engine.BeforeNewGameStart(mod);
+        ReportResult(result, mod.Source);
         return result;
     }
 
@@ -616,11 +639,11 @@ public sealed class PatchRuntime
             if (mod == null || !mod.Applicable)
                 continue;
             if (
-                ScenePatchFile.Load(mod.Json) is not ScenePatchFile file
-                || SceneTargetMapCheck.Check(engine.Scene, file.MapId).Status != SceneTargetMapStatus.Valid
+                !mod.Reads(out var patches, out _)
+                || SceneTargetMapCheck.Check(engine.Scene, patches.File.MapId).Status != SceneTargetMapStatus.Valid
             )
                 continue;
-            foreach (var entry in file.Modifications.Properties())
+            foreach (var entry in patches.Modifications.Properties())
             {
                 var identity = (entry.Value as JObject)?["target"] as JObject;
                 if (
@@ -653,8 +676,7 @@ public sealed class PatchRuntime
             if (!mod.Applicable)
                 continue;
             var result = engine.BeforeNativeCheck(
-                mod.Json,
-                mod.Source.Identifier,
+                mod,
                 target,
                 nativeTarget,
                 early.MarkerConflicts,
@@ -699,6 +721,30 @@ public sealed class PatchRuntime
                 );
         if (fault != null)
             throw fault;
+    }
+
+    void ReportLastDecides(ScenePatchFileResult result, LastDecides decided, PatchSource source)
+    {
+        if (
+            !result.Outcomes.TryGetValue(decided.Key, out var outcome)
+            || outcome is not { Applied: true, Target: { } target }
+        )
+            return;
+        ReportLastDecides(
+            source,
+            decided.Key,
+            decided,
+            $"{decided.Key} ({target.Path}) can have only one position. These active mod features specify different changes: {String.Join(", ", decided.Features)}. Scene Patcher uses the changes tied to {decided.Last}, the last active entry in the mod feature list."
+        );
+    }
+
+    void ReportLastDecides(PatchSource source, string subject, LastDecides decided, string message)
+    {
+        if (reported.Add("last/" + Key(source, subject) + "\n" + String.Join("\n", decided.Features)))
+            PatcherLog.Warning(
+                source.DisplayName + " [" + source.Identifier + "]: " + message,
+                source.Underlying ? ReportTo.Nobody : ReportTo.ModAuthor
+            );
     }
 
     static ReportableText WithRemaining(Outcome outcome) =>

@@ -5,6 +5,7 @@ using System.Collections.Generic;
 using System.Globalization;
 using System.Linq;
 using RailroaderScenePatcher.Core.Editing;
+using RailroaderScenePatcher.Core.PatchFiles;
 using RailroaderScenePatcher.Core.Runtime;
 using RailroaderScenePatcher.Core.Scene;
 using RailroaderScenePatcher.Session;
@@ -50,9 +51,15 @@ internal sealed class MilestonesPanel(
             "Select a milestone or object in the list. In the Map Editor, select a Prop, a structure, or a milestone's track.",
         OrderUnavailable = "The order of milestones is unavailable.",
         StaysCompleted = "It stays completed in their save, even without the mod.",
+        StaysCompletedWithSettings =
+            "It stays completed in their save, even without the mod or after they turn off a mod feature the mark is tied to.",
         NotListed = "This object isn't in the outliner. " + WindowGuidance.ClickRefresh;
     static readonly FeedbackPlace Place = new(Title, general: true);
     static readonly LogOnce failures = new();
+
+    MilestoneModFeatures? modFeatures;
+    MilestoneModFeatures ModFeatures =>
+        modFeatures ??= new MilestoneModFeatures(ui, () => attachment()?.ModSettings, session.ChangeStamp, Submit);
 
     string? chosenGroup;
     MilestoneObject? chosen,
@@ -63,12 +70,16 @@ internal sealed class MilestonesPanel(
 
     internal bool Open { get; private set; }
 
-    internal string? Snapshot() => Open ? "open|" + SelectedNative() : null;
+    internal string? Snapshot() =>
+        Open ? "open|" + SelectedNative() + "|" + String.Join("|", SelectedTogether()) : null;
 
     internal void Show()
     {
         Open = true;
-        if (ReadSelection() is { Any: true } selection && selection.Name != chosen?.Native)
+        if (
+            ReadSelection() is { Any: true } selection
+            && (selection.Together.Count != 0 || selection.Name != chosen?.Native)
+        )
             Choose(null);
     }
 
@@ -86,6 +97,7 @@ internal sealed class MilestonesPanel(
         session.CancelPick();
         chosenGroup = group;
         chosen = item;
+        ModFeatures.ForgetChoice();
         replacement = null;
         milestoneFocus = null;
     }
@@ -105,7 +117,7 @@ internal sealed class MilestonesPanel(
         attachment()?.Session.Milestones.SelectObject(chosen?.Native);
     }
 
-    internal bool HasSelection => Read() is { Group: not null } or { Item: not null };
+    internal bool HasSelection => SelectedTogether().Count != 0 || Read() is { Group: not null } or { Item: not null };
 
     internal void ClearSelection()
     {
@@ -197,6 +209,8 @@ internal sealed class MilestonesPanel(
     {
         if (chosen is not { } item)
         {
+            if (chosenGroup == null && SelectedTogether().Count != 0)
+                return (null, null, EditReasons.SeveralSelected);
             var (_, place, reason) = FocusOnMilestone();
             return (null, place, reason);
         }
@@ -284,6 +298,8 @@ internal sealed class MilestonesPanel(
 
     string? SelectedNative() => ReadSelection()?.Name;
 
+    IReadOnlyList<string> SelectedTogether() => ReadSelection()?.Together ?? Array.Empty<string>();
+
     NativeSelection? ReadSelection()
     {
         try
@@ -356,12 +372,15 @@ internal sealed class MilestonesPanel(
     {
         var shown = default(MilestoneLinkPanel.ShownLink);
         var (groups, group, item, unavailable) = Read();
+        var together = item == null && group == null ? SelectedTogether() : Array.Empty<string>();
         var name =
             item != null ? NameOf(item.Native, item.Target)
             : group != null ? group.Name
+            : together.Count != 0 ? together.Count + " objects selected"
             : Title;
         var kind =
             item != null ? KindOf(item)
+            : together.Count != 0 ? "Map Editor objects"
             : group == null ? SelectFirst
             : group.Id == null ? "Links and entries that don't belong to any milestone on the map"
             : KindOf(group);
@@ -378,6 +397,8 @@ internal sealed class MilestonesPanel(
             {
                 if (item != null && chosen is { } subject)
                     shown = DrawObject(content, current, groups, group, item, subject);
+                else if (together.Count != 0)
+                    shown = DrawTogether(content, current, groups, together);
                 else if (group != null)
                 {
                     DrawSummary(content, group);
@@ -443,6 +464,7 @@ internal sealed class MilestonesPanel(
             builder.AddLabel(ScenePatcherUi.Tint(ScenePatcherUi.Red, problem.Text));
         var block = session.EditBlock();
         var completed = group.Marked || group.MarkedByAnotherMod;
+        var stays = attachment()?.ModSettings is not { Any: true } ? StaysCompleted : StaysCompletedWithSettings;
         if (group.Unreadable)
             DrawRemoveEntry(builder, "this milestone", group.Name, editing => editing.ClearCompleted(milestone), block);
         else
@@ -451,7 +473,7 @@ internal sealed class MilestonesPanel(
                 "Mark as completed",
                 group.Marked
                     ? "Clear the completed mark. The milestone stays completed in saves where the patcher already completed it."
-                    : "Mark this milestone as completed so players don't pay for it or build it. " + StaysCompleted,
+                    : "Mark this milestone as completed so players don't pay for it or build it. " + stays,
                 completed && !group.Marked ? "Another mod marks this milestone as completed." : block,
                 () => completed,
                 on =>
@@ -476,8 +498,10 @@ internal sealed class MilestonesPanel(
                 builder,
                 (group.Marked ? "This mod" : "Another mod")
                     + " marks this milestone as completed. Players don't pay for it or build it. "
-                    + StaysCompleted
+                    + stays
             );
+        if (group.Marked)
+            ModFeatures.DrawMark(builder, MilestoneMark.Completed, milestone, group.MarkModFeatures, block);
     }
 
     void DrawOrder(UIPanelBuilder builder, IReadOnlyList<MilestoneGroup> groups, string milestone)
@@ -576,7 +600,10 @@ internal sealed class MilestonesPanel(
     {
         var block = session.EditBlock();
         foreach (var problem in item.Problems.Where(found => found.Kind != InspectionProblemKind.MilestoneLink))
-            builder.AddLabel(ScenePatcherUi.Tint(ScenePatcherUi.Red, problem.Text));
+            if (ObjectProblems.OfModFeatures(problem) is { } shortened)
+                ObjectProblemsView.DrawLine(builder, shortened);
+            else
+                builder.AddLabel(ScenePatcherUi.Tint(ScenePatcherUi.Red, problem.Text));
         if (StateOf(group, item) is { } state)
             ScenePatcherUi.PlainLabel(builder, state);
         if (item.State == UnlockedState.Missing && group?.Id is { } milestone && item.Native is { } missing)
@@ -585,6 +612,7 @@ internal sealed class MilestonesPanel(
         if (item.Native is { } native && item.Unreadable)
             DrawRemoveEntry(builder, "this Map Editor object", name, editing => editing.ClearRemoved(native), block);
         else if (item.Native is { } removed && item.Marked)
+        {
             ui.ActionRow(
                 builder,
                 new[]
@@ -598,6 +626,8 @@ internal sealed class MilestonesPanel(
                 },
                 block
             );
+            ModFeatures.DrawMark(builder, MilestoneMark.Removed, removed, item.MarkModFeatures, block);
+        }
         var entry = EntryOf(item.Target);
         if (item.Target != null)
             ui.ActionRow(
@@ -617,20 +647,32 @@ internal sealed class MilestonesPanel(
                 },
                 null
             );
-        if (item.Unreadable || item.Native != null && item.Kind == null && item.Link == null)
+        if (item.Unreadable || item is { Native: not null, Kind: null, Link: null } && !item.LinkModFeatures.All.Any())
             return new(group?.Kind == null ? null : group.Id);
-        ScenePatcherUi.Section(builder, "Milestone link");
         var editBlock = block ?? (item.Target != null && entry == null ? NotListed : null);
+        if (item.Native is { } tied)
+            ModFeatures.DrawLinks(
+                builder,
+                new[] { tied },
+                new SelectedModFeatures(new[] { item.LinkModFeatures }),
+                editBlock,
+                () =>
+                {
+                    if (Read().Group?.Id != group?.Id)
+                        session.RevealRow();
+                }
+            );
+        ScenePatcherUi.Section(builder, "Milestone link");
         var linked = editor.DrawEditor(
             builder,
             current,
             new MilestoneLinkPanel.LinkSubject(
-                subject,
-                item.Target,
+                new object[] { subject },
+                item.Target == null ? Array.Empty<TargetIdentity>() : new[] { item.Target },
                 group?.Id,
                 item.State != null && group?.Id != null
             ),
-            PresentLink(current, item),
+            new MilestoneLinkPanel.PresentLinks(new[] { PresentLink(current, item) }),
             (
                 editBlock,
                 item.Native != null && item.Kind == null ? "The map has no Prop or structure with this name." : null,
@@ -641,6 +683,62 @@ internal sealed class MilestonesPanel(
         return item.State != null && group is { Kind: not null, Id: { } listed }
             ? new(listed, linked.NamesTwo, linked.Tracks)
             : linked;
+    }
+
+    MilestoneLinkPanel.ShownLink DrawTogether(
+        UIPanelBuilder builder,
+        MilestoneEditing current,
+        IReadOnlyList<MilestoneGroup> groups,
+        IReadOnlyList<string> natives
+    )
+    {
+        var listed = groups
+            .SelectMany(group => group.Objects)
+            .Where(item => item.Native != null)
+            .GroupBy(item => item.Native ?? "", StringComparer.Ordinal)
+            .ToDictionary(items => items.Key, items => items.First(), StringComparer.Ordinal);
+        var items = natives
+            .Select(native => listed.TryGetValue(native, out var item) ? item : current.Unlisted(native, null))
+            .ToArray();
+        var block = session.EditBlock()
+            ?? items
+                .Select(item =>
+                    item.Kind == null ? EditReasons.NotPossibleFor(item.Native ?? "", "It isn't a Prop or structure")
+                    : item.Unreadable
+                        ? EditReasons.NotPossibleFor(item.Native ?? "", "Select only this object and remove its entry")
+                    : null
+                )
+                .FirstOrDefault(reason => reason != null);
+        var held = new SelectedModFeatures(items.Select(item => item.LinkModFeatures).ToArray());
+        ModFeatures.DrawLinks(builder, natives, held, block);
+        ScenePatcherUi.Section(builder, "Milestone link");
+        return editor.DrawEditor(
+            builder,
+            current,
+            new MilestoneLinkPanel.LinkSubject(natives, Array.Empty<TargetIdentity>()),
+            new MilestoneLinkPanel.PresentLinks(items.Select(item => PresentLink(current, item)).ToArray()),
+            (
+                block
+                    ?? ModFeatureRow.EditRefusal(
+                        attachment()?.ModSettings.Catalogue ?? ModFeatureCatalogue.Empty,
+                        held,
+                        index => natives[index]
+                    ),
+                null,
+                session.PickBlock()
+            ),
+            link =>
+                Submit(
+                    link == null ? MilestoneLinkPanel.ClearLink : MilestoneLinkPanel.SetLink,
+                    editing => editing.SetNativeLinks(natives, link),
+                    (link == null ? "Links cleared: " : "Links set: ") + natives.Count + " objects",
+                    () =>
+                    {
+                        if (link != null)
+                            editor.RememberMilestone(link);
+                    }
+                )
+        );
     }
 
     static MilestoneLinkPanel.PresentLink? PresentLink(MilestoneEditing current, MilestoneObject item) =>
@@ -766,18 +864,11 @@ internal sealed class MilestonesPanel(
                 Applied
             );
         else if (EntryOf(item.Target) is { } entry)
-            session.EditEntry(
-                entry,
-                Place,
-                action,
-                SessionEdits.SetMilestoneLink(entry.Identity, link),
-                result + ".",
-                applied =>
-                {
-                    if (applied)
-                        Applied();
-                }
-            );
+            session.EditEntry(entry, Place, action, SessionEdits.SetMilestoneLink(link), result + ".", applied =>
+            {
+                if (applied)
+                    Applied();
+            });
     }
 
     void Submit(string action, Func<MilestoneEditing, Outcome> change, string result, Action? completed = null)

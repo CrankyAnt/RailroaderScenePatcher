@@ -138,7 +138,7 @@ internal static class NamedTargets
             "Draw",
             MethodShape.Instance(
                 "System.Void",
-                $"{CoreType}Scene.SceneObservation",
+                $"System.Collections.Generic.IReadOnlyList`1<{CoreType}Scene.SceneObservation>",
                 $"System.Collections.Generic.IReadOnlyList`1<{UnityType}Rect>",
                 $"{ModType}World.Overlay.OverlayCanvas",
                 "System.Double[]",
@@ -169,7 +169,8 @@ internal static class NamedTargets
                 $"{ModType}World.CoverageRoutes",
                 "System.Boolean",
                 $"System.Collections.Generic.IReadOnlyList`1<System.ValueTuple`2<{ModType}World.SpatialCandidate, System.Boolean>>",
-                "System.Boolean"
+                "System.Boolean",
+                $"System.Collections.Generic.IReadOnlyList`1<{ModType}World.SpatialCandidate>"
             )
         ),
         NamedTarget.Mod(
@@ -281,7 +282,8 @@ internal static class NamedTargets
                 $"{CoreType}Scene.ObjectMarkingGroupPiece",
                 $"{UnityType}GameObject",
                 $"{CoreType}Runtime.TargetIdentity",
-                $"{CoreType}Editing.TrackPlacedObjects"
+                $"{CoreType}Editing.TrackPlacedObjects",
+                $"System.Func`2<{UnityType}GameObject, System.Boolean>"
             )
         ),
         NamedTarget.Mod(
@@ -289,7 +291,8 @@ internal static class NamedTargets
             "Colliders",
             MethodShape.Instance(
                 $"System.Collections.Generic.IReadOnlyList`1<{CoreType}Scene.ObjectMarkingBox>",
-                $"{UnityType}GameObject"
+                $"{UnityType}GameObject",
+                $"{UnityType}Matrix4x4"
             )
         ),
         NamedTarget.Mod(
@@ -467,7 +470,7 @@ internal static class NamedTargets
             MethodShape.Instance(
                 "System.Boolean",
                 $"{CoreType}Scene.SceneInventory",
-                $"{CoreType}Scene.SceneObservation",
+                $"{CoreType}Scene.ObjectSelection",
                 "System.String",
                 $"{CoreType}Scene.OutlinerFilter",
                 "System.String"
@@ -759,11 +762,7 @@ internal static class NamedTargets
         NamedTarget.Mod(
             "RailroaderScenePatcher.UI.Window.InspectorLayout",
             "DrawMilestone",
-            MethodShape.Instance(
-                "System.Void",
-                "[Railroader]UI.Builder.UIPanelBuilder",
-                $"System.Collections.Generic.IReadOnlyList`1<{CoreType}Editing.SupportedEdits+Edit>"
-            )
+            MethodShape.Instance("System.Void", "[Railroader]UI.Builder.UIPanelBuilder", "System.String")
         ),
         NamedTarget.Mod(
             "RailroaderScenePatcher.UI.Window.InspectorLayout",
@@ -783,7 +782,7 @@ internal static class NamedTargets
         NamedTarget.Mod(
             "RailroaderScenePatcher.UI.Window.InspectorLayout",
             "DrawFooter",
-            MethodShape.Instance("System.Void", "[Railroader]UI.Builder.UIPanelBuilder")
+            MethodShape.Instance("System.Void", "[Railroader]UI.Builder.UIPanelBuilder", "System.Single")
         ),
         NamedTarget.Core(
             "RailroaderScenePatcher.Core.Scene.OutlineTree",
@@ -834,7 +833,8 @@ internal static class NamedTargets
                 $"{UnityType}Vector2",
                 $"System.Collections.Generic.IReadOnlyList`1<{UnityType}Rect>",
                 "System.Boolean",
-                "System.Boolean"
+                "System.Boolean",
+                $"{CoreType}Scene.SelectionKeys"
             )
         ),
         NamedTarget.Mod(
@@ -1101,7 +1101,7 @@ internal static class NamedTargets
                 $"{CoreType}Scene.InspectedTarget",
                 "System.String",
                 "[Newtonsoft.Json]Newtonsoft.Json.Linq.JObject",
-                "[Newtonsoft.Json]Newtonsoft.Json.Linq.JObject",
+                $"{CoreType}PatchFiles.ObjectVariants",
                 "System.Action",
                 $"{CoreType}Editing.PatchEditingSession+BeforeCommit",
                 "System.Collections.Generic.ICollection`1<System.String>"

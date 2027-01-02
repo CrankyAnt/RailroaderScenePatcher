@@ -49,6 +49,8 @@ public sealed class TrackMarkerScene : MarkerTargetHandler
 
     internal override object? MarkerGroup(object target) => GroupOf(target);
 
+    internal override object? HomeGroup(object target) => grouping is { } wired ? PartGroupOf(wired, target) : null;
+
     public override bool SupportsSeparatePart => true;
 
     static object? PartGroupOf(Grouping wired, object target) =>

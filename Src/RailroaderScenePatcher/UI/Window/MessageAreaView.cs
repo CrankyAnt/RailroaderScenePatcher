@@ -25,8 +25,6 @@ internal sealed class MessageAreaView(
     PadBindingController padBinding
 )
 {
-    const float FullWindowHeight = 90;
-
     GameObject? gizmoDragMessage,
         padDragMessage;
     UIPanel? section;
@@ -60,11 +58,12 @@ internal sealed class MessageAreaView(
 
     internal void Draw(
         UIPanelBuilder builder,
+        float takenAbove,
         Func<(InspectorSnapshot View, bool Stale, bool HasTerrain, string? ModificationBlock)> read
     )
     {
         builder.AddHRule();
-        var height = ui.LivePresentation.Compact ? CompactWindowLayout.MessageHeight : FullWindowHeight;
+        var height = CompactWindowLayout.MessageHeight - takenAbove;
         var messageArea = ui.LivePresentation.Scroll(
             builder,
             height,
@@ -130,7 +129,7 @@ internal sealed class MessageAreaView(
         {
             state = null;
         }
-        else if (inspected.Selected != null && save.FooterEditBlock is string block)
+        else if (inspected.Selection.Any && save.FooterEditBlock is string block)
         {
             source = "Editing";
             state = ScenePatcherUi.Tint(ScenePatcherUi.Amber, EditReasons.EditingLine(block));
@@ -176,19 +175,16 @@ internal sealed class MessageAreaView(
             )
             .gameObject;
         ShowLiveGizmoDrag(world.GizmoActive);
-        var firstReport = 0;
+        var shownFeatures = save.ShownFeatures is { IsActive: true } active ? active : null;
+        var confirmationsLast =
+            shownFeatures != null && inspected.HiddenInView && messages.All(message => message.Tone == StatusTone.Good);
         if (state is { Length: > 0 })
         {
             ScenePatcherUi.MessageSlot(lines, source, state, false);
             DrawActions(lines, stateActions, Recheck, Retry);
         }
-        else if (messages.Count != 0)
-        {
-            ReportSlot(0);
-            firstReport = 1;
-        }
-        for (var i = firstReport; i < messages.Count; i++)
-            ReportSlot(i);
+        if (!confirmationsLast)
+            ReportSlots();
         if (stale && !filePanel.Locked && messages.All(message => message.RefusalCode != RefusalCode.StaleInventory))
             ScenePatcherUi.MessageSlot(
                 lines,
@@ -196,6 +192,33 @@ internal sealed class MessageAreaView(
                 ScenePatcherUi.Tint(ScenePatcherUi.Amber, InventoryPresentationState.StaleNotice),
                 false
             );
+
+        if (save.ModSettings.Problem != null)
+            ScenePatcherUi.MessageSlot(
+                lines,
+                "Mod settings",
+                ScenePatcherUi.Tint(ScenePatcherUi.Amber, ModFeatureRow.SettingsNotice(save.ModSettings)),
+                false
+            );
+
+        if (shownFeatures != null)
+            ScenePatcherUi.MessageSlot(
+                lines,
+                FeatureViewList.Title,
+                ScenePatcherUi.Tint(
+                    ScenePatcherUi.Amber,
+                    FeatureViewList.Notice(shownFeatures, inspected.HiddenInView)
+                ),
+                false
+            );
+        if (confirmationsLast)
+            ReportSlots();
+
+        void ReportSlots()
+        {
+            for (var i = 0; i < messages.Count; i++)
+                ReportSlot(i);
+        }
 
         void ReportSlot(int i)
         {
@@ -276,7 +299,12 @@ internal sealed class MessageAreaView(
                 if (identity == null)
                     return;
                 act.Inspect();
-                act.Edit(PatcherBehaviour.ModificationPlace, "Recheck", SessionEdits.Recheck(identity), guarded: false);
+                act.Edit(
+                    PatcherBehaviour.ModificationPlace,
+                    "Recheck",
+                    SessionEdits.Recheck(identity),
+                    new() { Unguarded = true }
+                );
             }
         );
     }
@@ -314,7 +342,7 @@ internal sealed class MessageAreaView(
 
     UiAct RetryTerrainAct(InspectorSnapshot.SaveState save, InspectorSnapshot.InspectedState inspected, bool hasTerrain)
     {
-        var block = inspected.Selected == null ? EditReasons.InspectFirst : save.EditBlock;
+        var block = EditReasons.NeedsOneObject(inspected.Selection) ?? save.EditBlock;
         var (retried, _) = PendingTerrain(inspected, hasTerrain);
         var idle = block ?? (retried == null ? "No terrain output is pending." : null);
         return ScenePatcherUi.Slot(

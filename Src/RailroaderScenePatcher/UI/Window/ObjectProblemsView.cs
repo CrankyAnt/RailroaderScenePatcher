@@ -6,6 +6,7 @@ using RailroaderScenePatcher.Core.Editing;
 using RailroaderScenePatcher.Core.Scene;
 using RailroaderScenePatcher.UI.Panels;
 using UI.Builder;
+using UnityEngine;
 
 namespace RailroaderScenePatcher.UI.Window;
 
@@ -32,15 +33,7 @@ internal static class ObjectProblemsView
                 builder,
                 row =>
                 {
-                    ScenePatcherUi
-                        .Line(
-                            row,
-                            ScenePatcherUi.Tint(ScenePatcherUi.Red, current.ShortLine),
-                            current.ShortLine,
-                            current.FullText,
-                            ScenePatcherUi.RowHeight
-                        )
-                        .EqualFlexibleWidth(0);
+                    DrawLine(row, current).EqualFlexibleWidth(0);
                     if (!current.CanRepair)
                         return;
                     var reason = current.PrerequisiteReason ?? repairBlock(current.Repair);
@@ -55,6 +48,15 @@ internal static class ObjectProblemsView
             );
         }
     }
+
+    internal static RectTransform DrawLine(UIPanelBuilder builder, ObjectProblem problem) =>
+        ScenePatcherUi.Line(
+            builder,
+            ScenePatcherUi.Tint(ScenePatcherUi.Red, problem.ShortLine),
+            problem.ShortLine,
+            problem.FullText,
+            ScenePatcherUi.RowHeight
+        );
 
     internal static void DrawDuplicateIdRepairView(
         ScenePatcherUi ui,

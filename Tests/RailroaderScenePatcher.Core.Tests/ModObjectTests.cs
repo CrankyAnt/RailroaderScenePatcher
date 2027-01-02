@@ -59,6 +59,7 @@ static class ModObjectTests
         readonly FakeGroupWorld world;
         public int Builds,
             Removes;
+        public bool HoldsParts;
 
         public Builder(FakeGroupWorld world)
         {
@@ -98,14 +99,36 @@ static class ModObjectTests
                             Active = p.Active || p.Constructed,
                         }
                     );
+                for (var i = 0; i < from.Parts.Count; i++)
+                    if (from.Parts[i].Parent is { } parent)
+                        made.Parts[i].Parent = made.Parts[from.Parts.IndexOf(parent)];
             }
             world.Objects[identity.Path] = new List<object> { made };
             Builds++;
+            if (!HoldsParts)
+                return made;
+            world.ModObjects.Add(made);
+            if (part != null)
+                return made;
+            var above = world.Objects.Single(pair => pair.Value.Contains(from)).Key + "/";
+            foreach (
+                var pair in world.PartsAt.Where(pair => pair.Key.StartsWith(above, StringComparison.Ordinal)).ToArray()
+            )
+                world.PartsAt[pair.Key.Replace(above, identity.Path + "/", StringComparison.Ordinal)] = pair
+                    .Value.Select(p => (object)made.Parts[from.Parts.IndexOf((FakePart)p)])
+                    .ToList();
             return made;
         }
 
         public void Remove(object modObject)
         {
+            foreach (
+                var path in world
+                    .PartsAt.Where(pair => pair.Value.Any(p => ((FakePart)p).Group == modObject))
+                    .Select(pair => pair.Key)
+                    .ToArray()
+            )
+                world.PartsAt.Remove(path);
             foreach (var pair in world.Objects.Where(p => p.Value.Contains(modObject)).ToArray())
                 world.Objects.Remove(pair.Key);
             Removes++;

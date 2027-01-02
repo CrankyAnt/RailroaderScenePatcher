@@ -1251,34 +1251,37 @@ internal sealed class CrossingConnectionsPanel(
         session.Edit(
             CoveragePlace,
             key.IsAddition ? RecoveryGuidance.DetectionAddition : FeedbackText.PlaceName,
-            (edit, inspection) => edit.ApplyCircuit(preview, form, Surroundings, inspection),
-            completed: applied =>
+            (edit, objects) => edit.ApplyCircuit(preview, form, Surroundings, objects.One),
+            new()
             {
-                if (!ReferenceEquals(owner, selected()?.Handle))
-                    return;
-                if (!applied)
+                Completed = applied =>
                 {
-                    ui.LivePresentation.RequestRefresh();
-                    return;
-                }
-                StateOf(crossing).Circuit = deleting ? null : key;
-                ReturnToSummary();
-                if (!deleting)
-                    ShowAppliedRoutes(owner, key);
-                var message =
-                    preview.Value?.Kind == CircuitKind.Detached ? "Stopped detection on " + name + "."
-                    : deleting ? "Deleted detection addition " + key.Id + "."
-                    : preview.Value == null
-                        ? "Removed this mod's coverage setting for "
-                            + name
-                            + " and restored coverage from the map or other mods."
-                    : "Updated detection for " + name + ".";
-                var lostTrack = LostTrackNote(crossing);
-                feedback.Report(
-                    CoveragePlace,
-                    lostTrack == null ? message : message + "\n" + lostTrack,
-                    lostTrack == null ? StatusTone.Good : StatusTone.Warning
-                );
+                    if (!ReferenceEquals(owner, selected()?.Handle))
+                        return;
+                    if (!applied)
+                    {
+                        ui.LivePresentation.RequestRefresh();
+                        return;
+                    }
+                    StateOf(crossing).Circuit = deleting ? null : key;
+                    ReturnToSummary();
+                    if (!deleting)
+                        ShowAppliedRoutes(owner, key);
+                    var message =
+                        preview.Value?.Kind == CircuitKind.Detached ? "Stopped detection on " + name + "."
+                        : deleting ? "Deleted detection addition " + key.Id + "."
+                        : preview.Value == null
+                            ? "Removed this mod's coverage setting for "
+                                + name
+                                + " and restored coverage from the map or other mods."
+                        : "Updated detection for " + name + ".";
+                    var lostTrack = LostTrackNote(crossing);
+                    feedback.Report(
+                        CoveragePlace,
+                        lostTrack == null ? message : message + "\n" + lostTrack,
+                        lostTrack == null ? StatusTone.Good : StatusTone.Warning
+                    );
+                },
             }
         );
     }

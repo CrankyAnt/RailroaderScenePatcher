@@ -30,6 +30,7 @@ internal static class ScenePatchSchema
     internal static readonly string[] Modification =
     {
         "target",
+        PatchFiles.ModFeature.Member,
         ModObjects.SourceMember,
         ModObjects.DestinationControllerMember,
         ModObjects.TeleportNameMember,
@@ -43,6 +44,15 @@ internal static class ScenePatchSchema
         "dependsOn",
         "active",
     };
+    internal static readonly string[] ModFeature =
+    {
+        PatchFiles.ModFeature.SettingMember,
+        PatchFiles.ModFeature.OptionMember,
+        PatchFiles.ModFeature.TrackMember,
+        PatchFiles.ModFeature.CombinationMember,
+    };
+    internal static readonly string[] Mark = { PatchFiles.ModFeature.Member };
+    internal static readonly string[] LinkVariant = { PatchFiles.ModFeature.Member, Editing.MilestoneLink.Member };
     internal static readonly string[] Placement =
     {
         "mode",

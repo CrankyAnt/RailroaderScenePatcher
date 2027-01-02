@@ -528,6 +528,8 @@ internal sealed class CrossingPadWorld : TrackMarkerFamily, ICrossingPadWorld
             var length = PadLength(target);
             throw new InvalidOperationException(PadDistance.CannotBuild(location, length), inner);
         }
+        var current = CrossingAccess.Renderers(builder) ?? Array.Empty<Renderer>();
+        DestroyMeshes(builder, mesh => !current.Any(renderer => renderer.transform == mesh));
         var shape = Shape(builder);
         records.Remove(builder);
         if (shape != null)
@@ -546,11 +548,18 @@ internal sealed class CrossingPadWorld : TrackMarkerFamily, ICrossingPadWorld
 
     internal static void ClearMesh(TrackCurveMeshBuilder builder)
     {
-        var container = CrossingAccess.MeshContainer(builder);
-        if (container != null)
-            for (var child = container.childCount - 1; child >= 0; child--)
-                UnityEngine.Object.DestroyImmediate(container.GetChild(child).gameObject);
+        DestroyMeshes(builder, _ => true);
         CrossingAccess.KeepWithoutMesh(builder);
+    }
+
+    static void DestroyMeshes(TrackCurveMeshBuilder builder, Func<Transform, bool> isOld)
+    {
+        var container = CrossingAccess.MeshContainer(builder);
+        if (container == null)
+            return;
+        for (var index = container.childCount - 1; index >= 0; index--)
+            if (container.GetChild(index) is var child && isOld(child))
+                UnityEngine.Object.DestroyImmediate(child.gameObject);
     }
 
     static void QueueCulling(TrackCurveMeshBuilder builder) =>

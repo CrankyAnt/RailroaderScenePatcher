@@ -45,14 +45,11 @@ internal static class MarkerIdClaims
         {
             if (mod == null || !mod.Applicable || !read.Add(mod.Source.Identifier))
                 continue;
-            if (
-                ScenePatchFile.Load(mod.Json) is not ScenePatchFile file
-                || SceneTargetMapCheck.Problem(scene, file.MapId) != null
-            )
+            if (!mod.Reads(out var patches, out _) || SceneTargetMapCheck.Problem(scene, patches.File.MapId) != null)
                 continue;
             foreach (
-                var id in file
-                    .Items.SelectMany(Declarations)
+                var id in patches
+                    .Declaring.SelectMany(Declarations)
                     .Where(id => ReplacementMarkerIds.Problem(id) == null)
                     .Distinct(StringComparer.Ordinal)
             )

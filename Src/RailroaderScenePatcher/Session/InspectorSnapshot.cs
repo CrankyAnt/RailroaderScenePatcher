@@ -84,6 +84,8 @@ internal sealed class InspectorSnapshot(
                 ? blocked + " " + WindowGuidance.OpenRecoveryOptions
                 : null;
         internal readonly WindowLock WindowLock = blocks.WindowLock;
+        internal readonly EditedModSettings ModSettings = attachment?.ModSettings ?? EditedModSettings.Absent;
+        internal readonly ShownFeatures? ShownFeatures = attachment?.FeatureView?.Shown;
         internal readonly bool Attached = attachment != null,
             SaveAvailable =
                 attachment != null && attachment.Session.SaveRefusal == null && attachment.Session.Blocked == null,
@@ -178,16 +180,18 @@ internal sealed class InspectorSnapshot(
     }
 
     internal sealed class InspectedState(
-        SceneObservation? selected,
+        ObjectSelection selection,
         SceneInventory? inventory,
         MapEditorAttachment? attachment,
-        (bool ScenePatchFilesStale, bool Editable, bool HoldsSegments) facts,
+        (bool ScenePatchFilesStale, bool Editable, bool HoldsSegments, bool HiddenInView) facts,
         string? severalModifications,
         (
             Func<string?> FocusUnavailable,
             Func<double[]?> TrackPoint,
             Func<SceneObservation?, ObjectMarkingGroupPiece?> GroupPiece,
-            Func<SceneObservation, SupportedEdits.Live> EditFacts
+            Func<SceneObservation, SupportedEdits.Live> EditFacts,
+            Func<SceneObservation, bool> IsEditable,
+            Func<SceneObservation, string?> EditBlock
         ) reads
     )
     {
@@ -204,23 +208,27 @@ internal sealed class InspectorSnapshot(
         Deferred<bool?> modObject;
         Deferred<ManagedObject?> managed;
         Deferred<IReadOnlyList<string>> underlyingMods;
+        Deferred<SelectedModFeatures> modFeatures;
         Deferred<PatchSource?> creator,
             keptInactiveBy;
         Deferred<FollowingPlacement?> following;
         Deferred<(string? Sound, Refusal? Problem)> bell;
-        Deferred<Refusal?> activityRefusal;
         Deferred<IReadOnlyList<CrossingBellOption>> bellOptions;
         Deferred<bool> hasPadLength,
             holdsInactive,
             hasStarterTrack,
             hasConstructionSegments,
             cleanupNeedsReload;
-        internal readonly SceneObservation? Selected = selected;
+        internal readonly ObjectSelection Selection = selection;
+        internal readonly SceneObservation? Selected = selection.Single;
         internal readonly SceneInventory? Inventory = inventory;
         internal readonly bool ScenePatchFilesStale = facts.ScenePatchFilesStale,
             Editable = facts.Editable,
-            HoldsConstructionSegments = facts.HoldsSegments;
+            HoldsConstructionSegments = facts.HoldsSegments,
+            HiddenInView = facts.HiddenInView;
         internal readonly Func<SceneObservation, SupportedEdits.Live> EditFacts = reads.EditFacts;
+        internal readonly Func<SceneObservation, bool> IsEditable = reads.IsEditable;
+        internal readonly Func<SceneObservation, string?> EditBlock = reads.EditBlock;
         internal readonly string? SeveralModificationsText = severalModifications;
         internal ManagedObject? Managed =>
             managed.Get(this, static s => s.Selected == null ? null : s.attachment?.Session.Managed(s.Selected));
@@ -253,6 +261,11 @@ internal sealed class InspectorSnapshot(
                         .Select(lines => lines.First().Mod.DisplayName + lines.First().Does)
                         .ToList()
             );
+        internal SelectedModFeatures ModFeatures =>
+            modFeatures.Get(this, static s =>
+                s.attachment?.Session.ModFeaturesOf(s.Selection.Objects.Select(entry => entry.Identity).ToArray())
+                ?? SelectedModFeatures.None
+            );
         internal PatchSource? Creator =>
             creator.Get(this, static s =>
                 s.attachment?.Session is { } session
@@ -276,10 +289,10 @@ internal sealed class InspectorSnapshot(
             });
         internal (string? Sound, Refusal? Problem) Bell =>
             bell.Get(this, static s => BellOf(s.attachment, s.Selected?.Identity));
-        internal Refusal? ActivityRefusal =>
-            activityRefusal.Get(this, static s =>
-                s.Selected == null ? null : s.attachment?.Session.ActivityRefusal(s.Selected.Identity)
-            );
+
+        internal Refusal? ActivityRefusal(SceneObservation entry) =>
+            attachment?.Session.ActivityRefusal(entry.Identity);
+
         internal IReadOnlyList<CrossingBellOption> BellOptions =>
             bellOptions.Get(this, static s =>
                 s.Selected == null || s.attachment == null

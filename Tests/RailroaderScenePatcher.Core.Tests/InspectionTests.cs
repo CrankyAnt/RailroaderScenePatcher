@@ -1240,7 +1240,7 @@ static class InspectionTests
             ("PinCompared", inv => inv.PinCompared(inv.Entries.Single())),
             ("PinCompared on a reobserved entry", inv =>
                 inv.PinCompared(
-                    inv.Reobserve(inv.Entries.Single()) ?? throw new InvalidOperationException("not reobserved")
+                    inv.Reobserved(inv.Entries.Single()) ?? throw new InvalidOperationException("not reobserved")
                 )
             ),
         };
@@ -1305,7 +1305,7 @@ static class InspectionTests
                 .Applied,
             "Pinned edit applies"
         );
-        var after = inv.Reobserve(before);
+        var after = inv.Reobserved(before);
         Check(
             after != null
                 && !ReferenceEquals(after, before)
@@ -1315,7 +1315,7 @@ static class InspectionTests
             "Reobserve takes the edited state"
         );
         inv.CheckFreshness();
-        Check(!inv.IsStale && inv.Reobserve(before) == null, "Reobserved entry agrees and replaces the old one");
+        Check(!inv.IsStale && inv.Reobserved(before) == null, "Reobserved entry agrees and replaces the old one");
 
         passes = inv.CompletedPasses;
         CompletePass(inv);
@@ -1430,7 +1430,7 @@ static class InspectionTests
         scene.All[0] = Of(crossing, "crossing", "selected tracks");
         scene.All[1] = Of(bell, "crossing/bell", "selected tracks");
         scene.All.Add(Of(span, "owned/span", "span"));
-        var updated = inv.ReobserveRelated(inv.Entries[0]);
+        var updated = inv.Reobserved(inv.Entries[0]);
         Check(
             updated != null
                 && updated.Bindings[0] == "selected tracks"
@@ -1446,7 +1446,7 @@ static class InspectionTests
         scene.All.RemoveAt(3);
         scene.All[0] = Of(crossing, "crossing", "detection spans");
         scene.All[1] = Of(bell, "crossing/bell", "detection spans");
-        updated = inv.ReobserveRelated(updated);
+        updated = inv.Reobserved(updated);
         Check(
             updated != null && inv.Entries.Count == 3 && inv.Entries.Any(e => ReferenceEquals(e, unrelated)),
             "Related remove"
@@ -1455,15 +1455,28 @@ static class InspectionTests
         Check(!inv.IsStale, "Fresh after remove");
 
         scene.All[2] = Of(other, "other", "changed");
-        inv.ReobserveRelated(updated);
+        inv.Reobserved(updated);
         inv.CheckFreshness();
-        Check(inv.IsStale && inv.ReobserveRelated(Of(crossing, "crossing", "x")) == null, "Unrelated change detected");
+        Check(inv.IsStale && inv.Reobserved(Of(crossing, "crossing", "x")) == null, "Unrelated change detected");
+
+        scene.Related = handle =>
+            scene.All.Where(o => ReferenceEquals(o.Handle, other) == ReferenceEquals(handle, other));
+        inv.Refresh();
+        scene.All[0] = Of(crossing, "crossing", "no track");
+        scene.All[2] = Of(other, "other", "changed again");
+        var several = inv.ReobserveRelated(inv.Entries);
+        Check(
+            several.Count == 3 && several.All(entry => inv.Entries.Any(now => ReferenceEquals(now, entry.Now))),
+            "Several objects are observed together"
+        );
+        inv.CheckFreshness();
+        Check(!inv.IsStale && inv.Entries.Count == 3, "Fresh after several");
 
         var targeted = TargetedBox(out var box);
         var single = new SceneInventory(targeted);
         single.Refresh();
         box.X = 9;
-        Check(single.ReobserveRelated(single.Entries.Single())?.Position[0] == 9, "Single-object fallback");
+        Check(single.Reobserved(single.Entries.Single())?.Position[0] == 9, "Single-object fallback");
     }
 
     static void MatchesComparesTheObservedState()

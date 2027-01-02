@@ -204,43 +204,36 @@ internal sealed class DuplicateState
             return Refusal.Custom(StarterMarker);
         if (selected.InspectionOnly != null)
             return selected.Refusal ?? Refusal.Custom(InspectionOnly);
-        if (selected.FamilyId == FamilyId.CrossingMast)
-            return selected.Identity.Structure == ExistingEquipmentScene.MastStructure
-                ? null
-                : selected.Refusal
-                    ?? (
-                        String.IsNullOrWhiteSpace(selected.Operations)
-                            ? new Refusal(RefusalCode.State)
-                            : new Refusal(RefusalCode.Structure, selected.Operations)
-                    );
-        var crossingObject = selected.FamilyId == FamilyId.CrossingObject;
-        if (selected.FamilyId == FamilyId.CrossingController || crossingObject)
+        var structure = selected.Identity.Structure;
+        var editable = selected.FamilyId switch
         {
-            if (!crossingObject && !ObjectOperations.EditableStructure(selected.Identity.Structure))
-                return selected.Refusal
-                    ?? (
-                        String.IsNullOrWhiteSpace(selected.Operations)
-                            ? new Refusal(RefusalCode.State)
-                            : new Refusal(RefusalCode.Structure, selected.Operations)
-                    );
-            return Holding(
-                (familiesBelow ?? Enumerable.Empty<FamilyId>()).FirstOrDefault(family =>
-                    family != FamilyId.None && !CrossingHolds.Contains(family)
-                )
-            );
-        }
-        if (!ObjectOperations.EditableStructure(selected.Identity.Structure))
-            return selected.Refusal
+            FamilyId.CrossingMast => structure == ExistingEquipmentScene.MastStructure,
+            FamilyId.CrossingObject => true,
+            _ => ObjectOperations.EditableStructure(structure),
+        };
+        return editable
+            ? FamilyRefusal(selected.FamilyId, familiesBelow)
+            : selected.Refusal
                 ?? (
                     String.IsNullOrWhiteSpace(selected.Operations)
                         ? new Refusal(RefusalCode.State)
                         : new Refusal(RefusalCode.Structure, selected.Operations)
                 );
-        if (!Copied.Contains(selected.FamilyId) && !Marked.Contains(selected.FamilyId))
-            return Refusal.Custom(OwnRisk(selected.FamilyId));
+    }
+
+    internal static Refusal? FamilyRefusal(FamilyId family, IEnumerable<FamilyId>? familiesBelow)
+    {
+        if (family == FamilyId.StarterPlacement)
+            return Refusal.Custom(StarterMarker);
+        if (family == FamilyId.CrossingMast)
+            return null;
+        var crossing = family == FamilyId.CrossingController || family == FamilyId.CrossingObject;
+        if (!crossing && !Copied.Contains(family) && !Marked.Contains(family))
+            return Refusal.Custom(OwnRisk(family));
         return Holding(
-            (familiesBelow ?? Enumerable.Empty<FamilyId>()).FirstOrDefault(family =>
-                family != FamilyId.None && family != selected.FamilyId && !Copied.Contains(family)
+            (familiesBelow ?? Enumerable.Empty<FamilyId>()).FirstOrDefault(below =>
+                below != FamilyId.None
+                && (crossing ? !CrossingHolds.Contains(below) : below != family && !Copied.Contains(below))
             )
         );
     }

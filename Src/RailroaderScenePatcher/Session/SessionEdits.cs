@@ -19,12 +19,28 @@ internal delegate void EditSubmit(
     FeedbackPlace place,
     FeedbackText action,
     SessionEdit change,
-    bool guarded = true,
-    string[]? submitted = null,
-    string? result = null,
-    Action<bool>? completed = null,
-    PlacementEffect effect = PlacementEffect.None
+    EditOptions options = default
 );
+
+internal record struct EditOptions
+{
+    internal ObjectSelection? Targets { get; set; }
+    internal string[]? Submitted { get; set; }
+    internal bool DropsDrafts { get; set; }
+    internal PlacementEffect Effect { get; set; }
+    internal bool Unguarded { get; set; }
+    internal bool KeepsSelecting { get; set; }
+    internal string? Result { get; set; }
+    internal Action<bool>? Completed { get; set; }
+}
+
+internal sealed class InspectedObjects(IReadOnlyList<(SceneObservation Entry, InspectedTarget Inspected)> all)
+{
+    internal IReadOnlyList<(SceneObservation Entry, InspectedTarget Inspected)> All => all;
+    internal InspectedTarget One => all.Single().Inspected;
+    internal IReadOnlyList<(TargetIdentity Target, InspectedTarget? Inspected)> Targets =>
+        all.Select(item => (item.Entry.Identity, (InspectedTarget?)item.Inspected)).ToArray();
+}
 
 internal enum PlacementEffect
 {
@@ -51,62 +67,87 @@ internal sealed class EditDrafts(SceneObservation target, (string Label, string[
 
 internal static class SessionEdits
 {
-    internal static SessionEdit Edit(TargetIdentity target, Placement? placement, bool? active) =>
-        (session, inspection) => session.Edit(target, placement, active, inspection);
+    internal static SessionEdit Place(Func<SceneObservation, Placement> placement) =>
+        (session, objects) =>
+            session.EditPlacements(
+                objects.All.Select(item => (item.Entry.Identity, placement(item.Entry), item.Inspected)).ToArray()
+            );
+
+    internal static SessionEdit SetActivity(bool active) =>
+        (session, objects) =>
+            session.SetActivity(
+                objects
+                    .All.Where(item => LiveSceneReads.OwnActivity(item.Entry) != active)
+                    .Select(item => (item.Entry.Identity, (InspectedTarget?)item.Inspected))
+                    .ToArray(),
+                active
+            );
 
     internal static SessionEdit Bind(TargetIdentity target, MarkerBinding? binding) =>
-        (session, inspection) => session.Bind(target, binding, inspection);
+        (session, objects) => session.Bind(target, binding, objects.One);
 
     internal static SessionEdit PlaceStarter(TargetIdentity target, TrackLocation location) =>
-        (session, inspection) => session.PlaceStarter(target, location, inspection);
+        (session, objects) => session.PlaceStarter(target, location, objects.One);
 
     internal static SessionEdit ClearStarterTrack(TargetIdentity target) =>
-        (session, inspection) => session.ClearStarterTrack(target, inspection);
+        (session, objects) => session.ClearStarterTrack(target, objects.One);
 
     internal static SessionEdit SetStarterWreck(TargetIdentity target, bool wreck) =>
-        (session, inspection) => session.SetStarterWreck(target, wreck, inspection);
+        (session, objects) => session.SetStarterWreck(target, wreck, objects.One);
 
     internal static SessionEdit SetConstructionSegments(TargetIdentity target, IReadOnlyList<string>? ids) =>
-        (session, inspection) => session.SetConstructionSegments(target, ids, inspection);
+        (session, objects) => session.SetConstructionSegments(target, ids, objects.One);
 
-    internal static SessionEdit SetMilestoneLink(TargetIdentity target, MilestoneLink? link) =>
-        (session, inspection) => session.SetMilestoneLink(target, link, inspection);
+    internal static SessionEdit SetMilestoneLink(MilestoneLink? link) =>
+        (session, objects) => session.SetMilestoneLink(objects.Targets, link);
+
+    internal static SessionEdit AddModFeature(ModFeature feature) =>
+        (session, objects) => session.AddModFeature(objects.Targets, feature);
+
+    internal static SessionEdit RemoveModFeatures(IReadOnlyList<ModFeature> features) =>
+        (session, objects) => session.RemoveModFeatures(objects.Targets, features);
+
+    internal static SessionEdit RepairModFeature(ModFeature missing, ModFeature? by) =>
+        (session, objects) => session.RepairModFeature(objects.Targets, missing, by);
+
+    internal static SessionEdit ChooseModFeatures(IReadOnlyList<ModFeature> features) =>
+        (session, objects) => session.ChooseModFeatures(objects.Targets, features);
 
     internal static SessionEdit SetPadLength(TargetIdentity target, double? length) =>
-        (session, inspection) => session.SetPadLength(target, length, inspection);
+        (session, objects) => session.SetPadLength(target, length, objects.One);
 
     internal static SessionEdit SetTeleportName(TargetIdentity target, string? name) =>
-        (session, inspection) => session.SetTeleportName(target, name, inspection);
+        (session, objects) => session.SetTeleportName(target, name, objects.One);
 
     internal static SessionEdit SetMarkerId(TargetIdentity target, string? id) =>
-        (session, inspection) => session.SetMarkerId(target, id, inspection);
+        (session, objects) => session.SetMarkerId(target, id, objects.One);
 
     internal static SessionEdit SetCrossingBell(TargetIdentity target, string identifier) =>
-        (session, inspection) => session.SetCrossingBell(target, identifier, inspection);
+        (session, objects) => session.SetCrossingBell(target, identifier, objects.One);
 
     internal static SessionEdit Recheck(TargetIdentity target) =>
-        (session, inspection) => session.Recheck(target, inspection);
+        (session, objects) => session.Recheck(target, objects.One);
 
     internal static SessionEdit Follow(TargetIdentity target, Func<FollowAnchor> anchor) =>
-        (session, inspection) => session.Follow(target, anchor(), inspection);
+        (session, objects) => session.Follow(target, anchor(), objects.One);
 
     internal static SessionEdit StopFollowing(TargetIdentity target) =>
-        (session, inspection) => session.StopFollowing(target, inspection);
+        (session, objects) => session.StopFollowing(target, objects.One);
 
     internal static SessionEdit TakeOver(TargetIdentity target) =>
-        (session, inspection) => session.TakeOver(target, inspection);
+        (session, objects) => session.TakeOver(target, objects.One);
 
     internal static SessionEdit RemoveModification(TargetIdentity target, EmptyFileChoice? choice) =>
-        (session, inspection) => session.Remove(target, inspection, choice);
+        (session, objects) => session.Remove(target, objects.One, choice);
 
     internal static SessionEdit RemoveTogether(IReadOnlyList<TargetIdentity> targets, EmptyFileChoice? choice) =>
-        (session, inspection) => session.RemoveTogether(targets, inspection, choice);
+        (session, objects) => session.RemoveTogether(targets, objects.One, choice);
 
     internal static SessionEdit Around(SessionEdit edit, Action? before, Action<Outcome?> after) =>
-        (session, inspection) =>
+        (session, objects) =>
         {
             before?.Invoke();
-            var outcome = edit(session, inspection);
+            var outcome = edit(session, objects);
             after(outcome);
             return outcome;
         };
@@ -169,6 +210,18 @@ internal sealed class InspectorActions(
     internal Outcome? RetryTerrain(TargetIdentity target) =>
         attachment() is { } current ? trackTerrain(() => current.Session.RetryOutput(target)) : null;
 
+    internal ShownFeatures? ToggleFeature(ModFeature feature) => ChangeView(view => view.Toggle(feature));
+
+    internal ShownFeatures? ShowEveryFeature() => ChangeView(view => view.ShowEverything());
+
+    ShownFeatures? ChangeView(Action<FeatureView> change)
+    {
+        if (attachment()?.FeatureView is not { } view)
+            return null;
+        change(view);
+        return view.Shown;
+    }
+
     internal void CopyDiagnosis()
     {
         if (attachment() is { } current)
@@ -196,8 +249,8 @@ internal sealed class InspectorActions(
         Edit(
             PatcherBehaviour.SnapPlace,
             "Physical snap",
-            (_, inspection) => controller.Snap(target, inspection, picked),
-            effect: PlacementEffect.Fixes
+            (_, objects) => controller.Snap(target, objects.One, picked),
+            new() { Effect = PlacementEffect.Fixes }
         );
     }
 

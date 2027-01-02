@@ -50,6 +50,7 @@ static class ReplacementMarkerIdTests
         ScenePatchEditingAppliesUndoesRemovesAndSaves();
         ReplacementIdAppliesBeforeFollowingPlacement();
         DependentEditsLoadAfterTheReplacementId();
+        ADependentEditAppliesWhenTheReplacementIdGoesWithAModFeature();
         UseFileVersionFollowsTheDependencyOnTheReplacementId();
         AFailedUseFileVersionRestoresTheRepairedPair();
         ARefusedImportOfTheRepairedPairChangesNothing();
@@ -987,6 +988,44 @@ static class ReplacementMarkerIdTests
     {
         session.CheckFileVersion();
         return session.UseFileVersion(session.ObservedVersion);
+    }
+
+    static void ADependentEditAppliesWhenTheReplacementIdGoesWithAModFeature()
+    {
+        var feature = new ModFeature("yard");
+        TargetIdentity yard = Marker(YardPath),
+            speed = Marker(SpeedPath);
+        foreach (var hasBaseVariant in new[] { false, true })
+        {
+            var w = new FakeMarkerIdWorld();
+            var edits = new List<Outcome>();
+            if (hasBaseVariant)
+            {
+                edits.Add(w.Session.Edit(yard, FakeMarkerIdWorld.Place(1041), null));
+                edits.Add(w.Session.AddModFeature(yard, new ModFeature("depot")));
+                edits.Add(w.Session.ChooseModFeatures(yard, Array.Empty<ModFeature>()));
+                edits.Add(w.Session.Edit(yard, FakeMarkerIdWorld.Place(1042), null));
+            }
+            edits.Add(w.Session.AddModFeature(yard, feature));
+            edits.Add(w.Session.SetMarkerId(yard, "Mg6m-yard", null));
+            edits.Add(w.Session.Bind(speed, MarkerBinding.At(new TrackLocation("Sjdl", "a", 12))));
+            Assert(
+                edits.All(edit => edit.Applied),
+                "The repair goes with the yard, and the dependent edit with nothing"
+            );
+            foreach (var on in new[] { Array.Empty<ModFeature>(), new[] { feature } })
+            {
+                var playing = new FakeMarkerIdWorld();
+                var played = RuntimeRuns.InPlay(playing.Engine, w.Session.ScenePatchFileText, on);
+                Assert(
+                    played.Outcomes.Values.All(outcome => outcome.Applied)
+                        && playing.Speed.Distance == 12
+                        && playing.Yard.Position[0] == (hasBaseVariant ? 42 : 40),
+                    "The dependent edit applies with and without the mod feature of the repair: "
+                        + String.Join("; ", played.Outcomes.Values.Select(outcome => outcome.Error))
+                );
+            }
+        }
     }
 
     static void UseFileVersionFollowsTheDependencyOnTheReplacementId()

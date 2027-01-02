@@ -5,6 +5,7 @@ using System.Collections.Generic;
 using System.Linq;
 using System.Text.RegularExpressions;
 using Newtonsoft.Json.Linq;
+using RailroaderScenePatcher.Core.PatchFiles;
 using RailroaderScenePatcher.Core.Runtime;
 using RailroaderScenePatcher.Core.Scene;
 
@@ -71,13 +72,47 @@ public interface IMilestoneScene
     void Complete(string milestone);
 }
 
-public readonly struct NativeSelection(string? name, string? segment = null, string? node = null)
+public readonly record struct NativeSelection
 {
+    readonly IReadOnlyList<string>? together;
+
+    public NativeSelection(string? name, string? segment = null, string? node = null)
+    {
+        Any = true;
+        Name = name;
+        Segment = segment;
+        Node = node;
+    }
+
+    NativeSelection(IReadOnlyList<string> names)
+    {
+        Any = true;
+        together = names;
+    }
+
     public static NativeSelection Nothing => default;
-    public bool Any { get; } = true;
-    public string? Name { get; } = name;
-    public string? Segment { get; } = segment;
-    public string? Node { get; } = node;
+    public bool Any { get; }
+    public string? Name { get; }
+    public string? Segment { get; }
+    public string? Node { get; }
+    public IReadOnlyList<string> Together => together ?? Array.Empty<string>();
+
+    public static NativeSelection Of(IReadOnlyList<string> names) =>
+        names.Count switch
+        {
+            0 => Nothing,
+            1 => new NativeSelection(names[0]),
+            _ => new NativeSelection(names),
+        };
+
+    public bool Equals(NativeSelection other) =>
+        Any == other.Any
+        && Name == other.Name
+        && Segment == other.Segment
+        && Node == other.Node
+        && Together.SequenceEqual(other.Together, StringComparer.Ordinal);
+
+    public override int GetHashCode() => (Any, Name, Segment, Node, Together.Count).GetHashCode();
 }
 
 public interface INativeObjectScene
@@ -157,14 +192,18 @@ public sealed class MilestoneObject(string? native, TargetIdentity? target, stri
     public string? Kind { get; } = kind;
     public LinkedObject? Link { get; internal set; }
     public bool LinkedHere { get; internal set; }
+    public bool LinkedInAnyVersion { get; internal set; }
+    public bool CountsAsLinkedHere => LinkedHere || Link == null && LinkedInAnyVersion;
     public UnlockedState? State { get; internal set; }
     public LinkedObject? Replacement { get; internal set; }
     public bool Marked { get; internal set; }
+    public IReadOnlyList<ModFeature> MarkModFeatures { get; internal set; } = Array.Empty<ModFeature>();
+    public ObjectModFeatures LinkModFeatures { get; internal set; } = ObjectModFeatures.None;
     public bool Unreadable { get; internal set; }
     public bool Disabled { get; internal set; }
     public IReadOnlyList<InspectionProblem> Problems { get; internal set; } = Array.Empty<InspectionProblem>();
 
-    public bool SetByThisMod => Link is { Supplier: null } || Marked || Unreadable;
+    public bool SetByThisMod => Link is { Supplier: null } || Marked || LinkModFeatures.All.Any() || Unreadable;
 
     public bool Same(MilestoneObject other) =>
         Native == other.Native && (Native != null || TargetIdentity.SameObject(Target, other.Target));
@@ -177,6 +216,7 @@ public sealed class MilestoneGroup(string? id, string name, MilestoneKind? kind,
     public MilestoneKind? Kind { get; } = kind;
     public IReadOnlyList<MilestoneObject> Objects { get; } = objects;
     public bool Marked { get; internal set; }
+    public IReadOnlyList<ModFeature> MarkModFeatures { get; internal set; } = Array.Empty<ModFeature>();
     public bool MarkedByAnotherMod { get; internal set; }
     public bool Unreadable { get; internal set; }
     public IReadOnlyList<InspectionProblem> Problems { get; internal set; } = Array.Empty<InspectionProblem>();

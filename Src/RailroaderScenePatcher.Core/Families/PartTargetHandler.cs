@@ -65,6 +65,8 @@ public abstract class PartTargetHandler : SceneTargetHandler
         return new ObjectState(placement, World.ActivityRefusal(target) != null ? null : observed.Part.Active);
     }
 
+    internal override object? HomeGroup(object target) => World.PartGroup(target);
+
     public override Placement? FramePlacement(object target) => World.ObservePart(target).ParentPlacement;
 
     public override Placement Recorded(object target, Placement inMap) =>

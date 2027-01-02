@@ -30,6 +30,21 @@ static class RuntimeRuns
             ?? throw new TestFailureException("The load skipped the scene patch file: " + loaded.Skipped);
     }
 
+    internal static ScenePatchFileResult InPlay(PatchEngine engine, string? json, params ModFeature[] on) =>
+        NotNull(
+            new PatchRuntime(engine, new TestDiagnostics(), ModFeature.RequiredVersion, "game-build")
+                .ApplyLoaded(
+                    new[]
+                    {
+                        Mod(new PatchSource("author/pack", null, "1.0"), NotNull(json))
+                            .Following(() => ModFeaturesOn.Of(on)),
+                    },
+                    null
+                )
+                .Single()
+                .Result
+        );
+
     internal static ScenePatchFileResult? Early(
         PatchEngine engine,
         string json,

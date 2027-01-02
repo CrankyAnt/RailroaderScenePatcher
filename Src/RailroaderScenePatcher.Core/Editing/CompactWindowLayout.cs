@@ -14,7 +14,7 @@ internal static class CompactWindowLayout
         TabStrip = 30,
         Spacing = 4,
         Rule = 1;
-    internal const float MessageHeight = 78,
+    internal const float MessageHeight = 90,
         TabBodyMinimum = 24,
         TabBody = 146,
         GripClearance = 12;

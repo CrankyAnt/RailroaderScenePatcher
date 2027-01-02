@@ -26,7 +26,7 @@ internal static class MilestoneRows
             [MilestoneKind.Delivery] = new("delivery", MilestoneGroup.HeadingOf(MilestoneKind.Delivery)),
         };
         var unlisted = new List<UIOutlineItem>();
-        var shownLinks = new HashSet<MilestoneLink>();
+        var shownLinked = new HashSet<string?>();
         bool Matches(string name) => name.IndexOf(search, StringComparison.OrdinalIgnoreCase) >= 0;
         foreach (var group in groups)
         {
@@ -41,11 +41,11 @@ internal static class MilestoneRows
                 var entry = milestones.EntryOf(item.Target);
                 if (!(named || Matches(name)) || !Passes(item, entry, filter))
                     continue;
-                var key = groupKey + "/" + (item.Native != null ? "native/" + item.Native : item.Target?.Text);
+                var key = groupKey + "/" + KeyOf(item);
                 targets[key] = (group, item);
                 row.AddChild(ObjectRow(key, name, item, entry));
-                if (item is { LinkedHere: true, Link: { } linked })
-                    shownLinks.Add(linked.Link);
+                if (item.CountsAsLinkedHere)
+                    shownLinked.Add(KeyOf(item));
                 if (ReferenceEquals(item, chosen))
                     listed.Select(key, above.Append(groupKey).ToArray());
             }
@@ -69,18 +69,21 @@ internal static class MilestoneRows
             + " of "
             + groups.Count(group => group.Kind != null)
             + " milestones, "
-            + shownLinks.Count
+            + shownLinked.Count
             + " of "
             + groups
                 .SelectMany(group => group.Objects)
-                .Select(item => item.Link?.Link)
-                .OfType<MilestoneLink>()
+                .Where(item => item.LinkedInAnyVersion)
+                .Select(KeyOf)
                 .Distinct()
                 .Count()
             + " linked objects";
-        listed.Click = key => !targets.TryGetValue(key, out var target) || milestones.Toggle(target.Group, target.Item);
+        listed.Click = (key, _) =>
+            !targets.TryGetValue(key, out var target) || milestones.Toggle(target.Group, target.Item);
         return listed;
     }
+
+    static string? KeyOf(MilestoneObject item) => item.Native != null ? "native/" + item.Native : item.Target?.Text;
 
     static string FolderTooltip(UIOutlineItem row, string counted, params string?[] lines) =>
         Tooltip(

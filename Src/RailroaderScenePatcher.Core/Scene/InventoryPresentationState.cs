@@ -119,7 +119,7 @@ internal sealed class InventoryPresentationState
 
     bool? stale;
     IReadOnlyList<SceneObservation>? entries;
-    SceneObservation? selection;
+    ObjectSelection selection = ObjectSelection.None;
     string? search;
     OutlinerFilter mode;
     string? changes;
@@ -127,7 +127,7 @@ internal sealed class InventoryPresentationState
 
     internal bool Observe(
         SceneInventory? inventory,
-        SceneObservation? selected,
+        ObjectSelection selected,
         string? filter,
         OutlinerFilter filterMode = OutlinerFilter.All,
         string? changedStamp = null
@@ -136,7 +136,7 @@ internal sealed class InventoryPresentationState
         var changed =
             !initialized
             || !ReferenceEquals(entries, inventory?.Entries)
-            || !ReferenceEquals(selection, selected)
+            || !selection.IsSame(selected)
             || search != filter
             || mode != filterMode
             || changes != changedStamp
@@ -419,14 +419,7 @@ internal sealed class InventoryPresentationState
     {
         if (inventory == null || previous == null)
             return null;
-        var matches = inventory
-            .Entries.Where(item =>
-                ReferenceEquals(item.Handle, previous.Handle)
-                && TargetIdentity.SameObject(item.Identity, previous.Identity)
-                && item.Identity.Structure == previous.Identity.Structure
-            )
-            .Take(2)
-            .ToArray();
+        var matches = inventory.Entries.Where(previous.IsSameObject).Take(2).ToArray();
         if (matches.Length <= 1)
             return matches.Length == 1 ? matches[0] : null;
         return inventory.Entries.FirstOrDefault(item => ReferenceEquals(item, previous))

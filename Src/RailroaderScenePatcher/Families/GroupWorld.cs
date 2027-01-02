@@ -263,6 +263,17 @@ internal sealed class GroupWorld : IGroupWorld, IConstructionSegmentWorld, IDisp
             switches?.HoldFollower(go, hold);
     }
 
+    internal static void FollowProgress(GameObject instance, GameObject original)
+    {
+        var apart = new List<object>();
+        for (var t = original.transform; t != null && t != instance.transform.parent; t = t.parent)
+            apart.Add(t.gameObject);
+        var enabled = TrackMarkerFamily.FollowerEnabled(instance) ?? EnabledApartFromCulling(instance);
+        switches?.Follow(instance, apart, held: !enabled);
+    }
+
+    internal static void UnfollowProgress(GameObject instance) => switches?.Unfollow(instance);
+
     internal static bool OffThroughGame(GameObject go) => SharedEnabled(go) == true && !EnabledApartFromCulling(go);
 
     internal static string? HoldWarning(GameObject? go) =>
@@ -596,7 +607,7 @@ internal sealed class GroupWorld : IGroupWorld, IConstructionSegmentWorld, IDisp
             : (SwitchTargets().TryGetValue(go, out var kinds) ? kinds : GameSwitch.None)
                 | (switchHost?.Kinds(go) ?? GameSwitch.None);
 
-    static bool GameSwitched(GameObject go) => SwitchKinds(go) != GameSwitch.None;
+    static bool GameSwitched(GameObject go) => switches?.Switched(go) ?? SwitchKinds(go) != GameSwitch.None;
 
     static object[] SwitchedAtOrBelow(GameObject root) =>
         SwitchTargets()

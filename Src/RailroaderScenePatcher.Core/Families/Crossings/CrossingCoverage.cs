@@ -5,6 +5,7 @@ using System.Collections.Generic;
 using System.Diagnostics.CodeAnalysis;
 using System.Globalization;
 using System.Linq;
+using Newtonsoft.Json.Linq;
 using RailroaderScenePatcher.Core.Editing;
 using RailroaderScenePatcher.Core.PatchFiles;
 using RailroaderScenePatcher.Core.Runtime;
@@ -154,6 +155,9 @@ public static class CircuitSpanProblems
     const string RecoveryStart = "On the controller's Connections tab, click ";
     public const string NoDetection =
         "Trains can't trigger this crossing until you add detection. On the controller's Connections tab, click Add detection.";
+
+    internal static string NoDetectionFor(string modFeatures) =>
+        $"Trains can't trigger this crossing at the position tied to {modFeatures} until you add detection. Select {modFeatures} in the Mod feature list. Open the controller's Connections tab. Click Add detection.";
 
     public static InspectionProblem NoDetectionProblem() =>
         new InspectionProblem(NoDetection, InspectionProblemKind.CrossingDetection);
@@ -363,6 +367,7 @@ public sealed class CrossingCoverage
     }
 
     internal bool Complete { get; private set; }
+    internal bool MayLackDetection { get; private set; }
 
     internal CrossingCoverage At(Func<TrackLocation, TrackLocation> place)
     {
@@ -371,7 +376,11 @@ public sealed class CrossingCoverage
             .ToArray();
         return changed.Zip(circuits, (now, before) => ReferenceEquals(now.Value, before.Value)).All(same => same)
             ? this
-            : new CrossingCoverage(changed, Residue, LostTrack) { Complete = Complete };
+            : new CrossingCoverage(changed, Residue, LostTrack)
+            {
+                Complete = Complete,
+                MayLackDetection = MayLackDetection,
+            };
     }
 
     internal CrossingCoverage Where(Func<TrackLocation, bool> holds) =>
@@ -385,7 +394,31 @@ public sealed class CrossingCoverage
         )
         {
             Complete = Complete,
+            MayLackDetection = MayLackDetection,
         };
+
+    const string Member = "crossingCoverage";
+
+    internal static JToken? In(JObject item) => (item["relationships"] as JObject)?[Member];
+
+    internal static void Write(JObject item, JObject? coverage)
+    {
+        var relationships = item["relationships"] as JObject ?? new JObject();
+        if (coverage == null)
+            relationships.Remove(Member);
+        else
+            relationships[Member] = coverage;
+        if (relationships.Count == 0)
+            item.Remove("relationships");
+        else
+            item["relationships"] = relationships;
+    }
+
+    internal CrossingCoverage AllowingNoDetection()
+    {
+        MayLackDetection = true;
+        return this;
+    }
 
     internal CrossingCoverage AsComplete()
     {
@@ -408,7 +441,11 @@ public sealed class CrossingCoverage
             .circuits.Select(c => new KeyValuePair<CircuitKey, CircuitCoverage>(c.Key, modCoverage[c.Key] ?? c.Value))
             .ToList();
         result.AddRange(modCoverage.circuits.Where(c => observed[c.Key] == null));
-        return new CrossingCoverage(result) { Complete = observed.Complete };
+        return new CrossingCoverage(result)
+        {
+            Complete = observed.Complete,
+            MayLackDetection = modCoverage.MayLackDetection,
+        };
     }
 
     public static bool LastDetecting(CrossingCoverage? coverage, CircuitKey? circuit) =>
@@ -660,6 +697,9 @@ public sealed class CrossingCoverageScene : SceneTargetHandler, IDisposable
             .ToArray();
     }
 
+    public bool LacksDetection(object target) =>
+        world.PatternProblem(target) == null && world.Circuits(target).Count == 0;
+
     public IReadOnlyList<(CircuitKey Key, object? Island)>? MapIslands(object target) =>
         baselines.TryGetValue(target, out var known)
             ? known.Circuits.Select(circuit => (circuit.Key, circuit.Original?[1])).ToArray()
@@ -897,6 +937,8 @@ public sealed class CrossingCoverageScene : SceneTargetHandler, IDisposable
                     RequireTrack(circuit.Key, i, ranges[i]);
             }
         }
+        if (coverage.MayLackDetection)
+            return;
         var effective = Effective(target, baseline, coverage);
         if (effective.Circuits.Count != 0 && effective.Circuits.All(c => c.Value.Kind == CircuitKind.Detached))
             throw new InvalidOperationException(

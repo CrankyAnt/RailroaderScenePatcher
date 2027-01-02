@@ -16,7 +16,7 @@ public enum EmptyFileChoice
     Cancel,
 }
 
-internal sealed class EmptyFileCleanupCoordinator(IStorage storage, InfoDependencies dependency)
+internal sealed class EmptyFileCleanupCoordinator(IStorage storage, InfoDependencies dependency, EditBatch batch)
 {
     sealed class EmptyFileRemoval
     {
@@ -26,17 +26,8 @@ internal sealed class EmptyFileCleanupCoordinator(IStorage storage, InfoDependen
     }
 
     EmptyFileRemoval? emptyFileRemoval;
-    List<Action>? removalActions;
     bool deletedForCleanup;
     string? removedDependency;
-
-    internal bool TryCaptureAction(Action action)
-    {
-        if (removalActions == null)
-            return false;
-        removalActions.Add(action);
-        return true;
-    }
 
     internal bool CanOffer(bool canChoose, int modificationCount, bool hasDiskFile) =>
         canChoose && modificationCount == 0 && hasDiskFile && !HasPending(modificationCount);
@@ -92,46 +83,6 @@ internal sealed class EmptyFileCleanupCoordinator(IStorage storage, InfoDependen
             .ToArray();
     }
 
-    internal Outcome RunBatch(
-        string name,
-        Func<Outcome> remove,
-        Action<Action, string, IReadOnlyList<Action>> registerPatchAction,
-        Action rollbackSteps
-    )
-    {
-        var actions = new List<Action>();
-        removalActions = actions;
-        Outcome removed;
-        try
-        {
-            removed = remove();
-        }
-        finally
-        {
-            removalActions = null;
-        }
-        if (!removed.Applied)
-        {
-            if (actions.Count > 0)
-                RunRemovalActions(actions);
-            rollbackSteps();
-            return removed;
-        }
-        if (actions.Count > 0)
-            registerPatchAction(() => ReplayBatch(name, actions, registerPatchAction), name, actions);
-        return removed;
-    }
-
-    void ReplayBatch(
-        string name,
-        List<Action> actions,
-        Action<Action, string, IReadOnlyList<Action>> registerPatchAction
-    )
-    {
-        var inverse = RunRemovalActions(actions);
-        registerPatchAction(() => ReplayBatch(name, inverse, registerPatchAction), name, inverse);
-    }
-
     internal Outcome ApplyRemoval(
         EmptyFileChoice choice,
         string name,
@@ -142,24 +93,9 @@ internal sealed class EmptyFileCleanupCoordinator(IStorage storage, InfoDependen
     )
     {
         var prior = emptyFileRemoval;
-        var actions = new List<Action>();
-        removalActions = actions;
-        Outcome outcome;
-        try
-        {
-            outcome = remove();
-        }
-        finally
-        {
-            removalActions = null;
-        }
+        var (outcome, actions) = batch.Run(remove, rollbackSteps);
         if (!outcome.Applied)
-        {
-            if (actions.Count > 0)
-                RunRemovalActions(actions);
-            rollbackSteps?.Invoke();
             return outcome;
-        }
         emptyFileRemoval = new EmptyFileRemoval { Choice = choice };
         var generation = versionGeneration();
         registerPatchAction(
@@ -170,32 +106,16 @@ internal sealed class EmptyFileCleanupCoordinator(IStorage storage, InfoDependen
         return outcome;
     }
 
-    List<Action> RunRemovalActions(List<Action> actions)
-    {
-        var inverse = new List<Action>();
-        removalActions = inverse;
-        try
-        {
-            for (var i = actions.Count - 1; i >= 0; i--)
-                actions[i]();
-        }
-        finally
-        {
-            removalActions = null;
-        }
-        return inverse;
-    }
-
     void ReplayRemoval(
         string name,
-        List<Action> actions,
+        IReadOnlyList<Action> actions,
         EmptyFileRemoval? prior,
         int generation,
         Func<int> versionGeneration,
         Action<Action, string, IReadOnlyList<Action>> registerPatchAction
     )
     {
-        var inverse = RunRemovalActions(actions);
+        var inverse = batch.Reverse(actions);
         var current = emptyFileRemoval;
         if (versionGeneration() == generation)
         {

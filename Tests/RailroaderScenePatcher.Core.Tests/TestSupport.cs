@@ -9,6 +9,7 @@ using System.Linq;
 using RailroaderScenePatcher.Core.Editing;
 using RailroaderScenePatcher.Core.Families.Crossings;
 using RailroaderScenePatcher.Core.PatchFiles;
+using RailroaderScenePatcher.Core.Runtime;
 using RailroaderScenePatcher.Core.Scene;
 
 static class BindingLines
@@ -81,6 +82,25 @@ static class CoverageValues
 
     public static IReadOnlyList<string> SpanIdList(this CircuitCoverage? value) =>
         TestAssert.NotNull(TestAssert.NotNull(value).SpanIds);
+}
+
+static class OneObjectGesture
+{
+    internal static PlacementGesture Begin(
+        PatchEngine engine,
+        IPlacementEditor editor,
+        TargetIdentity target,
+        InspectedTarget inspected
+    ) => new PlacementGesture(engine, editor, new[] { (target, inspected) });
+
+    internal static Outcome Preview(this PlacementGesture gesture, Placement placement) =>
+        gesture.Preview(_ => placement);
+}
+
+static class TestInventory
+{
+    internal static SceneObservation? Reobserved(this SceneInventory inventory, SceneObservation? entry) =>
+        entry == null ? null : inventory.ReobserveRelated(new[] { entry }).SingleOrDefault().Now;
 }
 
 static class TestAssert

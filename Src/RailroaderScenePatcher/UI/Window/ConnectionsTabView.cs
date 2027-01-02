@@ -331,7 +331,7 @@ internal sealed class ConnectionsTabView(
                                 EnteredEdits.PadLengthPlace,
                                 "Clear pad length",
                                 SessionEdits.SetPadLength(identity, null),
-                                submitted: entered.PadLength
+                                new() { Submitted = entered.PadLength }
                             )
                     ),
                 }
@@ -533,13 +533,13 @@ internal sealed class ConnectionsTabView(
             PatcherBehaviour.SegmentsPlace,
             FeedbackText.PlaceName,
             SessionEdits.SetConstructionSegments(identity, ids),
-            submitted: entered.Segments
+            new() { Submitted = entered.Segments }
         );
 
     void PlaceOnTrack(SceneObservation target, TrackLocation location)
     {
         var (action, change) = entered.AtTrackLocation(target, location);
-        act.Edit(PatcherBehaviour.BindingPlace, action, change, submitted: entered.Binding);
+        act.Edit(PatcherBehaviour.BindingPlace, action, change, new() { Submitted = entered.Binding });
     }
 
     void EditTarget(
@@ -551,7 +551,7 @@ internal sealed class ConnectionsTabView(
     )
     {
         if (identity != null)
-            act.Edit(place, action, change(identity), submitted: submitted);
+            act.Edit(place, action, change(identity), new() { Submitted = submitted });
     }
 
     void SegmentLengthLabel(UIPanelBuilder row)

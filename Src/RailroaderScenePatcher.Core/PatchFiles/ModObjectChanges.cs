@@ -237,7 +237,7 @@ internal sealed class ModObjectChanges
             object built;
             try
             {
-                (parsed, built) = Build(key, entry);
+                (parsed, built) = Build(key, entry, after);
             }
             catch (InvalidOperationException e) when (e is not AttemptFailure)
             {
@@ -259,24 +259,17 @@ internal sealed class ModObjectChanges
 
     void Rebuild(ModObject item)
     {
-        var (parsed, built) = Build(item.Key, PatchEngine.Entries(item.StandsAs)[item.Key]);
+        var (parsed, built) = Build(item.Key, PatchEngine.Entries(item.StandsAs)[item.Key], item.StandsAs);
         CheckStanding(parsed, built);
         Reapply(built, item.StandsAs);
         if (item.WasRefused)
             engine.SetStandsAs(built, item.StandsAs);
     }
 
-    (PatchEngine.Modification Parsed, object Built) Build(string key, JObject entry)
+    (PatchEngine.Modification Parsed, object Built) Build(string key, JObject entry, JObject modifications)
     {
         var parsed = PatchEngine.Parse(entry, scenePatchFileKey, key);
-        return (
-            parsed,
-            engine.Build(
-                parsed,
-                parsed.Source ?? throw new InvalidOperationException(ModObjects.TargetShape),
-                scenePatchFileKey
-            )
-        );
+        return (parsed, engine.BuildAsInPlay(parsed, scenePatchFileKey, modifications));
     }
 
     internal void RemoveAdded(Exception failure, List<string> left)

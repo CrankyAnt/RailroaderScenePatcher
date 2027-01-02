@@ -40,7 +40,9 @@ public static class EnteredEditValues
             new("Distance", FieldKind.Distance),
         };
     internal const string GroupCenterCaption = "Group center",
-        PivotPosition = "Pivot position";
+        PivotPosition = "Pivot position",
+        MoveTogether = "Move by",
+        TurnTogether = "Rotate by";
     internal const string GroupCenterTip =
         "The center of the parts that move with the group, in map coordinates. The Details tab shows the group's "
         + "pivot position as recorded in the scene patch file. That's the position of the group's top object.";

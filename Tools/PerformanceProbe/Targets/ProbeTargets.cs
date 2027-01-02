@@ -171,7 +171,7 @@ internal static class ProductTargets
             ),
             ProbeTarget.Typed(
                 "RailroaderScenePatcher.Core.Editing.PlacementGesture.Preview/1",
-                () => Instance<PlacementGesture>(x => x.Preview(Arg<Placement>())),
+                () => Instance<PlacementGesture>(x => x.Preview(Arg<Func<Placement, Placement>>())),
                 required: true
             ),
             ProbeTarget.Typed(
@@ -203,7 +203,7 @@ internal static class ProductTargets
                 Instance<SceneInventory>(x => x.PinCompared(Arg<SceneObservation>()))
             ),
             ProbeTarget.Typed("RailroaderScenePatcher.Core.Scene.SceneInventory.ReobserveRelated/1", () =>
-                Instance<SceneInventory>(x => x.ReobserveRelated(Arg<SceneObservation>()))
+                Instance<SceneInventory>(x => x.ReobserveRelated(Arg<IReadOnlyList<SceneObservation>>()))
             ),
             ProbeTarget.Typed("RailroaderScenePatcher.Core.Scene.HelperMarkers.Mark/7", () =>
                 Static(() =>

@@ -49,7 +49,8 @@ internal sealed class InspectorLayout(
         bool Duplicate,
         bool Milestones,
         bool Managed,
-        bool MarkerIdRepair
+        bool MarkerIdRepair,
+        bool ModFeatures
     );
 
     const string ChangesStateTip = "Whether this mod added the object or changed an existing object.";
@@ -64,6 +65,7 @@ internal sealed class InspectorLayout(
 
     readonly UIState<string> inspectorTab = new UIState<string>(ScenePatcherUi.TabId(InspectorTab.Object));
     readonly MessageAreaView messageArea = new MessageAreaView(ui, act, feedback, filePanel, padBinding);
+    readonly ModFeatureRow modFeatures = new ModFeatureRow(ui);
     readonly ConnectionsTabView connectionsTab = new ConnectionsTabView(
         ui,
         act,
@@ -72,6 +74,8 @@ internal sealed class InspectorLayout(
         markerIdPanel,
         padBinding
     );
+    SelectionView? selectionView;
+    SelectionView Several => selectionView ??= new SelectionView(ui, act, outlinerPanel, ActivityFacts);
     ObjectMode objectMode;
     bool dependenciesLong,
         runtimeLong,
@@ -97,7 +101,7 @@ internal sealed class InspectorLayout(
     (string Stamp, int Modifications) builtChange;
     string? builtProblems;
     OutlinerFilter builtFilter;
-    SceneObservation? builtOutlinerSelected;
+    ObjectSelection builtOutlinerSelected = ObjectSelection.None;
     string? builtOutlinerCrossingKey;
     int rowsDueFrame = -1,
         viewFrame = -1;
@@ -146,17 +150,17 @@ internal sealed class InspectorLayout(
         if ((outlinerPanel.SearchText ?? "") != (outlinerPanel.DrawnSearch ?? ""))
             return false;
         var sameCrossing = builtOutlinerCrossingKey == outlinerPanel.CrossingNodeKey;
-        var sameSelection = ReferenceEquals(builtOutlinerSelected, Inspected.Selected) && sameCrossing;
+        var sameSelection = builtOutlinerSelected.IsSame(Inspected.Selection) && sameCrossing;
         var clicked =
             sameSelection
-            || outlinerPanel.SelectionMatchesOutlinerClick(Inspected.Selected, outlinerPanel.CrossingNodeKey);
+            || outlinerPanel.SelectionMatchesOutlinerClick(Inspected.Selection, outlinerPanel.CrossingNodeKey);
         if (outlinerPanel.ScrollRequested || !clicked)
         {
             if (!sameCrossing)
                 return false;
             rowsDueFrame = Time.frameCount + 1;
         }
-        builtOutlinerSelected = Inspected.Selected;
+        builtOutlinerSelected = Inspected.Selection;
         builtOutlinerCrossingKey = outlinerPanel.CrossingNodeKey;
         ui.LivePresentation.ClearInspectorScroll();
         leftBandSection.SetNeedsRebuild();
@@ -166,14 +170,15 @@ internal sealed class InspectorLayout(
 
     WindowShape Shape() =>
         new(
-            Inspected.Selected?.Handle,
+            Inspected.Selection.Subject,
             outlinerPanel.CrossingNodeKey,
             ui.LivePresentation.Compact,
             filePanel.Locked,
             duplicatePanel.Open,
             milestonesPanel.Open,
             Managed != null,
-            markerIdPanel.RepairOpen
+            markerIdPanel.RepairOpen,
+            !filePanel.Locked && ModFeatureRow.Shown(View)
         );
 
     void LiveSection(UIPanelBuilder builder, float spacing, Action<UIPanelBuilder> draw) =>
@@ -240,7 +245,11 @@ internal sealed class InspectorLayout(
     {
         if (edits == null)
             Fresh();
-        var resolved = SupportedEdits.AvailableTab(ActiveTab, Inspected.Selected, edits ?? InspectedEdits());
+        var resolved = Inspected.Selection.Several
+            ? ActiveTab == InspectorTab.Milestone && Several.MilestoneTabRefusal(Inspected.Selection, View) == null
+                ? InspectorTab.Milestone
+                : InspectorTab.Object
+            : SupportedEdits.AvailableTab(ActiveTab, Inspected.Selected, edits ?? InspectedEdits());
         if (resolved != ActiveTab)
             ShowTab(resolved);
     }
@@ -305,7 +314,7 @@ internal sealed class InspectorLayout(
         builtByPlace = OutlinerGrouping.ByPlace;
         builtChange = Save.Change;
         builtProblems = Inspected.ProblemStamp();
-        builtOutlinerSelected = Inspected.Selected;
+        builtOutlinerSelected = Inspected.Selection;
         builtOutlinerCrossingKey = outlinerPanel.CrossingNodeKey;
         ui.ClearTyped();
         builder.ConfigureLayout(4f);
@@ -457,7 +466,7 @@ internal sealed class InspectorLayout(
                     .Tooltip(
                         "Select in world",
                         EditReasons.Tooltip(
-                            "Click a marker, frame, or label in the world to select an object or group. Double-click a group marker to show its parts. Select in world stays on; click again to turn it off. Hold the Select in world key, left Alt by default, to turn it on until you release the key.",
+                            "Click a marker, frame, or label in the world to select an object or group. Shift+click adds an object to the selection, and Alt+click removes a selected one. Double-click a group marker to show its parts. Select in world stays on; click again to turn it off. Hold the Select in world key, left Alt by default, to turn it on until you release the key.",
                             select
                         )
                     );
@@ -470,7 +479,7 @@ internal sealed class InspectorLayout(
                     outlinerPanel.ShowsMilestones ? milestonesPanel.FocusTarget()
                     : groupNode != null
                         ? (null, groupNode.Point, groupNode.Point == null ? "This crossing has no position." : null)
-                    : (selected, null, EditReasons.Focus(selected != null, Inspected.FocusUnavailable));
+                    : (selected, null, EditReasons.Focus(Inspected.Selection, Inspected.FocusUnavailable));
                 var starter = selected != null && selected.FamilyId == FamilyId.StarterPlacement;
                 ui.Button(row, "Focus", () =>
                     {
@@ -512,7 +521,7 @@ internal sealed class InspectorLayout(
 
     UiAct CopyIdAct()
     {
-        var copy = EditReasons.CopyId(Inspected.Selected != null, Save.CopyIdRefusal);
+        var copy = EditReasons.NeedsOneObject(Inspected.Selection) ?? Save.CopyIdRefusal;
         return ScenePatcherUi.Slot(
             "Copy ID",
             "Copy the object's ID, placement, and the map ID needed by the scene patch file.",
@@ -535,7 +544,7 @@ internal sealed class InspectorLayout(
         var pending = World.Pending != null;
         return outlinerPanel.ShowsMilestones
             ? (EditReasons.Clear(milestonesPanel.HasSelection, pending), ClearMilestoneSelection)
-            : (EditReasons.Clear(Inspected.Selected != null, pending), () =>
+            : (EditReasons.Clear(Inspected.Selection.Any, pending), () =>
                 crossingPanel.LeaveCircuitEditor(act.ClearInspection)
             );
     }
@@ -633,7 +642,7 @@ internal sealed class InspectorLayout(
             DrawFooter(builder);
             return;
         }
-        if (filePanel.Locked && Inspected.Selected == null)
+        if (filePanel.Locked && !Inspected.Selection.Any)
         {
             filePanel.Draw(builder);
             DrawFooter(builder);
@@ -651,14 +660,34 @@ internal sealed class InspectorLayout(
             return;
         }
         if (filePanel.Locked)
+        {
             filePanel.Draw(builder);
-        else
-            DrawTabs(builder);
-        DrawFooter(builder);
+            DrawFooter(builder);
+            return;
+        }
+        var goesWithModFeatures = ModFeatureRow.Shown(View);
+        if (goesWithModFeatures)
+            LiveSection(builder, 0f, section =>
+                modFeatures.Draw(
+                    section,
+                    View,
+                    act,
+                    Inspected.Selection.Several
+                        ? ChoiceBlock ?? Save.EditBlock ?? Several.AnyRefusal(Inspected.Selection, View)
+                        : ChoiceBlock ?? ModificationBlock() ?? Inspected.SeveralModificationsText
+                )
+            );
+        DrawTabs(builder);
+        DrawFooter(builder, goesWithModFeatures ? ModFeatureRow.Height + CompactWindowLayout.Spacing : 0);
     }
 
     void DrawHeading(UIPanelBuilder builder)
     {
+        if (Inspected.Selection is { Several: true } several)
+        {
+            Several.DrawHeading(builder, several);
+            return;
+        }
         var headingRow = ScenePatcherUi.HRow(
             builder,
             row =>
@@ -777,7 +806,7 @@ internal sealed class InspectorLayout(
                         PatcherBehaviour.ModificationPlace,
                         "Taking over",
                         SessionEdits.TakeOver(inspected.Identity),
-                        result: managed.TakeOverResult
+                        new() { Result = managed.TakeOverResult }
                     );
             });
         });
@@ -882,7 +911,44 @@ internal sealed class InspectorLayout(
     }
 
     TabSpec[] BuildTabs(IReadOnlyList<SupportedEdits.Edit> edits) =>
-        new[] { ObjectTab(), ConnectionsTab(edits), MilestoneTab(edits), DetailsTab() };
+        Inspected.Selection.Several
+            ? SeveralTabs()
+            : new[]
+            {
+                ObjectTab(),
+                ConnectionsTab(edits),
+                MilestoneTab(SupportedEdits.TabUnavailable(InspectorTab.Milestone, Inspected.Selected, edits), () =>
+                    Unavailable(EditKind.MilestoneLink) ?? ChoiceBlock ?? Save.EditBlock
+                ),
+                DetailsTab(),
+            };
+
+    TabSpec[] SeveralTabs()
+    {
+        static TabSpec NeedsOne(InspectorTab tab, string title) =>
+            new(tab, title, null, Array.Empty<UiAct>, unavailable: EditReasons.SeveralSelected);
+        return new[]
+        {
+            new TabSpec(
+                InspectorTab.Object,
+                "Object",
+                builder =>
+                    Several.DrawObject(
+                        builder,
+                        Inspected.Selection,
+                        View,
+                        GizmoMode == global::UI.Gizmos.TransformGizmoMode.Rotate ? ObjectMode.Rotate : ObjectMode.Move,
+                        entered.Placement
+                    ),
+                () => Several.ObjectActs(Inspected.Selection, View)
+            ),
+            NeedsOne(InspectorTab.Connections, "Connections"),
+            MilestoneTab(Several.MilestoneTabRefusal(Inspected.Selection, View), () =>
+                ChoiceBlock ?? Save.EditBlock ?? Several.MilestoneLinkRefusal(Inspected.Selection, View)
+            ),
+            NeedsOne(InspectorTab.Details, "Details"),
+        };
+    }
 
     TabSpec ObjectTab() =>
         new(InspectorTab.Object, "Object", Inspected.Selected == null ? null : DrawObject, () =>
@@ -909,17 +975,21 @@ internal sealed class InspectorLayout(
         );
     }
 
-    TabSpec MilestoneTab(IReadOnlyList<SupportedEdits.Edit> edits)
+    TabSpec MilestoneTab(string? unavailable, Func<string?> block)
     {
-        var unavailable = SupportedEdits.TabUnavailable(InspectorTab.Milestone, Inspected.Selected, edits);
+        var available = Inspected.Selection.Any && unavailable == null;
         return new TabSpec(
             InspectorTab.Milestone,
             "Milestone",
-            Inspected.Selected == null || unavailable != null ? null : builder => DrawMilestone(builder, edits),
-            () => unavailable != null ? Array.Empty<UiAct>() : MilestoneActs(InspectedEdits()),
+            available ? builder => DrawMilestone(builder, block()) : null,
+            () =>
+                available ? milestoneLinkPanel.TabActions(Inspected.Selection.Objects, block()) : Array.Empty<UiAct>(),
             unavailable: unavailable
         );
     }
+
+    void DrawMilestone(UIPanelBuilder builder, string? block) =>
+        shownLink = milestoneLinkPanel.Draw(builder, Inspected.Selection.Objects, block, CoveragePickBlock);
 
     TabSpec DetailsTab() =>
         new(InspectorTab.Details, "Details", Inspected.Selected == null ? null : DrawDetails, Array.Empty<UiAct>);
@@ -979,16 +1049,6 @@ internal sealed class InspectorLayout(
         return (partOf, groupPath);
     }
 
-    static string ObjectModeLabel(ObjectMode mode) =>
-        mode switch
-        {
-            ObjectMode.Move => "Move",
-            ObjectMode.Rotate => "Rotate",
-            ObjectMode.Snap => "Snap",
-            ObjectMode.Follow => "Follow",
-            _ => throw new ArgumentOutOfRangeException(nameof(mode)),
-        };
-
     static string ObjectModeDescription(ObjectMode mode) =>
         mode switch
         {
@@ -1022,36 +1082,7 @@ internal sealed class InspectorLayout(
         else
         {
             var shownMode = SupportedEdits.ShownObjectMode(placement, objectMode);
-            builder.AddSegmentedControlCompact(
-                segments =>
-                {
-                    foreach (var mode in SupportedEdits.AllObjectModes)
-                    {
-                        var chosen = mode;
-                        segments
-                            .AddSegment(
-                                ObjectModeLabel(chosen),
-                                shownMode == chosen,
-                                ui.LivePresentation.Action(() =>
-                                {
-                                    if (placement.Reason == null)
-                                        act.ChangeObjectMode(chosen);
-                                })
-                            )
-                            .Inactive(placement.Reason != null)
-                            .Tooltip(
-                                ObjectModeLabel(chosen),
-                                SupportedEdits.ObjectModeTip(
-                                    chosen,
-                                    ObjectModeDescription(chosen),
-                                    placement.Reason,
-                                    block
-                                ) ?? ""
-                            );
-                    }
-                },
-                true
-            );
+            ObjectModeControl.Draw(ui, builder, act, shownMode, ObjectModeDescription, _ => placement.Reason, block);
             if (SupportedEdits.UsesGizmo(shownMode))
                 DrawGizmoAndFields(builder, selected, block);
             else if (shownMode == ObjectMode.Snap)
@@ -1225,7 +1256,7 @@ internal sealed class InspectorLayout(
                 PatcherBehaviour.FollowPlace,
                 FeedbackText.PlaceName,
                 SessionEdits.Follow(selected.Identity, () => act.AnchorFor(picked, selected)),
-                effect: PlacementEffect.Follows
+                new() { Effect = PlacementEffect.Follows }
             )
         );
     }
@@ -1283,7 +1314,7 @@ internal sealed class InspectorLayout(
                     PatcherBehaviour.FollowPlace,
                     "Stop following",
                     SessionEdits.StopFollowing(identity),
-                    effect: PlacementEffect.Fixes
+                    new() { Effect = PlacementEffect.Fixes }
                 ),
             "Stop following"
         );
@@ -1629,6 +1660,11 @@ internal sealed class InspectorLayout(
         );
     }
 
+    internal SceneObservation? GroupRowOf(SceneObservation part) =>
+        CrossingOf(act.Inventory(), part) is { } crossing
+            ? crossing.Row
+            : InventoryPresentationState.SelectableGroupOf(act.Inventory(), part);
+
     internal void SelectGroupOf(SceneObservation? part)
     {
         var crossing = CrossingOf(act.Inventory(), part);
@@ -1672,23 +1708,10 @@ internal sealed class InspectorLayout(
         var selected = Inspected.Selected;
         if (selected == null)
             return Array.Empty<SupportedEdits.Edit>();
-        var target = selected.Handle as GameObject;
-        var live = Inspected.EditFacts(selected);
-        live.Enabled = LiveSceneReads.OwnActivity(selected);
+        var live = ActivityFacts(selected);
         live.HoldsConstructionSegments = Inspected.HoldsConstructionSegments;
         live.Starters = LiveSceneReads.Starters;
         live.DuplicateReason = DuplicatePanel.RuleRefusal(selected);
-        if (Inspected.Editable && target != null)
-        {
-            live.ActivitySwitched =
-                selected.GroupPath != null || selected.FamilyId.IsSceneObjectGroup()
-                    ? LiveSceneReads.ActivityProblem(selected)
-                : selected.Identity.Structure == ExistingEquipmentScene.MastStructure
-                || selected.Identity.Structure == ExistingEquipmentScene.BellStructure
-                    ? Inspected.ActivityRefusal
-                : null;
-            live.DisableProblem = LiveSceneReads.DisableProblem(selected);
-        }
         if (ObjectOperations.EditsCoverage(selected.Identity) && Save.Attached)
             live.BellSoundReason = Inspected.Bell.Problem;
         if (markerIdPanel.SupportsReplacementId)
@@ -1704,7 +1727,25 @@ internal sealed class InspectorLayout(
         return SupportedEdits.Of(selected, live);
     }
 
+    SupportedEdits.Live ActivityFacts(SceneObservation entry)
+    {
+        var live = Inspected.EditFacts(entry);
+        live.Enabled = LiveSceneReads.OwnActivity(entry);
+        if (!Inspected.IsEditable(entry) || entry.Handle is not GameObject target || target == null)
+            return live;
+        live.ActivitySwitched =
+            entry.GroupPath != null || entry.FamilyId.IsSceneObjectGroup() ? LiveSceneReads.ActivityProblem(entry)
+            : entry.Identity.Structure == ExistingEquipmentScene.MastStructure
+            || entry.Identity.Structure == ExistingEquipmentScene.BellStructure
+                ? Inspected.ActivityRefusal(entry)
+            : null;
+        live.DisableProblem = LiveSceneReads.DisableProblem(entry);
+        return live;
+    }
+
     string? Unavailable(EditKind edit) => SupportedEdits.Find(InspectedEdits(), edit)?.Reason;
+
+    internal string? MoveRefusal(ObjectSelection selection) => Several.MoveRefusal(selection, snapshots());
 
     internal string? EditUnavailable(EditKind edit)
     {
@@ -1717,23 +1758,6 @@ internal sealed class InspectorLayout(
 
     internal string? CoveragePickBlock =>
         ChoiceBlock ?? Save.EditBlock ?? (World.SelectionAvailable ? null : EditReasons.SelectionUnavailable);
-
-    void DrawMilestone(UIPanelBuilder builder, IReadOnlyList<SupportedEdits.Edit> edits)
-    {
-        if (Inspected.Selected is not { } selected)
-            return;
-        shownLink = milestoneLinkPanel.Draw(builder, selected, MilestoneBlock(edits), CoveragePickBlock);
-    }
-
-    string? MilestoneBlock(IReadOnlyList<SupportedEdits.Edit> edits) =>
-        SupportedEdits.Find(edits, EditKind.MilestoneLink)?.Reason ?? ChoiceBlock ?? Save.EditBlock;
-
-    UiAct[] MilestoneActs(IReadOnlyList<SupportedEdits.Edit> edits)
-    {
-        if (Inspected.Selected is not { } selected)
-            return Array.Empty<UiAct>();
-        return milestoneLinkPanel.TabActions(selected, MilestoneBlock(edits));
-    }
 
     IReadOnlyList<string> ChangeLines(SceneObservation? selected) => Inspected.ChangeLines(selected);
 
@@ -1792,7 +1816,10 @@ internal sealed class InspectorLayout(
 
     internal void ShowLivePlacement(bool dragging)
     {
-        if (!dragging || !SupportedEdits.UsesGizmo(objectMode) || act.Selected() == null)
+        if (
+            !dragging
+            || !Inspected.Selection.Several && (!SupportedEdits.UsesGizmo(objectMode) || act.Selected() == null)
+        )
             return;
         string[]? values = null;
         try
@@ -1812,9 +1839,9 @@ internal sealed class InspectorLayout(
         ui.ShowEntered();
     }
 
-    void DrawFooter(UIPanelBuilder builder)
+    void DrawFooter(UIPanelBuilder builder, float takenAbove = 0)
     {
-        DrawMessages(builder);
+        DrawMessages(builder, takenAbove);
         LiveSection(builder, 0f, DrawFooterActions);
     }
 
@@ -1829,8 +1856,8 @@ internal sealed class InspectorLayout(
         ui.ActionRow(builder, FooterActs(), Save.WindowLock.Reason);
     }
 
-    void DrawMessages(UIPanelBuilder builder) =>
-        messageArea.Draw(builder, () => (View, Stale, HasTerrain, ModificationBlock()));
+    void DrawMessages(UIPanelBuilder builder, float takenAbove = 0) =>
+        messageArea.Draw(builder, takenAbove, () => (View, Stale, HasTerrain, ModificationBlock()));
 
     internal void ShowMessages()
     {
@@ -1853,13 +1880,15 @@ internal sealed class InspectorLayout(
                     "Cancel gizmo drag"
                 ),
             };
-        return new[] { duplicatePanel.DuplicateAct(), RemoveModificationAct() };
+        return Inspected.Selection.Several
+            ? SelectionView.FooterActs()
+            : new[] { duplicatePanel.DuplicateAct(), RemoveModificationAct() };
     }
 
     string? ModificationBlock() =>
-        filePanel.Locked ? FilePanelState.Reason(filePanel.Kind)
-        : Inspected.Selected == null ? EditReasons.InspectFirst
-        : Save.ModificationBlock;
+        filePanel.Locked
+            ? FilePanelState.Reason(filePanel.Kind)
+            : EditReasons.NeedsOneObject(Inspected.Selection) ?? Save.ModificationBlock;
 
     internal static UiAct RemoveModificationSlot(string tip, string? reason, Action run) =>
         ScenePatcherUi.Slot(RemoveModification, tip, reason, run, shorter: "Remove");
@@ -1888,6 +1917,8 @@ internal sealed class InspectorLayout(
             modObject ? DuplicateState.RemoveTip
             : identity.Structure != CrossingCoverageScene.Structure ? UnderlyingTip
             : "Remove this mod's modification. Each circuit returns to the coverage it would have without this modification. This mod's detection additions are deleted.";
+        if (Inspected.ModFeatures.All.Count != 0)
+            removeTip += " This also removes the object's changes tied to any mod feature.";
         if (targets.Count > 1)
             return RemoveModificationSlot(removeTip, unchanged, () => RemoveWithDissolvedGroup(inspected, targets));
         return RemoveModificationSlot(removeTip, unchanged, () =>
@@ -1933,7 +1964,7 @@ internal sealed class InspectorLayout(
                             if (removed?.Applied == true)
                                 crossingPanel.CloseForm();
                         }),
-                        result: result
+                        new() { Result = result }
                     )
             )
         );
@@ -1943,7 +1974,6 @@ internal sealed class InspectorLayout(
         var selected = Inspected.Selected;
         if (selected == null || SupportedEdits.Find(edits, EditKind.Activity) is not { Never: false } activity)
             return Array.Empty<UiAct>();
-        var identity = selected.Identity;
         var enabled = LiveSceneReads.OwnActivity(selected);
         return new[]
         {
@@ -1959,7 +1989,7 @@ internal sealed class InspectorLayout(
                     act.Edit(
                         PatcherBehaviour.ActivityPlace,
                         enable ? "Enable" : "Disable",
-                        SessionEdits.Edit(identity, null, enable)
+                        SessionEdits.SetActivity(enable)
                     );
                 },
                 other: enabled ? "Enable" : "Disable"

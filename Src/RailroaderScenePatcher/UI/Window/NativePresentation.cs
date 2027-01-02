@@ -222,6 +222,9 @@ internal sealed class NativePresentation : IDisposable
     internal bool DropdownOpen => OpenDropdown != null;
     TMP_Dropdown? OpenDropdown => IsOpen ? dropdowns.Find(dropdown => dropdown != null && dropdown.IsExpanded) : null;
 
+    readonly List<Func<bool>> menus = new();
+    internal bool ListOpen => DropdownOpen || menus.Exists(isOpen => isOpen());
+
     internal bool FieldEdited => IsOpen && WindowInput.FieldHasFocus(Time.frameCount, fieldEditFrame);
 
     internal ScenePatchWindow MainWindow => window;
@@ -1615,6 +1618,7 @@ internal sealed class NativePresentation : IDisposable
             && IsOpen
             && (!editBusy || keepsFields)
             && !Input.GetMouseButton(0)
+            && !ListOpen
             && Time.frameCount > pointerFrame + 1
         )
             Redraw(window.GetComponentsInChildren<TMP_InputField>().Any(f => f.isFocused));
@@ -1665,6 +1669,21 @@ internal sealed class NativePresentation : IDisposable
     {
         dropdowns.RemoveAll(drawn => drawn == null);
         dropdowns.Add(dropdown);
+    }
+
+    sealed class TrackedMenu(List<Func<bool>> menus, Func<bool> isOpen, Action detach) : IDisposable
+    {
+        public void Dispose()
+        {
+            menus.Remove(isOpen);
+            detach();
+        }
+    }
+
+    internal IDisposable TrackMenu(Func<bool> isOpen, Action detach)
+    {
+        menus.Add(isOpen);
+        return new TrackedMenu(menus, isOpen, detach);
     }
 
     internal bool CloseDropdown()

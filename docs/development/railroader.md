@@ -25,6 +25,8 @@ Applies to Railroader 0.6.3.
 - `TryGetLocationFromGamePoint` skips segments in disabled track groups.
 - Only the Map Editor's `TrackAnchorReposer` reapplies `TrackRelativePosition` after node changes.
 - Track edits never clear the `TrackSpan.Length` points cache.
+- `TrackDescriptorBuilder` draws the track of the graph view that it gets, so a switch with two legs in that view is plain track. For bumpers it ignores that view and asks `Graph.Current` and the whole graph.
+- `TurntableModels.GroupEnabled` decides whether a turntable has a model. The model includes the pit.
 - Enabling a track group raises no `OnConstructionStateChanged` for segments without build phases. `TrackSegment.ConstructionState` means nothing while `GroupEnabled` is false.
 - The values of `TrackConstructionState` aren't in build order. `TrackMaintenanceProfile.constructionRequirements` is.
 - `SetConstructionState` also overwrites a segment's wear and class. Completing it sets both for the target class; any other state clears them.
@@ -35,6 +37,7 @@ Applies to Railroader 0.6.3.
 - `MapEditor.Save` writes no `circuitSets`.
 - `CurveMeshBuilderBase.Generate` destroys every `meshContainer` child, scene-saved ones too.
 - `TrackCurveMeshBuilder` regenerates on culling events while rendererless and visible or within band 1. Past the end of its track that throws, and the objects after it miss their culling event. An empty `_renderers` array stops the rebuild; null doesn't.
+- A crossing pad's own object stays with its crossing. Its planks follow the `TrackMarker`, so they can be far from that object.
 - `IntegerLoopingPlayer.OnDisable` destroys its owned split clips.
 - `GradeCrossingController` configures its bell after async audio load, overwriting an earlier `Configure`.
 - A copied `globalObjectId` takes the source's state record; disabling the copy unregisters it.
@@ -56,8 +59,11 @@ Applies to Railroader 0.6.3.
 - `MapFeatureManager` checks the map object names of every feature on each load, unlocked or not, before `OnWorldLoad` runs. It checks a feature again when it switches. For a name that the map lacks it adds a warning to the **Log** window, which then opens even if the warning is removed. The check reads the loaded data, so an object deleted in the Map Editor gives no warning until the map is opened again.
 - `MapObjectActivation` sets the root's activity from the map feature and, with a track anchor, the track group. A group is enabled when its milestone starts.
 - The Map Editor destroys and spawns a native object under the same name for many edits. The game always appends a spawned map object as the last child of its root, and renames it in place. `MapObjectManager.Objects` keeps the loaded data there; `ObjectsEditor.Objects` holds the edited data.
+- `MapObjectSpawner.SpawnOne` makes every Map Editor object, also after Undo or a folder change.
+- `RiverBuilder` adds its mesh as child objects once the camera comes near; `RiverPath` changes the ground.
 - Undo and Redo of a rename call `ObjectsEditor.Rename` again, with the names swapped, inside the running step.
 - The Map Editor selects a native object by the screen distance to the place in its data, not by its colliders or model. **Save** writes native objects from that data, never from the scene.
+- Unity updates `RectTransform.anchoredPosition` later in the frame after its position is set. An `Instantiate` before that copies the old value and puts the text at its old place. `ForceUpdateRectTransforms` updates it at once.
 - `WorldTransformer` shifts every `WorldTransformerTarget`, so nested targets move twice.
 
 ## Input, UI, and logging
@@ -73,8 +79,16 @@ Applies to Railroader 0.6.3.
 - `EscapeHandler.Unregister` pops the top handler of its priority, whoever registered it.
 - `TabView.UpdateToggleSorting` reorders the sibling toggles at every tab selection.
 - UI tooltips need `UI`-layer hits; native UI builders leave rows on `Default`.
+- The blocker behind an open `DropdownMenu` closes it on a click but isn't on the `UI` layer. `GameInput.IsMouseOverUI` misses it, so the same click also reaches `MapEditorController`.
+- `DropdownMenu.Configure` on an open menu drops its height limit. `DropdownMenuItem.Configure` on one row keeps the menu open and in place, but moves the texts of a row with an icon 3 px to the right each time.
 - Mod logger `Debug` lines need the flag `-logLevelDebug`.
 - `MessageLog` rows also reach `Player.log`, except `RelayDiagnosticLog.Collect`.
+
+## Railroader Mod Settings 0.5.0
+
+- The value of a setting after its dependencies and conflicts comes only from the script module `modsettings`, in a script that runs in the scope of the mod.
+- `modsettings` is missing while mods load, because Scene Patcher loads before Railroader Mod Settings. It is there while the map loads, before the setup of a new game, and in the Map Editor.
+- `read` gives `false` for a blocked on/off setting and `disabledValue` for a blocked choice, and throws for a setting that it doesn't know. `has` gives `false` for that, and for every setting of a mod whose `ModSettings.json` was refused.
 
 ## RR Editor Tools 0.26.1
 

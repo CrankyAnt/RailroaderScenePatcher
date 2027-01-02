@@ -211,7 +211,7 @@ static class LakeSurfaceTests
         string? refused = null;
         try
         {
-            _ = new PlacementGesture(
+            _ = OneObjectGesture.Begin(
                 g.Engine,
                 gSession,
                 new TargetIdentity(

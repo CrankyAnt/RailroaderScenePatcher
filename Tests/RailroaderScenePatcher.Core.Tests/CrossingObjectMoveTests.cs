@@ -27,7 +27,10 @@ static class CrossingObjectMoveTests
         Quarter = Turn.Yaw(90),
         Home =  { 1620, 9, 1211 },
         Shifted =  { 1630, 9, 1216 },
-        AtNewSiding =  { 5200, 14, 5900 };
+        AtNewSiding =  { 5200, 14, 5900 },
+        OldRiverHome =  { 5350, 10, 5747 },
+        Aside =  { 1700, 9, 1290 },
+        AtDepot =  { 7400, 11, 2100 };
     static readonly string[] PatcherDependency = { "crankyant/scene-patcher" };
 
     static bool SameTurn(IReadOnlyList<double> a, IReadOnlyList<double> b) =>
@@ -51,7 +54,8 @@ static class CrossingObjectMoveTests
         public bool Active = true,
             Crossbuck,
             Pad,
-            ModObject;
+            ModObject,
+            BuiltApart;
 
         public Node Add(Node kid)
         {
@@ -87,10 +91,13 @@ static class CrossingObjectMoveTests
     internal sealed class Tree : IGroupWorld
     {
         public readonly List<Node> Roots = new List<Node>();
+        public readonly Dictionary<Node, double[]> Homes = new Dictionary<Node, double[]>();
         public int Mutations;
         public bool ThrowAfterMove,
             BlockRestore,
-            KeepRestoreBlocked;
+            KeepRestoreBlocked,
+            SupportsMembership;
+        readonly Dictionary<object, bool> membership = new Dictionary<object, bool>();
         public Refusal? GroupRefusal;
         public IEnumerable<Node> All => Roots.SelectMany(r => new[] { r }.Concat(r.Below()));
 
@@ -154,7 +161,8 @@ static class CrossingObjectMoveTests
                             n.Active,
                             false,
                             n,
-                            n.Parent == root ? null : n.Parent
+                            n.Parent == root ? null : n.Parent,
+                            separate: !IsSeparatePart(root) && IsSeparatePart(n)
                         );
                     }
                 );
@@ -175,7 +183,10 @@ static class CrossingObjectMoveTests
         public void SetPlacement(object group, Placement placement)
         {
             Mutations++;
+            var apart = ((Node)group).Kids.Where(IsSeparatePart).Select(kid => (kid, World(kid))).ToList();
             SetWorld((Node)group, placement);
+            foreach (var (kid, at) in apart)
+                SetWorld(kid, at);
         }
 
         public IReadOnlyList<object> FindParts(string scene, string path) =>
@@ -223,8 +234,10 @@ static class CrossingObjectMoveTests
 
         public bool Alive(object handle) => handle is Node n && All.Contains(n);
 
-        public object? FrameAbove(object handle) =>
+        static Node? CrossingOf(object handle) =>
             handle is Node n && n.Crossbuck && n.Parent != null && n.Parent.IsCrossing ? n.Parent : null;
+
+        public object? FrameAbove(object handle) => IsSeparatePart(handle) ? null : CrossingOf(handle);
 
         public object? ModObjectOf(object handle)
         {
@@ -236,15 +249,32 @@ static class CrossingObjectMoveTests
 
         public Placement PlacementOf(object handle) => World((Node)handle);
 
-        public object? PartGroup(object part) => null;
+        public object? PartGroup(object part) => SupportsMembership ? CrossingOf(part) : null;
 
-        public bool IsSeparatePart(object part) => false;
+        public bool IsSeparatePart(object part) =>
+            PartMembership(part)
+            ?? (
+                part is Node node
+                && (SupportsMembership && node.BuiltApart || node.Parent != null && IsSeparatePart(node.Parent))
+            );
 
-        public bool? SeparateAt(object part, Placement inMap, Func<object, bool> held) => null;
+        public bool? SeparateAt(object part, Placement inMap, Func<object, bool> held) =>
+            ((Node?)PartGroup(part))?.Kids.Any(other =>
+                other != part
+                && other.Crossbuck
+                && !IsSeparatePart(other)
+                && !SceneObjectRules.WithinGroupRange(inMap.Position, World(other).Position)
+            );
 
-        public bool? PartMembership(object part) => null;
+        public bool? PartMembership(object part) => membership.TryGetValue(part, out var separate) ? separate : null;
 
-        public void SetPartMembership(object part, bool? separate) { }
+        public void SetPartMembership(object part, bool? separate)
+        {
+            if (separate.HasValue)
+                membership[part] = separate.Value;
+            else
+                membership.Remove(part);
+        }
 
         public Refusal? GroupActivityRefusal(object group) => null;
 
@@ -348,6 +378,8 @@ static class CrossingObjectMoveTests
             return copy;
         }
 
+        public override string? BuildOf(object source) => "v1:" + ((Node)source).Below().Count();
+
         public override IReadOnlyList<object> PartMarkers(object source) =>
             source is Node n && n.IsCrossing ? n.Kids.Where(k => k.Pad).Cast<object>().ToList() : new List<object>();
 
@@ -378,26 +410,41 @@ static class CrossingObjectMoveTests
                     PadId = n.PadId,
                     Binding = n.Binding,
                 };
-                foreach (var kid in n.Kids)
+                foreach (var kid in n.Kids.Where(kid => !kid.ModObject))
                     made.Add(Copy(kid));
                 return made;
             }
             var copy = Copy(from);
-            copy.Name = identity.Path;
+            var above = tree.All.SingleOrDefault(n =>
+                n.IsCrossing && n == from.Parent && n.Path == ModObjects.ParentOf(identity.Path)
+            );
+            copy.Name = above == null ? identity.Path : ModObjects.NameOf(identity.Path);
             copy.ModObject = true;
-            copy.Position = (double[])placement.Position.Clone();
-            copy.Rotation = (double[])placement.Rotation.Clone();
+            above?.Add(copy);
+            copy.BuiltApart =
+                above != null
+                && !above.Kids.All(kid =>
+                    !kid.Crossbuck
+                    || kid.ModObject
+                    || SceneObjectRules.WithinGroupRange(
+                        placement.Position,
+                        Plus(tree.Homes.GetValueOrDefault(above, Tree.World(above).Position), kid.Position)
+                    )
+                );
+            Tree.SetWorld(copy, placement);
             var pads = copy.Kids.Where(k => k.Pad).ToList();
             for (var i = 0; i < pads.Count; i++)
             {
                 pads[i].PadId = partMarkerIds[i];
                 pads[i].Binding = null;
             }
-            tree.Roots.Add(copy);
+            if (above == null)
+                tree.Roots.Add(copy);
             return copy;
         }
 
-        public override void Remove(object modObject) => tree.Roots.Remove((Node)modObject);
+        public override void Remove(object modObject) =>
+            (((Node)modObject).Parent?.Kids ?? tree.Roots).Remove((Node)modObject);
     }
 
     sealed class PadIds : SceneTargetHandler
@@ -607,6 +654,8 @@ static class CrossingObjectMoveTests
                     return crossing;
                 })
                 .ToArray();
+            foreach (var crossing in Tree.Roots)
+                Tree.Homes[crossing] = Fixture.Where(crossing);
             var builder = Tracks = new Builder(Tree);
             Scene = new SceneCapabilities(() => Tree.MapIds, new Inspection(Tree))
             {
@@ -720,6 +769,9 @@ static class CrossingObjectMoveTests
         ADuplicatedCrossingMovesAndRotatesAsAWhole();
         RefusalsAndAFailureLeaveTheCrossingAsItWas();
         AFollowingCrossingMovesOnceWhenTheTrackMoves();
+        AnAddedCrossbuckStandsWithItsCrossing(AlarkaPath, null, Home, Shifted, Aside);
+        AnAddedCrossbuckStandsWithItsCrossing(AlarkaPath, null, Home, AtNewSiding, AtDepot);
+        AnAddedCrossbuckStandsWithItsCrossing(OldRiverPath, "Mold1", OldRiverHome, Shifted, AtDepot);
         HistorySaveAndReload();
         TheNodeEditIsPinnedToTheInventory();
         TheGizmoMovesTheWholeCrossing();
@@ -1149,6 +1201,132 @@ static class CrossingObjectMoveTests
         Assert(mutationsAfterMove > mutations, "The track move wrote the crossing");
     }
 
+    static void AnAddedCrossbuckStandsWithItsCrossing(
+        string path,
+        string? pad,
+        double[] home,
+        double[] atYard,
+        double[] atDepot
+    )
+    {
+        ModFeature yard = new("yard"),
+            depot = new("depot");
+        double[] shared =  { -12, 0, 4 },
+            forYard =  { 11, 0, 6 },
+            forDepot =  { 3, 0, 14 },
+            apart =  { 600, 0, 50 },
+            apartForYard =  { 650, 0, 50 },
+            atNeighbour =  { 6050, 10, 5760 };
+        var crossing = CrossingId(path, pad);
+        using var f = new Fixture { Tree = { SupportsMembership = true } };
+        var session = f.Session(out _, out _);
+        void Do(Outcome outcome, string what) => Assert(outcome.Applied, what + ": " + outcome.Error);
+        Do(session.AddModFeature(crossing, yard), "First mod feature");
+        Do(session.AddModFeature(crossing, depot), "Second mod feature");
+        Do(session.Edit(crossing, new Placement(atDepot, Quarter), null), "Place for the depot");
+        Do(session.ChooseModFeatures(crossing, new[] { yard }), "Choose the yard");
+        Do(session.Edit(crossing, new Placement(atYard, Identity), null), "Place for the yard");
+        string Add(TargetIdentity source, double[] at, double[] turn, params ModFeature[] features)
+        {
+            var placed = session.PlaceModObject(source, new Placement(at, turn));
+            Do(placed, "Duplicate a crossbuck");
+            var target = NotNull(placed.Target);
+            var added = f.Tree.All.Single(n => n.Path == target.Path);
+            Assert(
+                Near(Fixture.Where(added), at) && SameTurn(Fixture.Facing(added), turn),
+                "A duplicated crossbuck stands where it was placed, not at " + N(Fixture.Where(added))
+            );
+            foreach (var feature in features)
+                Do(session.AddModFeature(target, feature), "Tie the crossbuck");
+            return target.Path;
+        }
+        var source = CrossbuckId(path, Nw, pad);
+        var sharedPath = Add(source, At(atYard, Identity, shared), Identity);
+        Add(source, At(atYard, Identity, forYard), Identity, yard);
+        Add(source, At(atYard, Identity, apart), Identity);
+        Add(source, At(atYard, Identity, apartForYard), Identity, yard);
+        if (pad != null)
+            Add(CrossbuckId(path, Nw, "Mold2"), atNeighbour, Identity);
+        Do(session.ChooseModFeatures(crossing, new[] { depot }), "Choose the depot");
+        Add(source, At(atDepot, Quarter, forDepot), Quarter, depot);
+        var file = JObject.Parse(NotNull(session.ScenePatchFileText));
+        JObject Changed(Action<JProperty> change)
+        {
+            var changed = (JObject)file.DeepClone();
+            foreach (var item in ((JObject)NotNull(changed["modifications"])).Properties().ToArray())
+                change(item);
+            return changed;
+        }
+        var crossingFirst = Changed(item =>
+        {
+            if (item.Value["source"] == null)
+                item.Replace(new JProperty("a-" + item.Name, item.Value));
+        });
+        var fromEarlierVersion = Changed(item =>
+        {
+            if (item.Value["source"] != null)
+                ((JObject)NotNull(item.Value["placement"])).Remove("separatePart");
+        });
+        foreach (var text in new[] { file, crossingFirst, fromEarlierVersion }.Select(one => one.ToString()))
+        foreach (
+            var (on, places) in new (ModFeature[], (double[] Place, double[] Turn, double[][] Added)[])[]
+            {
+                (Array.Empty<ModFeature>(), new[] { (home, Identity, new[] { shared }) }),
+                (new[] { yard }, new[] { (atYard, Identity, new[] { shared, forYard }) }),
+                (new[] { depot }, new[] { (atDepot, Quarter, new[] { shared, forDepot }) }),
+                (
+                    new[] { yard, depot },
+                    new[]
+                    {
+                        (atYard, Identity, new[] { shared, forYard }),
+                        (atDepot, Quarter, new[] { shared, forDepot }),
+                    }
+                ),
+            }
+        )
+        {
+            using var next = new Fixture { Tree = { SupportsMembership = true } };
+            var played = RuntimeRuns.InPlay(next.Engine, text, on);
+            Assert(
+                played.Outcomes.Values.All(outcome => outcome.Applied),
+                "The crossing and its crossbucks apply: "
+                    + String.Join(" ", played.Outcomes.Values.Select(outcome => outcome.Error))
+            );
+            var added = next.Tree.All.Where(n => n.Crossbuck && n.ModObject).ToList();
+            var wanted = places
+                .SelectMany(place =>
+                    place.Added.Select(offset => (At: At(place.Place, place.Turn, offset), place.Turn))
+                )
+                .Append((At: At(atYard, Identity, apart), Turn: Identity))
+                .ToList();
+            if (on.Contains(yard))
+                wanted.Add((At(atYard, Identity, apartForYard), Identity));
+            if (pad != null)
+                wanted.Add((atNeighbour, Identity));
+            Assert(
+                added.Count == wanted.Count
+                    && wanted.All(one =>
+                        added.Count(n => Near(Fixture.Where(n), one.At) && SameTurn(Fixture.Facing(n), one.Turn)) == 1
+                    ),
+                "An added crossbuck stands at each place of its crossing with its mod features on, not "
+                    + String.Join(" and ", added.Select(n => N(Fixture.Where(n))))
+            );
+        }
+        var malformed = Changed(item =>
+        {
+            if ((string?)item.Value["target"]?["path"] == sharedPath)
+                item.Value["placement"] = new JArray();
+        });
+        using var refusing = new Fixture { Tree = { SupportsMembership = true } };
+        var refused = RuntimeRuns
+            .InPlay(refusing.Engine, malformed.ToString(), yard, depot)
+            .Outcomes.Values.Count(outcome => !outcome.Applied);
+        Assert(
+            refused == 1 && refusing.Tree.All.Any(n => n.IsCrossing && Near(Fixture.Where(n), atYard)),
+            "A malformed placement refuses only its own crossbuck, not " + refused
+        );
+    }
+
     static void RefusalsAndAFailureLeaveTheCrossingAsItWas()
     {
         var f = new Fixture();
@@ -1295,8 +1473,8 @@ static class CrossingObjectMoveTests
             var inventory = new SceneInventory(f.Scene);
             inventory.Refresh();
             var entry = inventory.Entries.Single(e => ReferenceEquals(e.Handle, f.Alarka));
-            var gesture = new PlacementGesture(f.Engine, session, entry.Identity, inventory.Pin(entry));
-            Assert(Near(gesture.Initial.Position, Home), "Gizmo starts on crossing");
+            var gesture = OneObjectGesture.Begin(f.Engine, session, entry.Identity, inventory.Pin(entry));
+            Assert(Near(gesture.Starts[0].Position, Home), "Gizmo starts on crossing");
             foreach (var x in new[] { 1625.0, 1630.0 })
             {
                 var at = new[] { x, 9, 1216 };

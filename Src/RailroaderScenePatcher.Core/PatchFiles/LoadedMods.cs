@@ -15,6 +15,8 @@ public sealed class LoadedMod
 {
     public const string PatcherId = "crankyant/scene-patcher";
     const string Unreadable = "Cannot read scene patch file";
+    readonly Lazy<ScenePatchFileReading> reading;
+    ApplyingPatches? applying;
 
     public LoadedMod(
         PatchSource source,
@@ -26,6 +28,7 @@ public sealed class LoadedMod
     {
         Source = source ?? throw new ArgumentNullException(nameof(source));
         Json = json;
+        reading = new Lazy<ScenePatchFileReading>(() => ScenePatchFile.Load(json ?? ""));
         EditTarget = editTarget;
         Error = error ?? (json == null ? Unreadable : null);
         Dependencies = (dependencies ?? Enumerable.Empty<string?>())
@@ -44,6 +47,31 @@ public sealed class LoadedMod
 
     [MemberNotNullWhen(true, nameof(Json))]
     public bool Applicable => Error == null && Json != null && (EditTarget || DeclaresPatcher);
+
+    internal string? SettingsProblem { get; private set; }
+
+    internal bool Reads(
+        [NotNullWhen(true)] out ApplyingPatches? patches,
+        [NotNullWhen(false)] out UnreadableScenePatchFile? unreadable
+    )
+    {
+        patches = reading.Value.IsRead(out var file, out unreadable)
+            ? applying ??= ApplyingPatches.AsShown(file)
+            : null;
+        return patches != null;
+    }
+
+    public LoadedMod Following(Func<ModFeaturesOn> modFeaturesOn)
+    {
+        if (EditTarget || !Applicable || !reading.Value.IsRead(out var file, out _) || !file.NamesModFeatures)
+            return this;
+        var on = modFeaturesOn();
+        return new LoadedMod(Source, Json, Dependencies)
+        {
+            applying = ApplyingPatches.With(file, on),
+            SettingsProblem = on.Problem,
+        };
+    }
 
     public static LoadedMod Read(
         string identifier,
@@ -153,8 +181,16 @@ public sealed class LoadedScenePatchFile
         if (warning != null)
             PatcherLog.Warning(warning.Value.Shown);
         var maps = mapIds ?? Array.Empty<string>();
+        if (Mod.SettingsProblem is { } problem && Mod.Applicable && !ForOtherMap(maps))
+            PatcherLog.Warning(
+                Name
+                    + ": Scene Patcher skipped the changes tied to mod features in Data/scene-patches.json because it couldn't read this mod's settings: "
+                    + Sentence(problem)
+            );
         PatcherLog.Debug(() => DebugLine(maps), AttemptHeading(attempt, maps));
     }
+
+    string Name => (Mod.Source.Name ?? Mod.Source.Identifier) + " [" + Mod.Source.Identifier + "]";
 
     bool ForOtherMap(IReadOnlyList<string> maps)
     {
@@ -165,7 +201,6 @@ public sealed class LoadedScenePatchFile
     public ReportableText? Warning(IReadOnlyList<string>? mapIds)
     {
         var maps = mapIds ?? Array.Empty<string>();
-        var name = (Mod.Source.Name ?? Mod.Source.Identifier) + " [" + Mod.Source.Identifier + "]";
         ReportableText WithAdvice(string text) =>
             Mod.Source.Underlying
                 ? text + " " + PatchSource.UnderlyingFailure
@@ -173,10 +208,10 @@ public sealed class LoadedScenePatchFile
         if (Result == null)
         {
             if (Mod.Error != null)
-                return WithAdvice(name + ": Data/scene-patches.json wasn't applied: " + Sentence(Mod.Error));
+                return WithAdvice(Name + ": Data/scene-patches.json wasn't applied: " + Sentence(Mod.Error));
             if (!Mod.Applicable)
                 return WithAdvice(
-                    name
+                    Name
                         + ": Data/scene-patches.json wasn't applied because Info.json doesn't list "
                         + LoadedMod.PatcherId
                         + " under dependencies.required."
@@ -187,7 +222,7 @@ public sealed class LoadedScenePatchFile
         {
             if (!Result.MapEditorOnly || Result.NotApplicable != null || ForOtherMap(maps))
                 return null;
-            return WithAdvice(name + ": Data/scene-patches.json wasn't applied: " + Sentence(Result.Error));
+            return WithAdvice(Name + ": Data/scene-patches.json wasn't applied: " + Sentence(Result.Error));
         }
         var unsupported = (Result.Outcomes ?? new Dictionary<string, Outcome>())
             .Where(o => !o.Value.Applied && o.Value.MapEditorOnly)
@@ -196,7 +231,7 @@ public sealed class LoadedScenePatchFile
             return null;
         string Reason(Outcome outcome) => ScenePatchFile.WithoutFinalPeriod(outcome.Error);
         return new ReportableText(
-            name
+            Name
                 + ": "
                 + (
                     unsupported.Length == 1

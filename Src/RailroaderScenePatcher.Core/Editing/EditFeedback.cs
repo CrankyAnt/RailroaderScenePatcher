@@ -125,7 +125,7 @@ internal sealed class EditFeedback
         HistoryPlace = new("Undo/Redo", fileLevel: true),
         GizmoPlace = new("Gizmo"),
         GizmoStartPlace = new("Gizmo");
-    internal const string UnchangedResult = "The object already has this value.";
+    internal const string UnchangedResult = "No changes made.";
 
     internal static FeedbackText EditResult(
         FeedbackText action,
@@ -261,12 +261,12 @@ internal sealed class EditFeedback
         inspected = null;
     }
 
-    internal void KeepRefusal(string objectName, bool left)
+    internal void KeepRefusal(string previous, bool left)
     {
         if (messages.Count == 0)
             return;
         interrupted = messages[0];
-        keptRefusal = (messages[0], objectName);
+        keptRefusal = (messages[0], previous);
         if (left)
             LeaveObject();
     }
@@ -276,11 +276,11 @@ internal sealed class EditFeedback
         var kept = keptRefusal is { } refusal && messages.Contains(refusal.Message) ? keptRefusal : null;
         keptRefusal = null;
         messages.Clear();
-        if (kept is not var (message, objectName))
+        if (kept is not var (message, previous))
             return;
         interrupted = New(
             message.Source,
-            "Previous object " + objectName + ": " + message.Text,
+            previous + ": " + message.Text,
             message.Tone,
             false,
             message.Kind,

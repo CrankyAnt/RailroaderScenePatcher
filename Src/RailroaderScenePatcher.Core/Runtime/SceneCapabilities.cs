@@ -136,6 +136,9 @@ public sealed class SceneCapabilities : SceneTargetHandler, IInspectionScene, ID
     internal override object? MarkerGroup(object target) =>
         TryOwner(target, out var owner) ? owner.MarkerGroup(target) : null;
 
+    internal override object? HomeGroup(object target) =>
+        TryOwner(target, out var owner) ? owner.HomeGroup(target) : null;
+
     public override Placement Recorded(object target, Placement inMap) =>
         TryOwner(target, out var owner) ? owner.Recorded(target, inMap) : inMap;
 

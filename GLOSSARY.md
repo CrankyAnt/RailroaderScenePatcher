@@ -272,8 +272,8 @@ Everything in a **mod** that doesn't belong to a **mod feature**. The window cal
 _Avoid_: Base, base map
 
 **Variant**:
-The **mod values** that a **scene patch file** sets for one object for the **base mod**, for a **feature combination**, or for one or more **mod features**, any of which is enough. The **base mod**'s variant applies while none of the object's other variants does; where no variant applies, an **existing target** keeps its **effective underlying state** and a **mod object** is absent.
-_Avoid_: Version, state, phase
+The **mod values** that a **scene patch file** sets for one object for the **base mod**, for a **feature combination**, or for one or more **mod features**, any of which is enough. The **base mod**'s variant applies while none of the object's other variants does; where no variant applies, an **existing target** keeps its **effective underlying state** and a **mod object** is absent. The window and the Wiki call it a version.
+_Avoid_: Version (elsewhere), state, phase
 
 **Feature instance**:
 An extra instance of an object that the patcher makes at load when the **mod features** that are on put the object at more than one place. Unlike a **mod object**, it isn't in the **scene patch file** and has no row in the **outliner**.
@@ -566,7 +566,7 @@ The state of an **inventory** **scene object** that no supported **family** cove
 _Avoid_: Inspection only category
 
 **Feature view**:
-A view in **scene patch editing** that shows the map with only a chosen set of **mod features** on, which must be a set that a player can have. It changes nothing in the **mod**, and the **native map editor** always opens with every **mod feature** visible.
+A view in **scene patch editing** that shows the map with only a chosen set of **mod features** on, which must be a set that a player can have. It changes nothing in the **mod**. The **native map editor** always opens without it, and then an object shows at the place of each of its **variants**.
 _Avoid_: Preview, mode
 
 **Problems filter**:

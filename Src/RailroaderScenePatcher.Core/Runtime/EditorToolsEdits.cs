@@ -110,6 +110,27 @@ internal sealed class EditedModifications(string mod, Func<ScenePatchFile?> file
         }
     }
 
+    internal IEnumerable<TargetIdentity> AtEveryPlace()
+    {
+        var objects = file()?.Objects ?? Array.Empty<ObjectVariants>();
+        var wholes = objects
+            .Where(held => held.NamesModFeatures)
+            .Select(held => held.Target)
+            .OfType<TargetIdentity>()
+            .ToArray();
+        return objects
+            .Where(held =>
+                held.NamesModFeatures
+                || held.Values.Any(MilestoneLink.IsIn)
+                    && held.Target is { } part
+                    && wholes.Any(whole =>
+                        ApplyingPatches.IsPart(part, whole) || ApplyingPatches.IsAddedTo(held, whole)
+                    )
+            )
+            .Select(held => held.Target)
+            .OfType<TargetIdentity>();
+    }
+
     internal IReadOnlyList<SectionEntry> Entries => file()?.Entries ?? Array.Empty<SectionEntry>();
 }
 

@@ -152,10 +152,20 @@ internal sealed class NativeMapObjects : INativeObjectScene
         if (selection.Count == 0)
             return NativeSelection.Nothing;
         if (selection.Count != 1)
-            return new NativeSelection(null);
+            return ReadTogether(editor, selection);
         if (selection.SelectedMapObjects.FirstOrDefault() is { } data)
             return new NativeSelection(editor.ObjectsEditor.TryGetKey(data, out var name) ? name : null);
         return hasTrackSelection ? ReadTrack(selection) : new NativeSelection(null);
+    }
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    static NativeSelection ReadTogether(MapEditor editor, MapEditorSelection selection)
+    {
+        var names = new List<string>();
+        foreach (var data in selection.SelectedMapObjects)
+            if (editor.ObjectsEditor.TryGetKey(data, out var name))
+                names.Add(name);
+        return names.Count == selection.Count ? NativeSelection.Of(names) : new NativeSelection(null);
     }
 
     [MethodImpl(MethodImplOptions.NoInlining)]

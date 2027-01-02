@@ -166,6 +166,8 @@ internal static class ModObjectOperations
         {
             holder = origin;
         }
+        if (AddedToCrossing.CrossingOfCrossbuck(identity, from) != null)
+            at = scene.Recorded(holder, at);
         var parts = ModObjects.Host(scene)?.PartMarkers(holder) ?? Array.Empty<object>();
         if (isMarker || parts.Count != 0)
         {
@@ -190,11 +192,11 @@ internal static class ModObjectOperations
                     tracks?.TrackAt(padAt) ?? throw new InvalidOperationException(ModObjects.NoCrossingPadTrack)
                 );
             value[ModObjects.PartTrackLocationsMember] = new JArray(
-                locations.Select(location => (object)PatchEditingSession.LocationJson(location)).ToArray()
+                locations.Select(location => (object)ModificationJson.LocationJson(location)).ToArray()
             );
             padsOnTakenTrack = copyPads.OnTakenTrack(locations, tracks as IContinuousTrack);
         }
-        value["placement"] = PatchEditingSession.FixedJson(at);
+        value["placement"] = ModificationJson.FixedJson(at);
         var isPad = identity.Structure == CrossingPadScene.Structure;
         if (isPad || ModObjects.BindsAtPlacement(identity.Structure))
         {
@@ -208,7 +210,7 @@ internal static class ModObjectOperations
             value["relationships"] = new JObject
             {
                 ["trackMarker"] =
-                    track == null ? new JObject { ["detach"] = true } : PatchEditingSession.LocationJson(track),
+                    track == null ? new JObject { ["detach"] = true } : ModificationJson.LocationJson(track),
             };
         }
         var destinationKey = ModObjectKey(document, destination);
@@ -216,7 +218,7 @@ internal static class ModObjectOperations
         return (key, identity, value, padsOnTakenTrack);
     }
 
-    static string NewMarkerId(
+    internal static string NewMarkerId(
         SceneTargetHandler scene,
         object source,
         Func<int, int>? next,
@@ -266,17 +268,16 @@ internal static class ModObjectOperations
     {
         var below = path + "/";
         return document
-            .Modifications.Properties()
-            .Where(p =>
-                p.Name != key
-                && p.Value is JObject item
-                && item["target"] is JObject target
+            .Variants.Where(held =>
+                held.Key != key
+                && held.Item["target"] is JObject target
                 && target["path"]?.Type == JTokenType.String
                 && (string?)target["path"] is string child
                 && child.StartsWith(below, StringComparison.Ordinal)
                 && ModObjects.MarkOf(child) == ModObjects.MarkOf(path)
             )
-            .Select(p => p.Name)
+            .Select(held => held.Key)
+            .Distinct(StringComparer.Ordinal)
             .OrderBy(n => n, StringComparer.Ordinal)
             .ToList();
     }
@@ -300,6 +301,6 @@ internal static class ModObjectOperations
                 && (string?)made["scene"] == target.Scene
             )
             ?.Name;
-        return owner == null ? value : PatchEditingSession.UpdateDependencies(value, new[] { owner });
+        return owner == null ? value : ModificationJson.UpdateDependencies(value, new[] { owner });
     }
 }
